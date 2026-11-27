@@ -3,8 +3,8 @@
 // each step finds a button or row in the current HTML by its label, title or handler,
 // and runs that control's onclick. While the agent drawer is open, only the drawer's
 // controls count as reachable, because its scrim covers the rest. A missing control
-// fails the step. The stub cannot check CSS, layout or focus: it checks what the page renders and
-// what its handlers do. Keys reach the page's own keydown listeners.
+// fails the step. The stub cannot check CSS or layout: it checks what the page renders and
+// what its handlers do. Focus is only document.activeElement, which a repaint clears and .focus() sets. Keys reach the page's own keydown listeners.
 // Run: node design/ux-pass-2026-11/_src/smoke.mjs [path to a built final.html]
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -16,7 +16,7 @@ const page = readFileSync(pagePath, 'utf8');
 const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n;\n');
 
 // One page load per boot(), with its own stub DOM, timers and fragment.
-// Replacing the app's HTML drops whatever was typed into its textareas, as a browser does.
+// Replacing the app's HTML drops whatever was typed into its fields and the focus, as a browser does.
 let ctx, K, SURF, CHECKOUTS, PERM, agent, appHtml, typed, added, timers, later, listeners;
 const el = () => ({ innerHTML: '', dataset: {}, style: {}, className: '', textContent: '',
   classList: { toggle() {}, remove() {}, add() {} }, querySelector() { return el(); }, querySelectorAll: () => [],
@@ -27,7 +27,7 @@ class FrozenDate extends Date { constructor(...a) { super(...(a.length ? a : [0]
 function boot(hash) {
   appHtml = ''; typed = {}; added = []; timers = []; later = []; listeners = {};
   const app = el();
-  Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; for (const k in typed) delete typed[k]; } });
+  Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; for (const k in typed) delete typed[k]; document.activeElement = null; } });
   const els = new Map([['app', app]]);
   const document = {
     getElementById: id => { if (id === 'stream-scroll' && !appHtml.includes('id="stream-scroll"')) return null;
@@ -360,6 +360,43 @@ check('A new terminal shows its own checkout folder', () => {
   const main = html().includes('PS F:\\Dev\\kumiko&gt;') && !html().includes('F:\\Dev\\kaname&gt;');
   click('stream-batching row', row('kumiko-stream')); click('New tab', c => c.code === "K.newTab('kumiko-stream')");
   return main && html().includes(`PS ${CHECKOUTS['kumiko-stream'].wt ? 'F:\\Dev\\kumiko-' + CHECKOUTS['kumiko-stream'].label : ''}&gt;`);
+});
+
+check('A Tasks link in Planning sets Planning filters and leaves Projects alone', () => {
+  boot(''); const projects = JSON.stringify(vm.runInContext('TASKS_BY.projects', ctx));
+  boot('#mode=planning&plan=blackgrid&psec=tasks&all=1&tab=prs');
+  const T = vm.runInContext('TASKS_BY', ctx);
+  return K.state.mode === 'planning' && K.state.tasks === T.planning && T.planning.tab === 'prs' && T.planning.all === true
+    && JSON.stringify(T.projects) === projects && html().includes('#51');
+});
+check('The woken chat is a running idle session, and Sessions says where saved chats come from', () => {
+  boot('#co=mythspine'); tick();
+  if (CHECKOUTS.mythspine.asleep) throw new Error('mythspine did not wake');
+  const s = vm.runInContext("sessionsOf('mythspine')", ctx).find(r => r[0] === 'Board scroll bug');
+  click('Sessions tab', rpTab('sessions'));
+  return s?.[2] === 'idle' && SURF.mythspine.tabs[0].status === 'Idle' && /keeps no copy of transcripts/.test(panel()) && !/saved on this PC/.test(html());
+});
+check('An ended terminal starts a new shell in its own folder', () => {
+  click('pwsh tab', tabOf('mythspine', 't2'));
+  click('Start a new shell', c => c.text === 'Start a new shell' && c.code === "K.restartTerm('pwsh-myth')");
+  const pwsh = SURF.mythspine.tabs[1].panes[0].id === 'pwsh@mythspine' && html().includes(`PS ${vm.runInContext("coPath('mythspine')", ctx).replace(/\\/g, '\\')}&gt;`) && !html().includes('Ended while asleep');
+  click('wsl tab', tabOf('mythspine', 't3'));
+  click('Start a new shell', c => c.text === 'Start a new shell' && c.code === "K.restartTerm('wsl-myth')");
+  return pwsh && SURF.mythspine.tabs[2].panes[0].id === 'wsl@mythspine' && /you@wsl:\/mnt\//.test(html());
+});
+check("Only Kumiko's M2 page shows Kumiko's outcome, and only the current milestone lists changes", () => {
+  boot('#mode=planning&plan=blackgrid&psec=milestone');
+  const other = !html().includes('Outcome: the author uses Kumiko') && !html().includes('Personal agents respect') && html().includes('Changes</h2>');
+  boot('#mode=planning&plan=kumiko&psec=milestone&pms=M2');
+  const own = html().includes('Outcome: the author uses Kumiko') && html().includes('Personal agents respect');
+  boot('#mode=planning&plan=kumiko&psec=milestone&pms=M1');
+  return other && own && !html().includes('Changes</h2>') && !html().includes('Outcome: the author uses Kumiko');
+});
+check('First launch shows no sample tasks', () => {
+  boot(''); click('Tasks link', tasksLink);
+  const none = K.state.view === 'tasks' && !html().includes('#51') && !controls().some(c => c.text.startsWith('Start') || c.text.startsWith('Resume'));
+  click('PRs', c => c.code === "K.tasks({tab:'prs'})");
+  return none && !html().includes('#51');
 });
 
 process.exit(failed ? 1 : 0);

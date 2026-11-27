@@ -211,7 +211,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:12.5px}
 .ms .k{font-family:var(--font-display);font-size:18px;font-weight:700}
 .ms .n{font-weight:600;margin:2px 0 8px;font-size:12.5px}
 .bar{height:4px;background:var(--surface-selected);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}.bar.ok i{background:var(--status-ok)}
-.clist{border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow:hidden}
+.clist{border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow-x:auto;overflow-y:hidden}
+.clist .crow{min-width:min-content}
 .crow{display:grid;grid-template-columns:28px minmax(220px,1.4fr) 110px 150px minmax(150px,1fr) 90px;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border-subtle);font-size:12.5px}
 .crow:last-child{border-bottom:0}.crow:hover{background:var(--hover)}
 .crow .cn{font-family:var(--font-mono);font-size:12px}

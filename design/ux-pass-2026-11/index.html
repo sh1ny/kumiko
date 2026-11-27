@@ -220,7 +220,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:12.5px}
 .ms .k{font-family:var(--font-display);font-size:18px;font-weight:700}
 .ms .n{font-weight:600;margin:2px 0 8px;font-size:12.5px}
 .bar{height:4px;background:var(--surface-selected);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}.bar.ok i{background:var(--status-ok)}
-.clist{border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow:hidden}
+.clist{border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow-x:auto;overflow-y:hidden}
+.clist .crow{min-width:min-content}
 .crow{display:grid;grid-template-columns:28px minmax(220px,1.4fr) 110px 150px minmax(150px,1fr) 90px;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border-subtle);font-size:12.5px}
 .crow:last-child{border-bottom:0}.crow:hover{background:var(--hover)}
 .crow .cn{font-family:var(--font-mono);font-size:12px}
@@ -373,7 +374,7 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
     <li><b>Per-area picks.</b> B's worktree rows with C's fold. B's icon strip for the right panel under 1440 px. A's dimmed sleeping rows, with B's tab count in a tooltip. The thin wake bar when nothing needs attention. The Tasks scope is remembered per mode.</li>
     <li><b>Plans.</b> One plan per code project by default, and the data model lets a plan list several repos. The mockup shows the Blackgrid plan listing blackgrid and blackgrid-site, with no separate cross-repo group.</li>
     <li><b>Personal entry dropped.</b> Personal agents' chats live in the Agents mode. Terminals and notes that belong to no project go to Scratch; see below.</li>
-    <li><b>Sleep.</b> After 30 minutes out of view, with a setting and a keep-awake pin. Never while an agent works, a permission waits or a terminal is busy. Idle shells end.</li>
+    <li><b>Sleep.</b> After 30 minutes out of view, with a setting and a keep-awake pin. Never while an agent works, a permission waits or a terminal is busy. Agent sessions keep running; only their views unload. Shells end only through one host request that closes every shell in the surface or none, each checked for prompt evidence.</li>
     <li><b>Quick links</b> stay at the top of the left pane in every mode.</li>
     <li><b>Tasks</b> show GitHub issues and pull requests until local tasks exist.</li>
     <li><b>Start</b> asks each time whether to open a new worktree or use the main checkout.</li>

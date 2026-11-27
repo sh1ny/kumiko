@@ -220,7 +220,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:12.5px}
 .ms .k{font-family:var(--font-display);font-size:18px;font-weight:700}
 .ms .n{font-weight:600;margin:2px 0 8px;font-size:12.5px}
 .bar{height:4px;background:var(--surface-selected);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}.bar.ok i{background:var(--status-ok)}
-.clist{border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow:hidden}
+.clist{border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow-x:auto;overflow-y:hidden}
+.clist .crow{min-width:min-content}
 .crow{display:grid;grid-template-columns:28px minmax(220px,1.4fr) 110px 150px minmax(150px,1fr) 90px;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border-subtle);font-size:12.5px}
 .crow:last-child{border-bottom:0}.crow:hover{background:var(--hover)}
 .crow .cn{font-family:var(--font-mono);font-size:12px}
@@ -553,7 +554,7 @@ const SURF = {
   ]},
   'kaname':{active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-kaname'}]}]},
   'mythspine':{active:'t1', tabs:[
-    {id:'t1', title:'Board scroll bug', kind:'chat', runtime:'Codex', status:'Saved', panes:[{k:'chat', id:'myth'}]},
+    {id:'t1', title:'Board scroll bug', kind:'chat', runtime:'Codex', status:'Idle', panes:[{k:'chat', id:'myth'}]},
     {id:'t2', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-myth'}]},
     {id:'t3', title:'wsl: ubuntu', kind:'term', panes:[{k:'term', id:'wsl-myth'}]},
     {id:'t4', title:'board.md', kind:'doc', panes:[{k:'doc', id:'board'}]},
@@ -762,11 +763,12 @@ test replay::pages_of_200 ... <span class="g">ok</span>
 test replay::stops_on_backpressure ... <span class="g">ok</span>
 <span class="m">test replay::resumes_after_restart ... running</span>`,
   'pwsh-kaname':`<span class="p">PS F:\\Dev\\kaname&gt;</span> `,
-  'pwsh-myth':`<span class="m">Ended while asleep. Press Enter to start a new shell here.</span>`,
-  'wsl-myth':`<span class="m">Ended while asleep. Press Enter to start a new shell here.</span>`,
+  'pwsh-myth':`<span class="m">Ended while asleep.</span> <button class="btn sm" data-restart="pwsh-myth" onclick="K.restartTerm('pwsh-myth')">Start a new shell</button>`,
+  'wsl-myth':`<span class="m">Ended while asleep.</span> <button class="btn sm" data-restart="wsl-myth" onclick="K.restartTerm('wsl-myth')">Start a new shell</button>`,
   'pwsh-home':`<span class="p">PS C:\\Users\\you&gt;</span> `,
 };
-const termPane = id => `<div class="term">${TERM[id] ?? (id.startsWith('pwsh@') ? `<span class="p">PS ${esc(coPath(id.slice(5)))}&gt;</span> ` : '')}</div>`;
+const wslPath = p => '/mnt/' + p.replace(/^([A-Za-z]):\\/, (m, d) => d.toLowerCase() + '/').replace(/\\/g, '/');
+const termPane = id => `<div class="term">${TERM[id] ?? (id.startsWith('pwsh@') ? `<span class="p">PS ${esc(coPath(id.slice(5)))}&gt;</span> ` : id.startsWith('wsl@') ? `<span class="p">you@wsl:${esc(wslPath(coPath(id.slice(4))))}$</span> ` : '')}</div>`;
 const DOCS = {
   design:['design.md · stream-batching', "### Context\n\nEvery text delta calls `notifyListeners()` on the workbench controller, which rebuilds the sidebar, the strip and every tab body.\n\n### Decisions\n\n- One `SessionFeed` per session. Panes listen to their own feed.\n- A 48 ms batch on the desktop, driven by an injected clock.\n- Tool, permission and turn-end events flush the batch first.\n\n### Risks\n\n- Tests must not assert elapsed time (rule 1)."],
   roadmap:['roadmap.md', "### Now: M2 - Daily-driver workbench\n\n1. `codex-app-server-session`\n2. `omp-rpc-transport`\n3. `omp-rpc-permissions-and-tools`\n4. `omp-rpc-history-and-children`\n5. `omp-rpc-qualification`"],
@@ -801,7 +803,7 @@ function surfaceBody(co){
 /* ---------- wake ---------- */
 function wakeView(co){
   const s = SURF[co]; const c = CHECKOUTS[co];
-  const steps = [['Layout and 4 tabs','Restored from the saved layout'],['Chat "Board scroll bug"','Reattached to its session, which kept running'],['2 terminals','Ended during sleep. Each starts a new shell when you focus it'],['Git status and checks','Refreshed: 1 changed file, 1 failing check on #120']];
+  const steps = [['Layout and 4 tabs','Restored from the saved layout'],['Chat "Board scroll bug"','Reattached to its session, which kept running'],['2 terminals','Ended during sleep. Each offers Start a new shell'],['Git status and checks','Refreshed: 1 changed file, 1 failing check on #120']];
   const n = WAKE[co] ?? (K.state.wakeStep || 0);
   return `<div class="tabstrip">${s.tabs.map(t => `<div class="tab ghost-tab">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span></div>`).join('')}</div>
   <div class="wake"><div class="wake-card">
@@ -848,7 +850,7 @@ const SAVED = {
   'mythspine':[['Board scroll repro','Codex','1d']],
 };
 function sessionsOf(co){
-  const live = (SURF[co]?.tabs || []).filter(t => t.kind === 'chat').map(t => [t.title, t.runtime || 'Claude Code', /wait/i.test(t.status||'') ? 'waiting' : /run|stream|start/i.test(t.status||'') ? 'live' : 'saved', 'now']);
+  const live = (SURF[co]?.tabs || []).filter(t => t.kind === 'chat').map(t => [t.title, t.runtime || 'Claude Code', /wait/i.test(t.status||'') ? 'waiting' : /run|stream|start/i.test(t.status||'') ? 'live' : /idle/i.test(t.status||'') ? 'idle' : 'saved', 'now']);
   return live.concat((SAVED[co] || []).map(s => [s[0], s[1], 'saved', s[2]]));
 }
 function rightPanel(co, tab, opts={}){
@@ -868,7 +870,7 @@ function rightPanel(co, tab, opts={}){
     body = `<div class="tree">${(TREES[co] || ['README.md']).map(l => `<div style="padding-left:${6 + (l.length - l.trimStart().length)*5}px">${ic(l.trim().startsWith('▸')||l.trim().startsWith('▾')?'folder':'doc','s muted')}<span>${esc(l.trim().replace(/^[▸▾] /,''))}</span></div>`).join('')}</div>`;
   } else {
     const ss = sessionsOf(co);
-    body = (ss.length ? '' : `<div class="empty" style="padding:24px">No chats in ${esc(coTitle(co))} yet.</div>`) + ss.map(s => `<div class="srow">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]} · ${s[3]}</div></div><span class="chip ${s[2]==='live'?'acc':s[2]==='waiting'?'acc':''}">${s[2]}</span></div>`).join('') + `<div class="muted" style="font-size:11.5px;padding:8px 6px">Transcripts are saved on this PC only.</div>`;
+    body = (ss.length ? '' : `<div class="empty" style="padding:24px">No chats in ${esc(coTitle(co))} yet.</div>`) + ss.map(s => `<div class="srow">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]} · ${s[3]}</div></div><span class="chip ${s[2]==='live'?'acc':s[2]==='waiting'?'acc':''}">${s[2]}</span></div>`).join('') + `<div class="muted" style="font-size:11.5px;padding:8px 6px">Live and idle chats are running sessions. Saved chats come from each runtime's own history; Kumiko keeps no copy of transcripts.</div>`;
   }
   return `<div class="rp">${opts.head||''}<div class="rp-tabs">${tabs.map(t => `<button class="${t[0]===tab?'on':''}" onclick="K.go({rp:'${t[0]}'})">${ic(t[1],'s')}${t[2]}</button>`).join('')}<span class="grow"></span><button class="ibtn" title="Hide panel" onclick="K.go({rpHidden:true})">${ic('panel','s')}</button></div><div class="rp-body">${body}</div></div>`;
 }
@@ -878,7 +880,7 @@ function checksChip(c){ return c==='ok' ? `<span class="chip ok">${ic('check','s
 function tasksView(o){
   const T = K.state.tasks; const own = CHECKOUTS[K.state.co]?.project; const scope = T.all ? null : o.scope ? [].concat(o.scope) : own ? [own] : null; const scopeName = scope ? scope.join(' + ') : 'All projects';
   const pr = T.tab === 'prs';
-  let rows = (pr ? PRS : ISSUES).filter(r => !scope || scope.includes(r.p));
+  let rows = K.state.first ? [] : (pr ? PRS : ISSUES).filter(r => !scope || scope.includes(r.p));
   if (T.state === 'open') rows = rows.filter(r => !r.closed); else if (T.state === 'closed') rows = rows.filter(r => r.closed);
   if (T.who === 'mine') rows = rows.filter(r => pr ? r.by === 'KintsugiBot' : r.who !== '-');
   else if (T.who === 'review') rows = rows.filter(r => pr ? r.merge === 'Review' : r.state === 'Review');
@@ -938,6 +940,8 @@ function agentChat(a, idx = 0){
 // Issues closed this cycle, each in its own repository.
 const CLOSED = [{n:50,p:'kumiko',t:'OMP history restore and child activity',lab:['M2'],who:'Claude Code'},{n:49,p:'kumiko',t:'Composer keys: Enter sends',lab:['M2'],who:'Codex'},
   {n:141,p:'blackgrid',t:'Selector keeps focus after a drop',lab:['M1'],who:'Claude Code'},{n:84,p:'correlia',t:'Queue length metric',lab:['M1'],who:'Codex'}];
+// Outcome and exit criteria exist only for milestones the sample describes.
+const MS_DETAIL = {'kumiko:M2':{outcome:'the author uses Kumiko on Windows as the main place for agent work, source control, light editing and review.', passed:1, exit:['Codex and OMP stream replies, show tool activity, handle permissions and Stop','The Git panel follows the selected project','Files open in the lightweight editor; Save is explicit','Quick-open and review target the right checkout','Personal agents respect their permissions']}};
 function planView(pid, sec, opts={}){
   const P = PLANS[pid]; if (!P) return '<div class="empty">No plan</div>';
   const head = `<div class="plan-h"><div><div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.06em">${P.cross ? 'Plan across repositories' : 'Plan'}</div><h1>${esc(P.name)}</h1><div class="sub row">${P.repos.map(r => `<span class="chip">${ic('folder','s')}${r}</span>`).join('')}<span>${esc(P.cycle)}</span></div></div><span class="grow"></span>${opts.tabs||''}<button class="btn sm">${ic('plus','s')} New issue</button><button class="btn sm">${ic('plus','s')} New change</button></div>`;
@@ -953,7 +957,8 @@ function planView(pid, sec, opts={}){
     b = roadmap + `<h2 class="h">${ic('layers')} Timeline</h2>` + timeline(P);
   } else if (sec === 'milestone'){
     const m = P.ms.find(x => x.k === K.state.pms) || P.ms.find(x=>x.st==='now');
-    b = `<div class="row" style="margin-bottom:12px"><button class="btn quiet sm" onclick="K.go({psec:'roadmap'})">${ic('chev','s')} Roadmap</button></div><div class="ms now" style="cursor:default;margin-bottom:18px"><div class="row"><span class="k">${m.k}</span><span class="n" style="margin:0 0 0 8px;font-size:15px">${esc(m.n)}</span><span class="grow"></span><span class="chip acc">${m.when}</span></div><div class="sec" style="margin:8px 0">Outcome: the author uses Kumiko on Windows as the main place for agent work, source control, light editing and review.</div><div class="bar"><i style="width:${m.pct}%"></i></div></div><h2 class="h">Exit criteria</h2><div class="clist">${['Codex and OMP stream replies, show tool activity, handle permissions and Stop','The Git panel follows the selected project','Files open in the lightweight editor; Save is explicit','Quick-open and review target the right checkout','Personal agents respect their permissions'].map((e,i) => `<div class="crow" style="grid-template-columns:28px 1fr 120px"><span>${i<1?`<span class="ok">${ic('check','s')}</span>`:'<span class="dot"></span>'}</span><span>${e}</span><span class="chip ${i<1?'ok':''}">${i<1?'Passed':'Open'}</span></div>`).join('')}</div><h2 class="h">Changes</h2>${changes}`;
+    const det = MS_DETAIL[pid + ':' + m.k];
+    b = `<div class="row" style="margin-bottom:12px"><button class="btn quiet sm" onclick="K.go({psec:'roadmap'})">${ic('chev','s')} Roadmap</button></div><div class="ms now" style="cursor:default;margin-bottom:18px"><div class="row"><span class="k">${m.k}</span><span class="n" style="margin:0 0 0 8px;font-size:15px">${esc(m.n)}</span><span class="grow"></span><span class="chip acc">${m.when}</span></div>${det ? `<div class="sec" data-outcome style="margin:8px 0">Outcome: ${esc(det.outcome)}</div>` : ''}<div class="bar"><i style="width:${m.pct}%"></i></div></div>${det ? `<h2 class="h">Exit criteria</h2><div class="clist">${det.exit.map((e,i) => `<div class="crow" style="grid-template-columns:28px 1fr 120px"><span>${i<det.passed?`<span class="ok">${ic('check','s')}</span>`:'<span class="dot"></span>'}</span><span>${esc(e)}</span><span class="chip ${i<det.passed?'ok':''}">${i<det.passed?'Passed':'Open'}</span></div>`).join('')}</div>` : `<div class="empty" style="padding:16px">This sample plan has no outcome or exit criteria for ${esc(m.k)}.</div>`}${m.st === 'now' ? `<h2 class="h">Changes</h2>${changes}` : `<div class="muted" style="margin-top:12px">Changes are listed for the current milestone only.</div>`}`;
   } else if (sec === 'changes'){ b = changes; }
   else if (sec === 'cycle'){ b = board; }
   else if (sec === 'issues'){ b = `<div class="clist">${pIssues.map(i => `<div class="crow" style="grid-template-columns:70px 1fr 110px 120px 80px"><span class="num">#${i.n}</span><span>${esc(i.t)}</span><span class="chip ${i.state==='In progress'?'acc':''}">${i.state}</span><span class="muted">${esc(i.who)}</span><span class="muted">${i.up}</span></div>`).join('')}</div>`; }
@@ -990,6 +995,7 @@ const K = {
   closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
     if (gone?.panes.some(p => p.k === 'chat' && p.id === 'review') && !PERM.review){ PERM.review = 'Cancelled: its chat closed'; CHECKOUTS.kumiko.st.need = 0; }
     s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id; this.paint(); },
+  restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
   answer(aid, i, j){ const a = agent(aid); const n = a.needs[i]; if (!n) return; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0]; this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
@@ -1035,7 +1041,7 @@ K.parse = function(hash){
 };
 K.init = function(){
   const f = this.parse(location.hash);
-  Object.assign(this.state, f.state); Object.assign(this.state.tasks, f.tasks);
+  Object.assign(this.state, f.state); Object.assign(typeof TASKS_BY === 'object' ? TASKS_BY[this.state.mode] : this.state.tasks, f.tasks);
   if (f.co) { this.state.co = f.co; if (CHECKOUTS[f.co].asleep && this.state.mode === 'projects'){ this.state.view = 'wake'; this.paint(); this.wakeRun(f.co); return; } }
   if (f.scroll) { this.paint(); setTimeout(() => { const sc = document.getElementById('stream-scroll'); if (!sc) return; STREAM.pinned = false; sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); }, 400); return; }
   this.paint();
@@ -1153,7 +1159,7 @@ function tasksScope(S){
 function quickLinks(S){
   const T = TASKS_BY[S.mode]; const scope = tasksScope(S);
   const inScope = r => !r.closed && (T.all || !scope || scope.includes(r.p));
-  const n = PRS.filter(inScope).length + ISSUES.filter(inScope).length;
+  const n = S.first ? 0 : PRS.filter(inScope).length + ISSUES.filter(inScope).length;
   const nNeed = AGENTS.reduce((k,a)=>k+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
   const tasksOn = S.mode === 'planning' ? S.psec === 'tasks' : S.view === 'tasks';
   const tasksGo = S.mode === 'planning' ? `K.go({psec:'tasks'})` : `K.go({view:'tasks'})`;

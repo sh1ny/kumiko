@@ -217,7 +217,7 @@ function tasksScope(S){
 function quickLinks(S){
   const T = TASKS_BY[S.mode]; const scope = tasksScope(S);
   const inScope = r => !r.closed && (T.all || !scope || scope.includes(r.p));
-  const n = PRS.filter(inScope).length + ISSUES.filter(inScope).length;
+  const n = S.first ? 0 : PRS.filter(inScope).length + ISSUES.filter(inScope).length;
   const nNeed = AGENTS.reduce((k,a)=>k+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
   const tasksOn = S.mode === 'planning' ? S.psec === 'tasks' : S.view === 'tasks';
   const tasksGo = S.mode === 'planning' ? `K.go({psec:'tasks'})` : `K.go({view:'tasks'})`;
