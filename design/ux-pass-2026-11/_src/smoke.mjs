@@ -677,4 +677,14 @@ check('The quick links and the project, agent and plan rows are buttons, so Tab 
   return projects && agents && plans;
 });
 
+check('A folder project with no Git offers no worktree and no plan', () => {
+  boot('#co=lattice-notes'); if (K.state.co !== 'lattice-notes') throw new Error('no folder project');
+  click('lattice-notes menu', c => c.code === "event.stopPropagation();openMenu(event,'lattice-notes')");
+  const menu = added.find(n => n.id === 'menu' && !n.removed)?.innerHTML || '';
+  const noMenu = menu.includes('Keep the project awake') && !menu.includes('New git worktree') && !menu.includes('Open plan');
+  vm.runInContext("closeMenu(); K.startTask('lattice-notes', 'Tidy the notes')", ctx);
+  const opts = controls().filter(c => c.code.startsWith("startIn('lattice-notes'"));
+  return noMenu && opts.length === 1 && opts[0].code.endsWith("'')") && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
+});
+
 process.exit(failed ? 1 : 0);
