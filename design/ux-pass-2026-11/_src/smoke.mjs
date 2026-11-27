@@ -19,19 +19,19 @@ const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]
 
 // One page load per boot(), with its own stub DOM, timers and fragment.
 // Replacing the app's HTML drops whatever was typed into its fields and the focus, as a browser does.
-let doc, ctx, K, SURF, CHECKOUTS, PERM, agent, appHtml, typed, sels, added, timers, later, listeners;
+let gen = 0, doc, ctx, K, SURF, CHECKOUTS, PERM, agent, appHtml, typed, sels, added, timers, later, listeners;
 const el = () => ({ innerHTML: '', dataset: {}, style: {}, className: '', textContent: '', scrollHeight: 1000, clientHeight: 300, on: {}, top: 0,
   get scrollTop() { return this.top; }, set scrollTop(v) { this.top = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight)); },
   classList: { toggle() {}, remove() {}, add() {} }, querySelector(sel) { return Object.assign(el(), { sel }); }, querySelectorAll: () => [],
   focus() { doc.activeElement = this; },
-  addEventListener(type, f) { (this.on[type] ||= []).push(f); }, dispatchEvent(e) { (this.on[e.type] || []).forEach(f => f(e)); }, scrollTo() {}, appendChild() {}, remove() { this.removed = true; },
+  addEventListener(type, f) { (this.on[type] ||= []).push(f); }, dispatchEvent(e) { (this.on[e.type] || []).forEach(f => f(e)); }, scrollTo(o) { this.scrolledTo = o?.top; }, appendChild() {}, remove() { this.removed = true; },
   insertAdjacentHTML(_, h) { this.innerHTML += h; }, getBoundingClientRect: () => ({ right: 0, top: 0, left: 0, bottom: 0 }) });
 // The page sees a clock that never advances, so nothing may depend on two calls returning different times.
 class FrozenDate extends Date { constructor(...a) { super(...(a.length ? a : [0])); } static now() { return 0; } }
 function boot(hash) {
   appHtml = ''; typed = {}; sels = {}; added = []; timers = []; later = []; listeners = {};
   const app = el();
-  Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; for (const k in typed) delete typed[k]; for (const k in sels) delete sels[k]; document.activeElement = null; els.delete('stream-scroll'); } });
+  Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; gen++; for (const k in typed) delete typed[k]; for (const k in sels) delete sels[k]; document.activeElement = null; els.delete('stream-scroll'); } });
   const els = new Map([['app', app]]);
   const document = {
     getElementById: id => { if (id === 'stream-scroll' && !appHtml.includes('id="stream-scroll"')) return null;
@@ -44,7 +44,7 @@ function boot(hash) {
     // A tool card found by its data-tool: toggling its class rewrites the rendered HTML, as the browser's live DOM would.
     querySelector: sel => { const m = sel.match(/^\[data-tool="([^"]+)"\]$/); if (!m || !appHtml.includes(`data-tool="${m[1]}"`)) return null;
       return { classList: { toggle(c, on) { appHtml = appHtml.replace(new RegExp(`class="tool(?: ${c})?" data-tool="${m[1]}"`), `class="tool${on ? ' ' + c : ''}" data-tool="${m[1]}"`); } } }; },
-    querySelectorAll: sel => sel === '[onclick]' ? controls().map(c => ({ getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
+    querySelectorAll: sel => sel === '[onclick]' ? controls().map(c => ({ g: gen, get isConnected() { return gen === this.g; }, getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
         focus() { document.activeElement = this; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
       [...appHtml.matchAll(/<(textarea|input) data-draft="([^"]*)"(?: value="([^"]*)")?/g)]
         .filter(m => sel === '[data-draft]' || m[1] === 'textarea').map(m => ({ dataset: { draft: decode(m[2]) },
@@ -215,7 +215,7 @@ check('Needs you can deny a permission in place, offering only OMP\'s one-shot c
   return offers && PERM.review === 'Denied' && !CHECKOUTS.kumiko.st.need && K.state.mode === 'agents';
 });
 check('Keep here does not post', () => {
-  click('Keep here', c => c.text === 'Keep here' && c.code.startsWith("K.answer('mori'"));
+  click('Keep here', c => c.text === 'Keep here' && c.code.startsWith("K.answer('mori',"));
   return !/Posting/.test(agent('mori').working) && agent('mori').state !== 'run';
 });
 check('The bell opens Needs you from Tasks in Agents mode', () => {
@@ -476,9 +476,10 @@ check('Any scroll up by the reader pauses following, and Jump\'s smooth scroll d
   scrollTo(sc, 700); const following = vm.runInContext('STREAM.pinned', ctx);
   scrollTo(sc, 690); const paused = !vm.runInContext('STREAM.pinned', ctx);
   scrollTo(sc, 200); click('Jump to latest', c => c.code.startsWith('streamJump('));
+  const asked = ctx.document.getElementById('stream-scroll').scrolledTo >= sc.scrollHeight - sc.clientHeight;
   scrollTo(sc, 450); const midway = vm.runInContext('STREAM.pinned', ctx);
   scrollTo(sc, 700); const landed = vm.runInContext('STREAM.pinned && !STREAM.jumping', ctx);
-  return following && paused && midway && landed;
+  return following && paused && asked && midway && landed;
 });
 check('An open tool card stays open after a repaint, so a restored offset is the same text', () => {
   boot('#co=kumiko-stream');
@@ -561,7 +562,7 @@ check('A background wake keeps the caret and selection in the Tasks query', () =
 
 check('Answering a request clears it from its plan only', () => {
   boot('#co=kumiko'); click('Agents mode', modeBtn('agents'));
-  vm.runInContext("K.answer('tobi', 0, 0)", ctx);
+  click('Tobi', c => c.code.includes("agent:'tobi'")); click('Close as duplicate', c => c.code.startsWith("K.answer('tobi',") && c.text.startsWith('Close'));
   const plan = id => { K.go({mode: 'planning', plan: id, psec: 'overview'}); return (html().match(/Needs you<\/dt><dd[^>]*>([^<]*)</) || [])[1]; };
   return plan('blackgrid') === 'Nothing' && plan('mythspine') === '1 question' && plan('kumiko') === '1 permission, 1 review';
 });
@@ -577,7 +578,14 @@ check('A milestone page lists only its own changes', () => {
   boot('#co=kumiko'); click('Planning mode', modeBtn('planning'));
   const ms = k => { K.go({plan: 'blackgrid', psec: 'milestone', pms: k}); const h = html(); return h.slice(h.indexOf('<div class="plan">')); };
   const m2 = ms('M2'), m3 = ms('M3');
-  return m2.includes('floor-deck-rail') && !m2.includes('rename-before-website') && m3.includes('rename-before-website') && !m3.includes('floor-deck-rail');
+  return m2.includes('floor-deck-rail') && !m2.includes('rename-before-website') && !m2.includes('floor-selector-redesign') && m3.includes('rename-before-website') && m3.includes('landing-page') && !m3.includes('floor-deck-rail')
+    && ms('M1').includes('floor-selector-redesign');
+});
+check('A change with no milestone is on no milestone page', () => {
+  boot('#co=kumiko'); click('Planning mode', modeBtn('planning'));
+  vm.runInContext("PLANS.blackgrid.changes.push({n:'unassigned-change', st:'Proposed', tasks:[0,0], agent:'-', pr:'-'})", ctx);
+  const page = k => { K.go({plan: 'blackgrid', psec: k ? 'milestone' : 'overview', pms: k || 'M2'}); const h = html(); return h.slice(h.indexOf('<div class="plan">')); };
+  return ['M1', 'M2', 'M3'].every(k => !page(k).includes('unassigned-change')) && !page().includes('unassigned-change');
 });
 check('The Start dialog takes focus, makes the page inert and gives focus back on Escape', () => {
   boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
@@ -588,11 +596,39 @@ check('The Start dialog takes focus, makes the page inert and gives focus back o
   key('Escape');
   return modal && !ctx.document.getElementById('dlg') && app.inert === false && ctx.document.activeElement === start && K.state.view === 'tasks';
 });
-check('The strong border meets 3:1 against the base, raised and sunken surfaces', () => {
+check('The strong border meets 3:1 against the base, raised, sunken and selected surfaces', () => {
   const tok = n => (page.match(new RegExp(`--${n}:#([0-9A-Fa-f]{6})`)) || [])[1];
   const lum = h => { const c = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-  return ['surface-base', 'surface-raised', 'surface-sunken'].every(s => ratio(tok('border-strong'), tok(s)) >= 3);
+  return ['surface-base', 'surface-raised', 'surface-sunken', 'surface-selected'].every(s => ratio(tok('border-strong'), tok(s)) >= 3);
+});
+
+check('Answering a request never moves focus to another request, and a retired answer does nothing', () => {
+  boot('#co=kumiko'); click('Agents mode', modeBtn('agents')); click('Tobi', c => c.code.includes("agent:'tobi'"));
+  const first = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').startsWith("K.answer('tobi',"));
+  if (!first) throw new Error('no answer button'); const code = first.getAttribute('onclick');
+  first.focus(); vm.runInContext(code, ctx);
+  const left = agent('tobi').needs.length, focus = ctx.document.activeElement?.getAttribute?.('onclick') || '';
+  vm.runInContext(code, ctx);
+  return left === 1 && !focus.startsWith("K.answer(") && agent('tobi').needs.length === 1;
+});
+check('Starting in the main checkout shows an agent working', () => {
+  boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
+  click('Start on #57', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Rename workspaces"));
+  click('Main checkout', c => c.code.startsWith("startIn('kumiko'") && c.code.endsWith("'')"));
+  return K.state.co === 'kumiko' && CHECKOUTS.kumiko.st.run >= 1 && html().includes('1 agent working');
+});
+check('A wake that repaints behind the Start dialog still gives focus back to Start', () => {
+  boot('#co=kumiko'); CHECKOUTS.mythspine.asleep = '3 h'; click('mythspine row', row('mythspine'));
+  click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
+  const find = () => ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').includes("K.startTask('mythspine','Board view"));
+  const start = find(); if (!start) throw new Error('no Start on #131'); const code = start.getAttribute('onclick');
+  start.focus(); vm.runInContext(code, ctx);
+  K.note('<b>Woke.</b>'); const toast = ctx.document.getElementById('note').inert === true;
+  tick(); if (CHECKOUTS.mythspine.asleep) throw new Error('mythspine did not wake');
+  const replaced = !start.isConnected; key('Escape');
+  const now = ctx.document.activeElement;
+  return toast && replaced && now !== start && now?.isConnected && now.getAttribute('onclick') === code && ctx.document.getElementById('note').inert === false;
 });
 
 process.exit(failed ? 1 : 0);

@@ -20,7 +20,7 @@
   --surface-attention:#221B12;
   --surface-terminal:#0F0D0A;
   --border-subtle:#2E2820;
-  --border-strong:#74675A; /* 3:1 or more against surface.base, .raised and .sunken (D61) */
+  --border-strong:#7D705F; /* 3:1 or more against surface.base, .raised, .sunken and .selected (D61) */
   --text-primary:#EDE6DA;
   --text-secondary:#CFC6B8;
   --text-muted:#A89F90;
@@ -440,6 +440,9 @@ const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
 const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-wt\\' + c.label : p.path; };
 const coTitle = co => { const c = CHECKOUTS[co]; return c.project ? (c.wt ? `${c.project} › ${c.label}` : c.project) : c.label; };
 
+// Each open request keeps one id for its lifetime, so an answer never lands on the request that moved into its place.
+let NEED_SEQ = 0;
+const needId = (a, n) => n.id ||= `${a.id}-${++NEED_SEQ}`;
 const AGENTS = [
   {id:'mori', name:'Mori', ch:'森', role:'Personal assistant', runtime:'Claude Code · opus', state:'need',
    working:'Reviewing PR #53 (workspace Git panel) in kumiko', since:'14m',
@@ -511,31 +514,31 @@ const PLANS = {
       {k:'M6', n:'Distribution and operations', st:'later', pct:0, when:'Later'},
     ],
     changes:[
-      {n:'codex-app-server-session', st:'Archived', tasks:[18,18], agent:'Codex', pr:'#38'},
-      {n:'omp-rpc-transport', st:'Archived', tasks:[14,14], agent:'OMP', pr:'#42'},
-      {n:'omp-rpc-permissions-and-tools', st:'Archived', tasks:[16,16], agent:'OMP', pr:'#46'},
-      {n:'omp-rpc-history-and-children', st:'Archived', tasks:[12,12], agent:'Claude Code', pr:'#50'},
-      {n:'omp-rpc-qualification', st:'In progress', tasks:[11,14], agent:'Codex', pr:'#51'},
-      {n:'stream-batching', st:'In progress', tasks:[3,9], agent:'Claude Code', pr:'-'},
-      {n:'workspace-git-and-session-history', st:'In progress', tasks:[6,15], agent:'Codex', pr:'#53'},
-      {n:'files-and-source-editor', st:'Proposed', tasks:[0,0], agent:'-', pr:'-'},
-      {n:'quick-open-and-review-to-chat', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
+      {n:'codex-app-server-session', ms:'M2', st:'Archived', tasks:[18,18], agent:'Codex', pr:'#38'},
+      {n:'omp-rpc-transport', ms:'M2', st:'Archived', tasks:[14,14], agent:'OMP', pr:'#42'},
+      {n:'omp-rpc-permissions-and-tools', ms:'M2', st:'Archived', tasks:[16,16], agent:'OMP', pr:'#46'},
+      {n:'omp-rpc-history-and-children', ms:'M2', st:'Archived', tasks:[12,12], agent:'Claude Code', pr:'#50'},
+      {n:'omp-rpc-qualification', ms:'M2', st:'In progress', tasks:[11,14], agent:'Codex', pr:'#51'},
+      {n:'stream-batching', ms:'M2', st:'In progress', tasks:[3,9], agent:'Claude Code', pr:'-'},
+      {n:'workspace-git-and-session-history', ms:'M2', st:'In progress', tasks:[6,15], agent:'Codex', pr:'#53'},
+      {n:'files-and-source-editor', ms:'M2', st:'Proposed', tasks:[0,0], agent:'-', pr:'-'},
+      {n:'quick-open-and-review-to-chat', ms:'M2', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
     ]},
   blackgrid:{name:'Blackgrid', repos:['blackgrid'], cycle:'Cycle 6 · 24 Nov – 7 Dec',
     ms:[{k:'M1',n:'Levels and floors',st:'done',pct:100,when:'Closed 2 Nov'},{k:'M2',n:'Floor deck rail',st:'now',pct:80,when:'Now'},{k:'M3',n:'Public website',st:'next',pct:0,when:'Next'}],
-    changes:[{n:'floor-selector-redesign',st:'Archived',tasks:[9,9],agent:'Claude Code',pr:'#140'},{n:'floor-deck-rail',st:'In review',tasks:[12,12],agent:'Codex',pr:'#148'},{n:'rename-before-website',ms:'M3',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
+    changes:[{n:'floor-selector-redesign',ms:'M1',st:'Archived',tasks:[9,9],agent:'Claude Code',pr:'#140'},{n:'floor-deck-rail',ms:'M2',st:'In review',tasks:[12,12],agent:'Codex',pr:'#148'},{n:'rename-before-website',ms:'M3',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
   correlia:{name:'Correlia', repos:['correlia'], cycle:'Cycle 9 · 24 Nov – 7 Dec',
     ms:[{k:'M1',n:'Rule simulator',st:'done',pct:100,when:'Closed 20 Nov'},{k:'M2',n:'Pipeline hardening',st:'now',pct:65,when:'Now'},{k:'M3',n:'Classification',st:'next',pct:0,when:'Next'}],
-    changes:[{n:'dead-letter-replay',st:'In review',tasks:[10,10],agent:'Codex',pr:'#88'},{n:'retention-window',st:'Proposed',tasks:[0,6],agent:'-',pr:'-'}]},
+    changes:[{n:'dead-letter-replay',ms:'M2',st:'In review',tasks:[10,10],agent:'Codex',pr:'#88'},{n:'retention-window',ms:'M2',st:'Proposed',tasks:[0,6],agent:'-',pr:'-'}]},
   kaname:{name:'Kaname', repos:['kaname'], cycle:'No active cycle',
     ms:[{k:'M3',n:'Accounts',st:'now',pct:30,when:'Now'},{k:'M4',n:'Guild tools',st:'later',pct:0,when:'Later'}],
-    changes:[{n:'member-accounts',st:'In review',tasks:[8,8],agent:'Claude Code',pr:'#31'}]},
+    changes:[{n:'member-accounts',ms:'M3',st:'In review',tasks:[8,8],agent:'Claude Code',pr:'#31'}]},
   mythspine:{name:'Mythspine', repos:['mythspine'], cycle:'Cycle 4 · paused',
     ms:[{k:'M5',n:'Messages with undo',st:'done',pct:100,when:'Closed 21 Nov'},{k:'M6',n:'Releases',st:'now',pct:20,when:'Now'}],
-    changes:[{n:'add-ci-and-releases',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'}]},
+    changes:[{n:'add-ci-and-releases',ms:'M6',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'}]},
   release:{name:'Release ops', repos:['kumiko','blackgrid','mythspine'], cycle:'Cycle 2 · 24 Nov – 7 Dec', cross:true,
     ms:[{k:'R1',n:'Signed Windows builds',st:'now',pct:40,when:'Now'},{k:'R2',n:'Shared release notes',st:'next',pct:0,when:'Next'}],
-    changes:[{n:'kumiko: windows-signing',st:'In progress',tasks:[3,7],agent:'Codex',pr:'-'},{n:'mythspine: add-ci-and-releases',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'},{n:'blackgrid: release-workflow',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
+    changes:[{n:'kumiko: windows-signing',ms:'R1',st:'In progress',tasks:[3,7],agent:'Codex',pr:'-'},{n:'mythspine: add-ci-and-releases',ms:'R1',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'},{n:'blackgrid: release-workflow',ms:'R2',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
 };
 
 /* ---------- per-checkout surfaces: each has its own tabs, active tab and splits ---------- */
@@ -931,7 +934,7 @@ function actBtn(r){
 
 /* ---------- agents ---------- */
 function agentStateChip(a){ return a.state==='need' ? `<span class="chip acc">Needs you · ${a.needs.length}</span>` : a.state==='run' ? `<span class="chip acc"><span class="dot run" style="width:6px;height:6px"></span> Working</span>` : `<span class="chip">Idle</span>`; }
-function needBlock(a){ return a.needs.map((n,i) => `<div class="need"><div class="q">${esc(n.q)}</div><div class="row">${n.a.map((b,j) => `<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i},${j})">${esc(b)}</button>`).join('')}<span class="grow"></span><span class="muted" style="font-size:11px">${a.since} ago</span></div></div>`).join(''); }
+function needBlock(a){ return a.needs.map(n => `<div class="need"><div class="q">${esc(n.q)}</div><div class="row">${n.a.map((b,j) => `<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}','${needId(a, n)}',${j})">${esc(b)}</button>`).join('')}<span class="grow"></span><span class="muted" style="font-size:11px">${a.since} ago</span></div></div>`).join(''); }
 function permRows(a){
   const lv = v => `<span class="lvl"><span class="al ${v==='al'?'on':''}">Allow</span><span class="as ${v==='as'?'on':''}">Ask</span><span class="no ${v==='no'?'on':''}">Never</span></span>`;
   return `<div class="perm-grid">${a.may.map(m => `<div class="pr"><span>${esc(m[0])}</span>${lv(m[1])}</div>`).join('')}</div>`;
@@ -967,7 +970,7 @@ function planView(pid, sec, opts={}){
   let b = '';
   const roadmap = `<div class="road" style="grid-template-columns:repeat(${Math.max(P.ms.length,3)},minmax(170px,1fr))">${P.ms.map(m => `<div class="ms ${m.st==='now'?'now':''}" onclick="K.go({psec:'milestone',pms:'${m.k}'})"><div class="row"><span class="k">${m.k}</span><span class="grow"></span><span class="chip ${m.st==='done'?'ok':m.st==='now'?'acc':''}">${m.when}</span></div><div class="n">${esc(m.n)}</div><div class="bar ${m.st==='done'?'ok':''}"><i style="width:${m.pct}%"></i></div></div>`).join('')}</div>`;
   const nowK = P.ms.find(m => m.st === 'now')?.k;
-  const msChanges = k => P.changes.filter(c => (c.ms || nowK) === k);
+  const msChanges = k => P.changes.filter(c => c.ms === k);
   const changeList = list => `<div class="clist">${list.map((c,i) => { const pct = c.tasks[1] ? Math.round(c.tasks[0]/c.tasks[1]*100) : 0; return `<div class="crow"><span class="num">${i+1}</span><span class="cn">${esc(c.n)}</span><span class="chip ${c.st==='Archived'?'ok':c.st.startsWith('In')?'acc':''}">${c.st}</span><span class="row"><span class="bar" style="width:70px"><i style="width:${pct}%"></i></span><span class="muted mono" style="font-size:11px">${c.tasks[0]}/${c.tasks[1]} tasks</span></span><span class="muted">${esc(c.agent)}</span><span class="muted mono">${c.pr}</span></div>`; }).join('')}</div>`;
   const changes = changeList(P.changes);
   const pIssues = ISSUES.filter(i => P.repos.includes(i.p));
@@ -1000,6 +1003,11 @@ function timeline(P){
 const DRAFTS = {}; // composer and query text by field, kept across repaints
 let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
 const WAKE = {}; // wake progress by checkout, for pages that wake several at once
+// A control's identity across a repaint: its data-fk, otherwise its handler and text.
+const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
+const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
+  const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
+  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus(); };
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
@@ -1011,15 +1019,13 @@ const K = {
     const focused = document.activeElement?.dataset?.draft;
     const a0 = document.activeElement;
     const caret = focused && a0.selectionStart != null ? [a0.selectionStart, a0.selectionEnd, a0.selectionDirection] : null;
-    const ae = focused || !a0 ? null : a0.dataset?.fk ? {fk: a0.dataset.fk} : a0.getAttribute?.('onclick') ? {code: a0.getAttribute('onclick'), text: a0.textContent} : null;
+    const ae = focused ? null : focusKey(a0);
     const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus(); if (caret) t.setSelectionRange(...caret); } });
     streamMount();
     const sc1 = !STREAM.pinned && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; }
-    if (ae){ const all = [...document.querySelectorAll('[onclick]')];
-      const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
-      (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus(); }
+    refocus(ae);
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
@@ -1031,7 +1037,7 @@ const K = {
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
-  answer(aid, i, j){ const a = agent(aid); const n = a.needs[i]; if (!n) return; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0]; this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
+  answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0]; this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
   tasks(p){ Object.assign(this.state.tasks, p); this.paint(); },
   select(co){
     const c = CHECKOUTS[co];
@@ -1050,7 +1056,7 @@ const K = {
     this.go({co, view:'surface', mode:'projects'});
     this.note(`<b>Started.</b> A new chat tab opened in ${esc(p)}. In the product, Start also offers a fresh worktree.`);
   },
-  note(html){ let n = document.getElementById('note'); if (!n){ n = document.createElement('div'); n.id='note'; n.className='note'; document.body.appendChild(n); } n.innerHTML = `<button class="close" onclick="this.parentNode.remove()">${ic('x','s')}</button>${html}`; clearTimeout(this._nt); this._nt = setTimeout(() => n.remove(), 5200); },
+  note(html){ let n = document.getElementById('note'); if (!n){ n = document.createElement('div'); n.id='note'; n.className='note'; document.body.appendChild(n); } n.inert = !!document.getElementById('dlg'); n.innerHTML = `<button class="close" onclick="this.parentNode.remove()">${ic('x','s')}</button>${html}`; clearTimeout(this._nt); this._nt = setTimeout(() => n.remove(), 5200); },
 };
 // Fields a deep link may set, each with the values it accepts; anything else in the fragment is ignored.
 const oneOf = list => v => list.includes(v) ? v : undefined;
@@ -1093,7 +1099,7 @@ PROJECTS.splice(2, 0, {id:'blackgrid-site', name:'blackgrid-site', path:'F:\\Dev
 CHECKOUTS['blackgrid-site'] = {project:'blackgrid-site', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok'}, last:'5d'};
 SURF['blackgrid-site'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh@blackgrid-site'}]}]};
 PLANS.blackgrid.repos.push('blackgrid-site');
-PLANS.blackgrid.changes.push({n:'blackgrid-site: landing-page', st:'Proposed', tasks:[0,5], agent:'-', pr:'-'});
+PLANS.blackgrid.changes.push({n:'blackgrid-site: landing-page', ms:'M3', st:'Proposed', tasks:[0,5], agent:'-', pr:'-'});
 ISSUES.push({n:7, p:'blackgrid-site', t:'Landing page shows the floor deck rail', lab:['M3'], who:'-', state:'Todo', up:'1 d', act:'Start'});
 PRS.push({n:9, p:'blackgrid-site', t:'Site scaffold and deploy preview', br:'feat/site-scaffold', by:'KintsugiBot', checks:['ok','3 of 3 passed'], merge:'Ready', up:'1 d', act:'Start'});
 // Personal entry dropped. Proposed home for terminals and notes outside any project: a plain Scratch folder.
@@ -1147,19 +1153,20 @@ K.keepAwake = function(co){
 K.startTask = function(p, title){
   closeDlg();
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '');
-  dlgOpener = document.activeElement;
+  dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener);
   const d = document.createElement('div'); d.className = 'dlg-wrap'; d.id = 'dlg'; d.onclick = e => { if (e.target === d) closeDlg(); };
   d.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h3 id="dlg-t">Start: ${esc(title)}</h3><div class="muted">Kumiko opens an agent chat for this item in ${esc(p)}. Where should it work?</div>
     <button class="opt" onclick="startIn('${p}','${esc(title).replace(/'/g,'')}','${slug}')">${ic('branch')}<span><b>New worktree</b><span class="mono muted" style="font-size:11.5px">feat/${slug}</span></span></button>
     <button class="opt" onclick="startIn('${p}','${esc(title).replace(/'/g,'')}','')">${ic('folder')}<span><b>Main checkout</b><span class="muted" style="font-size:11.5px">Work on ${esc(CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].branch)} in ${esc(p)}</span></span></button>
     <div class="row" style="margin-top:12px"><span class="muted" style="font-size:11.5px">Asked every time.</span><span class="grow"></span><button class="btn sm" onclick="closeDlg()">Cancel</button></div></div>`;
   document.body.appendChild(d);
-  document.getElementById('app').inert = true; d.querySelector('.opt')?.focus();
+  document.getElementById('app').inert = true; const nt = document.getElementById('note'); if (nt) nt.inert = true; d.querySelector('.opt')?.focus();
 };
 // The Start dialog's opener, so closing the dialog gives focus back to it.
-let dlgOpener = null;
-function closeDlg(){ const d = document.getElementById('dlg'); if (!d) return; d.remove(); document.getElementById('app').inert = false;
-  const o = dlgOpener; dlgOpener = null; if (o && o.isConnected !== false) o.focus?.(); }
+// If a repaint replaced the opener while the dialog was open, focus goes to the control that took its place.
+let dlgOpener = null, dlgKey = null;
+function closeDlg(){ const d = document.getElementById('dlg'); if (!d) return; d.remove(); document.getElementById('app').inert = false; const nt = document.getElementById('note'); if (nt) nt.inert = false;
+  const o = dlgOpener, k = dlgKey; dlgOpener = dlgKey = null; if (o && o.isConnected !== false) o.focus?.(); else refocus(k); }
 function startIn(p, title, slug){
   closeDlg();
   const pr = PROJECTS.find(x => x.id === p); let co = pr.checkouts[0];
@@ -1169,7 +1176,7 @@ function startIn(p, title, slug){
     if (n > 1) slug = `${slug}-${n}`;
     { TREES[co] = (TREES[pr.checkouts[0]] || []).slice(); CHECKOUTS[co] = {project:p, label:slug, branch:'feat/' + slug, wt:true, st:{run:1,need:0,dirty:0,ahead:0,checks:'none'}, last:'now'}; pr.checkouts.push(co); SURF[co] = {active:'t1', tabs:[]}; }
   }
-  delete CHECKOUTS[co].asleep;
+  delete CHECKOUTS[co].asleep; CHECKOUTS[co].st.run = Math.max(CHECKOUTS[co].st.run || 0, 1);
   const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
   const item = PRS.concat(ISSUES).find(r => r.p === p && esc(r.t).replace(/'/g,'') === title);
   if (item){ item.act = 'Resume'; item.co = co; item.tab = id; }
@@ -1275,7 +1282,7 @@ function leftPane(S){
 function projectHead(co){
   const c = CHECKOUTS[co], s = c.st;
   if (!c.project) return `<div class="phead"><span class="ttl">Scratch</span><span class="sep"></span><span class="mono muted">C:\\Users\\you\\Kumiko\\scratch</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted row" title="Never sleeps while a terminal is busy; idle shells end">${ic('moon','s')} Sleeps after 30 min hidden</span></div>`;
-  const runN = SURF[co].tabs.filter(t => t.status==='Running'||t.status==='Streaming').length || s.run;
+  const runN = SURF[co].tabs.filter(t => t.status==='Starting'||t.status==='Running'||t.status==='Streaming').length || s.run;
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip" title="Commits to push">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
     ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
@@ -1306,7 +1313,7 @@ function needsYou(S){
   } else {
     const items = [];
     if (CHECKOUTS.kumiko.st.need) items.push(`<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">OMP wants to edit a file in kumiko</div><div class="muted">Chat "Review PR #51 fix" · packages/host/test/it/terminal_close_test.dart (+9 −14)</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow once</button><button class="btn sm" onclick="K.perm('review','Denied')">Deny</button><button class="btn quiet sm" onclick="K.openChat('kumiko','t1')">Open chat</button></div></div>`);
-    AGENTS.forEach(a => a.needs.forEach((n,i) => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i},${j})">${esc(b)}</button>`).join('')}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}'})">Open chat</button></div></div>`)));
+    AGENTS.forEach(a => a.needs.forEach(n => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}','${needId(a, n)}',${j})">${esc(b)}</button>`).join('')}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}'})">Open chat</button></div></div>`)));
     body = `${items.join('') || '<div class="empty">Nothing waits for you.</div>'}
       <h2 class="h">${ic('agents')} What the crew is doing</h2><div class="agrid">${AGENTS.map(a=>`<div class="acard" onclick="K.go({agent:'${a.id}'})"><div class="row"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="muted" style="font-size:11.5px">${a.role}</span><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:8px">${esc(a.working)}</div></div>`).join('')}</div>`;
   }
@@ -1330,7 +1337,7 @@ function centre(S){
 }
 function scratchPanel(S){
   return `<div class="rp-plain"><div class="sect" style="padding-left:0">Files</div><div class="tree">${(S.first ? [] : ['scratch.md','todo-lattice.md','ultrawide-notes.md']).map(f=>`<div style="padding-left:6px">${ic('doc','s muted')}<span>${f}</span></div>`).join('') || '<div class="muted" style="padding-left:6px">No notes yet</div>'}</div>
-    <div class="muted" style="margin-top:16px;font-size:12px">Scratch holds terminals and notes that belong to no project. It has no Git, no plan and no Tasks, and sleeps by the same rules. Agent chats outside a project live in Agents mode.</div></div>`;
+    <div class="muted" style="margin-top:16px;font-size:12px">Scratch holds terminals and notes that belong to no project. It has no Git, no plan and no project Tasks; its Tasks link opens Tasks for all projects. It sleeps by the same rules. Agent chats outside a project live in Agents mode.</div></div>`;
 }
 function rightCol(S){
   if (S.mode === 'agents') return S.agent && S.view !== 'tasks' ? `<div class="right"><div class="rp-plain">${agentProfile(agent(S.agent))}</div></div>` : '';

@@ -20,7 +20,7 @@
   --surface-attention:#221B12;
   --surface-terminal:#0F0D0A;
   --border-subtle:#2E2820;
-  --border-strong:#74675A; /* 3:1 or more against surface.base, .raised and .sunken (D61) */
+  --border-strong:#7D705F; /* 3:1 or more against surface.base, .raised, .sunken and .selected (D61) */
   --text-primary:#EDE6DA;
   --text-secondary:#CFC6B8;
   --text-muted:#A89F90;
@@ -384,6 +384,9 @@ const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
 const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-wt\\' + c.label : p.path; };
 const coTitle = co => { const c = CHECKOUTS[co]; return c.project ? (c.wt ? `${c.project} › ${c.label}` : c.project) : c.label; };
 
+// Each open request keeps one id for its lifetime, so an answer never lands on the request that moved into its place.
+let NEED_SEQ = 0;
+const needId = (a, n) => n.id ||= `${a.id}-${++NEED_SEQ}`;
 const AGENTS = [
   {id:'mori', name:'Mori', ch:'森', role:'Personal assistant', runtime:'Claude Code · opus', state:'need',
    working:'Reviewing PR #53 (workspace Git panel) in kumiko', since:'14m',
@@ -455,31 +458,31 @@ const PLANS = {
       {k:'M6', n:'Distribution and operations', st:'later', pct:0, when:'Later'},
     ],
     changes:[
-      {n:'codex-app-server-session', st:'Archived', tasks:[18,18], agent:'Codex', pr:'#38'},
-      {n:'omp-rpc-transport', st:'Archived', tasks:[14,14], agent:'OMP', pr:'#42'},
-      {n:'omp-rpc-permissions-and-tools', st:'Archived', tasks:[16,16], agent:'OMP', pr:'#46'},
-      {n:'omp-rpc-history-and-children', st:'Archived', tasks:[12,12], agent:'Claude Code', pr:'#50'},
-      {n:'omp-rpc-qualification', st:'In progress', tasks:[11,14], agent:'Codex', pr:'#51'},
-      {n:'stream-batching', st:'In progress', tasks:[3,9], agent:'Claude Code', pr:'-'},
-      {n:'workspace-git-and-session-history', st:'In progress', tasks:[6,15], agent:'Codex', pr:'#53'},
-      {n:'files-and-source-editor', st:'Proposed', tasks:[0,0], agent:'-', pr:'-'},
-      {n:'quick-open-and-review-to-chat', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
+      {n:'codex-app-server-session', ms:'M2', st:'Archived', tasks:[18,18], agent:'Codex', pr:'#38'},
+      {n:'omp-rpc-transport', ms:'M2', st:'Archived', tasks:[14,14], agent:'OMP', pr:'#42'},
+      {n:'omp-rpc-permissions-and-tools', ms:'M2', st:'Archived', tasks:[16,16], agent:'OMP', pr:'#46'},
+      {n:'omp-rpc-history-and-children', ms:'M2', st:'Archived', tasks:[12,12], agent:'Claude Code', pr:'#50'},
+      {n:'omp-rpc-qualification', ms:'M2', st:'In progress', tasks:[11,14], agent:'Codex', pr:'#51'},
+      {n:'stream-batching', ms:'M2', st:'In progress', tasks:[3,9], agent:'Claude Code', pr:'-'},
+      {n:'workspace-git-and-session-history', ms:'M2', st:'In progress', tasks:[6,15], agent:'Codex', pr:'#53'},
+      {n:'files-and-source-editor', ms:'M2', st:'Proposed', tasks:[0,0], agent:'-', pr:'-'},
+      {n:'quick-open-and-review-to-chat', ms:'M2', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
     ]},
   blackgrid:{name:'Blackgrid', repos:['blackgrid'], cycle:'Cycle 6 · 24 Nov – 7 Dec',
     ms:[{k:'M1',n:'Levels and floors',st:'done',pct:100,when:'Closed 2 Nov'},{k:'M2',n:'Floor deck rail',st:'now',pct:80,when:'Now'},{k:'M3',n:'Public website',st:'next',pct:0,when:'Next'}],
-    changes:[{n:'floor-selector-redesign',st:'Archived',tasks:[9,9],agent:'Claude Code',pr:'#140'},{n:'floor-deck-rail',st:'In review',tasks:[12,12],agent:'Codex',pr:'#148'},{n:'rename-before-website',ms:'M3',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
+    changes:[{n:'floor-selector-redesign',ms:'M1',st:'Archived',tasks:[9,9],agent:'Claude Code',pr:'#140'},{n:'floor-deck-rail',ms:'M2',st:'In review',tasks:[12,12],agent:'Codex',pr:'#148'},{n:'rename-before-website',ms:'M3',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
   correlia:{name:'Correlia', repos:['correlia'], cycle:'Cycle 9 · 24 Nov – 7 Dec',
     ms:[{k:'M1',n:'Rule simulator',st:'done',pct:100,when:'Closed 20 Nov'},{k:'M2',n:'Pipeline hardening',st:'now',pct:65,when:'Now'},{k:'M3',n:'Classification',st:'next',pct:0,when:'Next'}],
-    changes:[{n:'dead-letter-replay',st:'In review',tasks:[10,10],agent:'Codex',pr:'#88'},{n:'retention-window',st:'Proposed',tasks:[0,6],agent:'-',pr:'-'}]},
+    changes:[{n:'dead-letter-replay',ms:'M2',st:'In review',tasks:[10,10],agent:'Codex',pr:'#88'},{n:'retention-window',ms:'M2',st:'Proposed',tasks:[0,6],agent:'-',pr:'-'}]},
   kaname:{name:'Kaname', repos:['kaname'], cycle:'No active cycle',
     ms:[{k:'M3',n:'Accounts',st:'now',pct:30,when:'Now'},{k:'M4',n:'Guild tools',st:'later',pct:0,when:'Later'}],
-    changes:[{n:'member-accounts',st:'In review',tasks:[8,8],agent:'Claude Code',pr:'#31'}]},
+    changes:[{n:'member-accounts',ms:'M3',st:'In review',tasks:[8,8],agent:'Claude Code',pr:'#31'}]},
   mythspine:{name:'Mythspine', repos:['mythspine'], cycle:'Cycle 4 · paused',
     ms:[{k:'M5',n:'Messages with undo',st:'done',pct:100,when:'Closed 21 Nov'},{k:'M6',n:'Releases',st:'now',pct:20,when:'Now'}],
-    changes:[{n:'add-ci-and-releases',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'}]},
+    changes:[{n:'add-ci-and-releases',ms:'M6',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'}]},
   release:{name:'Release ops', repos:['kumiko','blackgrid','mythspine'], cycle:'Cycle 2 · 24 Nov – 7 Dec', cross:true,
     ms:[{k:'R1',n:'Signed Windows builds',st:'now',pct:40,when:'Now'},{k:'R2',n:'Shared release notes',st:'next',pct:0,when:'Next'}],
-    changes:[{n:'kumiko: windows-signing',st:'In progress',tasks:[3,7],agent:'Codex',pr:'-'},{n:'mythspine: add-ci-and-releases',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'},{n:'blackgrid: release-workflow',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
+    changes:[{n:'kumiko: windows-signing',ms:'R1',st:'In progress',tasks:[3,7],agent:'Codex',pr:'-'},{n:'mythspine: add-ci-and-releases',ms:'R1',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'},{n:'blackgrid: release-workflow',ms:'R2',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
 };
 
 /* ---------- per-checkout surfaces: each has its own tabs, active tab and splits ---------- */
@@ -875,7 +878,7 @@ function actBtn(r){
 
 /* ---------- agents ---------- */
 function agentStateChip(a){ return a.state==='need' ? `<span class="chip acc">Needs you · ${a.needs.length}</span>` : a.state==='run' ? `<span class="chip acc"><span class="dot run" style="width:6px;height:6px"></span> Working</span>` : `<span class="chip">Idle</span>`; }
-function needBlock(a){ return a.needs.map((n,i) => `<div class="need"><div class="q">${esc(n.q)}</div><div class="row">${n.a.map((b,j) => `<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i},${j})">${esc(b)}</button>`).join('')}<span class="grow"></span><span class="muted" style="font-size:11px">${a.since} ago</span></div></div>`).join(''); }
+function needBlock(a){ return a.needs.map(n => `<div class="need"><div class="q">${esc(n.q)}</div><div class="row">${n.a.map((b,j) => `<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}','${needId(a, n)}',${j})">${esc(b)}</button>`).join('')}<span class="grow"></span><span class="muted" style="font-size:11px">${a.since} ago</span></div></div>`).join(''); }
 function permRows(a){
   const lv = v => `<span class="lvl"><span class="al ${v==='al'?'on':''}">Allow</span><span class="as ${v==='as'?'on':''}">Ask</span><span class="no ${v==='no'?'on':''}">Never</span></span>`;
   return `<div class="perm-grid">${a.may.map(m => `<div class="pr"><span>${esc(m[0])}</span>${lv(m[1])}</div>`).join('')}</div>`;
@@ -911,7 +914,7 @@ function planView(pid, sec, opts={}){
   let b = '';
   const roadmap = `<div class="road" style="grid-template-columns:repeat(${Math.max(P.ms.length,3)},minmax(170px,1fr))">${P.ms.map(m => `<div class="ms ${m.st==='now'?'now':''}" onclick="K.go({psec:'milestone',pms:'${m.k}'})"><div class="row"><span class="k">${m.k}</span><span class="grow"></span><span class="chip ${m.st==='done'?'ok':m.st==='now'?'acc':''}">${m.when}</span></div><div class="n">${esc(m.n)}</div><div class="bar ${m.st==='done'?'ok':''}"><i style="width:${m.pct}%"></i></div></div>`).join('')}</div>`;
   const nowK = P.ms.find(m => m.st === 'now')?.k;
-  const msChanges = k => P.changes.filter(c => (c.ms || nowK) === k);
+  const msChanges = k => P.changes.filter(c => c.ms === k);
   const changeList = list => `<div class="clist">${list.map((c,i) => { const pct = c.tasks[1] ? Math.round(c.tasks[0]/c.tasks[1]*100) : 0; return `<div class="crow"><span class="num">${i+1}</span><span class="cn">${esc(c.n)}</span><span class="chip ${c.st==='Archived'?'ok':c.st.startsWith('In')?'acc':''}">${c.st}</span><span class="row"><span class="bar" style="width:70px"><i style="width:${pct}%"></i></span><span class="muted mono" style="font-size:11px">${c.tasks[0]}/${c.tasks[1]} tasks</span></span><span class="muted">${esc(c.agent)}</span><span class="muted mono">${c.pr}</span></div>`; }).join('')}</div>`;
   const changes = changeList(P.changes);
   const pIssues = ISSUES.filter(i => P.repos.includes(i.p));
@@ -944,6 +947,11 @@ function timeline(P){
 const DRAFTS = {}; // composer and query text by field, kept across repaints
 let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
 const WAKE = {}; // wake progress by checkout, for pages that wake several at once
+// A control's identity across a repaint: its data-fk, otherwise its handler and text.
+const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
+const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
+  const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
+  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus(); };
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
@@ -955,15 +963,13 @@ const K = {
     const focused = document.activeElement?.dataset?.draft;
     const a0 = document.activeElement;
     const caret = focused && a0.selectionStart != null ? [a0.selectionStart, a0.selectionEnd, a0.selectionDirection] : null;
-    const ae = focused || !a0 ? null : a0.dataset?.fk ? {fk: a0.dataset.fk} : a0.getAttribute?.('onclick') ? {code: a0.getAttribute('onclick'), text: a0.textContent} : null;
+    const ae = focused ? null : focusKey(a0);
     const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus(); if (caret) t.setSelectionRange(...caret); } });
     streamMount();
     const sc1 = !STREAM.pinned && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; }
-    if (ae){ const all = [...document.querySelectorAll('[onclick]')];
-      const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
-      (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus(); }
+    refocus(ae);
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
@@ -975,7 +981,7 @@ const K = {
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
-  answer(aid, i, j){ const a = agent(aid); const n = a.needs[i]; if (!n) return; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0]; this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
+  answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0]; this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
   tasks(p){ Object.assign(this.state.tasks, p); this.paint(); },
   select(co){
     const c = CHECKOUTS[co];
@@ -994,7 +1000,7 @@ const K = {
     this.go({co, view:'surface', mode:'projects'});
     this.note(`<b>Started.</b> A new chat tab opened in ${esc(p)}. In the product, Start also offers a fresh worktree.`);
   },
-  note(html){ let n = document.getElementById('note'); if (!n){ n = document.createElement('div'); n.id='note'; n.className='note'; document.body.appendChild(n); } n.innerHTML = `<button class="close" onclick="this.parentNode.remove()">${ic('x','s')}</button>${html}`; clearTimeout(this._nt); this._nt = setTimeout(() => n.remove(), 5200); },
+  note(html){ let n = document.getElementById('note'); if (!n){ n = document.createElement('div'); n.id='note'; n.className='note'; document.body.appendChild(n); } n.inert = !!document.getElementById('dlg'); n.innerHTML = `<button class="close" onclick="this.parentNode.remove()">${ic('x','s')}</button>${html}`; clearTimeout(this._nt); this._nt = setTimeout(() => n.remove(), 5200); },
 };
 // Fields a deep link may set, each with the values it accepts; anything else in the fragment is ignored.
 const oneOf = list => v => list.includes(v) ? v : undefined;

@@ -117,7 +117,7 @@ PROJECTS.splice(2, 0, {id:'blackgrid-site', name:'blackgrid-site', path:'F:\\Dev
 CHECKOUTS['blackgrid-site'] = {project:'blackgrid-site', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok'}, last:'5d'};
 SURF['blackgrid-site'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh@blackgrid-site'}]}]};
 PLANS.blackgrid.repos.push('blackgrid-site');
-PLANS.blackgrid.changes.push({n:'blackgrid-site: landing-page', st:'Proposed', tasks:[0,5], agent:'-', pr:'-'});
+PLANS.blackgrid.changes.push({n:'blackgrid-site: landing-page', ms:'M3', st:'Proposed', tasks:[0,5], agent:'-', pr:'-'});
 ISSUES.push({n:7, p:'blackgrid-site', t:'Landing page shows the floor deck rail', lab:['M3'], who:'-', state:'Todo', up:'1 d', act:'Start'});
 PRS.push({n:9, p:'blackgrid-site', t:'Site scaffold and deploy preview', br:'feat/site-scaffold', by:'KintsugiBot', checks:['ok','3 of 3 passed'], merge:'Ready', up:'1 d', act:'Start'});
 // Personal entry dropped. Proposed home for terminals and notes outside any project: a plain Scratch folder.
@@ -171,19 +171,20 @@ K.keepAwake = function(co){
 K.startTask = function(p, title){
   closeDlg();
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '');
-  dlgOpener = document.activeElement;
+  dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener);
   const d = document.createElement('div'); d.className = 'dlg-wrap'; d.id = 'dlg'; d.onclick = e => { if (e.target === d) closeDlg(); };
   d.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h3 id="dlg-t">Start: ${esc(title)}</h3><div class="muted">Kumiko opens an agent chat for this item in ${esc(p)}. Where should it work?</div>
     <button class="opt" onclick="startIn('${p}','${esc(title).replace(/'/g,'')}','${slug}')">${ic('branch')}<span><b>New worktree</b><span class="mono muted" style="font-size:11.5px">feat/${slug}</span></span></button>
     <button class="opt" onclick="startIn('${p}','${esc(title).replace(/'/g,'')}','')">${ic('folder')}<span><b>Main checkout</b><span class="muted" style="font-size:11.5px">Work on ${esc(CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].branch)} in ${esc(p)}</span></span></button>
     <div class="row" style="margin-top:12px"><span class="muted" style="font-size:11.5px">Asked every time.</span><span class="grow"></span><button class="btn sm" onclick="closeDlg()">Cancel</button></div></div>`;
   document.body.appendChild(d);
-  document.getElementById('app').inert = true; d.querySelector('.opt')?.focus();
+  document.getElementById('app').inert = true; const nt = document.getElementById('note'); if (nt) nt.inert = true; d.querySelector('.opt')?.focus();
 };
 // The Start dialog's opener, so closing the dialog gives focus back to it.
-let dlgOpener = null;
-function closeDlg(){ const d = document.getElementById('dlg'); if (!d) return; d.remove(); document.getElementById('app').inert = false;
-  const o = dlgOpener; dlgOpener = null; if (o && o.isConnected !== false) o.focus?.(); }
+// If a repaint replaced the opener while the dialog was open, focus goes to the control that took its place.
+let dlgOpener = null, dlgKey = null;
+function closeDlg(){ const d = document.getElementById('dlg'); if (!d) return; d.remove(); document.getElementById('app').inert = false; const nt = document.getElementById('note'); if (nt) nt.inert = false;
+  const o = dlgOpener, k = dlgKey; dlgOpener = dlgKey = null; if (o && o.isConnected !== false) o.focus?.(); else refocus(k); }
 function startIn(p, title, slug){
   closeDlg();
   const pr = PROJECTS.find(x => x.id === p); let co = pr.checkouts[0];
@@ -193,7 +194,7 @@ function startIn(p, title, slug){
     if (n > 1) slug = `${slug}-${n}`;
     { TREES[co] = (TREES[pr.checkouts[0]] || []).slice(); CHECKOUTS[co] = {project:p, label:slug, branch:'feat/' + slug, wt:true, st:{run:1,need:0,dirty:0,ahead:0,checks:'none'}, last:'now'}; pr.checkouts.push(co); SURF[co] = {active:'t1', tabs:[]}; }
   }
-  delete CHECKOUTS[co].asleep;
+  delete CHECKOUTS[co].asleep; CHECKOUTS[co].st.run = Math.max(CHECKOUTS[co].st.run || 0, 1);
   const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
   const item = PRS.concat(ISSUES).find(r => r.p === p && esc(r.t).replace(/'/g,'') === title);
   if (item){ item.act = 'Resume'; item.co = co; item.tab = id; }
@@ -299,7 +300,7 @@ function leftPane(S){
 function projectHead(co){
   const c = CHECKOUTS[co], s = c.st;
   if (!c.project) return `<div class="phead"><span class="ttl">Scratch</span><span class="sep"></span><span class="mono muted">C:\\Users\\you\\Kumiko\\scratch</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted row" title="Never sleeps while a terminal is busy; idle shells end">${ic('moon','s')} Sleeps after 30 min hidden</span></div>`;
-  const runN = SURF[co].tabs.filter(t => t.status==='Running'||t.status==='Streaming').length || s.run;
+  const runN = SURF[co].tabs.filter(t => t.status==='Starting'||t.status==='Running'||t.status==='Streaming').length || s.run;
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip" title="Commits to push">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
     ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
@@ -330,7 +331,7 @@ function needsYou(S){
   } else {
     const items = [];
     if (CHECKOUTS.kumiko.st.need) items.push(`<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">OMP wants to edit a file in kumiko</div><div class="muted">Chat "Review PR #51 fix" · packages/host/test/it/terminal_close_test.dart (+9 −14)</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow once</button><button class="btn sm" onclick="K.perm('review','Denied')">Deny</button><button class="btn quiet sm" onclick="K.openChat('kumiko','t1')">Open chat</button></div></div>`);
-    AGENTS.forEach(a => a.needs.forEach((n,i) => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i},${j})">${esc(b)}</button>`).join('')}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}'})">Open chat</button></div></div>`)));
+    AGENTS.forEach(a => a.needs.forEach(n => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}','${needId(a, n)}',${j})">${esc(b)}</button>`).join('')}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}'})">Open chat</button></div></div>`)));
     body = `${items.join('') || '<div class="empty">Nothing waits for you.</div>'}
       <h2 class="h">${ic('agents')} What the crew is doing</h2><div class="agrid">${AGENTS.map(a=>`<div class="acard" onclick="K.go({agent:'${a.id}'})"><div class="row"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="muted" style="font-size:11.5px">${a.role}</span><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:8px">${esc(a.working)}</div></div>`).join('')}</div>`;
   }
@@ -354,7 +355,7 @@ function centre(S){
 }
 function scratchPanel(S){
   return `<div class="rp-plain"><div class="sect" style="padding-left:0">Files</div><div class="tree">${(S.first ? [] : ['scratch.md','todo-lattice.md','ultrawide-notes.md']).map(f=>`<div style="padding-left:6px">${ic('doc','s muted')}<span>${f}</span></div>`).join('') || '<div class="muted" style="padding-left:6px">No notes yet</div>'}</div>
-    <div class="muted" style="margin-top:16px;font-size:12px">Scratch holds terminals and notes that belong to no project. It has no Git, no plan and no Tasks, and sleeps by the same rules. Agent chats outside a project live in Agents mode.</div></div>`;
+    <div class="muted" style="margin-top:16px;font-size:12px">Scratch holds terminals and notes that belong to no project. It has no Git, no plan and no project Tasks; its Tasks link opens Tasks for all projects. It sleeps by the same rules. Agent chats outside a project live in Agents mode.</div></div>`;
 }
 function rightCol(S){
   if (S.mode === 'agents') return S.agent && S.view !== 'tasks' ? `<div class="right"><div class="rp-plain">${agentProfile(agent(S.agent))}</div></div>` : '';

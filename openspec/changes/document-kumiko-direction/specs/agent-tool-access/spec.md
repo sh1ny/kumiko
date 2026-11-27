@@ -7,7 +7,7 @@ Add permissioned Kumiko context and tools to existing agent setups without repla
 ## ADDED Requirements
 
 ### Requirement: Native agent setup is preserved
-Kumiko MUST preserve native credentials, model settings, personal and repository instructions, skills, MCP entries, extensions, and hooks. Kumiko session, project, workspace, and task context and explicit optional project guidance SHALL be additive rather than silently replacing native setup or requiring a universal skill or plugin manager.
+Kumiko MUST preserve native credentials, model settings, personal and repository instructions, skills, MCP entries, extensions, and hooks. Kumiko session, project, workspace, and task context and explicit optional project guidance SHALL be additive rather than silently replacing native setup or requiring a universal skill or plugin manager. Preserving saved setup is not activating it: a personal-agent session MAY leave an entry inactive to enforce D62.
 
 #### Scenario: Launch with existing native configuration
 - **WHEN** a user starts an agent with existing native settings and optional Kumiko project guidance
@@ -172,6 +172,10 @@ Kumiko MUST enforce role-appropriate operations and local/shared privacy boundar
 #### Scenario: Administrator queries another person's local work
 - **WHEN** a team administrator supplies project or workspace identifiers to a team-facing tool to request another person's private session, terminal output, local files, or layout
 - **THEN** the tool neither returns nor uploads that private material, regardless of the administrator's project access.
+
+#### Scenario: Personal agent follows its per-action permissions
+- **WHEN** a personal agent (D62, which supersedes D54's read-only discussion role described above) requests an action
+- **THEN** the host applies that action's permission, and the privacy clauses above still hold.
 
 #### Scenario: Discussion session invokes a mutation path
 - **WHEN** a discussion session requests a code, execution, or Git write through Kumiko tools or an indirect tool path
