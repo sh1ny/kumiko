@@ -440,11 +440,16 @@ Kumiko SHALL focus an already-open item rather than create another view of the s
 - **THEN** Kumiko focuses the existing session view without launching another agent or terminal process.
 
 ### Requirement: Selecting a checkout shows its own surface
-Each checkout (a project's main folder or one of its git worktrees) SHALL have its own surface: tab strip, active tab, split trees and right panel. Selecting a checkout SHALL show its surface as the user left it. Selection MUST NOT stop processes, silently retarget existing terminals or chats, or launch duplicate work. Source: D57.
+Each checkout (a project's main folder, one of its git worktrees, or a folder row for a saved folder inside a checkout) SHALL have its own surface: tab strip, active tab, split trees and right panel. A folder row is never a second worktree row (D56). Selecting a checkout SHALL show its surface as the user left it. Selection MUST NOT stop processes, silently retarget existing terminals or chats, or launch duplicate work. Source: D57.
 
 #### Scenario: Return to a checkout's work
 - **WHEN** a user selects a checkout previously used with multiple tabs and splits, after working in another project
 - **THEN** Kumiko shows that checkout's tabs, split arrangement, active tab and right panel tab as they were left.
+
+#### Scenario: A saved subfolder survives migration as a folder row
+- **WHEN** the saved workspaces before migration include a repository root and a folder inside it, each with its own tabs and session targets
+- **THEN** after migration the root is the project's main checkout and the folder is a folder row listed under it, named by its path relative to the root, each with its own tabs, panes and session targets
+- **AND** the folder row shares the root's Git state and Changes, and no worktree row is added
 
 #### Scenario: Switch away from running work
 - **WHEN** a user selects another checkout while the current one has running terminals or chats

@@ -2,42 +2,43 @@
 
 ## Metadata
 
-- **Round:** 6
-- **Prior round:** Round 5, REVISE.
+- **Round:** 7
+- **Prior round:** Round 6, REVISE.
 - **Reviewer:** Independent static review (OMP / Codex).
-- **Reviewed:** Proposal, design, tasks, `.openspec.yaml`, round 5 review, roadmap, strategy, `AGENTS.md`, direction decisions and revised parked specs, six cited ADRs, built terminal, workspace and agent contracts, terminal host and desktop source, all nine mockup sources, and relevant generated HTML. No scripts or browser checks were run. The PR #51 diff check is recorded in task 1.1 and was not independently repeated.
+- **Reviewed:** Proposal, design, tasks, `.openspec.yaml`, round 6 review, roadmap, strategy, `AGENTS.md`, direction decisions, cited ADRs, built terminal, workspace, agent and cleanup contracts, relevant host and desktop source, all nine mockup sources, and relevant generated HTML. No scripts or browser checks were run. This session had no file-write tool; the review is returned here for `openspec/changes/replan-ux-direction/review.md`.
 
 ## Findings
 
 ### Critical (blocking)
 
-**C4. Losing the host can leave sleep waiting for a result that will never arrive.** Round 5 C3 is resolved for a connected host: D58 and roadmap change 9 now distinguish all-or-none admission from per-shell settlement, keep the row at *Going to sleep* during close, and show unresolved cleanup without calling the shell ended. But D58 opens a selected surface only after the host answers, and gives no transition when the connection drops before the admission answer or during settlement. `TerminalService._runClose` sends no further outcome after disposal, and the desktop's existing `_dropLinks` path marks unconfirmed links `ended` on connection loss (`packages/host/lib/src/terminal/terminal_service.dart:756-794,852-863`; `packages/desktop/lib/src/terminal/terminal_controller.dart:192-218`). Waiting for the old host can leave the checkout inaccessible; taking the existing `ended` state as confirmation would repeat C3.
-
-Define host loss as a separate outcome in D58 and change 9. Clear the indefinite wait and let the user inspect the saved layout with a visible host-loss reason. Keep confirmed shell outcomes, leave unconfirmed ones unknown pending the existing cleanup reconciliation, and do not infer that an unanswered withdrawal succeeded. Add deterministic cases for loss before the admission answer and loss after one of two shells settles. This does not change the owner's admission or withdrawal decisions.
+None. **Round 6 C4 is resolved at disconnect.** D58 lets the user open the saved layout rather than wait for an answer that cannot arrive. It preserves confirmed exits, marks unconfirmed shells unknown, and does not count an unanswered withdrawal as successful. The plan covers both disconnect orderings. M19 below concerns what happens when the next host reconciles those shells.
 
 ### Moderate
 
-- **M13 remains open in the final wake bar.** The ended panes, wake toast and overview now name **Start shell**, as do D58 and roadmap change 9. The thin bar still says “terminals (they start fresh shells)” while waking (`design/ux-pass-2026-11/_src/final.html:300`, generated `final.html:1243`). The test at `_src/smoke.mjs:379-387` checks the action after wake, and its wording regex misses the bar. At the terminal step, show that the shells are ended and require **Start shell**. Check that step before advancing to the completed wake.
-- **M16's cycle board path is fixed, but F5's first-launch gate still misses the frame.** The sidebars and centre hide sample records. The title bar still names the default sample plan in Planning, and the status bar still shows “3 agents working” and “mythspine asleep” before the user opts in (`design/ux-pass-2026-11/_src/final.html:361-367`). The test at `_src/smoke.mjs:404-412` excludes Blackgrid and Cycle 14, so it misses the default Kumiko plan and the status claims. Apply the same gate to the frame and check it in every mode.
-- **M17. The refusal tooltip does not distinguish a withdrawal from a terminal veto.** D58 says a withdrawal received before admission makes the host refuse the request, then says a refused request names the terminal that kept the surface awake. Roadmap change 9 and its exit criterion repeat the blanket tooltip rule (`openspec/changes/document-kumiko-direction/design.md:674-676`; `openspec/roadmap.md:22,40`). A successful withdrawal has no such terminal. Limit the terminal tooltip to refusals based on terminal evidence. State in change 9 that selection waits for the host: a successful withdrawal opens the original surface; admission waits for every shell outcome before wake. The overview's Decisions list should also say all-or-none **admission**, not promise that every admitted close is confirmed (`design/ux-pass-2026-11/_src/index.html:118`).
+- **M16 is fixed in the title and status bars, but first-launch Planning still names the sample plan.** Planning shows “No plans yet” in the centre and “Kumiko plan · 0” in the Tasks quick link. `quickLinks()` gates the count, but still reads `PLANS[S.plan]` for the label (`design/ux-pass-2026-11/_src/final.html:216-230`; generated `final.html:1160-1174`). The whole-page smoke check excludes Blackgrid and Cycle 14, not the default plan label (`_src/smoke.mjs:407-417`).
+- **M18. Sleep admission must account for delegated work, even when the root is Idle.** D58 and roadmap change 9 say a surface never sleeps while an agent works, but their admission check and race tests name only a running turn and pending permission. The built `agent-sessions` contract has separate cases for an idle root with a running child and an OMP root whose delegated work is uncertain (`openspec/specs/agent-sessions/spec.md:235-244`). The OMP driver tracks native work, active children and incomplete child evidence separately from its root turn (`packages/host/lib/src/agent/omp/omp_driver.dart:109-145`). A check of root status and pending permissions alone could admit sleep and close the shells while delegated work continues.
+- **M19. The existing cleanup API cannot match a reconciliation result to a terminal pane.** D58 promises per-shell truth after reconnect. `TerminalService.open()` returns a terminal ID and channel IDs, while `CleanupUnit` identifies unresolved units by containment ID (`packages/host/lib/src/terminal/terminal_service.dart:247-309`; `packages/host_protocol/lib/src/messages.dart:566-619,1313-1338`). If two unconfirmed shells share one checkout and only one reconciles, a workspace-level result cannot say which pane may show *ended*. The proposed disconnect tests stop before that distinction matters. D58 also requires the disconnect reason in the row; neither roadmap occurrence says so explicitly (`openspec/roadmap.md:22,40`).
+- **M20. The tab-switch test preserves a pixel offset, not always the reader's place.** Tool cards hold their expanded state only in the DOM. `K.paint()` replaces that DOM, renders every card collapsed again, and restores the old `scrollTop`. If a reader expands a tool card above the line they are reading, switching tabs and back can move that line even though the offset is unchanged (`design/ux-pass-2026-11/_src/kit.js:282,615-623`; `_src/kit.css:142-143`). The smoke test assigns `120` to a stub with no layout and checks that number after the switch (`_src/smoke.mjs:443-451`).
 
 ### Suggestions
 
-- **M14 and M15 are resolved.** A Projects Tasks link to a sleeping checkout retains Tasks through wake completion. The sample names M3 “Personal agents and planning” and no longer lists personal agents among M2's changes or exit criteria. Both paths have smoke coverage.
-- **F4 and F6 address the reported regressions.** The Files assertions no longer read the centre or tab strip, and the scroll test replaces the scroll element and checks that an unpinned offset is restored on repaint. The `panel()` helper still returns the document suffix starting at `.rp`, including any later drawer and status bar. Bound it to the panel if future assertions can match text on those surfaces.
-- D56 retains saved subfolders as their own folder rows and preserves immutable targets. D60 retains ADR 0012's control/data split and ADR 0018's limit on unread OMP approvals. D65 still rules out a Kumiko transcript store, and D7's recovery note identifies the native Codex App Server rather than ACP.
+- **Round 6 M13 and M17 are resolved.** The thin wake bar names **Start shell** at the terminal step, and the smoke check observes it before wake completes. D58 and the roadmap distinguish evidence-based refusals from a withdrawal that won. Selection waits for the host, and an admitted close waits for per-shell settlement before wake. The overview now says all-or-none admission, not guaranteed settlement.
+- **Pre-ship 9 F3 and F5 are fixed in the final mockup.** Existing and newly opened worktree terminals agree with the final status bar. Escape dismisses the Start dialog before it can close Tasks. Direction A remains a historical comparison, but its status bar still reports the main folder next to worktree prompts. If F3 is meant to cover that comparison page too, `_src/a.html:143` can use `coPath(S.co)` as the final page does.
 
 ## Verdict
 
-FULL and `skip_specs: true` remain appropriate. Keep the owner's sleep decisions. Define how the desktop leaves *Going to sleep* when the host cannot answer, without treating disconnection as proof that a shell stopped.
+FULL and `skip_specs: true` remain appropriate. The owner's sleep decisions stand. The plan needs two clarifications to preserve them through admission and reconnect, and two mockup fixes before the first-launch and reading-place findings can close.
 
-VERDICT: REVISE
+VERDICT: APPROVE_WITH_CHANGES
 
 ## Required Changes
 
-Not applicable for this verdict. See the findings above.
+1. In `_src/final.html`, give the first-launch Planning Tasks link a neutral label that does not name a sample plan. Add a smoke assertion for the rendered quick link before opting into sample data, then rebuild `final.html`.
+2. In D58 and roadmap change 9, specify that the host's admission check includes known delegated work and treats OMP activity that the built contract cannot establish as quiescent as a reason to keep the surface awake. Add deterministic cases for an idle root with an active child and for uncertain OMP work. In each, the host refuses the entire request and no shell closes.
+3. In D58 and roadmap change 9, require a reconnect-stable way to match each pending terminal pane to its containment outcome. Do not infer a shell's outcome from a checkout-wide status or from a missing terminal ID. Require a test in which two unconfirmed shells in one checkout reconcile differently and only the confirmed shell shows *ended*. Keep the disconnect reason explicit in change 9 and the M2 exit criterion.
+4. In the streaming mockup, retain the reader's transcript position across a tab switch even with an expanded tool card above it. Verify the same visible transcript content before and after the switch in a browser, rather than relying only on the stub's numeric offset. Rebuild the pages that inline the changed kit.
 
-CHANGES_APPLIED: n/a
+CHANGES_APPLIED: no
 
 ## Rebuttals
 

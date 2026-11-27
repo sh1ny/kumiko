@@ -164,8 +164,8 @@ K.wakeRun = function(co){
   }, 550);
 };
 K.keepAwake = function(co){
-  const c = CHECKOUTS[co]; c.pinned = !c.pinned; this.paint();
-  this.note(c.pinned ? `<b>Kept awake.</b> ${esc(coTitle(co))} will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(coTitle(co))} sleeps again after 30 minutes out of view.`);
+  const k = pinKey(co); PINS[k] = !PINS[k]; this.paint();
+  this.note(PINS[k] ? `<b>Kept awake.</b> ${esc(pinName(co))} and its worktrees will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(pinName(co))} and its worktrees sleep again after 30 minutes out of view.`);
 };
 // Start asks each time whether to make a new worktree.
 K.startTask = function(p, title){
@@ -198,9 +198,14 @@ function startIn(p, title, slug){
 
 /* ===== Final: layout ===== */
 const START_FOOT = 'Start asks each time whether to open a new worktree or use the main checkout. Resume returns to the chat that is already working on the item.';
+// Keep awake is stored per project, so it covers the main checkout and every worktree (D58).
+const PINS = {};
+const pinKey = co => CHECKOUTS[co].project || co;
+const pinned = co => !!PINS[pinKey(co)];
+const pinName = co => CHECKOUTS[co].project || coTitle(co);
 function sleepText(co){
   const c = CHECKOUTS[co], s = c.st;
-  if (c.pinned) return 'Kept awake';
+  if (pinned(co)) return 'Kept awake';
   if (s.run) return 'Awake: agent working';
   if (s.need) return 'Awake: permission waits';
   return 'Sleeps after 30 min hidden';
@@ -208,13 +213,13 @@ function sleepText(co){
 function statusInline(co){
   const c = CHECKOUTS[co], s = c.st;
   if (c.asleep) return `<span class="st-in">${ic('moon','s')}<span class="mini">${c.asleep}</span></span>`;
-  return `<span class="st-in">${c.pinned?`<span title="Kept awake">${ic('pin','s muted')}</span>`:''}${s.run?'<span class="dot run" title="Agent working"></span>':''}${s.need?`<span class="badge" title="Needs you">${s.need}</span>`:''}${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${!s.run&&!s.need&&!s.dirty&&!s.ahead&&s.checks!=='err'?`<span class="mini">${c.last}</span>`:''}</span>`;
+  return `<span class="st-in">${pinned(co)?`<span title="Kept awake">${ic('pin','s muted')}</span>`:''}${s.run?'<span class="dot run" title="Agent working"></span>':''}${s.need?`<span class="badge" title="Needs you">${s.need}</span>`:''}${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${!s.run&&!s.need&&!s.dirty&&!s.ahead&&s.checks!=='err'?`<span class="mini">${c.last}</span>`:''}</span>`;
 }
 // Until the user shows the sample projects, no mode shows sample work: no agents, requests, plans or tasks.
 const needCount = S => S.first ? 0 : AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
 const firstEmpty = what => `<div class="empty" style="padding:10px 12px;text-align:left">No ${what} yet.<div class="row" style="margin-top:8px"><button class="btn quiet sm" onclick="K.go({first:false})">Show the sample projects</button></div></div>`;
 function tasksScope(S){
-  if (S.mode === 'planning') return PLANS[S.plan].repos;
+  if (S.mode === 'planning') return S.first ? null : PLANS[S.plan].repos;
   return CHECKOUTS[S.co].project ? [CHECKOUTS[S.co].project] : null;
 }
 function quickLinks(S){
@@ -294,7 +299,7 @@ function projectHead(co){
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip" title="Commits to push">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
     ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
     <span class="sep"></span>${runN?`<span class="row"><span class="dot run"></span>${runN} agent${runN>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}
-    <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt.">${ic('moon','s')} ${sleepText(co)}</span><button class="ibtn" title="${c.pinned?'Let it sleep':'Keep awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
+    <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt.">${ic('moon','s')} ${sleepText(co)}</span><button class="ibtn" title="${pinned(co)?'Let the project sleep':'Keep the project awake'}" style="${pinned(co)?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }
 function wakeBar(co){
   const n = WAKE[co] || 0, steps = ['layout and 4 tabs', 'chats (their sessions kept running)', 'terminals (ended; each offers Start shell)', 'Git status and checks'];
@@ -335,7 +340,7 @@ function centre(S){
     return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<div class="tab ${i===(S.achat||0)?'on':''}" onclick="K.go({achat:${i}})" title="${esc(a.name + ' · ' + c.t)}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</div>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a, S.achat||0)}</div></div></div>`;
   }
   if (S.mode === 'planning'){
-    if (S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'})", closeTitle:'Back to the plan (Esc)', scope: PLANS[S.plan].repos, foot: PLANS[S.plan].repos.length > 1 ? 'This plan lists two repos, so its tasks come from both. Each issue stays in its own repo. ' + START_FOOT : START_FOOT})}</div>`;
+    if (S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'})", closeTitle:'Back to the plan (Esc)', scope: S.first ? null : PLANS[S.plan].repos, foot: !S.first && PLANS[S.plan].repos.length > 1 ? 'This plan lists two repos, so its tasks come from both. Each issue stays in its own repo. ' + START_FOOT : START_FOOT})}</div>`;
     return `<div class="center">${planView(S.plan, S.psec)}</div>`;
   }
   if (S.view === 'wake') return `<div class="center">${projectHead(S.co)}${wakeBar(S.co)}${tabStrip(S.co)}<div class="waking">${surfaceBody(S.co)}</div></div>`;

@@ -5,6 +5,8 @@
 // controls count as reachable, because its scrim covers the rest. A missing control
 // fails the step. The stub cannot check CSS or layout: it checks what the page renders and
 // what its handlers do. Focus is only document.activeElement, which a repaint clears and .focus() sets. Keys reach the page's own keydown listeners.
+// An element's scroll listeners run when a check dispatches a scroll event on it; nothing scrolls by itself. Every element
+// is 1000 px tall in a 300 px view, so scrollTop stays between 0 and 700.
 // Run: node design/ux-pass-2026-11/_src/smoke.mjs [path to a built final.html]
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -18,9 +20,10 @@ const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]
 // One page load per boot(), with its own stub DOM, timers and fragment.
 // Replacing the app's HTML drops whatever was typed into its fields and the focus, as a browser does.
 let ctx, K, SURF, CHECKOUTS, PERM, agent, appHtml, typed, added, timers, later, listeners;
-const el = () => ({ innerHTML: '', dataset: {}, style: {}, className: '', textContent: '',
+const el = () => ({ innerHTML: '', dataset: {}, style: {}, className: '', textContent: '', scrollHeight: 1000, clientHeight: 300, on: {}, top: 0,
+  get scrollTop() { return this.top; }, set scrollTop(v) { this.top = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight)); },
   classList: { toggle() {}, remove() {}, add() {} }, querySelector() { return el(); }, querySelectorAll: () => [],
-  addEventListener() {}, dispatchEvent() {}, scrollTo() {}, appendChild() {}, remove() { this.removed = true; },
+  addEventListener(type, f) { (this.on[type] ||= []).push(f); }, dispatchEvent(e) { (this.on[e.type] || []).forEach(f => f(e)); }, scrollTo() {}, appendChild() {}, remove() { this.removed = true; },
   insertAdjacentHTML(_, h) { this.innerHTML += h; }, getBoundingClientRect: () => ({ right: 0, top: 0, left: 0, bottom: 0 }) });
 // The page sees a clock that never advances, so nothing may depend on two calls returning different times.
 class FrozenDate extends Date { constructor(...a) { super(...(a.length ? a : [0])); } static now() { return 0; } }
@@ -36,7 +39,10 @@ function boot(hash) {
     createElement: el, addEventListener: (type, f) => { (listeners[type] ||= []).push(f); },
     body: Object.assign(el(), { appendChild(n) { added.push(n); if (n.id) els.set(n.id, n); } }),
     // Draft fields: a textarea starts empty, an input starts with its value attribute.
-    querySelectorAll: sel => !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
+    // Controls: one element per reachable onclick, with its handler as the attribute and its text.
+    querySelector: () => null,
+    querySelectorAll: sel => sel === '[onclick]' ? controls().map(c => ({ getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text,
+        focus() { document.activeElement = this; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
       [...appHtml.matchAll(/<(textarea|input) data-draft="([^"]*)"(?: value="([^"]*)")?/g)]
         .filter(m => sel === '[data-draft]' || m[1] === 'textarea').map(m => ({ dataset: { draft: decode(m[2]) },
         get value() { return typed[decode(m[2])] ?? decode(m[3] || ''); }, set value(v) { typed[decode(m[2])] = v; },
@@ -45,7 +51,7 @@ function boot(hash) {
   };
   ctx = vm.createContext({ document, location: { hash }, URLSearchParams, console, Math, Date: FrozenDate, Number,
     setInterval: f => { timers.push(f); return timers.length; }, clearInterval: n => { timers[n - 1] = null; },
-    setTimeout: f => { later.push(f); return later.length; }, clearTimeout() {}, Event: class {}, event: { stopPropagation() {}, preventDefault() {} },
+    setTimeout: f => { later.push(f); return later.length; }, clearTimeout() {}, Event: class { constructor(type) { this.type = type; } }, event: { stopPropagation() {}, preventDefault() {} },
     alert: () => { ctx.__alerted = true; } });
   vm.runInContext(script + '\n;globalThis.__T = {K, SURF, CHECKOUTS, PERM, agent};', ctx);
   ({ K, SURF, CHECKOUTS, PERM, agent } = ctx.__T);
@@ -456,6 +462,58 @@ check('Escape closes the Start dialog first and keeps Tasks open', () => {
   const open = !!ctx.document.getElementById('dlg');
   key('Escape');
   return open && !ctx.document.getElementById('dlg') && K.state.view === 'tasks';
+});
+
+const scrollTo = (sc, top) => { sc.scrollTop = top; sc.dispatchEvent({ type: 'scroll' }); };
+check('Any scroll up by the reader pauses following, and Jump\'s smooth scroll does not undo the jump', () => {
+  boot('#co=kumiko-stream'); const sc = ctx.document.getElementById('stream-scroll'); if (!sc) throw new Error('no streaming chat');
+  scrollTo(sc, 700); const following = vm.runInContext('STREAM.pinned', ctx);
+  scrollTo(sc, 690); const paused = !vm.runInContext('STREAM.pinned', ctx);
+  scrollTo(sc, 200); click('Jump to latest', c => c.code.startsWith('streamJump('));
+  scrollTo(sc, 450); const midway = vm.runInContext('STREAM.pinned', ctx);
+  scrollTo(sc, 700); const landed = vm.runInContext('STREAM.pinned && !STREAM.jumping', ctx);
+  return following && paused && midway && landed;
+});
+check('An open tool card stays open after a repaint, so a restored offset is the same text', () => {
+  boot('#co=kumiko-stream');
+  const card = controls().find(c => c.code.startsWith('toolToggle(')); if (!card) throw new Error('no tool card');
+  const id = card.code.match(/toolToggle\('([^']+)'\)/)[1];
+  vm.runInContext(card.code, ctx);
+  click('design.md tab', tabOf('kumiko-stream', 't2')); click('chat tab', tabOf('kumiko-stream', 't1'));
+  return html().includes(`<div class="tool" data-tool="${id}">`) && html().includes('<div class="tool collapsed" data-tool=');
+});
+check('A background wake keeps keyboard focus on a Tasks button', () => {
+  boot('#co=kumiko'); CHECKOUTS.mythspine.asleep = '3 h'; click('mythspine row', row('mythspine'));
+  click('Tasks link', tasksLink);
+  const btn = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick') === "K.tasks({tab:'issues'})");
+  if (!btn) throw new Error('no Issues button'); btn.focus();
+  tick();
+  return !CHECKOUTS.mythspine.asleep && K.state.view === 'tasks' && ctx.document.activeElement?.getAttribute('onclick') === "K.tasks({tab:'issues'})";
+});
+check('Keep awake covers the whole project, main checkout and worktrees', () => {
+  boot('#co=kumiko-stream');
+  click('Keep the project awake', c => c.code === "K.keepAwake('kumiko-stream')");
+  const wt = html().includes('Kept awake</span>') || /title="Let the project sleep"/.test(html());
+  click('kumiko row', row('kumiko'));
+  const main = /title="Let the project sleep"/.test(html()) && html().includes('Kept awake');
+  const pins = (html().match(/<span title="Kept awake">/g) || []).length;
+  return wt && main && pins >= 2;
+});
+check('A plan other than Kumiko shows its own agents and requests, and no Kumiko activity', () => {
+  boot('#co=kumiko'); click('Planning mode', modeBtn('planning')); K.go({plan: 'blackgrid', psec: 'overview'});
+  const other = !html().includes('Codex pushed 2 commits') && !html().includes('1 permission, 1 review');
+  K.go({plan: 'kumiko'});
+  return other && html().includes('Codex pushed 2 commits') && html().includes('1 permission, 1 review');
+});
+check('Scratch Tasks offers no scope toggle', () => {
+  boot('#co=kumiko'); click('Scratch row', row('scratch')); click('Tasks link', tasksLink);
+  return K.state.view === 'tasks' && html().includes('All projects') && !controls().some(c => /^K\.tasks\(\{all:/.test(c.code));
+});
+check('On first launch, the Planning Tasks link and view name no sample plan', () => {
+  boot(''); click('Planning mode', modeBtn('planning'));
+  const link = controls().find(tasksLink); const label = link && !/Kumiko/.test(link.text);
+  click('Tasks link', tasksLink);
+  return label && !/Kumiko/.test(html().slice(html().indexOf('<div class="tasks">'))) && !controls().some(c => /^K\.tasks\(\{all:/.test(c.code));
 });
 
 process.exit(failed ? 1 : 0);

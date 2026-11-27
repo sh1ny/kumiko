@@ -436,7 +436,8 @@ const ISSUES = [
 
 /* plans: one per code project, plus a cross-repo plan used only by direction B */
 const PLANS = {
-  kumiko:{name:'Kumiko', repos:['kumiko'], cycle:'Cycle 14 · 24 Nov – 7 Dec',
+  kumiko:{name:'Kumiko', repos:['kumiko'], cycle:'Cycle 14 · 24 Nov – 7 Dec', needs:'1 permission, 1 review',
+    activity:['Codex pushed 2 commits to #53 · 12m', 'Claude Code ticked task 3 of stream-batching · 20m', 'You archived omp-rpc-history-and-children · 1d'],
     ms:[
       {k:'M1', n:'Local development loop', st:'done', pct:100, when:'Closed 8 Nov'},
       {k:'M2', n:'Daily-driver workbench', st:'now', pct:52, when:'Now'},
@@ -588,12 +589,18 @@ function chatStatic(id){
     default: return '';
   }
 }
+// Open tool cards, by name and argument, so a repaint draws them open again and a restored offset still lands on the same text.
+const OPEN_TOOLS = new Set();
+const toolId = (nm, arg) => { let h = 0; for (const ch of nm + ' ' + arg) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return 't' + h.toString(36); };
+function toolToggle(id){ if (OPEN_TOOLS.has(id)) OPEN_TOOLS.delete(id); else OPEN_TOOLS.add(id);
+  const n = document.querySelector(`[data-tool="${id}"]`); if (n) n.classList.toggle('collapsed', !OPEN_TOOLS.has(id)); }
 function toolCard(nm, arg, st, extra){
+  const id = toolId(nm, arg);
   const icon = st==='run' ? '<span class="spin"></span>' : `<span class="ok">${ic('check','s')}</span>`;
   const right = st==='run' ? `<span class="muted mono">${esc(extra)}</span><div class="prog"><i style="width:${Math.round(parseInt(extra)/parseInt(extra.split(' of ')[1]||100)*100)||40}%"></i></div>` : `<span class="muted mono">${esc(extra||'')}</span>`;
   const body = nm==='Run' ? `<span class="m">$ ${esc(arg)}</span>\n00:41 +118: test/git/change_list_test.dart: drops a reply for an old head\n00:42 +119: test/git/change_list_test.dart: paints the cached list first` :
                nm==='Edit' ? `@@ -0,0 +1,84 @@\n+final class ChangeList {\n+  ChangeList(this._cache);\n+  ...` : `1  import 'package:test/test.dart';\n2  import 'package:kumiko_host/terminal.dart';\n3  ...`;
-  return `<div class="tool collapsed"><div class="tool-h" onclick="this.parentNode.classList.toggle('collapsed')">${icon}<span class="nm">${nm}</span><span class="arg">${esc(arg)}</span><span class="grow"></span>${right}${ic('chevd','s muted')}</div><div class="tool-b">${esc(body).replace(/^\$ (.*)$/m,'<span class="m">$ $1</span>')}</div></div>`;
+  return `<div class="tool${OPEN_TOOLS.has(id) ? '' : ' collapsed'}" data-tool="${id}"><div class="tool-h" onclick="toolToggle('${id}')">${icon}<span class="nm">${nm}</span><span class="arg">${esc(arg)}</span><span class="grow"></span>${right}${ic('chevd','s muted')}</div><div class="tool-b">${esc(body).replace(/^\$ (.*)$/m,'<span class="m">$ $1</span>')}</div></div>`;
 }
 const PERM = {};
 /* OMP offers only one-shot choices (ADR 0018), so the session option shows only when a runtime supports it. */
@@ -606,7 +613,7 @@ function permCard(id, title, detail, session = false){
 }
 
 /* The one chat shown mid-stream. Its text grows on a timer; only this chat's nodes update. */
-const STREAM = {pos:0, timer:null, pinned:true, unseen:0, settled:-1, done:false};
+const STREAM = {pos:0, timer:null, pinned:true, unseen:0, settled:-1, done:false, lastTop:0, jumping:false};
 function chatStream(){
   return `
     <div class="msg-u">Read the streaming section of the Orca comparison report and tell me what Kumiko does today, in five lines.</div>
@@ -655,15 +662,20 @@ function streamTick(){
 }
 function streamMount(){
   const sc = document.getElementById('stream-scroll'); if (!sc) return;
+  // Any scroll up is the reader's: it pauses following. Reaching the bottom resumes it. While Jump's smooth
+  // scroll runs, scrolls down are the page's own and change nothing until it lands.
   sc.addEventListener('scroll', () => {
-    const gap = sc.scrollHeight - sc.scrollTop - sc.clientHeight;
-    if (gap < 48){ STREAM.pinned = true; STREAM.unseen = 0; } else STREAM.pinned = false;
+    const gap = sc.scrollHeight - sc.scrollTop - sc.clientHeight, up = sc.scrollTop < STREAM.lastTop;
+    STREAM.lastTop = sc.scrollTop;
+    if (STREAM.jumping && !up){ if (gap < 2) STREAM.jumping = false; return; }
+    STREAM.jumping = false;
+    if (up) STREAM.pinned = false; else if (gap < 2){ STREAM.pinned = true; STREAM.unseen = 0; }
     const j = document.getElementById('jump'); if (j){ j.classList.toggle('show', !STREAM.pinned); j.querySelector('.n').textContent = STREAM.unseen ? `${STREAM.unseen} new` : ''; }
   }, {passive:true});
-  STREAM.settled = -2; streamPaint();
+  STREAM.settled = -2; streamPaint(); STREAM.lastTop = sc.scrollTop;
   if (!STREAM.timer && !STREAM.done) STREAM.timer = setInterval(streamTick, 70);
 }
-function streamJump(){ STREAM.pinned = true; STREAM.unseen = 0; const sc = document.getElementById('stream-scroll'); sc.scrollTo({top: sc.scrollHeight, behavior:'smooth'}); document.getElementById('jump').classList.remove('show'); }
+function streamJump(){ STREAM.pinned = true; STREAM.jumping = true; STREAM.unseen = 0; const sc = document.getElementById('stream-scroll'); sc.scrollTo({top: sc.scrollHeight, behavior:'smooth'}); document.getElementById('jump').classList.remove('show'); }
 function streamRestart(){ STREAM.pos = 0; STREAM.done = false; STREAM.pinned = true; STREAM.unseen = 0; STREAM.settled = -2; const s = document.getElementById('stream-state'); if (s){ s.className='chip acc'; s.textContent='streaming'; } if (!STREAM.timer) STREAM.timer = setInterval(streamTick, 70); }
 
 function chatPane(id, key = id){
@@ -821,7 +833,7 @@ function checksChip(c){ return c==='ok' ? `<span class="chip ok">${ic('check','s
 
 /* ---------- tasks view (issues and PRs, contextual) ---------- */
 function tasksView(o){
-  const T = K.state.tasks; const own = CHECKOUTS[K.state.co]?.project; const scope = T.all ? null : o.scope ? [].concat(o.scope) : own ? [own] : null; const scopeName = scope ? scope.join(' + ') : 'All projects';
+  const T = K.state.tasks; const own = CHECKOUTS[K.state.co]?.project; const narrow = o.scope ? [].concat(o.scope) : own ? [own] : null; const scope = T.all ? null : narrow; const scopeName = scope ? scope.join(' + ') : 'All projects';
   const pr = T.tab === 'prs';
   let rows = K.state.first ? [] : (pr ? PRS : ISSUES).filter(r => !scope || scope.includes(r.p));
   if (T.state === 'open') rows = rows.filter(r => !r.closed); else if (T.state === 'closed') rows = rows.filter(r => r.closed);
@@ -835,8 +847,8 @@ function tasksView(o){
   return `<div class="tasks">
     <div class="tasks-bar">${o.close?`<button class="ibtn" title="${o.closeTitle || 'Back to the project (Esc)'}" onclick="${o.close}">${ic('x')}</button>`:''}
       <div class="seg">${segF('tab','issues','Issues')}${segF('tab','prs','Pull requests')}</div>
-      <button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
-      ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true})">Widen to all projects</button>`}
+      ${narrow ? `<button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
+      ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true})">Widen to all projects</button>`}` : `<span class="muted row" style="font-size:12px">${ic('folder','s')} All projects</span>`}
       <span class="grow"></span><span class="muted" style="font-size:11.5px">GitHub · synced 1 min ago</span><button class="ibtn">${ic('refresh','s')}</button>
     </div>
     <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>
@@ -895,7 +907,7 @@ function planView(pid, sec, opts={}){
   const cols = ['Backlog','Todo','In progress','Review','Done'];
   const board = `<div class="board">${cols.map(c => { const items = pIssues.filter(i => i.state===c || (c==='Todo' && i.state==='Triage')); const done = c==='Done' ? CLOSED.filter(x => P.repos.includes(x.p) && !items.some(i => i.p === x.p && i.n === x.n)) : []; return `<div class="bcol"><h4>${c}<span class="badge dim">${items.length+done.length}</span></h4>${items.concat(done).map(i => `<div class="bcard"><div>${esc(i.t)}</div><div class="meta"><span class="mono">${i.p}#${i.n}</span>${i.lab.slice(0,1).map(l=>`<span class="chip ghost">${l}</span>`).join('')}<span class="grow"></span>${i.who!=='-'?`<span>${esc(i.who)}</span>`:''}</div></div>`).join('') || '<div class="muted" style="padding:6px 4px;font-size:12px">Empty</div>'}</div>`; }).join('')}</div>`;
   if (sec === 'overview'){
-    b = `<h2 class="h">${ic('flag')} Roadmap</h2>${roadmap}<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px"><div><h2 class="h">${ic('layers')} Changes in ${P.ms.find(m=>m.st==='now')?.k||''}</h2>${changes}</div><div><h2 class="h">${ic('cycle')} ${esc(P.cycle)}</h2><div class="card"><dl class="kv"><dt>Issues</dt><dd>${pIssues.filter(i => i.state !== 'Done').length} open, ${pIssues.filter(i => i.state === 'Done').length + CLOSED.filter(x => P.repos.includes(x.p) && !pIssues.some(i => i.p === x.p && i.n === x.n)).length} done</dd><dt>Agents on it</dt><dd>Claude Code, Codex</dd><dt>Needs you</dt><dd class="warn">1 permission, 1 review</dd><dt>Next milestone</dt><dd>${esc(P.ms.find(m=>m.st==='next')?.n || '-')}</dd></dl></div><h2 class="h">${ic('agents')} Activity</h2><div class="sec" style="font-size:12.5px;line-height:1.9">· Codex pushed 2 commits to #53 · 12m<br>· Claude Code ticked task 3 of stream-batching · 20m<br>· You archived omp-rpc-history-and-children · 1d</div></div></div>`;
+    b = `<h2 class="h">${ic('flag')} Roadmap</h2>${roadmap}<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px"><div><h2 class="h">${ic('layers')} Changes in ${P.ms.find(m=>m.st==='now')?.k||''}</h2>${changes}</div><div><h2 class="h">${ic('cycle')} ${esc(P.cycle)}</h2><div class="card"><dl class="kv"><dt>Issues</dt><dd>${pIssues.filter(i => i.state !== 'Done').length} open, ${pIssues.filter(i => i.state === 'Done').length + CLOSED.filter(x => P.repos.includes(x.p) && !pIssues.some(i => i.p === x.p && i.n === x.n)).length} done</dd><dt>Agents on it</dt><dd>${esc([...new Set(P.changes.filter(c => c.st !== 'Archived' && c.agent && c.agent !== '-').map(c => c.agent))].join(', ') || '-')}</dd><dt>Needs you</dt><dd class="${P.needs ? 'warn' : ''}">${esc(P.needs || 'Nothing')}</dd><dt>Next milestone</dt><dd>${esc(P.ms.find(m=>m.st==='next')?.n || '-')}</dd></dl></div>${P.activity ? `<h2 class="h">${ic('agents')} Activity</h2><div class="sec" style="font-size:12.5px;line-height:1.9">${P.activity.map(a => '· ' + esc(a)).join('<br>')}</div>` : ''}</div></div>`;
   } else if (sec === 'roadmap'){
     b = roadmap + `<h2 class="h">${ic('layers')} Timeline</h2>` + timeline(P);
   } else if (sec === 'milestone'){
@@ -930,11 +942,13 @@ const K = {
     const fields = () => document.querySelectorAll('[data-draft]');
     fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
     const focused = document.activeElement?.dataset?.draft;
+    const ae = !focused && document.activeElement?.getAttribute?.('onclick') ? {code: document.activeElement.getAttribute('onclick'), text: document.activeElement.textContent} : null;
     const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused) t.focus(); });
     streamMount();
-    const sc1 = !STREAM.pinned && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1) sc1.scrollTop = STREAM.readAt;
+    const sc1 = !STREAM.pinned && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; }
+    if (ae){ const same = [...document.querySelectorAll('[onclick]')].filter(n => n.getAttribute('onclick') === ae.code); (same.find(n => n.textContent === ae.text) || same[0])?.focus(); }
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
