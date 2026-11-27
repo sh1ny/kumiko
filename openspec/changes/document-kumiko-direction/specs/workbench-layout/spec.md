@@ -11,7 +11,7 @@ Kumiko SHALL provide a title-bar mode switch; a left pane with quick links above
 
 #### Scenario: Navigate and inspect contextual work
 - **WHEN** a user selects a project checkout in Projects mode in a window at least 1440 px wide
-- **THEN** the left pane identifies the project and checkout under the quick links that have content, the centre shows that checkout's surface, and the right panel's tabs show its changes, files and sessions.
+- **THEN** the left pane identifies the project and checkout under the built quick links, the centre shows that checkout's surface, and the right panel's tabs show its changes, files and sessions.
 
 #### Scenario: A mode is not built yet
 - **WHEN** the build has Projects and Agents modes but not Planning

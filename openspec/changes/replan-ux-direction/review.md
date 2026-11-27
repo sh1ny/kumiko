@@ -2,44 +2,35 @@
 
 ## Metadata
 
-- **Round:** 7
-- **Prior round:** Round 6, REVISE.
-- **Reviewer:** Independent static review (OMP / Codex).
-- **Reviewed:** Proposal, design, tasks, `.openspec.yaml`, round 6 review, roadmap, strategy, `AGENTS.md`, direction decisions, cited ADRs, built terminal, workspace, agent and cleanup contracts, relevant host and desktop source, all nine mockup sources, and relevant generated HTML. No scripts or browser checks were run. This session had no file-write tool; the review is returned here for `openspec/changes/replan-ux-direction/review.md`.
+- **Round:** 8
+- **Prior round:** Round 7, APPROVE_WITH_CHANGES
+- **Reviewed:** `replan-ux-direction` at `894cac0`, including the proposal, design, tasks, roadmap, direction record, parked layout spec, relevant host contracts, and mockups. Static review only. The 57 smoke checks and Orca browser check are recorded in `openspec/changes/replan-ux-direction/tasks.md:10`; neither was rerun.
 
 ## Findings
 
 ### Critical (blocking)
 
-None. **Round 6 C4 is resolved at disconnect.** D58 lets the user open the saved layout rather than wait for an answer that cannot arrive. It preserves confirmed exits, marks unconfirmed shells unknown, and does not count an unanswered withdrawal as successful. The plan covers both disconnect orderings. M19 below concerns what happens when the next host reconciles those shells.
+None. The disconnect policy preserves uncertainty rather than treating host loss as proof that a shell ended. M19 still leaves one disconnect sequence that cannot reconcile as specified.
 
 ### Moderate
 
-- **M16 is fixed in the title and status bars, but first-launch Planning still names the sample plan.** Planning shows “No plans yet” in the centre and “Kumiko plan · 0” in the Tasks quick link. `quickLinks()` gates the count, but still reads `PLANS[S.plan]` for the label (`design/ux-pass-2026-11/_src/final.html:216-230`; generated `final.html:1160-1174`). The whole-page smoke check excludes Blackgrid and Cycle 14, not the default plan label (`_src/smoke.mjs:407-417`).
-- **M18. Sleep admission must account for delegated work, even when the root is Idle.** D58 and roadmap change 9 say a surface never sleeps while an agent works, but their admission check and race tests name only a running turn and pending permission. The built `agent-sessions` contract has separate cases for an idle root with a running child and an OMP root whose delegated work is uncertain (`openspec/specs/agent-sessions/spec.md:235-244`). The OMP driver tracks native work, active children and incomplete child evidence separately from its root turn (`packages/host/lib/src/agent/omp/omp_driver.dart:109-145`). A check of root status and pending permissions alone could admit sleep and close the shells while delegated work continues.
-- **M19. The existing cleanup API cannot match a reconciliation result to a terminal pane.** D58 promises per-shell truth after reconnect. `TerminalService.open()` returns a terminal ID and channel IDs, while `CleanupUnit` identifies unresolved units by containment ID (`packages/host/lib/src/terminal/terminal_service.dart:247-309`; `packages/host_protocol/lib/src/messages.dart:566-619,1313-1338`). If two unconfirmed shells share one checkout and only one reconciles, a workspace-level result cannot say which pane may show *ended*. The proposed disconnect tests stop before that distinction matters. D58 also requires the disconnect reason in the row; neither roadmap occurrence says so explicitly (`openspec/roadmap.md:22,40`).
-- **M20. The tab-switch test preserves a pixel offset, not always the reader's place.** Tool cards hold their expanded state only in the DOM. `K.paint()` replaces that DOM, renders every card collapsed again, and restores the old `scrollTop`. If a reader expands a tool card above the line they are reading, switching tabs and back can move that line even though the offset is unchanged (`design/ux-pass-2026-11/_src/kit.js:282,615-623`; `_src/kit.css:142-143`). The smoke test assigns `120` to a stub with no layout and checks that number after the switch (`_src/smoke.mjs:443-451`).
+- **M19 is partially resolved. The pane pairing arrives in the reply that can be lost.** D58, roadmap change 9, and the M2 exit criterion now require each pane's own containment result and name the disconnect reason. But the desktop learns the containment ID only from the admission answer. If the host admits the request and disconnects before that answer arrives, neither pane can match a result from the next host. The current terminal-open result has no containment ID, and startup cleanup deletes settled rows and publishes aggregate state. Require the pane-to-unit pairing to be available before the sleep request can take effect, and require a positive result for that unit. In the two-shell test, admit the request, drop the reply, then reconcile one unit as gone and leave the other unresolved. Only the first pane may show *ended*. (`openspec/changes/document-kumiko-direction/design.md:674–677`; `openspec/roadmap.md:22,40`; `packages/host_protocol/lib/src/messages.dart:1313–1338`; `packages/host/lib/src/cleanup_service.dart:56–86`; `packages/host/lib/src/settler.dart:270–283`)
+- **F2: The project menu still reads the old pin field.** The header and rows read `PINS`, but the menu reads `CHECKOUTS[co].pinned`. Pin from a worktree and the main project's menu still offers **Keep awake**; choosing it unpins the project. Use `pinned(co)` for the menu label and cover pinning from the worktree and unpinning from the menu. (`design/ux-pass-2026-11/_src/final.html:166–168,201–215,260–264`; `_src/smoke.mjs:493–501`)
+- **F4: Focus restoration uses the action as the control's identity.** Below 1440 px, activating the **Files** icon changes its handler from opening Files to hiding the panel. `K.paint()` searches for the old handler, so the same icon loses keyboard focus. Use a stable control identity and test a focused control whose action changes on repaint. The Tasks-button test covers only an unchanged handler. (`design/ux-pass-2026-11/_src/final.html:78–85,357`; `_src/kit.js:627–637`; `_src/smoke.mjs:485–492`)
+- **F5: Blackgrid loses Kumiko's activity but still omits its own pending request.** Tobi's sample asks about Blackgrid #212. The Blackgrid plan has no `needs` value, so its overview renders **Needs you: Nothing**. The smoke check only excludes Kumiko's content. Include Blackgrid's own request and assert that it appears. (`design/ux-pass-2026-11/_src/kit.js:89–92,144–146,595–596`; `_src/smoke.mjs:502–507`)
 
 ### Suggestions
 
-- **Round 6 M13 and M17 are resolved.** The thin wake bar names **Start shell** at the terminal step, and the smoke check observes it before wake completes. D58 and the roadmap distinguish evidence-based refusals from a withdrawal that won. Selection waits for the host, and an admitted close waits for per-shell settlement before wake. The overview now says all-or-none admission, not guaranteed settlement.
-- **Pre-ship 9 F3 and F5 are fixed in the final mockup.** Existing and newly opened worktree terminals agree with the final status bar. Escape dismisses the Start dialog before it can close Tasks. Direction A remains a historical comparison, but its status bar still reports the main folder next to worktree prompts. If F3 is meant to cover that comparison page too, `_src/a.html:143` can use `coPath(S.co)` as the final page does.
+- **M16 resolved.** The first-launch Planning link no longer reads the sample plan label, and the centre shows **No plans yet**. Tighten the smoke check to assert that empty state directly: its current search for a Tasks container can return `-1`, leaving the assertion inspecting only the last character. (`design/ux-pass-2026-11/_src/final.html:221–234,335–336`; `_src/smoke.mjs:512–517`)
+- **M18 resolved.** The owner-approved admission rule and both deterministic cases cover an idle root with an active child and uncertain OMP delegated work. Each case refuses the whole request without closing a shell. (`openspec/changes/document-kumiko-direction/design.md:671,674,677`; `openspec/roadmap.md:22,40`)
+- **M20 resolved for the reported tab-switch case.** `OPEN_TOOLS` restores expanded cards before `K.paint()` restores the offset. The recorded Orca check compared visible transcript text; the stub checks expansion and offset separately. (`design/ux-pass-2026-11/_src/kit.js:278–289,632–636`; `openspec/changes/replan-ux-direction/tasks.md:10`)
+- **Direction A suggestion not applied.** Its status bar still uses the main project path. Leave it non-blocking: the index identifies A as a historical comparison, and the final mockup uses `coPath(S.co)`. (`design/ux-pass-2026-11/_src/a.html:143`; `_src/index.html:132`; `design/ux-pass-2026-11/final.html:1330`)
+- **F1 resolved.** The parked layout spec now gives a migrated subfolder its own row, panes, and session targets, while sharing the containing checkout's Git state. This matches D56 and roadmap change 8. (`openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:442–452`; `openspec/changes/document-kumiko-direction/design.md:651`; `openspec/roadmap.md:39`)
+- **Owner decision if the Scratch mockup is to define shipped behavior.** F6 removes the toggle, but the quick link still opens All projects from Scratch. D57 says Scratch has no Tasks; the parked spec says it has no *project* task list. Keep the distinction explicit. If the global entry from Scratch is meant to become an M2 requirement, record the owner's decision rather than inferring it from the mockup. (`openspec/changes/document-kumiko-direction/design.md:665,687`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:476–478`; `design/ux-pass-2026-11/_src/final.html:221–234,335`; `_src/kit.js:521–537`)
 
 ## Verdict
 
-FULL and `skip_specs: true` remain appropriate. The owner's sleep decisions stand. The plan needs two clarifications to preserve them through admission and reconnect, and two mockup fixes before the first-launch and reading-place findings can close.
+FULL and `skip_specs: true` remain appropriate. Keep the owner-approved scope. Close the lost-admission-reply gap in M19 and fix the three final-mockup discrepancies above.
 
-VERDICT: APPROVE_WITH_CHANGES
-
-## Required Changes
-
-1. In `_src/final.html`, give the first-launch Planning Tasks link a neutral label that does not name a sample plan. Add a smoke assertion for the rendered quick link before opting into sample data, then rebuild `final.html`.
-2. In D58 and roadmap change 9, specify that the host's admission check includes known delegated work and treats OMP activity that the built contract cannot establish as quiescent as a reason to keep the surface awake. Add deterministic cases for an idle root with an active child and for uncertain OMP work. In each, the host refuses the entire request and no shell closes.
-3. In D58 and roadmap change 9, require a reconnect-stable way to match each pending terminal pane to its containment outcome. Do not infer a shell's outcome from a checkout-wide status or from a missing terminal ID. Require a test in which two unconfirmed shells in one checkout reconcile differently and only the confirmed shell shows *ended*. Keep the disconnect reason explicit in change 9 and the M2 exit criterion.
-4. In the streaming mockup, retain the reader's transcript position across a tab switch even with an expanded tool card above it. Verify the same visible transcript content before and after the switch in a browser, rather than relying only on the stub's numeric offset. Rebuild the pages that inline the changed kit.
-
+VERDICT: APPROVE_WITH_CHANGES  
 CHANGES_APPLIED: no
-
-## Rebuttals
-
-None.

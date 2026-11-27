@@ -261,7 +261,7 @@ function openMenu(e, pid){
   closeMenu(); const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu';
   const r = e.currentTarget.getBoundingClientRect(); m.style.left = (r.right + 6) + 'px'; m.style.top = r.top + 'px';
   const co = PROJECTS.find(x => x.id === pid).checkouts[0];
-  m.innerHTML = `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button><button onclick="closeMenu()">${ic('moon','s')} Put to sleep now</button><button onclick="closeMenu();K.keepAwake('${co}')">${ic('pin','s')} ${CHECKOUTS[co].pinned?'Let it sleep':'Keep awake'}</button><button onclick="closeMenu();K.go({mode:'planning',plan:'${PROJECTS.find(x=>x.id===pid).plan}',psec:'overview'})">${ic('plan','s')} Open plan</button>`;
+  m.innerHTML = `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button><button onclick="closeMenu()">${ic('moon','s')} Put to sleep now</button><button onclick="closeMenu();K.keepAwake('${co}')">${ic('pin','s')} ${pinned(co)?'Let the project sleep':'Keep the project awake'}</button><button onclick="closeMenu();K.go({mode:'planning',plan:'${PROJECTS.find(x=>x.id===pid).plan}',psec:'overview'})">${ic('plan','s')} Open plan</button>`;
   document.body.appendChild(m); setTimeout(() => document.addEventListener('click', closeMenu, {once:true}), 0);
 }
 function closeMenu(){ document.getElementById('menu')?.remove(); }
@@ -303,7 +303,7 @@ function projectHead(co){
 }
 function wakeBar(co){
   const n = WAKE[co] || 0, steps = ['layout and 4 tabs', 'chats (their sessions kept running)', 'terminals (ended; each offers Start shell)', 'Git status and checks'];
-  return `<div class="wbar"><span class="spin"></span><span>Waking ${esc(co)} · ${steps[Math.min(n, 3)]}</span><span class="grow"></span><span class="mini">${Math.min(n + 1, 4)} of 4</span><button class="btn quiet sm" onclick="K.keepAwake('${co}')">${ic('pin','s')} Keep awake</button><i style="width:${(n + 1) * 25}%"></i></div>`;
+  return `<div class="wbar"><span class="spin"></span><span>Waking ${esc(co)} · ${steps[Math.min(n, 3)]}</span><span class="grow"></span><span class="mini">${Math.min(n + 1, 4)} of 4</span><button class="btn quiet sm" onclick="K.keepAwake('${co}')">${ic('pin','s')} ${pinned(co)?'Let the project sleep':'Keep the project awake'}</button><i style="width:${(n + 1) * 25}%"></i></div>`;
 }
 function peek(S){
   if (!S.peek || S.mode === 'agents') return '';
@@ -332,6 +332,7 @@ function needsYou(S){
   return `<div class="center"><div class="agents-over inbox"><div class="plan-h"><div><h1>${S.agentTab==='perms'?'Permissions':'Needs you'}</h1><div class="sub">${S.agentTab==='perms'?'What each personal agent may do, who may ask it and where it can reach.':'Questions from your agents and permission requests from project chats, newest first.'}</div></div><span class="grow"></span>${tabs}<button class="btn sm">${ic('plus','s')} New agent</button></div>${body}</div></div>`;
 }
 function centre(S){
+  if (S.first && S.mode === 'planning' && S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'})", closeTitle:'Back to the plan (Esc)', scope: null, foot: START_FOOT})}</div>`;
   if (S.view === 'tasks' && S.mode !== 'planning') return `<div class="center">${tasksView({close:"K.go({view:'surface'})", scope: S.mode==='projects' ? tasksScope(S) : null, foot: START_FOOT})}</div>`;
   if (S.first && S.mode !== 'projects') return `<div class="center"><div class="empty" style="padding:48px">${S.mode === 'agents' ? 'Nothing waits for you.' : 'No plans yet.'} Open a folder in Projects, or show the sample projects.</div></div>`;
   if (S.mode === 'agents'){
@@ -354,7 +355,7 @@ function rightCol(S){
   if (S.mode === 'agents') return S.agent && S.view !== 'tasks' ? `<div class="right"><div class="rp-plain">${agentProfile(agent(S.agent))}</div></div>` : '';
   if (S.mode === 'planning' || S.view === 'tasks') return '';
   if (S.co === 'scratch') return `<div class="right">${scratchPanel(S)}</div>`;
-  const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" title="${t}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
+  const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" data-fk="rstrip-${id}" title="${t}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
   return `<div class="right">${S.rpHidden ? '' : rightPanel(S.co, S.rp)}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
 }
 K.render = S => {

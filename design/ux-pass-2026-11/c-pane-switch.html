@@ -443,6 +443,8 @@ const ISSUES = [
 ];
 
 /* plans: one per code project, plus a cross-repo plan used only by direction B */
+// What a plan's overview lists under Needs you: its own requests, or those of the plans of the repos it spans.
+const planNeeds = P => P.needs || P.repos.map(r => PLANS[r] && PLANS[r] !== P && PLANS[r].needs).filter(Boolean).join('; ');
 const PLANS = {
   kumiko:{name:'Kumiko', repos:['kumiko'], cycle:'Cycle 14 · 24 Nov – 7 Dec', needs:'1 permission, 1 review',
     activity:['Codex pushed 2 commits to #53 · 12m', 'Claude Code ticked task 3 of stream-batching · 20m', 'You archived omp-rpc-history-and-children · 1d'],
@@ -465,7 +467,7 @@ const PLANS = {
       {n:'files-and-source-editor', st:'Proposed', tasks:[0,0], agent:'-', pr:'-'},
       {n:'quick-open-and-review-to-chat', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
     ]},
-  blackgrid:{name:'Blackgrid', repos:['blackgrid'], cycle:'Cycle 6 · 24 Nov – 7 Dec',
+  blackgrid:{name:'Blackgrid', repos:['blackgrid'], cycle:'Cycle 6 · 24 Nov – 7 Dec', needs:'1 question: close #212 as a duplicate?',
     ms:[{k:'M1',n:'Levels and floors',st:'done',pct:100,when:'Closed 2 Nov'},{k:'M2',n:'Floor deck rail',st:'now',pct:80,when:'Now'},{k:'M3',n:'Public website',st:'next',pct:0,when:'Next'}],
     changes:[{n:'floor-selector-redesign',st:'Archived',tasks:[9,9],agent:'Claude Code',pr:'#140'},{n:'floor-deck-rail',st:'In review',tasks:[12,12],agent:'Codex',pr:'#148'},{n:'rename-before-website',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
   correlia:{name:'Correlia', repos:['correlia'], cycle:'Cycle 9 · 24 Nov – 7 Dec',
@@ -474,7 +476,7 @@ const PLANS = {
   kaname:{name:'Kaname', repos:['kaname'], cycle:'No active cycle',
     ms:[{k:'M3',n:'Accounts',st:'now',pct:30,when:'Now'},{k:'M4',n:'Guild tools',st:'later',pct:0,when:'Later'}],
     changes:[{n:'member-accounts',st:'In review',tasks:[8,8],agent:'Claude Code',pr:'#31'}]},
-  mythspine:{name:'Mythspine', repos:['mythspine'], cycle:'Cycle 4 · paused',
+  mythspine:{name:'Mythspine', repos:['mythspine'], cycle:'Cycle 4 · paused', needs:'1 question: label 3 new issues "board"?',
     ms:[{k:'M5',n:'Messages with undo',st:'done',pct:100,when:'Closed 21 Nov'},{k:'M6',n:'Releases',st:'now',pct:20,when:'Now'}],
     changes:[{n:'add-ci-and-releases',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'}]},
   release:{name:'Release ops', repos:['kumiko','blackgrid','mythspine'], cycle:'Cycle 2 · 24 Nov – 7 Dec', cross:true,
@@ -655,7 +657,7 @@ function streamPaint(){
   tail.innerHTML = md(cut > 0 ? txt.slice(cut+2) : txt).replace(/<\/(p|li|code|h3)>(<\/(ul|ol|pre)>)?$/, m => '<span class="caret"></span>' + m) || '<span class="caret"></span>';
   if (STREAM.done){ tail.querySelectorAll('.caret').forEach(c => c.remove()); const s = document.getElementById('stream-state'); if (s){ s.className = 'chip ok'; s.textContent = 'turn complete'; } }
   const sc = document.getElementById('stream-scroll'); if (!sc) return;
-  if (STREAM.pinned) sc.scrollTop = sc.scrollHeight;
+  if (STREAM.pinned){ sc.scrollTop = sc.scrollHeight; STREAM.lastTop = sc.scrollTop; }
   const j = document.getElementById('jump');
   if (j){ j.classList.toggle('show', !STREAM.pinned); j.querySelector('.n').textContent = STREAM.unseen ? `${STREAM.unseen} new` : ''; }
 }
@@ -915,7 +917,7 @@ function planView(pid, sec, opts={}){
   const cols = ['Backlog','Todo','In progress','Review','Done'];
   const board = `<div class="board">${cols.map(c => { const items = pIssues.filter(i => i.state===c || (c==='Todo' && i.state==='Triage')); const done = c==='Done' ? CLOSED.filter(x => P.repos.includes(x.p) && !items.some(i => i.p === x.p && i.n === x.n)) : []; return `<div class="bcol"><h4>${c}<span class="badge dim">${items.length+done.length}</span></h4>${items.concat(done).map(i => `<div class="bcard"><div>${esc(i.t)}</div><div class="meta"><span class="mono">${i.p}#${i.n}</span>${i.lab.slice(0,1).map(l=>`<span class="chip ghost">${l}</span>`).join('')}<span class="grow"></span>${i.who!=='-'?`<span>${esc(i.who)}</span>`:''}</div></div>`).join('') || '<div class="muted" style="padding:6px 4px;font-size:12px">Empty</div>'}</div>`; }).join('')}</div>`;
   if (sec === 'overview'){
-    b = `<h2 class="h">${ic('flag')} Roadmap</h2>${roadmap}<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px"><div><h2 class="h">${ic('layers')} Changes in ${P.ms.find(m=>m.st==='now')?.k||''}</h2>${changes}</div><div><h2 class="h">${ic('cycle')} ${esc(P.cycle)}</h2><div class="card"><dl class="kv"><dt>Issues</dt><dd>${pIssues.filter(i => i.state !== 'Done').length} open, ${pIssues.filter(i => i.state === 'Done').length + CLOSED.filter(x => P.repos.includes(x.p) && !pIssues.some(i => i.p === x.p && i.n === x.n)).length} done</dd><dt>Agents on it</dt><dd>${esc([...new Set(P.changes.filter(c => c.st !== 'Archived' && c.agent && c.agent !== '-').map(c => c.agent))].join(', ') || '-')}</dd><dt>Needs you</dt><dd class="${P.needs ? 'warn' : ''}">${esc(P.needs || 'Nothing')}</dd><dt>Next milestone</dt><dd>${esc(P.ms.find(m=>m.st==='next')?.n || '-')}</dd></dl></div>${P.activity ? `<h2 class="h">${ic('agents')} Activity</h2><div class="sec" style="font-size:12.5px;line-height:1.9">${P.activity.map(a => '· ' + esc(a)).join('<br>')}</div>` : ''}</div></div>`;
+    b = `<h2 class="h">${ic('flag')} Roadmap</h2>${roadmap}<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px"><div><h2 class="h">${ic('layers')} Changes in ${P.ms.find(m=>m.st==='now')?.k||''}</h2>${changes}</div><div><h2 class="h">${ic('cycle')} ${esc(P.cycle)}</h2><div class="card"><dl class="kv"><dt>Issues</dt><dd>${pIssues.filter(i => i.state !== 'Done').length} open, ${pIssues.filter(i => i.state === 'Done').length + CLOSED.filter(x => P.repos.includes(x.p) && !pIssues.some(i => i.p === x.p && i.n === x.n)).length} done</dd><dt>Agents on it</dt><dd>${esc([...new Set(P.changes.filter(c => c.st !== 'Archived' && c.agent && c.agent !== '-').map(c => c.agent))].join(', ') || '-')}</dd><dt>Needs you</dt><dd class="${planNeeds(P) ? 'warn' : ''}">${esc(planNeeds(P) || 'Nothing')}</dd><dt>Next milestone</dt><dd>${esc(P.ms.find(m=>m.st==='next')?.n || '-')}</dd></dl></div>${P.activity ? `<h2 class="h">${ic('agents')} Activity</h2><div class="sec" style="font-size:12.5px;line-height:1.9">${P.activity.map(a => '· ' + esc(a)).join('<br>')}</div>` : ''}</div></div>`;
   } else if (sec === 'roadmap'){
     b = roadmap + `<h2 class="h">${ic('layers')} Timeline</h2>` + timeline(P);
   } else if (sec === 'milestone'){
@@ -950,18 +952,25 @@ const K = {
     const fields = () => document.querySelectorAll('[data-draft]');
     fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
     const focused = document.activeElement?.dataset?.draft;
-    const ae = !focused && document.activeElement?.getAttribute?.('onclick') ? {code: document.activeElement.getAttribute('onclick'), text: document.activeElement.textContent} : null;
+    const a0 = document.activeElement;
+    const caret = focused && a0.selectionStart != null ? [a0.selectionStart, a0.selectionEnd, a0.selectionDirection] : null;
+    const ae = focused || !a0 ? null : a0.dataset?.fk ? {fk: a0.dataset.fk} : a0.getAttribute?.('onclick') ? {code: a0.getAttribute('onclick'), text: a0.textContent} : null;
     const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
-    fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused) t.focus(); });
+    fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus(); if (caret) t.setSelectionRange(...caret); } });
     streamMount();
     const sc1 = !STREAM.pinned && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; }
-    if (ae){ const same = [...document.querySelectorAll('[onclick]')].filter(n => n.getAttribute('onclick') === ae.code); (same.find(n => n.textContent === ae.text) || same[0])?.focus(); }
+    if (ae){ const all = [...document.querySelectorAll('[onclick]')];
+      const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
+      (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus(); }
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
     if (gone?.panes.some(p => p.k === 'chat' && p.id === 'review') && !PERM.review){ PERM.review = 'Cancelled: its chat closed'; CHECKOUTS.kumiko.st.need = 0; }
-    s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id; this.paint(); },
+    s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id;
+    const live = t => t.status === 'Running' || t.status === 'Streaming';
+    if (gone && live(gone) && !s.tabs.some(live)) CHECKOUTS[co].st.run = 0;
+    this.paint(); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
