@@ -500,7 +500,7 @@ const ISSUES = [
   {n:49, p:'kumiko', t:'Composer keys: Enter sends', lab:['M2'], who:'Codex', state:'Done', up:'5 d', act:'Start', closed:true},
 ];
 
-/* plans: one per code project, plus a cross-repo plan used only by direction B */
+/* plans: one per project, plus a cross-repo plan used only by direction B */
 // What a plan's overview lists under Needs you: its own requests, or those of the plans of the repos it spans.
 // What a plan's overview lists under Needs you: the permissions its repos' checkouts wait on, and the agent requests about its repos still open.
 const planNeeds = P => {
@@ -1106,14 +1106,16 @@ document.addEventListener('keydown', e => {
 
 
 /* ===== Final: sample-data changes for the decisions ===== */
-// Plans: one plan per code project; a plan may list several repos. Blackgrid's plan lists its site repo too.
+// Plans: one plan per project, a folder without Git included; a plan may list several repos. Blackgrid's plan lists its site repo too.
 PROJECTS.splice(2, 0, {id:'blackgrid-site', name:'blackgrid-site', path:'F:\\Dev\\blackgrid-site', plan:'blackgrid', checkouts:['blackgrid-site']});
 CHECKOUTS['blackgrid-site'] = {project:'blackgrid-site', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok'}, last:'5d'};
 SURF['blackgrid-site'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh@blackgrid-site'}]}]};
 PLANS.blackgrid.repos.push('blackgrid-site');
 PLANS.blackgrid.changes.push({n:'blackgrid-site: landing-page', ms:'M3', st:'Proposed', tasks:[0,5], agent:'-', pr:'-'});
 // A folder with no repository is a project with one checkout and no Git; its Tasks link opens all projects (D56).
-PROJECTS.push({id:'lattice-notes', name:'lattice-notes', path:'F:\\Notes\\lattice', checkouts:['lattice-notes']});
+// Like every project it gets a plan by default (D64; owner decision, 28 Nov).
+PLANS['lattice-notes'] = {name:'Lattice notes', repos:['lattice-notes'], cycle:'No active cycle', ms:[{k:'M1',n:'Notes index',st:'now',pct:10,when:'Now'}], changes:[]};
+PROJECTS.push({id:'lattice-notes', name:'lattice-notes', path:'F:\\Notes\\lattice', plan:'lattice-notes', checkouts:['lattice-notes']});
 CHECKOUTS['lattice-notes'] = {project:'lattice-notes', label:'main', branch:null, git:false, wt:false, st:{run:0,need:0,dirty:0,ahead:0}, last:'2d'};
 SURF['lattice-notes'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh@lattice-notes'}]}]};
 ISSUES.push({n:7, p:'blackgrid-site', t:'Landing page shows the floor deck rail', lab:['M3'], who:'-', state:'Todo', up:'1 d', act:'Start'});
@@ -1287,7 +1289,8 @@ function leftPane(S){
   }
   if (S.mode === 'planning' && S.first) body += firstEmpty('plans');
   else if (S.mode === 'planning'){
-    const ids = ['kumiko','blackgrid','correlia','kaname','mythspine'];
+    // Every project's plan, in project order; a plan that lists several projects appears once.
+    const ids = [...new Set(PROJECTS.map(p => p.plan).filter(id => PLANS[id]))];
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id], open = S.plan === id, now = P.ms.find(m=>m.st==='now');
       const sub = (sec, label, icon, extra='', pms='') => `<button class="prow l2 ${open&&S.psec===sec&&(!pms||S.pms===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''}})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="st-in">${extra}</span></button>`;

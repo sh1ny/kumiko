@@ -683,14 +683,15 @@ check('The quick links and the project, agent and plan rows are buttons, so Tab 
   return projects && agents && plans;
 });
 
-check('A folder project with no Git offers no worktree and no plan', () => {
+check('A folder project with no Git offers no worktree, and opens its own plan', () => {
   boot('#co=lattice-notes'); if (K.state.co !== 'lattice-notes') throw new Error('no folder project');
   click('lattice-notes menu', c => c.code === "event.stopPropagation();openMenu(event,'lattice-notes')");
   const menu = added.find(n => n.id === 'menu' && !n.removed)?.innerHTML || '';
-  const noMenu = menu.includes('Keep the project awake') && !menu.includes('New git worktree') && !menu.includes('Open plan');
+  const noMenu = menu.includes('Keep the project awake') && !menu.includes('New git worktree') && menu.includes("plan:'lattice-notes'") && menu.includes('Open plan');
   vm.runInContext("closeMenu(); K.startTask('lattice-notes', 'Tidy the notes')", ctx);
   const opts = controls().filter(c => c.code.startsWith("startIn('lattice-notes'"));
-  return noMenu && opts.length === 1 && opts[0].code.endsWith("'')") && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
+  vm.runInContext("K.go({mode:'planning', plan:'lattice-notes', psec:'overview'})", ctx); const plan = K.state.plan === 'lattice-notes' && html().includes('Lattice notes') && controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'lattice-notes'"));
+  return noMenu && plan && opts.length === 1 && opts[0].code.endsWith("'')") && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
 });
 
 check('The open drawer makes the covered checkout inert and leaves the left pane and the drawer reachable', () => {
