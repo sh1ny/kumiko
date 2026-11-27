@@ -1,0 +1,33 @@
+# Tasks
+
+## Test map
+
+The change sets `skip_specs: true` and has no scenarios to map. Each task names the check that verifies it.
+
+| Requirement | Scenario | Test file | Test name | State |
+|---|---|---|---|---|
+| none (`skip_specs: true`) | none | n/a | `openspec validate replan-ux-direction --strict` and `openspec validate document-kumiko-direction` | n/a |
+
+## 1. Roadmap
+
+- [ ] 1.1 Verify A1: `git diff 312f55a origin/main -- openspec/roadmap.md` is empty, so change 5 has not edited the roadmap since this branch started.
+- [ ] 1.2 Rewrite the M2 section of `openspec/roadmap.md`: changes 1 to 5 unchanged; changes 6 to 14 in the order of design D1, D2, D3 and D7, each with its prerequisites and a "UI evidence" line for UI changes; the screenshot rule (D9); exit criteria that each name how they are checked. Verify by reading the section against design D1 to D3, D7 and D9.
+- [ ] 1.3 Rewrite Next (M3, personal agents and planning, D6) as a paragraph with the intended order and no `Split agreed` line, and Later with jj workspaces and the transcript journal (D8), plans in M4 (D5) and Needs you in M5. Verify that each link in the file resolves to a tracked path.
+
+## 2. Strategy
+
+- [ ] 2.1 Fix `openspec/strategy.md`: Codex through the native App Server (ADR 0015) and OMP through native RPC (ADR 0016); personal agents in the agent track; "project" and "plan" as in design D5; first use opens Scratch. Verify with `grep -n "Codex (ACP)\|read-only chat role" openspec/strategy.md`, which must print nothing.
+
+## 3. Direction record
+
+- [ ] 3.1 Add decisions D56 to D66 to `openspec/changes/document-kumiko-direction/design.md`: naming, per-checkout surfaces, sleep, the frame, streaming, themes, personal agents, the Tasks view, plans, transcripts and jj workspaces. Update the status lines of D5, D6, D8, D28, D30 and D54 to name what supersedes them. Verify that every superseded note names an existing D-entry or ADR.
+- [ ] 3.2 Reword the three requirements of the parked `specs/workbench-layout/spec.md` named in design D10, and put the superseded note in the Purpose of `specs/discussion-authority/spec.md`. Verify with `openspec validate document-kumiko-direction`.
+
+## 4. Checks
+
+- [ ] 4.1 Run `ce-noslop` in `mode:edit` on the rewritten roadmap and strategy sections and on D56 to D66, keeping every fact, name and link. Verify with `openspec validate replan-ux-direction --strict` and `openspec validate document-kumiko-direction`.
+
+## Workflow follow-up
+
+- Pre-ship review of `main...feat/replan-ux-direction`.
+- Stop for the owner's review before any push, PR or archive.
