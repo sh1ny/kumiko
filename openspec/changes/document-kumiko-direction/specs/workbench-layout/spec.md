@@ -96,15 +96,15 @@ Kumiko SHALL stack task properties above content in a narrow pane rather than sq
 - **THEN** the central creation view offers its title, description, and applicable properties without empty cycle, milestone, estimate, or other disabled sections.
 
 ### Requirement: Contextual tools preserve their project and workspace scopes
-Kumiko SHALL identify the current scope of contextual tools. Files, SCM, and current-branch PRs SHALL follow the focused workspace and its applicable repository and host. Tasks SHALL remain project-scoped. Tool focus MUST NOT retarget existing sessions or present another workspace's state as the selected workspace's state.
+Kumiko SHALL identify the current scope of contextual tools. Changes, Files and current-branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL be scoped to the selected project, or to all projects when the user widens it. Selection MUST NOT retarget existing sessions or present another checkout's state as the selected checkout's state. Source: D57, D63.
 
-#### Scenario: Focus changes to another workspace
-- **WHEN** a user focuses a pane for a different workspace and opens Files, SCM, or branch PRs
-- **THEN** the tool identifies and displays that workspace's applicable repository and host context without changing either pane's existing session identity.
+#### Scenario: Select another checkout
+- **WHEN** a user selects a different checkout and opens Changes, Files or branch PRs
+- **THEN** the right panel identifies and displays that checkout's repository and host context without changing any session's identity.
 
-#### Scenario: Multiple workspaces belong to one project
-- **WHEN** the focused workspace changes within a project while the Tasks tool is selected
-- **THEN** Tasks remains scoped to that project rather than silently becoming only the newly focused workspace's task list.
+#### Scenario: Multiple checkouts belong to one project
+- **WHEN** the selected checkout changes within a project while the Tasks view is open
+- **THEN** Tasks remains scoped to that project rather than becoming only the newly selected checkout's task list.
 
 ### Requirement: A Tasks-only project provides complete basic task use
 Kumiko SHALL support a project with Tasks enabled and all other planning features disabled. Its basic task list and full task detail SHALL remain usable without enabling boards, timelines, calendars, milestones, roadmaps, cycles, dashboards, documents, notes, estimates, or time logging.
@@ -118,10 +118,10 @@ Kumiko SHALL support a project with Tasks enabled and all other planning feature
 - **THEN** Kumiko does not require those features or fabricate their records to support basic task use.
 
 ### Requirement: Tasks has a full central view and compact contextual entry point
-Kumiko SHALL provide a full central Tasks main view, with the right Tasks tool remaining a compact entry point. List SHALL be the basic default; Board, Timeline, and Calendar SHALL appear only when enabled. The main-view toolbar SHALL offer search, filters, grouping, sorting, visible fields, and saved-view controls without making optional views prerequisites for task use.
+Kumiko SHALL provide a full central Tasks main view, with the Tasks quick link at the top of the left pane as its entry point (D59). List SHALL be the basic default; Board, Timeline, and Calendar SHALL appear only when enabled. The main-view toolbar SHALL offer search, filters, grouping, sorting, visible fields, and saved-view controls without making optional views prerequisites for task use.
 
 #### Scenario: Open the main Tasks view
-- **WHEN** a user follows the compact right Tasks entry point in a Tasks-only project
+- **WHEN** a user follows the Tasks quick link in a Tasks-only project
 - **THEN** a full central List opens with its toolbar, without Board, Timeline, or Calendar choices.
 
 #### Scenario: An optional view is disabled
@@ -441,16 +441,16 @@ The right panel (Changes, Files, Sessions) SHALL show the selected checkout, whi
 - **WHEN** the selected worktree's folder is removed outside Kumiko
 - **THEN** its surface and right panel show the checkout as unavailable rather than switching to another checkout's data.
 
-### Requirement: Work outside projects lives in Scratch
-Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Scratch has no Git, plan or Tasks. Starting such work MUST NOT require a project, repository or team account. Source: D57 (proposed; pending the owner's confirmation), D41.
+### Requirement: Work outside projects needs no project
+Kumiko SHALL let a user open terminals and notes that belong to no project, listed under "Outside projects". Starting such work MUST NOT require a project, repository or team account. Such work has no Git, plan or project Tasks. The proposed place for it is Scratch; until the owner confirms that proposal, the name and the first-launch view are open. Source: D41, D57 (Scratch proposed; pending the owner's confirmation).
 
 #### Scenario: Start projectless daily work
 - **WHEN** a user without a team account or any project opens Kumiko for the first time
-- **THEN** Scratch is shown with the empty state and **New terminal**, and a terminal opens there without creating a project or repository.
+- **THEN** a terminal can be opened outside any project without creating a project or repository.
 
-#### Scenario: Scratch has no repository
-- **WHEN** the user opens Scratch's right panel or the Tasks view while Scratch is selected
-- **THEN** no Changes tab or GitHub task list is offered for Scratch, and its terminals and notes remain usable.
+#### Scenario: Projectless work has no repository
+- **WHEN** the user opens the right panel or the Tasks view while projectless work is selected
+- **THEN** no Changes tab or project task list is offered for it, and its terminals and notes remain usable.
 
 ### Requirement: Personal working layouts stay on the user's PC
 Kumiko MUST keep personal tabs, split arrangements, selected tools, and project or Personal working-set restoration state on the user's PC. These records MUST NOT be uploaded, synchronized, indexed, or exposed through the team server, including to administrators.
