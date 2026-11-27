@@ -563,10 +563,10 @@ function tasksView(o){
 }
 // The query is a draft keyed by mode and by its default, so a repaint keeps typed text and a filter change resets it.
 const queryInput = q => `<input data-draft="tasksq:${K.state.mode}:${esc(q)}" value="${esc(q)}">`;
-function actBtn(r){
+const itemRef = r => (PRS.includes(r) ? 'pr:' : 'issue:') + r.n; function actBtn(r){
   const live = r.act === 'Resume' && r.co && SURF[r.co]?.tabs.some(t => t.id === r.tab);
   const closed = r.act === 'Resume' && !live ? ' title="Its chat was closed. Start opens a new one."' : '';
-  return live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm"${closed} onclick="K.startTask('${r.p}','${esc(r.t).replace(/'/g,'')}')">Start ${ic('chev','s')}</button>`;
+  return live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm"${closed} onclick="K.startTask('${r.p}','${esc(r.t).replace(/'/g,'')}','${itemRef(r)}')">Start ${ic('chev','s')}</button>`;
 }
 
 /* ---------- agents ---------- */
@@ -725,7 +725,7 @@ K.init = function(){
   this.paint();
 };
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
+  if (e.key !== 'Escape') return; if (typeof closeMenu === 'function' && closeMenu(true)) return;
   const dlg = document.getElementById('dlg'); if (dlg){ if (typeof closeDlg === 'function') closeDlg(); else dlg.remove(); return; }
   if (K.state.mode === 'planning'){ if (K.state.psec === 'tasks') K.go({psec:'overview'}); }
   else if (K.state.view === 'tasks') K.go({view:'surface'});

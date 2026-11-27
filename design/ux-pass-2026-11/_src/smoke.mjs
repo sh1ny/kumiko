@@ -693,7 +693,7 @@ check('A folder project with no Git offers no worktree, and opens its own plan',
   const opts = controls().filter(c => c.code.startsWith("startIn('lattice-notes'"));
   key('Escape'); click('lattice-notes menu', c => c.code === "event.stopPropagation();openMenu(event,'lattice-notes')");
   click('Open plan', c => c.text === 'Open plan' && c.code.startsWith('closeMenu();'));
-  const plan = K.state.mode === 'planning' && K.state.plan === 'lattice-notes' && K.state.psec === 'overview' && html().includes('Lattice notes') && controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'lattice-notes'"));
+  const plan = doc.activeElement?.getAttribute?.('onclick') === "K.go({plan:'lattice-notes',psec:'overview'})" && K.state.mode === 'planning' && K.state.plan === 'lattice-notes' && K.state.psec === 'overview' && html().includes('Lattice notes') && controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'lattice-notes'"));
   return noMenu && plan && opts.length === 1 && opts[0].code.endsWith("'')") && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
 });
 
@@ -814,6 +814,26 @@ check("Direction A's status bar names a worktree's own folder", () => {
   boot('#co=kumiko-git', sibling('a-titlebar-switch.html'));
   const i = html().indexOf('<div class="statusbar">'), bar = i < 0 ? '' : html().slice(i);
   return bar.includes(vm.runInContext("coPath('kumiko-git')", ctx)) && vm.runInContext("CHECKOUTS['kumiko-git'].wt", ctx);
+});
+
+check('Start on one of two items with the same title gives Resume to that item only', () => {
+  boot('#co=kumiko&view=tasks&tab=issues');
+  vm.runInContext("ISSUES.push({n:999, p:'kumiko', t:'Right panel follows the selected project', lab:['M2'], who:'-', state:'Todo', up:'now', act:'Start'}); K.paint()", ctx);
+  click('Start on #999', c => c.text.startsWith('Start') && c.code.endsWith(",'issue:999')"));
+  click('Main checkout', c => c.code.startsWith("startIn('kumiko'") && c.code.endsWith("'')"));
+  const r = n => vm.runInContext(`ISSUES.find(i => i.n === ${n})`, ctx);
+  return r(999).act === 'Resume' && r(999).co === 'kumiko' && r(55).act === 'Start' && !r(55).co;
+});
+check('A waking pane is inert, while its saved tab strip stays usable', () => {
+  boot('#co=mythspine'); const waking = K.state.view === 'wake';
+  return waking && html().includes('<div class="waking" inert>') && !controls().some(c => c.code.startsWith('K.restartTerm(')) && controls().some(c => /^K\.tab\('mythspine',/.test(c.code));
+});
+check('Escape closes the project menu before Tasks', () => {
+  boot('#co=kumiko&view=tasks');
+  click('kumiko menu', c => c.code === "event.stopPropagation();openMenu(event,'kumiko')");
+  const open = added.some(n => n.id === 'menu' && !n.removed); key('Escape');
+  const shut = !added.some(n => n.id === 'menu' && !n.removed) && K.state.view === 'tasks'; key('Escape');
+  return open && shut && K.state.view === 'surface';
 });
 
 process.exit(failed ? 1 : 0);
