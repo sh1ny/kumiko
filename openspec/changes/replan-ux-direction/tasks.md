@@ -16,7 +16,7 @@ The change sets `skip_specs: true` and has no scenarios to map. Each task names 
 
 ## 2. Strategy
 
-- [ ] 2.1 Fix `openspec/strategy.md`: Codex through the native App Server (ADR 0015) and OMP through native RPC (ADR 0016); personal agents in the agent track; "project" and "plan" as in design D5; first use opens Scratch. Verify with `grep -n "Codex (ACP)\|read-only chat role" openspec/strategy.md`, which must print nothing.
+- [x] 2.1 Fix `openspec/strategy.md`: Codex through the native App Server (ADR 0015) and OMP through native RPC (ADR 0016); personal agents in the agent track; "project" and "plan" as in design D5; first use opens Scratch. Verify with `grep -n "Codex (ACP)\|read-only chat role" openspec/strategy.md`, which must print nothing.
 
 ## 3. Direction record
 
