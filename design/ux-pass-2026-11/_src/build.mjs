@@ -8,7 +8,7 @@ const src = dirname(fileURLToPath(import.meta.url));
 const out = join(src, '..');
 const css = readFileSync(join(src, 'kit.css'), 'utf8');
 const js = readFileSync(join(src, 'kit.js'), 'utf8');
-const targets = { 'a.html': 'a-titlebar-switch.html', 'b.html': 'b-left-rail.html', 'c.html': 'c-pane-switch.html', 'index.html': 'index.html' };
+const targets = { 'a.html': 'a-titlebar-switch.html', 'b.html': 'b-left-rail.html', 'c.html': 'c-pane-switch.html', 'final.html': 'final.html', 'index.html': 'index.html' };
 
 for (const [from, to] of Object.entries(targets)) {
   const html = readFileSync(join(src, from), 'utf8')

@@ -786,9 +786,9 @@ function checksChip(c){ return c==='ok' ? `<span class="chip ok">${ic('check','s
 
 /* ---------- tasks view (issues and PRs, contextual) ---------- */
 function tasksView(o){
-  const T = K.state.tasks; const scope = T.all ? null : (CHECKOUTS[K.state.co].project || 'kumiko');
+  const T = K.state.tasks; const scope = T.all ? null : [].concat(o.scope || CHECKOUTS[K.state.co].project || 'kumiko'); const scopeName = scope ? scope.join(' + ') : '';
   const pr = T.tab === 'prs';
-  let rows = (pr ? PRS : ISSUES).filter(r => !scope || r.p === scope);
+  let rows = (pr ? PRS : ISSUES).filter(r => !scope || scope.includes(r.p));
   if (T.who === 'mine') rows = rows.filter(r => pr ? r.by === 'KintsugiBot' : r.who !== '-');
   const head = pr ? '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>Checks</th><th>Merge</th><th>Updated</th><th></th></tr>'
                   : '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>State</th><th>Agent</th><th>Updated</th><th></th></tr>';
@@ -798,14 +798,14 @@ function tasksView(o){
   return `<div class="tasks">
     <div class="tasks-bar">${o.close?`<button class="ibtn" title="Back to the project (Esc)" onclick="${o.close}">${ic('x')}</button>`:''}
       <div class="seg">${segF('tab','issues','Issues')}${segF('tab','prs','Pull requests')}</div>
-      <button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scope)} ${ic('chevd','s')}</button>
+      <button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
       ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true})">Widen to all projects</button>`}
       <span class="grow"></span><span class="muted" style="font-size:11.5px">GitHub · synced 1 min ago</span><button class="ibtn">${ic('refresh','s')}</button>
     </div>
     <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>
-      <button class="btn sm">${ic('filter','s')} Filters</button><div class="search">${ic('search','s')}<input value="is:${pr?'pr':'issue'} is:open${scope?' repo:'+scope:''}"></div></div>
-    <div class="tbl-wrap"><table class="tbl"><thead>${head}</thead><tbody>${body || `<tr><td colspan="7" class="empty">Nothing here for ${esc(scope)}.</td></tr>`}</tbody></table></div>
-    <div class="muted" style="font-size:11.5px;padding:8px 2px 12px">Start opens a new worktree and an agent chat for the item. Resume returns to the chat that is already working on it.</div>
+      <button class="btn sm">${ic('filter','s')} Filters</button><div class="search">${ic('search','s')}<input value="is:${pr?'pr':'issue'} is:open${scope?scope.map(r=>' repo:'+r).join(''):''}"></div></div>
+    <div class="tbl-wrap"><table class="tbl"><thead>${head}</thead><tbody>${body || `<tr><td colspan="7" class="empty">Nothing here for ${esc(scopeName)}.</td></tr>`}</tbody></table></div>
+    <div class="muted" style="font-size:11.5px;padding:8px 2px 12px">${o.foot || 'Start opens a new worktree and an agent chat for the item. Resume returns to the chat that is already working on it.'}</div>
   </div>`;
 }
 function actBtn(r){

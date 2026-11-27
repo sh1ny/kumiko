@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kumiko UX · Final</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Shippori+Mincho:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/*@include kit.css*/
+/* ===== Final: direction A's frame with the parts borrowed from B and C ===== */
+#app{height:100vh;display:grid;grid-template-rows:40px minmax(0,1fr) 24px}
+.titlebar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 0 0 12px;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle)}
+.titlebar .l,.titlebar .r{display:flex;align-items:center;gap:10px}
+.titlebar .r{justify-content:flex-end}
+.brand{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:700;font-size:15px}
+.crumb{color:var(--text-muted);display:flex;gap:6px;align-items:center;font-size:12px}
+.crumb b{color:var(--text-primary);font-weight:500}
+.tsearch{display:flex;align-items:center;gap:8px;height:26px;width:clamp(200px,18vw,340px);padding:0 10px;background:var(--surface-base);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);color:var(--text-muted);font-size:12px}
+.wc{display:flex}.wc span{width:44px;height:40px;display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
+.modeswitch .seg{padding:3px}.modeswitch .seg button{height:26px;padding:0 16px}
+.main{display:grid;grid-template-columns:var(--pane-left) minmax(0,1fr) var(--pane-right);min-height:0;position:relative}
+.main.norp{grid-template-columns:var(--pane-left) minmax(0,1fr)}
+.left{border-right:1px solid var(--border-subtle);display:flex;flex-direction:column;min-height:0;background:var(--surface-base)}
+.left-scroll{flex:1;overflow-y:auto;padding-bottom:12px}
+.ql{display:flex;align-items:center;gap:9px;margin:0 6px;padding:6px 8px;border-radius:var(--radius-sm);color:var(--text-secondary);cursor:pointer}
+.ql:hover{background:var(--hover);color:var(--text-primary)}
+.ql.on{background:var(--surface-selected);color:var(--text-primary)}
+.ql .qm{display:flex;gap:3px;align-items:center;margin-left:auto}
+.qmark{border-radius:50%;padding:0;line-height:0;position:relative}
+.qmark .mark{width:20px;height:20px;font-size:10.5px}
+.qmark:hover .mark{border-color:var(--accent)}
+.qmark.on .mark{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.qmark .nd{position:absolute;right:-1px;top:-1px;width:7px;height:7px;border-radius:50%;background:var(--accent);border:1.5px solid var(--surface-base)}
+.lsearch{margin:10px 10px 6px}
+.prow{display:flex;align-items:center;gap:7px;margin:0 6px;padding:5px 8px;border-radius:var(--radius-sm);cursor:pointer;position:relative}
+.prow:hover{background:var(--hover)}
+.prow.on{background:var(--surface-selected)}
+.prow.on::before{content:"";position:absolute;left:-6px;top:6px;bottom:6px;width:2px;border-radius:2px;background:var(--accent)}
+.prow .nm{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow.wt{padding-left:30px}
+.prow.wt .nm{font-weight:400;font-family:var(--font-mono);font-size:11.5px}
+.prow.l2{padding-left:30px}
+.prow.l2 .nm{font-weight:400;font-size:12.5px}
+.prow.add{opacity:.6}.prow.add:hover{opacity:1}
+.prow.add .nm{font-weight:400;font-size:12px}
+.prow.asleep{opacity:.55}
+.prow.asleep:hover{opacity:.85}
+.prow .more{opacity:0}.prow:hover .more{opacity:1}
+.fold{width:16px;height:16px;display:flex;align-items:center;justify-content:center;color:var(--text-muted);border-radius:3px;flex:none;padding:0}
+.fold:hover{background:var(--hover);color:var(--text-primary)}
+.repos{display:flex;gap:4px;flex-wrap:wrap;padding:0 8px 4px 34px}
+.mini{font:10.5px var(--font-mono);color:var(--text-muted)}
+.st-in{display:flex;gap:6px;align-items:center;margin-left:auto}
+.center{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative}
+.right{border-left:1px solid var(--border-subtle);min-height:0;display:flex}
+.right>.rp{flex:1;min-width:0}
+.right>.rp-plain{flex:1}
+.agents-over{padding:var(--space-6) var(--space-7);overflow:auto;flex:1}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.rp-plain{flex:1;overflow:auto;padding:16px}
+.showrp{position:absolute;right:8px;top:46px;z-index:3}
+/* B: project header line above the tabs */
+.phead>*{flex:none}.phead{display:flex;flex-wrap:wrap;row-gap:4px;align-items:center;gap:10px;min-height:40px;padding:6px 12px 6px 16px;border-bottom:1px solid var(--border-subtle);background:var(--surface-base);flex:none;white-space:nowrap}
+.phead .ttl{font-family:var(--font-display);font-weight:700;font-size:15px}
+.phead .sep{width:1px;height:18px;background:var(--border-subtle)}
+/* thin wake bar: used when nothing in the sleeping project needs attention */
+.wbar{position:relative;flex:none;display:flex;align-items:center;gap:8px;height:28px;padding:0 16px;font-size:12px;color:var(--text-secondary);background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle)}
+.wbar i{position:absolute;left:0;bottom:-1px;height:2px;background:var(--accent);transition:width .45s ease}
+.waking{flex:1;display:flex;flex-direction:column;min-height:0;opacity:.45;pointer-events:none}
+/* B: icon strip for the right panel under 1440 px */
+.rstrip{display:none;width:44px;flex:none;flex-direction:column;align-items:center;padding-top:6px;gap:4px;background:var(--surface-sunken);border-left:1px solid var(--border-subtle)}
+.rstrip button{width:34px;height:34px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
+.rstrip button:hover{color:var(--text-primary);background:var(--hover)}
+.rstrip button.on{color:var(--accent);background:var(--surface-selected)}
+.main.rphid .right{display:none}
+@media (max-width:1439px){
+  .main.strip{grid-template-columns:var(--pane-left) minmax(0,1fr) calc(var(--pane-right) + 44px)}
+  .main.strip.rphid{grid-template-columns:var(--pane-left) minmax(0,1fr) 44px}
+  .main.strip.rphid .right{display:flex}
+  .main.strip .rstrip{display:flex}
+  .main.strip .rp-tabs{display:none}
+  .main.strip .showrp{display:none}
+}
+/* B: agent drawer over the project */
+.drawer{left:var(--pane-left)}
+.peek-h>*{flex:none}.peek-h>div:nth-child(2){flex:1 1 auto}.peek-h{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border-subtle)}
+/* B: Needs you list */
+.inbox .item{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:start;padding:14px 0;border-bottom:1px solid var(--border-subtle);max-width:1100px}
+.inbox .item .row{flex-wrap:wrap;justify-content:flex-end}
+/* C: permissions matrix */
+.matrix{border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow:auto;max-width:1100px}
+.matrix table{border-collapse:collapse;width:100%;font-size:12.5px}
+.matrix th,.matrix td{padding:8px 12px;border-bottom:1px solid var(--border-subtle);text-align:left;white-space:nowrap}
+.matrix th{background:var(--surface-sunken);font-weight:600;color:var(--text-muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+/* open question marker and the Start question */
+.oq{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;border:1px dashed var(--accent);color:var(--accent);font-size:10.5px;white-space:nowrap}
+.oqbox{border:1px dashed var(--accent);border-radius:var(--radius-md);padding:12px 14px;background:var(--accent-soft);font-size:12.5px;line-height:1.55;color:var(--text-secondary)}
+.oqbox b{color:var(--text-primary)}
+.dlg-wrap{position:fixed;inset:0;background:rgba(10,8,6,.55);z-index:40;display:flex;align-items:center;justify-content:center}
+.dlg{width:460px;max-width:calc(100vw - 40px);background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-lg);padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.dlg h3{margin:0 0 4px;font-family:var(--font-display);font-size:18px}
+.dlg .opt{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;padding:10px 12px;margin-top:8px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--surface-base)}
+.dlg .opt:hover{border-color:var(--accent)}
+.dlg .opt b{display:block;font-weight:600;color:var(--text-primary)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+//@include kit.js
+
+/* ===== Final: sample-data changes for the decisions ===== */
+// Plans: one plan per code project; a plan may list several repos. Blackgrid's plan lists its site repo too.
+PROJECTS.splice(2, 0, {id:'blackgrid-site', name:'blackgrid-site', path:'F:\\Dev\\blackgrid-site', plan:'blackgrid', checkouts:['blackgrid-site']});
+CHECKOUTS['blackgrid-site'] = {project:'blackgrid-site', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok'}, last:'5d'};
+SURF['blackgrid-site'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-kaname'}]}]};
+PLANS.blackgrid.repos.push('blackgrid-site');
+PLANS.blackgrid.changes.push({n:'blackgrid-site: landing-page', st:'Proposed', tasks:[0,5], agent:'-', pr:'-'});
+ISSUES.push({n:7, p:'blackgrid-site', t:'Landing page shows the floor deck rail', lab:['M3'], who:'-', state:'Todo', up:'1 d', act:'Start'});
+PRS.push({n:9, p:'blackgrid-site', t:'Site scaffold and deploy preview', br:'feat/site-scaffold', by:'KintsugiBot', checks:['ok','3 of 3 passed'], merge:'Ready', up:'1 d', act:'Start'});
+// Personal entry dropped. Proposed home for terminals and notes outside any project: a plain Scratch folder.
+delete CHECKOUTS.personal;
+CHECKOUTS.scratch = {project:null, label:'Scratch', branch:null, wt:false, st:{run:0,need:0,dirty:0,ahead:0}, last:'1h'};
+SURF.scratch = {active:'t1', tabs:[{id:'t1', title:'scratch.md', kind:'doc', panes:[{k:'doc', id:'scratch'}]}, {id:'t2', title:'pwsh ~', kind:'term', panes:[{k:'term', id:'pwsh-home'}]}]};
+// Before M4: the owner, schedules, other agents and GitHub mentions may ask an agent.
+AGENTS[0].who = [['You','always'],['GitHub @kumiko-mori mentions on kumiko, blackgrid','from collaborators only'],['Other agents','Kura, for audit follow-ups']];
+AGENTS[2].who = [['You','always'],['Schedules','every morning at 09:00'],['GitHub @kumiko-tobi mentions','from issue authors']];
+
+// Tasks scope is remembered per mode; each checkout keeps its own right panel.
+const TASKS_BY = {projects:K.state.tasks, planning:{tab:'issues', all:false, state:'open', who:'everyone'}, agents:{tab:'prs', all:true, state:'open', who:'everyone'}};
+const RPS = {};
+Object.assign(K.state, {agent:null, agentTab:'needs', peek:null});
+
+const baseGo = K.go;
+K.go = function(p){
+  const S = this.state;
+  if (p.mode && p.mode !== S.mode){ if (p.view === undefined) p.view = 'surface'; if (p.mode === 'agents' && p.agent === undefined) p.agent = null; if (p.peek === undefined) p.peek = null; }
+  const co = p.co || S.co;
+  if ('rp' in p || 'rpHidden' in p) RPS[co] = {rp: p.rp ?? (RPS[co]?.rp || S.rp), rpHidden: p.rpHidden ?? (RPS[co]?.rpHidden || false)};
+  else if (p.co && p.co !== S.co){ const r = RPS[p.co] || {rp:'changes', rpHidden:false}; p.rp = r.rp; p.rpHidden = r.rpHidden; }
+  baseGo.call(this, p);
+};
+// Waking: nothing in mythspine needs attention, so the project opens at once under a thin bar.
+K.wakeRun = function(co){
+  const t = setInterval(() => {
+    if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; }
+    this.state.wakeStep++;
+    if (this.state.wakeStep >= 4){ clearInterval(t); this.finishWake(co); this.note(`<b>${esc(co)} is awake.</b> Layout, chat history and Git status are back. Its 2 terminals ended during sleep; each starts a new shell when you focus it.`); return; }
+    this.paint();
+  }, 550);
+};
+K.keepAwake = function(co){
+  const c = CHECKOUTS[co]; c.pinned = !c.pinned; this.paint();
+  this.note(c.pinned ? `<b>Kept awake.</b> ${esc(coTitle(co))} will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(coTitle(co))} sleeps again after 30 minutes out of view.`);
+};
+// Start asks each time whether to make a new worktree.
+K.startTask = function(p, title){
+  closeDlg();
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '');
+  const d = document.createElement('div'); d.className = 'dlg-wrap'; d.id = 'dlg'; d.onclick = e => { if (e.target === d) closeDlg(); };
+  d.innerHTML = `<div class="dlg"><h3>Start: ${esc(title)}</h3><div class="muted">Kumiko opens an agent chat for this item in ${esc(p)}. Where should it work?</div>
+    <button class="opt" onclick="startIn('${p}','${esc(title).replace(/'/g,'')}','${slug}')">${ic('branch')}<span><b>New worktree</b><span class="mono muted" style="font-size:11.5px">feat/${slug}</span></span></button>
+    <button class="opt" onclick="startIn('${p}','${esc(title).replace(/'/g,'')}','')">${ic('folder')}<span><b>Main checkout</b><span class="muted" style="font-size:11.5px">Work on ${esc(CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].branch)} in ${esc(p)}</span></span></button>
+    <div class="row" style="margin-top:12px"><span class="muted" style="font-size:11.5px">Asked every time.</span><span class="grow"></span><button class="btn sm" onclick="closeDlg()">Cancel</button></div></div>`;
+  document.body.appendChild(d);
+};
+function closeDlg(){ document.getElementById('dlg')?.remove(); }
+function startIn(p, title, slug){
+  closeDlg();
+  const pr = PROJECTS.find(x => x.id === p); let co = pr.checkouts[0];
+  if (slug){
+    co = p + '-' + slug;
+    if (!CHECKOUTS[co]){ CHECKOUTS[co] = {project:p, label:slug, branch:'feat/' + slug, wt:true, st:{run:1,need:0,dirty:0,ahead:0,checks:'none'}, last:'now'}; pr.checkouts.push(co); SURF[co] = {active:'t1', tabs:[]}; }
+  }
+  delete CHECKOUTS[co].asleep;
+  const id = 'n' + Date.now(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
+  K.go({co, view:'surface', mode:'projects'});
+  K.note(slug ? `<b>Worktree created.</b> ${esc(p)} › ${esc(slug)} has its own surface, right panel and chat.` : `<b>Started.</b> A new chat tab opened in ${esc(p)}.`);
+}
+
+/* ===== Final: layout ===== */
+const START_FOOT = 'Start asks each time whether to open a new worktree or use the main checkout. Resume returns to the chat that is already working on the item.';
+function sleepText(co){
+  const c = CHECKOUTS[co], s = c.st;
+  if (c.pinned) return 'Kept awake';
+  if (s.run) return 'Awake: agent working';
+  if (s.need) return 'Awake: permission waits';
+  return 'Sleeps after 30 min hidden';
+}
+function statusInline(co){
+  const c = CHECKOUTS[co], s = c.st;
+  if (c.asleep) return `<span class="st-in">${ic('moon','s')}<span class="mini">${c.asleep}</span></span>`;
+  return `<span class="st-in">${c.pinned?`<span title="Kept awake">${ic('pin','s muted')}</span>`:''}${s.run?'<span class="dot run" title="Agent working"></span>':''}${s.need?`<span class="badge" title="Needs you">${s.need}</span>`:''}${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${!s.run&&!s.need&&!s.dirty&&!s.ahead&&s.checks!=='err'?`<span class="mini">${c.last}</span>`:''}</span>`;
+}
+function tasksScope(S){
+  if (S.mode === 'planning') return PLANS[S.plan].repos;
+  return [CHECKOUTS[S.co].project || 'kumiko'];
+}
+function quickLinks(S){
+  const T = TASKS_BY[S.mode]; const scope = tasksScope(S);
+  const n = PRS.filter(p => T.all || scope.includes(p.p)).length + ISSUES.filter(i => T.all || scope.includes(i.p)).length;
+  const nNeed = AGENTS.reduce((k,a)=>k+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+  const tasksOn = S.mode === 'planning' ? S.psec === 'tasks' : S.view === 'tasks';
+  const tasksGo = S.mode === 'planning' ? `K.go({psec:'tasks'})` : `K.go({view:'tasks'})`;
+  const markGo = a => S.mode === 'agents' ? `K.go({agent:'${a.id}',view:'surface'})` : `K.go({peek:${S.peek===a.id?'null':`'${a.id}'`}})`;
+  return `<div class="lsearch search">${ic('search','s')}<input placeholder="${S.mode==='projects'?'Filter projects':S.mode==='agents'?'Filter agents and chats':'Filter plans'}"></div>
+    <div class="ql ${tasksOn?'on':''}" onclick="${tasksGo}" title="GitHub issues and pull requests until local tasks exist">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto;white-space:nowrap">${T.all?'all projects':S.mode==='planning'?esc(PLANS[S.plan].name)+' plan':esc(scope[0])} · ${n}</span></div>
+    <div class="ql ${S.mode==='agents'&&!S.agent&&S.view!=='tasks'?'on':''}" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('agents')}<span>Agents</span><span class="qm">${AGENTS.map(a=>`<button class="qmark ${S.peek===a.id?'on':''}" title="${a.name}: ${esc(a.working)}. ${S.mode==='agents'?'Open its chat':'Open its chat over the project'}" onclick="event.stopPropagation();${markGo(a)}"><span class="mark sm">${a.ch}</span>${a.needs.length?'<span class="nd"></span>':''}</button>`).join('')}${nNeed?`<span class="badge" title="Needs you">${nNeed}</span>`:''}</span></div>`;
+}
+function rowFor(S, co, cls, icon, name, extra='', tail=''){
+  const c = CHECKOUTS[co];
+  const tip = c.asleep ? `Asleep ${c.asleep} · ${SURF[co].tabs.length} tabs saved · click to wake` : coTitle(co);
+  return `<div class="prow ${cls} ${S.co===co&&S.mode==='projects'&&S.view!=='tasks'?'on':''} ${c.asleep?'asleep':''}" onclick="K.select('${co}')" title="${esc(tip)}">${icon}<span class="nm">${esc(name)}</span>${extra}${statusInline(co)}${tail}</div>`;
+}
+function projectList(S){
+  let h = `<div class="sect">Projects<span class="grow"></span><button class="ibtn" title="Add project">${ic('plus','s')}</button></div>`;
+  for (const p of PROJECTS){
+    const main = p.checkouts[0], wts = p.checkouts.slice(1), folded = S['collapse_' + p.id];
+    const more = `<button class="ibtn more" style="width:20px;height:20px" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button>`;
+    const lead = wts.length ? `<button class="fold" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({collapse_${p.id}:${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
+    const foldNote = wts.length && folded ? `<span class="mini" title="${wts.length} worktrees hidden">+${wts.length}${wts.some(w=>CHECKOUTS[w].st.run)?' ●':''}</span>` : '';
+    h += rowFor(S, main, '', lead, p.name, foldNote, more);
+    if (wts.length && !folded){
+      for (const co of wts) h += rowFor(S, co, 'wt', ic('branch','s muted'), CHECKOUTS[co].label);
+      h += `<div class="prow wt add" onclick="K.note('<b>New worktree.</b> Kumiko asks for a branch name, creates the worktree beside the repo and opens an empty surface for it. jj workspaces come later, as their own rows.')">${ic('plus','s muted')}<span class="nm" style="font-family:var(--font-body)">New worktree</span></div>`;
+    }
+  }
+  h += `<div class="sect">Outside projects</div>`;
+  h += rowFor(S, 'scratch', '', `<span class="fold">${ic('doc','s')}</span>`, 'Scratch', `<span class="oq" title="Open question for the owner: where do terminals and notes outside a project go?">open question</span>`);
+  return h;
+}
+function openMenu(e, pid){
+  closeMenu(); const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu';
+  const r = e.currentTarget.getBoundingClientRect(); m.style.left = (r.right + 6) + 'px'; m.style.top = r.top + 'px';
+  const co = PROJECTS.find(x => x.id === pid).checkouts[0];
+  m.innerHTML = `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button><button onclick="closeMenu()">${ic('moon','s')} Put to sleep now</button><button onclick="closeMenu();K.keepAwake('${co}')">${ic('pin','s')} ${CHECKOUTS[co].pinned?'Let it sleep':'Keep awake'}</button><button onclick="closeMenu();K.go({mode:'planning',plan:'${PROJECTS.find(x=>x.id===pid).plan}',psec:'overview'})">${ic('plan','s')} Open plan</button>`;
+  document.body.appendChild(m); setTimeout(() => document.addEventListener('click', closeMenu, {once:true}), 0);
+}
+function closeMenu(){ document.getElementById('menu')?.remove(); }
+
+function leftPane(S){
+  let body = quickLinks(S);
+  if (S.mode === 'projects') body += projectList(S);
+  if (S.mode === 'agents'){
+    const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+    body += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn" title="New agent">${ic('plus','s')}</button></div>`
+      + AGENTS.map(a => `<div class="prow ${S.agent===a.id&&S.view!=='tasks'?'on':''}" onclick="K.go({agent:'${a.id}',view:'surface'})"><span class="mark sm">${a.ch}${a.needs.length?'<span class="nd"></span>':''}</span><div style="min-width:0"><div class="nm">${a.name}</div><div class="mini" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.working)}</div></div>${a.needs.length?`<span class="badge" style="margin-left:auto">${a.needs.length}</span>`:''}</div>`).join('')
+      + `<div class="sect">Chats</div>` + AGENTS.flatMap(a => a.chats.map(c => `<div class="prow" onclick="K.go({agent:'${a.id}',view:'surface'})" style="padding-left:12px">${ic('chat','s muted')}<span class="nm" style="font-weight:400">${a.name} · ${esc(c.t)}</span><span class="mini" style="margin-left:auto">${c.when}</span></div>`)).join('');
+  }
+  if (S.mode === 'planning'){
+    const ids = ['kumiko','blackgrid','correlia','kaname','mythspine'];
+    body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
+      const P = PLANS[id], open = S.plan === id, now = P.ms.find(m=>m.st==='now');
+      const sub = (sec, label, icon, extra='', pms='') => `<div class="prow l2 ${open&&S.psec===sec&&(!pms||S.pms===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''}})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="st-in">${extra}</span></div>`;
+      const nT = PRS.filter(p=>P.repos.includes(p.p)).length + ISSUES.filter(i=>P.repos.includes(i.p)).length;
+      return `<div class="prow ${open&&S.psec==='overview'?'on':''}" onclick="K.go({plan:'${id}',psec:'overview'})">${ic(open?'chevd':'chev','s muted')}<span class="nm">${P.name}</span><span class="st-in">${P.repos.length>1?`<span class="mini">${P.repos.length} repos</span>`:''}<span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></div>`
+        + (open ? (P.repos.length > 1 ? `<div class="repos">${P.repos.map(r=>`<span class="chip">${ic('folder','s')}${r}</span>`).join('')}</div>` : '')
+          + sub('roadmap','Roadmap','flag') + sub('tasks','Tasks','tasks',`<span class="mini">${nT}</span>`) + sub('cycle', P.cycle.split(' · ')[0], 'cycle') + sub('changes','Changes','layers',`<span class="mini">${P.changes.length}</span>`)
+          + P.ms.map(m => sub('milestone', `${m.k} ${esc(m.n)}`, m.st==='done'?'check':'flag', `<span class="bar ${m.st==='done'?'ok':''}" style="width:34px"><i style="width:${m.pct}%"></i></span>`, m.k)).join('') : '');
+    }).join('');
+  }
+  return `<div class="left"><div class="left-scroll">${body}</div></div>`;
+}
+function projectHead(co){
+  const c = CHECKOUTS[co], s = c.st;
+  if (!c.project) return `<div class="phead"><span class="ttl">Scratch</span><span class="sep"></span><span class="mono muted">C:\\Users\\you\\Kumiko\\scratch</span><span class="chip ghost">no repository</span><span class="oq">open question</span><span class="grow"></span><span class="muted row" title="Never sleeps while a terminal is busy; idle shells end">${ic('moon','s')} Sleeps after 30 min hidden</span></div>`;
+  const runN = SURF[co].tabs.filter(t => t.status==='Running'||t.status==='Streaming').length || s.run;
+  return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
+    <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip" title="Commits to push">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
+    ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
+    <span class="sep"></span>${runN?`<span class="row"><span class="dot run"></span>${runN} agent${runN>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}
+    <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is busy. Idle shells end.">${ic('moon','s')} ${sleepText(co)}</span><button class="ibtn" title="${c.pinned?'Let it sleep':'Keep awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
+}
+function wakeBar(co){
+  const n = K.state.wakeStep || 0, steps = ['layout and 4 tabs', 'chat history', 'terminals (they start fresh shells)', 'Git status and checks'];
+  return `<div class="wbar"><span class="spin"></span><span>Waking ${esc(co)} · ${steps[Math.min(n, 3)]}</span><span class="grow"></span><span class="mini">${Math.min(n + 1, 4)} of 4</span><button class="btn quiet sm" onclick="K.keepAwake('${co}')">${ic('pin','s')} Keep awake</button><i style="width:${(n + 1) * 25}%"></i></div>`;
+}
+function peek(S){
+  if (!S.peek || S.mode === 'agents') return '';
+  const a = agent(S.peek);
+  return `<div class="scrim" style="left:var(--pane-left)" onclick="K.go({peek:null})"></div><div class="drawer">
+    <div class="peek-h"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${esc(a.working)}</div></div><span class="grow"></span><button class="btn sm" onclick="K.go({mode:'agents',agent:'${a.id}',peek:null})">Open in Agents ${ic('ext','s')}</button><button class="ibtn" onclick="K.go({peek:null})">${ic('x')}</button></div>
+    ${agentChat(a)}</div>`;
+}
+function needsYou(S){
+  const tabs = `<div class="seg">${[['needs','Needs you'],['perms','Permissions']].map(t=>`<button class="${S.agentTab===t[0]?'on':''}" onclick="K.go({agentTab:'${t[0]}'})">${t[1]}</button>`).join('')}</div>`;
+  let body;
+  if (S.agentTab === 'perms'){
+    const acts = [...new Set(AGENTS.flatMap(a => a.may.map(m => m[0])))];
+    const cell = (a, act) => { const m = a.may.find(x => x[0] === act); const v = m ? m[1] : 'no'; return `<td><span class="chip ${v==='al'?'ok':v==='as'?'acc':'err'}">${v==='al'?'Allow':v==='as'?'Ask':'Never'}</span></td>`; };
+    body = `<div class="matrix"><table><thead><tr><th>Action</th>${AGENTS.map(a=>`<th><span class="row"><span class="mark sm">${a.ch}</span>${a.name}</span></th>`).join('')}</tr></thead><tbody>${acts.map(act => `<tr><td>${esc(act)}</td>${AGENTS.map(a=>cell(a,act)).join('')}</tr>`).join('')}
+      <tr><td class="muted">Who can ask it</td>${AGENTS.map(a=>`<td class="muted" style="white-space:normal">${a.who.map(w=>esc(w[0])).join(', ')}</td>`).join('')}</tr>
+      <tr><td class="muted">Projects it can reach</td>${AGENTS.map(a=>`<td class="muted" style="white-space:normal">${a.scope.join(', ')}</td>`).join('')}</tr></tbody></table></div>
+      <div class="muted" style="margin-top:8px;font-size:12px;max-width:1100px">The host enforces these. A runtime that cannot enforce one shows it as unavailable. Until the team server (M4), only you, schedules, other agents and GitHub mentions can ask an agent.</div>`;
+  } else {
+    const items = [];
+    if (CHECKOUTS.kumiko.st.need) items.push(`<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">OMP wants to edit a file in kumiko</div><div class="muted">Chat "Review PR #51 fix" · packages/host/test/it/terminal_close_test.dart (+9 −14)</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow once</button><button class="btn sm" onclick="K.select('kumiko')">Open chat</button></div></div>`);
+    AGENTS.forEach(a => a.needs.forEach((n,i) => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i})">${esc(b)}</button>`).join('')}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}'})">Open chat</button></div></div>`)));
+    body = `${items.join('') || '<div class="empty">Nothing waits for you.</div>'}
+      <h2 class="h">${ic('agents')} What the crew is doing</h2><div class="agrid">${AGENTS.map(a=>`<div class="acard" onclick="K.go({agent:'${a.id}'})"><div class="row"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="muted" style="font-size:11.5px">${a.role}</span><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:8px">${esc(a.working)}</div></div>`).join('')}</div>`;
+  }
+  return `<div class="center"><div class="agents-over inbox"><div class="plan-h"><div><h1>${S.agentTab==='perms'?'Permissions':'Needs you'}</h1><div class="sub">${S.agentTab==='perms'?'What each personal agent may do, who may ask it and where it can reach.':'Questions from your agents and permission requests from project chats, newest first.'}</div></div><span class="grow"></span>${tabs}<button class="btn sm">${ic('plus','s')} New agent</button></div>${body}</div></div>`;
+}
+function centre(S){
+  if (S.view === 'tasks' && S.mode !== 'planning') return `<div class="center">${tasksView({close:"K.go({view:'surface'})", scope: S.mode==='projects' ? tasksScope(S) : null, foot: START_FOOT})}</div>`;
+  if (S.mode === 'agents'){
+    if (!S.agent) return needsYou(S);
+    const a = agent(S.agent);
+    return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<div class="tab ${i===0?'on':''}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</div>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a)}</div></div></div>`;
+  }
+  if (S.mode === 'planning'){
+    if (S.psec === 'tasks') return `<div class="center">${tasksView({scope: PLANS[S.plan].repos, foot: PLANS[S.plan].repos.length > 1 ? 'This plan lists two repos, so its tasks come from both. Each issue stays in its own repo. ' + START_FOOT : START_FOOT})}</div>`;
+    return `<div class="center">${planView(S.plan, S.psec)}</div>`;
+  }
+  if (S.view === 'wake') return `<div class="center">${projectHead(S.co)}${wakeBar(S.co)}${tabStrip(S.co)}<div class="waking">${surfaceBody(S.co)}</div></div>`;
+  return `<div class="center">${projectHead(S.co)}${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden?`<button class="btn sm showrp" onclick="K.go({rpHidden:false})">${ic('panel','s')} Panel</button>`:''}</div>`;
+}
+function scratchPanel(){
+  return `<div class="rp-plain"><div class="sect" style="padding-left:0">Files</div><div class="tree">${['scratch.md','todo-lattice.md','ultrawide-notes.md'].map(f=>`<div style="padding-left:6px">${ic('doc','s muted')}<span>${f}</span></div>`).join('')}</div>
+    <div class="oqbox" style="margin-top:16px"><b>Open question: where do a terminal or a note that belong to no project go?</b><br>Proposal: a plain Scratch folder in the Projects list. It holds terminals and notes like any project, has no Git, no plan and no Tasks, and sleeps by the same rules. Agent chats outside a project live in the Agents mode.</div></div>`;
+}
+function rightCol(S){
+  if (S.mode === 'agents') return S.agent && S.view !== 'tasks' ? `<div class="right"><div class="rp-plain">${agentProfile(agent(S.agent))}</div></div>` : '';
+  if (S.mode === 'planning' || S.view === 'tasks') return '';
+  if (S.co === 'scratch') return `<div class="right">${scratchPanel()}</div>`;
+  const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" title="${t}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
+  return `<div class="right">${S.rpHidden ? '' : rightPanel(S.co, S.rp)}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
+}
+K.render = S => {
+  S.tasks = TASKS_BY[S.mode];
+  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+  const r = rightCol(S);
+  const surf = S.mode === 'projects' && S.view !== 'tasks' && S.co !== 'scratch';
+  const modeBtn = (m, label, icon, extra='') => `<button class="${S.mode===m?'on':''}" onclick="K.go({mode:'${m}'})">${ic(icon,'s')}${label}${extra}</button>`;
+  const crumb = S.mode==='projects' ? `<span>${ic('folder','s')}</span><b>${esc(coTitle(S.co))}</b>${CHECKOUTS[S.co].branch?`<span class="mono">${esc(CHECKOUTS[S.co].branch)}</span>`:''}` : S.mode==='planning' ? `<b>${PLANS[S.plan].name}</b><span>plan</span>` : `<b>${S.agent?agent(S.agent).name:'Needs you'}</b>`;
+  const asleep = Object.keys(CHECKOUTS).filter(co => CHECKOUTS[co].asleep);
+  return `<div class="titlebar"><div class="l"><span class="brand"><span class="mark sm">組</span>Kumiko</span><span class="crumb">${crumb}</span></div>
+    <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', nNeed?' <span class="badge">'+nNeed+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
+    <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null,agentTab:'needs'})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
+  <div class="main ${r?'':'norp'} ${surf?'strip':''} ${surf&&S.rpHidden?'rphid':''}">${leftPane(S)}${centre(S)}${r}${peek(S)}</div>
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(projOf(S.co)?.path || 'C:\\Users\\you\\Kumiko\\scratch')}</span><span>${ic('bolt','s')} 3 agents working</span><span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is busy. Idle shells end. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
+};
+K.init();
+const hs = new URLSearchParams(location.hash.slice(1));
+if (hs.get('start')) K.startTask(hs.get('start'), 'Right panel follows the selected project');
+</script>
+</body>
+</html>

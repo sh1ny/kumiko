@@ -49,6 +49,16 @@ table.cmp{border-collapse:collapse;width:100%;font-size:14px;min-width:980px}
 .qs li b{display:block;color:var(--text-primary);font-size:15px;margin-bottom:4px}
 .qs li span{color:var(--text-secondary)}
 .qs li.big{border-left-width:5px;background-color:var(--surface-attention)}
+.final{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr);gap:24px;margin-top:18px;align-items:start}
+@media (max-width:1100px){.final{grid-template-columns:1fr}}
+.final .thumb{height:390px;border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);border-radius:var(--radius-lg)}
+.final .thumb iframe{transform:scale(.45)}
+.final .links{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13.5px}
+.final .links a,.acc-link{color:var(--accent)}
+.dec{margin:0;padding-left:22px;color:var(--text-secondary)}
+.dec li{margin:6px 0}
+.dec b{color:var(--text-primary)}
+.qs li.open{border-left-style:dashed}
 .recbox{background-color:var(--surface-attention);background-image:var(--ornament-pattern);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:var(--radius-lg);padding:20px 24px;margin-top:20px}
 .recbox p{color:var(--text-primary)}
 .recbox ol{margin:6px 0 0;padding-left:22px;color:var(--text-secondary)}
@@ -62,19 +72,66 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
 <body>
 <header class="top"><div class="wrap">
   <div class="row" style="margin-bottom:14px"><span class="mark">組</span><span class="meta">Kumiko design pass · 27 Nov 2026 · Lattice theme</span></div>
-  <h1>Projects, Agents and Planning: three whole-app directions</h1>
-  <p class="lede">Each mockup is the whole window and you can click through it. All three follow the owner's decisions of 26 and 27 November. Every project and worktree gets its own surface. Workspaces become projects. Hidden projects go to sleep. Projects, Agents and Planning sit behind one mode switch. Tasks and Agents have quick links at the top of the left pane.</p>
+  <h1>Projects, Agents and Planning: the final mockup and three directions</h1>
+  <p class="lede"><b>Start with <a class="acc-link" href="final.html">final.html</a>.</b> The owner chose direction A with parts of B and C on 27 November, and the final mockup puts those decisions together. The three directions stay below for reference.</p>
+  <p>Each mockup is the whole window and you can click through it. All three follow the owner's decisions of 26 and 27 November. Every project and worktree gets its own surface. Workspaces become projects. Hidden projects go to sleep. Projects, Agents and Planning sit behind one mode switch. Tasks and Agents have quick links at the top of the left pane.</p>
   <p>The directions differ in four structural choices: where the mode switch sits, how the Tasks and Agents quick links relate to the Agents mode, how Planning takes over the left pane, and where each project shows its status. Colours, fonts and spacing are the same Lattice tokens in all three, written as CSS custom properties such as <code>--surface-raised</code> for <code>surface.raised</code>.</p>
   <p class="meta">All projects, agents, issues, PRs and numbers in the mockups are sample data. Project names match the owner's own repos so the lists look familiar.</p>
 </div></header>
-<nav class="jump"><div class="wrap"><a href="#directions">Directions</a><a href="#rec">Recommendation</a><a href="#modes">Mode switch</a><a href="#quick">Quick links</a><a href="#tasks">Tasks</a><a href="#surface">Project surface</a><a href="#status">Project status</a><a href="#sleep">Sleep</a><a href="#agents">Agents mode</a><a href="#planning">Planning</a><a href="#chat">Chat streaming</a><a href="#questions">Open questions</a><a href="#links">Deep links</a></div></nav>
+<nav class="jump"><div class="wrap"><a href="#final">Final</a><a href="#decisions">Decisions</a><a href="#directions">Directions</a><a href="#rec">Recommendation</a><a href="#modes">Mode switch</a><a href="#quick">Quick links</a><a href="#tasks">Tasks</a><a href="#surface">Project surface</a><a href="#status">Project status</a><a href="#sleep">Sleep</a><a href="#agents">Agents mode</a><a href="#planning">Planning</a><a href="#chat">Chat streaming</a><a href="#questions">First-pass questions</a><a href="#links">Deep links</a></div></nav>
+
+<section id="final"><div class="wrap">
+  <h2>Final mockup</h2>
+  <div class="final">
+    <div class="thumb"><iframe src="final.html" loading="lazy" tabindex="-1" title="Final mockup preview"></iframe><a href="final.html" aria-label="Open the final mockup"></a></div>
+    <div>
+      <p>Direction A's frame: the mode switch in the title bar, quick links at the top of the left pane and status inline on each project row. It adds B's agent drawer, project header line, Needs you list, worktree rows and icon strip, and C's permissions matrix, milestone rows and worktree fold.</p>
+      <div class="links">
+        <a href="final.html">Open the final mockup</a>
+        <a href="final.html#peek=mori">Agent drawer over a project</a>
+        <a href="final.html#mode=agents">Needs you</a>
+        <a href="final.html#mode=agents&amp;agentTab=perms">Permissions matrix</a>
+        <a href="final.html#mode=planning&amp;plan=blackgrid&amp;psec=overview">Plan with two repos</a>
+        <a href="final.html#mode=planning&amp;plan=blackgrid&amp;psec=tasks">That plan's tasks</a>
+        <a href="final.html#mode=planning&amp;plan=kumiko&amp;psec=milestone&amp;pms=M2">Milestone M2</a>
+        <a href="final.html#co=mythspine">Wake mythspine (thin bar)</a>
+        <a href="final.html#view=tasks">Tasks</a>
+        <a href="final.html#start=kumiko">Start asks about a worktree</a>
+        <a href="final.html#co=kumiko&amp;collapse_kumiko=true">Folded worktrees</a>
+        <a href="final.html#co=scratch">Scratch (open question)</a>
+        <a href="final.html#scroll=1">Jump to latest</a>
+      </div>
+      <p class="meta" style="margin-top:12px">Below 1440 px the right panel's tabs turn into B's icon strip. Narrow the window to see it.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="decisions"><div class="wrap">
+  <h2>Decisions</h2>
+  <p>The owner decided these on 27 November. The final mockup follows all of them.</p>
+  <ol class="dec">
+    <li><b>Frame.</b> Direction A, with B's agent drawer (the marks in A's Agents quick link open that agent's chat over the project), B's project header line above the tabs, Agents mode landing on B's Needs you list with C's permissions matrix as a second tab, and C's milestone rows under the selected plan in Planning.</li>
+    <li><b>Per-area picks.</b> B's worktree rows with C's fold. B's icon strip for the right panel under 1440 px. A's dimmed sleeping rows, with B's tab count in a tooltip. The thin wake bar when nothing needs attention. The Tasks scope is remembered per mode.</li>
+    <li><b>Plans.</b> One plan per code project by default, and the data model lets a plan list several repos. The mockup shows the Blackgrid plan listing blackgrid and blackgrid-site, with no separate cross-repo group.</li>
+    <li><b>Personal entry dropped.</b> Personal agents' chats live in the Agents mode. Where a terminal or a note that belongs to no project goes is still open; see below.</li>
+    <li><b>Sleep.</b> After 30 minutes out of view, with a setting and a keep-awake pin. Never while an agent works, a permission waits or a terminal is busy. Idle shells end.</li>
+    <li><b>Quick links</b> stay at the top of the left pane in every mode.</li>
+    <li><b>Tasks</b> show GitHub issues and pull requests until local tasks exist.</li>
+    <li><b>Start</b> asks each time whether to open a new worktree or use the main checkout.</li>
+    <li><b>Worktrees.</b> Each worktree is a full surface with its own right panel.</li>
+    <li><b>Who may ask an agent before M4:</b> the owner, schedules, other agents and GitHub mentions.</li>
+  </ol>
+  <ul class="qs">
+    <li class="big open"><b>Open question: where does a terminal or a note that belongs to no project go?</b><span>Proposal in the mockup: a plain Scratch folder under "Outside projects" in the Projects list. It holds terminals and notes like any project, with no Git, no plan and no Tasks, and it sleeps by the same rules. Agent chats outside a project stay in the Agents mode. The other options are a terminal and notes tab inside the Agents mode, or opening the home folder as an ordinary project.</span></li>
+  </ul>
+</div></section>
 
 <section id="directions"><div class="wrap">
   <h2>The three directions</h2>
-  <p>Open one in a full browser window. Each works from 1280 to 3440 px wide. Narrow screens make the side panes smaller, and wide screens give the chat column more room.</p>
+  <p>These are the first-pass directions, kept unchanged for reference. Open one in a full browser window. Each works from 1280 to 3440 px wide. Narrow screens make the side panes smaller, and wide screens give the chat column more room.</p>
   <div class="dirs">
     <div class="dir rec"><div class="thumb"><iframe src="a-titlebar-switch.html" loading="lazy" tabindex="-1" title="Direction A preview"></iframe><a href="a-titlebar-switch.html" aria-label="Open direction A"></a></div><div class="body">
-      <div class="row"><span class="k">A · Title bar switch</span><span class="grow"></span><span class="chip acc">Recommended base</span></div>
+      <div class="row"><span class="k">A · Title bar switch</span><span class="grow"></span><span class="chip acc">Base of the final mockup</span></div>
       <ul><li>Projects, Agents and Planning sit in the centre of the title bar, as in Mythspine.</li><li>Tasks opens a full view over the project, with a close button and Esc, as in Orca.</li><li>Each project row in the list shows its own status: agent working, needs you, changed files, commits to push, failing checks.</li><li>Planning keeps the quick links and nests a plan's sections under the selected plan.</li><li>Personal stays as an entry without a repo.</li></ul>
       <div class="links"><a href="a-titlebar-switch.html">Open A</a><a href="a-titlebar-switch.html#view=tasks">Tasks</a><a href="a-titlebar-switch.html#mode=agents&agent=mori">Agents</a><a href="a-titlebar-switch.html#mode=planning">Planning</a><a href="a-titlebar-switch.html#co=mythspine">Wake mythspine</a></div></div></div>
     <div class="dir"><div class="thumb"><iframe src="b-left-rail.html" loading="lazy" tabindex="-1" title="Direction B preview"></iframe><a href="b-left-rail.html" aria-label="Open direction B"></a></div><div class="body">
@@ -89,7 +146,7 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
 </div></section>
 
 <section id="rec"><div class="wrap">
-  <h2>Recommendation</h2>
+  <h2>Recommendation from the first pass</h2>
   <div class="recbox">
     <p>Build A as the frame and borrow four parts from B and C. A's title bar switch matches the Mythspine reference, stays visible in every mode and leaves the full left pane for content. Its inline row status lets you see which project needs you before you switch, and that matters more now that each project is a separate surface.</p>
     <ol>
@@ -181,8 +238,8 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
 </div></section>
 
 <section id="questions"><div class="wrap">
-  <h2>Open questions</h2>
-  <p>The mockups had to guess at these. Each guess is visible in at least one direction.</p>
+  <h2>Questions from the first pass</h2>
+  <p>The first pass had to guess at these. The owner has answered all of them except where a terminal or note outside a project goes; see <a class="acc-link" href="#decisions">Decisions</a>. They stay here as the record of what was asked.</p>
   <ul class="qs">
     <li class="big"><b>Is a planning project always the same thing as a code project, or can it span several repos?</b><span>A assumes one plan per project. B adds "Release ops", a plan whose changes live in three repos while each issue stays in its own repo. C keeps one plan per project but lists its repos, which leaves room for more later. My suggestion is one plan per project by default, with a data model that lets a plan list several repos, because M4 shares planning projects through the team server and a team's project is often bigger than one repo.</span></li>
     <li class="big"><b>Does the Personal surface survive as its own entry?</b><span>A keeps Personal as a list entry with no repo, holding Mori's Home chat, a scratch note and a terminal in the home folder. B and C drop it, because personal agents' chats now live in the Agents mode. If it goes, a terminal or scratch note that belongs to no project needs another home.</span></li>
@@ -200,6 +257,7 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
   <h2>Deep links</h2>
   <p>Each mockup reads its starting state from the address after <code>#</code>, so you can link straight to a view.</p>
   <div class="deeplinks">
+    <a href="final.html#mode=planning&plan=kumiko&psec=roadmap">Final · Roadmap timeline</a><a href="final.html#mode=planning&plan=kumiko&psec=cycle">Final · Cycle board</a><a href="final.html#co=kumiko">Final · kumiko main, permission request</a><a href="final.html#co=kumiko-git&rpHidden=true">Final · right panel hidden</a><a href="final.html#mode=agents&agent=kura">Final · Kura</a>
     <a href="a-titlebar-switch.html#scroll=1">A · chat scrolled up, Jump to latest</a><a href="a-titlebar-switch.html#co=kumiko">A · kumiko main, permission request</a><a href="a-titlebar-switch.html#view=tasks&all=1">A · Tasks, all projects</a><a href="a-titlebar-switch.html#view=tasks&tab=issues">A · Tasks, issues</a><a href="a-titlebar-switch.html#mode=planning&psec=roadmap">A · Roadmap timeline</a><a href="a-titlebar-switch.html#mode=planning&psec=cycle">A · Cycle board</a><a href="a-titlebar-switch.html#co=personal">A · Personal</a>
     <a href="b-left-rail.html#co=blackgrid">B · blackgrid, split down</a><a href="b-left-rail.html#co=kumiko-git">B · worktree with PR #53</a><a href="b-left-rail.html#mode=agents&agent=kura">B · Kura</a><a href="b-left-rail.html#co=mythspine">B · wake mythspine</a>
     <a href="c-pane-switch.html#mode=planning&psec=tasks">C · Tasks inside Planning</a><a href="c-pane-switch.html#mode=planning&psec=cycle">C · Cycle board</a><a href="c-pane-switch.html#co=mythspine">C · wake mythspine</a><a href="c-pane-switch.html#scroll=1">C · Jump to latest</a>
@@ -207,7 +265,7 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
 </div></section>
 
 <footer><div class="wrap">
-  <p class="meta">Made for Ormy item 104. References: the 27 November Orca and Kumiko comparison, the Lattice design report (26 November), the owner's screenshots of Mythspine's mode switch and Orca's left pane and Tasks view, and the Itsaplan and Orca source code, which was read for layout and behaviour only. No code was copied. The mockups are built from <code>_src/</code> with <code>node design/ux-pass-2026-11/_src/build.mjs</code>, which inlines the shared kit so each page is one file.</p>
+  <p class="meta">Made for Ormy item 104. References: the 27 November Orca and Kumiko comparison, the Lattice design report (26 November), the owner's screenshots of Mythspine's mode switch and Orca's left pane and Tasks view, and the Itsaplan and Orca source code, which was read for layout and behaviour only. No code was copied. The final mockup and the three directions are built from <code>_src/</code> with <code>node design/ux-pass-2026-11/_src/build.mjs</code>, which inlines the shared kit so each page is one file.</p>
 </div></footer>
 </body>
 </html>
