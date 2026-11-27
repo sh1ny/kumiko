@@ -66,11 +66,11 @@ Kumiko SHALL support an optional self-hosted team server for accounts, membershi
 - **THEN** their human conversation remains team-server collaboration without requiring a shared discussion agent.
 
 #### Scenario: Personal chat agent is not a shared participant
-- **WHEN** a team member opens their personal read-only chat agent alongside shared project chat
+- **WHEN** a team member opens their personal agent alongside shared project chat
 - **THEN** that agent runs locally with a private conversation rather than becoming a project-owned agent or shared chat transcript.
 
 ### Requirement: Personal development is outside team storage
-Kumiko MUST keep private coding and read-only chat-agent sessions, terminals/output, local checkouts, branches, files/edits, and personal tabs/layouts on the user's PC, outside team upload, synchronization, indexing, and visibility. Team administration MUST NOT bypass this boundary or grant host access. Explicit user-authorized Git/integration publication and selected AI-provider requests SHALL remain separate operations, not automatic team mirroring.
+Kumiko MUST keep private coding sessions and personal agent sessions, whatever their action permissions (D62), terminals/output, local checkouts, branches, files/edits, and personal tabs/layouts on the user's PC, outside team upload, synchronization, indexing, and visibility. Team administration MUST NOT bypass this boundary or grant host access. Explicit user-authorized Git/integration publication and selected AI-provider requests SHALL remain separate operations, not automatic team mirroring.
 
 #### Scenario: Shared project work does not copy personal state
 - **WHEN** a member uses shared project planning and chat alongside personal development
@@ -81,7 +81,7 @@ Kumiko MUST keep private coding and read-only chat-agent sessions, terminals/out
 - **THEN** Kumiko does not provide the private sessions, terminal output, checkouts, files, or layouts, and does not grant execution-host authority.
 
 #### Scenario: Local code analysis is not team publication
-- **WHEN** a personal read-only chat agent inspects local code and reports findings to its owner
+- **WHEN** a personal agent inspects local code or acts under its permissions and reports to its owner
 - **THEN** its code context, findings, and conversation stay outside team-server storage, search, and administrator access; selected AI-provider requests remain separate from team synchronization.
 
 ### Requirement: Task associations do not publish private work

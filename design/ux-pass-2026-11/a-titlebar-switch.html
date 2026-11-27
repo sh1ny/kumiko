@@ -851,7 +851,7 @@ function checksChip(c){ return c==='ok' ? `<span class="chip ok">${ic('check','s
 
 /* ---------- tasks view (issues and PRs, contextual) ---------- */
 function tasksView(o){
-  const T = K.state.tasks; const own = CHECKOUTS[K.state.co]?.git === false ? null : CHECKOUTS[K.state.co]?.project; const narrow = o.scope ? [].concat(o.scope) : own ? [own] : null; const scope = T.all ? null : narrow; const scopeName = scope ? scope.join(' + ') : 'All projects';
+  const T = K.state.tasks; const own = CHECKOUTS[K.state.co]?.git === false ? null : CHECKOUTS[K.state.co]?.project; const narrow = 'scope' in o ? (o.scope ? [].concat(o.scope) : null) : own ? [own] : null; const scope = T.all ? null : narrow; const scopeName = scope ? scope.join(' + ') : 'All projects';
   const pr = T.tab === 'prs';
   let rows = K.state.first ? [] : (pr ? PRS : ISSUES).filter(r => !scope || scope.includes(r.p));
   if (T.state === 'open') rows = rows.filter(r => !r.closed); else if (T.state === 'closed') rows = rows.filter(r => r.closed);

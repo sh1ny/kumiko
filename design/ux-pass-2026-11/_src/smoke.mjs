@@ -713,12 +713,34 @@ check('The status bar counts working project chats and follows them', () => {
   const n1 = total(); return first && n1 === n0 - 1 && bar().includes(n1 ? `${n1} project chat${n1 > 1 ? 's' : ''} working` : 'No project chats working');
 });
 check("Closing Tobi's duplicate closes blackgrid #212 in Tasks and on the cycle board", () => {
-  boot('#mode=agents'); click('Close as duplicate', c => c.code.startsWith("K.answer('tobi'") && c.text === 'Close as duplicate');
-  const is = vm.runInContext("ISSUES.find(x => x.p === 'blackgrid' && x.n === 212)", ctx);
-  return is.closed === true && is.state === 'Done' && !vm.runInContext("PRS.concat(ISSUES).filter(r => !r.closed).some(r => r.n === 212)", ctx);
+  const col = name => { const h = html(), i = h.indexOf(`<div class="bcol"><h4>${name}<`); if (i < 0) throw new Error(`no ${name} column`); const j = h.indexOf('<div class="bcol">', i + 1); return h.slice(i, j < 0 ? undefined : j); };
+  // Each view is reached by navigation within one page load, so the answer stays applied.
+  const board = () => { vm.runInContext("K.go({mode:'planning', plan:'blackgrid', psec:'cycle'})", ctx); return [col('Todo').includes('#212'), col('Done').includes('#212')]; };
+  const tasks = state => { vm.runInContext(`K.go({mode:'projects', co:'blackgrid', view:'tasks'}); K.tasks({tab:'issues', state:'${state}'})`, ctx); return html().includes('#212</td>'); };
+  boot('#mode=agents'); const [todo0, done0] = board(), open0 = tasks('open');
+  click('Agents mode', modeBtn('agents')); click('Close as duplicate', c => c.code.startsWith("K.answer('tobi'") && c.text === 'Close as duplicate');
+  const [todo1, done1] = board(), open1 = tasks('open'), closed1 = tasks('closed');
+  return todo0 && !done0 && open0 && !todo1 && done1 && !open1 && closed1;
 });
-check('A sleeping row keeps its text at full colour and dims only its icon', () => {
-  return !/\.prow\.asleep\{opacity/.test(page) && /\.prow\.asleep>svg\.i\{opacity:\.55\}/.test(page);
+check('A sleeping row keeps its text at full colour and dims only its icons', () => {
+  boot('#co=kumiko'); const row = (() => { const h = html();
+    const at = h.indexOf(`onclick="K.select('mythspine')"`); const s = h.lastIndexOf('<div class="prow', at); return s < 0 ? '' : h.slice(s, h.indexOf('</button>', at)); })();
+  return row.includes('asleep') && /<svg class="i/.test(row) && !/\.prow\.asleep(:hover)?\{opacity/.test(page) && /\.prow\.asleep svg\.i\{opacity:\.55\}/.test(page);
+});
+
+check('Agents-mode Tasks lists all projects and cannot narrow to the last selected project', () => {
+  boot('#co=kumiko'); click('Agents mode', modeBtn('agents'));
+  const link = controls().find(tasksLink); if (!link?.text.includes('all projects')) return false;
+  click('Tasks link', tasksLink);
+  const total = vm.runInContext("PRS.filter(r => !r.closed).length", ctx);
+  const rows = (html().match(/<td class="num">/g) || []).length;
+  return K.state.view === 'tasks' && K.state.mode === 'agents' && html().includes('All projects</span>') && !controls().some(c => c.code.startsWith('K.tasks({all:') || c.text === 'Widen to all projects') && rows === total && link.text.includes(`· ${total + vm.runInContext("ISSUES.filter(r => !r.closed).length", ctx)}`);
+});
+check('Running test terminals keep their checkouts awake once the agent chat closes', () => {
+  const after = co => { boot(`#co=${co}`); const tab = SURF[co].tabs.find(t => t.kind === 'chat').id;
+    click(`close the ${co} chat`, c => c.code === `event.stopPropagation();K.closeTab('${co}','${tab}')`); return [workingIn(co), sleepLabel(co), html()]; };
+  const [w1, l1, h1] = after('kumiko-git'), [w2, l2, h2] = after('correlia');
+  return w1 === 0 && l1 === 'Awake: terminal running mise run test:desktop' && h1.includes(l1) && w2 === 0 && l2 === 'Awake: terminal running cargo test -p pipeline' && h2.includes(l2);
 });
 
 process.exit(failed ? 1 : 0);
