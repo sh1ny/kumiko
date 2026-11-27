@@ -11,7 +11,7 @@
   --surface-attention:#221B12;
   --surface-terminal:#0F0D0A;
   --border-subtle:#2E2820;
-  --border-strong:#3A3228;
+  --border-strong:#74675A; /* 3:1 or more against surface.base, .raised and .sunken (D61) */
   --text-primary:#EDE6DA;
   --text-secondary:#CFC6B8;
   --text-muted:#A89F90;

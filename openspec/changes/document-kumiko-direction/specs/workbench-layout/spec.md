@@ -108,7 +108,7 @@ Kumiko SHALL stack task properties above content in a narrow pane rather than sq
 - **THEN** the central creation view offers its title, description, and applicable properties without empty cycle, milestone, estimate, or other disabled sections.
 
 ### Requirement: Contextual tools preserve their project and workspace scopes
-Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL default to the selected project, or in Planning mode to the plan's projects; the user MAY widen it to all projects, and each mode SHALL keep its last chosen scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
+Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL default to the selected project, or in Planning mode to the plan's projects, or from Scratch to all projects; the user MAY widen it to all projects, and each mode SHALL keep its last chosen scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
 
 #### Scenario: Select another checkout
 - **WHEN** a user selects a different checkout and opens Changes, Files or branch PRs
@@ -395,15 +395,19 @@ Enabling a feature MUST NOT grant access to its project, records, sessions, or o
 - **THEN** only users already entitled to access those records can use them, and the switch grants no membership, record access, or operational authority.
 
 ### Requirement: Tabs contain panes and rearranging preserves sessions
-Kumiko SHALL show central tabs between the sidebars. Each tab SHALL hold a horizontal and vertical split arrangement of panes, each hosting one view of any supported type; a one-pane tab gives its view the whole central area. Panes SHALL move into their own tabs and tabs into splits. Moving a view or changing the split arrangement MUST preserve its associated session, workspace, and host rather than starting a replacement or retargeting it. Source: user decision 2026-10-30.
+Kumiko SHALL show central tabs between the sidebars. Each tab SHALL hold horizontal and vertical splits of panes, each hosting one view of any supported type; a one-pane tab gives its view the whole central area. Panes SHALL move into their own tabs and tabs into splits; a tab MUST hold panes of only one checkout (D56). Moving a view or changing the split arrangement MUST preserve its associated session, workspace, and host and never replace or retarget it. Source: 2026-10-30, D56.
 
 #### Scenario: Move a pane into its own tab
 - **WHEN** a user moves an existing chat or terminal pane out of a split into its own tab
 - **THEN** that same view fills the new tab with its existing session, workspace, and host unchanged.
 
 #### Scenario: Mix view types in one tab
-- **WHEN** a user places a chat view in a pane beside a terminal in one tab
+- **WHEN** a user places a chat view in a pane beside a terminal of the same checkout in one tab
 - **THEN** both views share the tab, each keeps its own session, workspace, and host, and either can later fill a tab of its own.
+
+#### Scenario: Refuse a move across checkouts
+- **WHEN** a user tries to move a pane or tab into a split in another checkout's surface
+- **THEN** Kumiko refuses the move and says a tab holds one checkout's panes, and neither pane changes its checkout, session, workspace, or host.
 
 #### Scenario: Rearrange a running terminal
 - **WHEN** a terminal has a running process while its pane, tab, or split is rearranged
@@ -467,15 +471,19 @@ The right panel (Changes, Files, Sessions) SHALL show the selected checkout, whi
 - **THEN** its surface and right panel show the checkout as unavailable rather than switching to another checkout's data.
 
 ### Requirement: Work outside projects lives in Scratch
-Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Starting such work MUST NOT require a project, repository or team account. Scratch has no Git, plan or project Tasks. A first launch SHALL open Scratch, empty, with New terminal. Source: D41, D57 (owner decisions, 2026-11-27).
+Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Starting such work MUST NOT require a project, repository or team account. Scratch has no Git, plan or project Tasks; its Tasks quick link SHALL open Tasks for all projects. A first launch SHALL open Scratch, empty, with New terminal. Source: D41, D57 (owner decisions, 2026-11-27).
 
 #### Scenario: Start projectless daily work
 - **WHEN** a user without a team account or any project opens Kumiko for the first time
 - **THEN** Kumiko opens Scratch with nothing in it and offers New terminal, and a terminal opens there without creating a project or repository.
 
 #### Scenario: Scratch has no repository
-- **WHEN** the user opens the right panel or the Tasks view while Scratch is selected
-- **THEN** no Changes tab or project task list is offered for it, and its terminals and notes remain usable.
+- **WHEN** the user opens the right panel while Scratch is selected
+- **THEN** no Changes tab is offered for it, and its terminals and notes remain usable.
+
+#### Scenario: Tasks from Scratch shows all projects
+- **WHEN** the user opens Tasks while Scratch is selected
+- **THEN** Tasks lists every project's issues and pull requests, offers no narrower scope or widening control, and closes back to Scratch.
 
 ### Requirement: Personal working layouts stay on the user's PC
 Kumiko MUST keep personal tabs, split arrangements, selected tools, and project or Personal working-set restoration state on the user's PC. These records MUST NOT be uploaded, synchronized, indexed, or exposed through the team server, including to administrators.

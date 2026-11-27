@@ -19,10 +19,11 @@ const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]
 
 // One page load per boot(), with its own stub DOM, timers and fragment.
 // Replacing the app's HTML drops whatever was typed into its fields and the focus, as a browser does.
-let ctx, K, SURF, CHECKOUTS, PERM, agent, appHtml, typed, sels, added, timers, later, listeners;
+let doc, ctx, K, SURF, CHECKOUTS, PERM, agent, appHtml, typed, sels, added, timers, later, listeners;
 const el = () => ({ innerHTML: '', dataset: {}, style: {}, className: '', textContent: '', scrollHeight: 1000, clientHeight: 300, on: {}, top: 0,
   get scrollTop() { return this.top; }, set scrollTop(v) { this.top = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight)); },
-  classList: { toggle() {}, remove() {}, add() {} }, querySelector() { return el(); }, querySelectorAll: () => [],
+  classList: { toggle() {}, remove() {}, add() {} }, querySelector(sel) { return Object.assign(el(), { sel }); }, querySelectorAll: () => [],
+  focus() { doc.activeElement = this; },
   addEventListener(type, f) { (this.on[type] ||= []).push(f); }, dispatchEvent(e) { (this.on[e.type] || []).forEach(f => f(e)); }, scrollTo() {}, appendChild() {}, remove() { this.removed = true; },
   insertAdjacentHTML(_, h) { this.innerHTML += h; }, getBoundingClientRect: () => ({ right: 0, top: 0, left: 0, bottom: 0 }) });
 // The page sees a clock that never advances, so nothing may depend on two calls returning different times.
@@ -40,7 +41,9 @@ function boot(hash) {
     body: Object.assign(el(), { appendChild(n) { added.push(n); if (n.id) els.set(n.id, n); } }),
     // Draft fields: a textarea starts empty, an input starts with its value attribute.
     // Controls: one element per reachable onclick, with its handler as the attribute and its text.
-    querySelector: () => null,
+    // A tool card found by its data-tool: toggling its class rewrites the rendered HTML, as the browser's live DOM would.
+    querySelector: sel => { const m = sel.match(/^\[data-tool="([^"]+)"\]$/); if (!m || !appHtml.includes(`data-tool="${m[1]}"`)) return null;
+      return { classList: { toggle(c, on) { appHtml = appHtml.replace(new RegExp(`class="tool(?: ${c})?" data-tool="${m[1]}"`), `class="tool${on ? ' ' + c : ''}" data-tool="${m[1]}"`); } } }; },
     querySelectorAll: sel => sel === '[onclick]' ? controls().map(c => ({ getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
         focus() { document.activeElement = this; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
       [...appHtml.matchAll(/<(textarea|input) data-draft="([^"]*)"(?: value="([^"]*)")?/g)]
@@ -51,6 +54,7 @@ function boot(hash) {
         focus() { document.activeElement = this; } })),
     activeElement: null,
   };
+  doc = document;
   ctx = vm.createContext({ document, location: { hash }, URLSearchParams, console, Math, Date: FrozenDate, Number,
     setInterval: f => { timers.push(f); return timers.length; }, clearInterval: n => { timers[n - 1] = null; },
     setTimeout: f => { later.push(f); return later.length; }, clearTimeout() {}, Event: class { constructor(type) { this.type = type; } }, event: { stopPropagation() {}, preventDefault() {}, currentTarget: el() },
@@ -480,9 +484,9 @@ check('An open tool card stays open after a repaint, so a restored offset is the
   boot('#co=kumiko-stream');
   const card = controls().find(c => c.code.startsWith('toolToggle(')); if (!card) throw new Error('no tool card');
   const id = card.code.match(/toolToggle\('([^']+)'\)/)[1];
-  vm.runInContext(card.code, ctx);
+  vm.runInContext(card.code, ctx); const opened = html().includes(`<div class="tool" data-tool="${id}">`);
   click('design.md tab', tabOf('kumiko-stream', 't2')); click('chat tab', tabOf('kumiko-stream', 't1'));
-  return html().includes(`<div class="tool" data-tool="${id}">`) && html().includes('<div class="tool collapsed" data-tool=');
+  return opened && html().includes(`<div class="tool" data-tool="${id}">`) && html().includes('<div class="tool collapsed" data-tool=');
 });
 check('A background wake keeps keyboard focus on a Tasks button', () => {
   boot('#co=kumiko'); CHECKOUTS.mythspine.asleep = '3 h'; click('mythspine row', row('mythspine'));
@@ -503,7 +507,7 @@ check('Keep awake covers the whole project, main checkout and worktrees', () => 
 });
 check('A plan other than Kumiko shows its own agents and requests, and no Kumiko activity', () => {
   boot('#co=kumiko'); click('Planning mode', modeBtn('planning')); K.go({plan: 'blackgrid', psec: 'overview'});
-  const other = !html().includes('Codex pushed 2 commits') && !html().includes('1 permission, 1 review') && html().includes('close #212 as a duplicate');
+  const other = !html().includes('Codex pushed 2 commits') && !html().includes('1 permission, 1 review') && /Needs you<\/dt><dd class="warn">1 question</.test(html());
   K.go({plan: 'kumiko'});
   return other && html().includes('Codex pushed 2 commits') && html().includes('1 permission, 1 review');
 });
@@ -553,6 +557,42 @@ check('A background wake keeps the caret and selection in the Tasks query', () =
   tick();
   const a = ctx.document.activeElement;
   return !CHECKOUTS.mythspine.asleep && a?.dataset?.draft === q && a.selectionStart === 3 && a.selectionEnd === 5 && a.selectionDirection === 'forward';
+});
+
+check('Answering a request clears it from its plan only', () => {
+  boot('#co=kumiko'); click('Agents mode', modeBtn('agents'));
+  vm.runInContext("K.answer('tobi', 0, 0)", ctx);
+  const plan = id => { K.go({mode: 'planning', plan: id, psec: 'overview'}); return (html().match(/Needs you<\/dt><dd[^>]*>([^<]*)</) || [])[1]; };
+  return plan('blackgrid') === 'Nothing' && plan('mythspine') === '1 question' && plan('kumiko') === '1 permission, 1 review';
+});
+check('Closing a just-started worktree chat clears the working state', () => {
+  boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
+  click('Start on #57', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Rename workspaces"));
+  click('New worktree', c => c.code.startsWith("startIn('kumiko'") && !c.code.endsWith("'')"));
+  const co = K.state.co, tab = SURF[co].tabs[0]?.id; if (!CHECKOUTS[co].wt || !tab) throw new Error('no new worktree chat');
+  click('close the new chat', c => c.code === `event.stopPropagation();K.closeTab('${co}','${tab}')`);
+  return CHECKOUTS[co].st.run === 0 && vm.runInContext(`sleepText('${co}')`, ctx) !== 'Awake: agent working';
+});
+check('A milestone page lists only its own changes', () => {
+  boot('#co=kumiko'); click('Planning mode', modeBtn('planning'));
+  const ms = k => { K.go({plan: 'blackgrid', psec: 'milestone', pms: k}); const h = html(); return h.slice(h.indexOf('<div class="plan">')); };
+  const m2 = ms('M2'), m3 = ms('M3');
+  return m2.includes('floor-deck-rail') && !m2.includes('rename-before-website') && m3.includes('rename-before-website') && !m3.includes('floor-deck-rail');
+});
+check('The Start dialog takes focus, makes the page inert and gives focus back on Escape', () => {
+  boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
+  const start = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').includes("K.startTask('kumiko','Rename workspaces"));
+  if (!start) throw new Error('no Start on #57'); start.focus(); vm.runInContext(start.getAttribute('onclick'), ctx);
+  const app = ctx.document.getElementById('app');
+  const modal = app.inert === true && ctx.document.activeElement?.sel === '.opt' && /role="dialog" aria-modal="true"/.test(ctx.document.getElementById('dlg')?.innerHTML || '');
+  key('Escape');
+  return modal && !ctx.document.getElementById('dlg') && app.inert === false && ctx.document.activeElement === start && K.state.view === 'tasks';
+});
+check('The strong border meets 3:1 against the base, raised and sunken surfaces', () => {
+  const tok = n => (page.match(new RegExp(`--${n}:#([0-9A-Fa-f]{6})`)) || [])[1];
+  const lum = h => { const c = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  return ['surface-base', 'surface-raised', 'surface-sunken'].every(s => ratio(tok('border-strong'), tok(s)) >= 3);
 });
 
 process.exit(failed ? 1 : 0);

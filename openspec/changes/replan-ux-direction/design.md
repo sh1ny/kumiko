@@ -8,9 +8,9 @@ The planning documents (roadmap, strategy, direction record) trip no trigger: th
 |---|---|---|
 | T1 Components (new component, or 3+ with directed relationships) | Yes, mockups | `build.mjs` inlines `kit.css` and `kit.js` into each of five pages (`design/ux-pass-2026-11/_src/build.mjs:9-17`); `index.html` links into the others by fragment; `smoke.mjs` loads the built `final.html` (`design/ux-pass-2026-11/_src/smoke.mjs:14-16`). No component of the app is added. |
 | T2 State (persistent state, caches, 3+ state machine) | Yes, mockups | The view of a checkout moves between surface, tasks and wake (`design/ux-pass-2026-11/_src/final.html:138-153`), and a checkout is asleep, waking or awake (`design/ux-pass-2026-11/_src/final.html:157-166`). Nothing persists: a reload restores the sample data. |
-| T3 Concurrency (background work, workers/isolates, async, retries) | Yes, mockups | A 550 ms wake interval per checkout (`design/ux-pass-2026-11/_src/final.html:157-166`) and the 70 ms stream interval (`design/ux-pass-2026-11/_src/kit.js:364`) run while the user clicks. |
-| T4 Boundaries (data format, migration, shared interface, IPC, external) | Yes, mockups | The URL fragment is an input from outside the page: links in `index.html` and any pasted link set state through `K.init` (`design/ux-pass-2026-11/_src/kit.js:680-702`). No app format, protocol or built spec changes; `skip_specs: true`. |
-| T5 Volume (grows without a fixed bound) | Yes, mockups | Every click on New tab or Start adds a tab, and every rendered composer adds a draft entry (`design/ux-pass-2026-11/_src/kit.js:624-653`); nothing caps them within one page load. |
+| T3 Concurrency (background work, workers/isolates, async, retries) | Yes, mockups | A 550 ms wake interval per checkout (`design/ux-pass-2026-11/_src/final.html:157-166`) and the 70 ms stream interval (`design/ux-pass-2026-11/_src/kit.js:370`) run while the user clicks. |
+| T4 Boundaries (data format, migration, shared interface, IPC, external) | Yes, mockups | The URL fragment is an input from outside the page: links in `index.html` and any pasted link set state through `K.init` (`design/ux-pass-2026-11/_src/kit.js:689-711`). No app format, protocol or built spec changes; `skip_specs: true`. |
+| T5 Volume (grows without a fixed bound) | Yes, mockups | Every click on New tab or Start adds a tab, and every rendered composer adds a draft entry (`design/ux-pass-2026-11/_src/kit.js:633-662`); nothing caps them within one page load. |
 | T6 Risk (security, money, data loss, unrecoverable user data) | Yes, mockups | Review 5's F1 showed a crafted link could run script in the page. The plan itself keeps D29's local-only boundary and states it again for transcripts (direction D65). |
 
 TIER: FULL
@@ -56,7 +56,7 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ### D4: Scratch replaces Personal
 
-- **Choice:** Terminals and notes outside any project live in Scratch, listed under "Outside projects". Scratch is a surface like a checkout, with no Git, no plan and no Tasks, and it follows the same sleep rules. A first launch opens Scratch, empty, with **New terminal**, so D41's "work without creating anything" still holds. Agent chats outside a project live in Agents mode.
+- **Choice:** Terminals and notes outside any project live in Scratch, listed under "Outside projects". Scratch is a surface like a checkout, with no Git, no plan and no project Tasks; its Tasks link opens Tasks for all projects (owner decision), and it follows the same sleep rules. A first launch opens Scratch, empty, with **New terminal**, so D41's "work without creating anything" still holds. Agent chats outside a project live in Agents mode.
 - **Rejected:** A terminal and notes tab inside Agents mode, and opening the home folder as an ordinary project (the other two options in the design pass). The first mixes terminals into the agents' view; the second puts Git and Tasks on a folder that is not a repo.
 - **Reversal cost:** medium (the first-launch behaviour and the stored layout follow from it)
 - **Important:** yes (changes what users see)
@@ -211,11 +211,11 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 
 | State | Owner (sole writer) | Lifetime | Invalidation / rebuild | Authoritative copy |
 |---|---|---|---|---|
-| `K.state` (mode, checkout, view, panels) | `K.go`, and `K.init` once at load (`design/ux-pass-2026-11/_src/final.html:138-153`, `design/ux-pass-2026-11/_src/kit.js:684-702`) | page load | every `K.go` repaints | itself |
-| `CHECKOUTS[co].asleep` | sample data sets it; `finishWake`, `startTask` and `startIn` clear it (`design/ux-pass-2026-11/_src/kit.js:664`, `design/ux-pass-2026-11/_src/final.html:191`) | until woken | the wake interval stops on its next tick once cleared (`design/ux-pass-2026-11/_src/final.html:160`) | itself |
+| `K.state` (mode, checkout, view, panels) | `K.go`, and `K.init` once at load (`design/ux-pass-2026-11/_src/final.html:138-153`, `design/ux-pass-2026-11/_src/kit.js:693-711`) | page load | every `K.go` repaints | itself |
+| `CHECKOUTS[co].asleep` | sample data sets it; `finishWake`, `startTask` and `startIn` clear it (`design/ux-pass-2026-11/_src/kit.js:673`, `design/ux-pass-2026-11/_src/final.html:196`) | until woken | the wake interval stops on its next tick once cleared (`design/ux-pass-2026-11/_src/final.html:160`) | itself |
 | `WAKE[co]` (wake progress) | the wake interval for that checkout (`design/ux-pass-2026-11/_src/final.html:157-166`) | while waking | deleted when the wake ends or the checkout is woken another way | itself |
 | `SURF[co]` (tabs, active tab) | `K.tab`, `closeTab`, `newTab`, `openChat`, `startIn` | page load | none needed | itself |
-| `DRAFTS` (composer text by checkout, tab and pane) | `K.paint`, which saves before and restores after each repaint (`design/ux-pass-2026-11/_src/kit.js:629-644`) | page load | a draft key names its pane, so a new pane starts empty | the textarea while shown |
+| `DRAFTS` (composer text by checkout, tab and pane) | `K.paint`, which saves before and restores after each repaint (`design/ux-pass-2026-11/_src/kit.js:638-653`) | page load | a draft key names its pane, so a new pane starts empty | the textarea while shown |
 | `RPS`, `TASKS_BY` (right panel per checkout, Tasks scope per mode) | the `K.go` override and `K.tasks` (`design/ux-pass-2026-11/_src/final.html:132-133`) | page load | none needed | itself |
 
 ## Failure & Visibility (FULL)
@@ -234,7 +234,7 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 | Tabs from New tab and Start | None within a page load | Each repaint renders every tab of the shown checkout | none | 100 tabs make one long strip; a reload resets it |
 | `DRAFTS` | One entry per composer rendered | Entries are short strings | none | Negligible |
 | Wake intervals | One per sleeping checkout; the sample data has one, tests add two | Each ends after four steps | four steps of 550 ms | n/a |
-| Stream interval | One (`design/ux-pass-2026-11/_src/kit.js:364`) | Ends when the sample reply is done | sample length | n/a |
+| Stream interval | One (`design/ux-pass-2026-11/_src/kit.js:370`) | Ends when the sample reply is done | sample length | n/a |
 
 ## Flow & State Gaps (FULL)
 

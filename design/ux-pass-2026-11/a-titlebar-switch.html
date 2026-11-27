@@ -20,7 +20,7 @@
   --surface-attention:#221B12;
   --surface-terminal:#0F0D0A;
   --border-subtle:#2E2820;
-  --border-strong:#3A3228;
+  --border-strong:#74675A; /* 3:1 or more against surface.base, .raised and .sunken (D61) */
   --text-primary:#EDE6DA;
   --text-secondary:#CFC6B8;
   --text-muted:#A89F90;
@@ -387,7 +387,7 @@ const coTitle = co => { const c = CHECKOUTS[co]; return c.project ? (c.wt ? `${c
 const AGENTS = [
   {id:'mori', name:'Mori', ch:'森', role:'Personal assistant', runtime:'Claude Code · opus', state:'need',
    working:'Reviewing PR #53 (workspace Git panel) in kumiko', since:'14m',
-   needs:[{q:'I finished the review of #53. Post it as a PR comment, or keep it here for you to read first?', a:['Post comment','Keep here'], res:[['run','Posting the review of #53'],['idle','Holding the review of #53 here for you to read']]}],
+   needs:[{p:'kumiko', kind:'review', q:'I finished the review of #53. Post it as a PR comment, or keep it here for you to read first?', a:['Post comment','Keep here'], res:[['run','Posting the review of #53'],['idle','Holding the review of #53 here for you to read']]}],
    chats:[{t:'Home', last:'Review of #53 is ready.', when:'2m', live:true},{t:'Weekly plan', last:'Moved M2 change 7 after the streaming fix.', when:'1d'},{t:'Lattice tokens', last:'Wrote the contrast table.', when:'1d'}],
    wakes:['When you @mention it in any chat','Every weekday at 09:00 (morning brief)','When a PR you own gets a review'],
    who:[['You','always'],['Team members with maintainer role','ask in project chat'],['GitHub @kumiko-mori on kumiko, blackgrid','from collaborators only']],
@@ -402,8 +402,8 @@ const AGENTS = [
    scope:['kumiko','blackgrid','correlia','kaname','mythspine']},
   {id:'tobi', name:'Tobi', ch:'飛', role:'Issue triage', runtime:'OMP · sonnet', state:'need',
    working:'Waiting for you', since:'31m',
-   needs:[{q:'blackgrid #212 looks like a duplicate of #198 (floor selector overlaps at 1280 px). Close it as a duplicate?', a:['Close as duplicate','Leave open'], res:[['idle','Closed blackgrid #212 as a duplicate of #198'],['idle','Left blackgrid #212 open']]},
-          {q:'Label the 3 new mythspine issues as "board"?', a:['Apply labels','Show them'], res:[['idle','Labelled 3 mythspine issues "board"'],['idle','Listed the 3 new mythspine issues in its chat, unlabelled']]}],
+   needs:[{p:'blackgrid', kind:'question', q:'blackgrid #212 looks like a duplicate of #198 (floor selector overlaps at 1280 px). Close it as a duplicate?', a:['Close as duplicate','Leave open'], res:[['idle','Closed blackgrid #212 as a duplicate of #198'],['idle','Left blackgrid #212 open']]},
+          {p:'mythspine', kind:'question', q:'Label the 3 new mythspine issues as "board"?', a:['Apply labels','Show them'], res:[['idle','Labelled 3 mythspine issues "board"'],['idle','Listed the 3 new mythspine issues in its chat, unlabelled']]}],
    chats:[{t:'Triage',last:'Two questions for you.',when:'31m',live:true}],
    wakes:['When an issue is opened in a watched repo','Every 4 hours'],
    who:[['You','always'],['GitHub issue authors','can ask it to re-check']],
@@ -436,9 +436,15 @@ const ISSUES = [
 
 /* plans: one per code project, plus a cross-repo plan used only by direction B */
 // What a plan's overview lists under Needs you: its own requests, or those of the plans of the repos it spans.
-const planNeeds = P => P.needs || P.repos.map(r => PLANS[r] && PLANS[r] !== P && PLANS[r].needs).filter(Boolean).join('; ');
+// What a plan's overview lists under Needs you: the permissions its repos' checkouts wait on, and the agent requests about its repos still open.
+const planNeeds = P => {
+  const perms = Object.values(CHECKOUTS).filter(c => P.repos.includes(c.project)).reduce((n, c) => n + (c.st.need || 0), 0);
+  const asks = AGENTS.flatMap(a => a.needs.filter(n => P.repos.includes(n.p)));
+  const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return [perms ? count(perms, 'permission') : '', ...[...new Set(asks.map(n => n.kind))].map(k => count(asks.filter(n => n.kind === k).length, k))].filter(Boolean).join(', ');
+};
 const PLANS = {
-  kumiko:{name:'Kumiko', repos:['kumiko'], cycle:'Cycle 14 · 24 Nov – 7 Dec', needs:'1 permission, 1 review',
+  kumiko:{name:'Kumiko', repos:['kumiko'], cycle:'Cycle 14 · 24 Nov – 7 Dec',
     activity:['Codex pushed 2 commits to #53 · 12m', 'Claude Code ticked task 3 of stream-batching · 20m', 'You archived omp-rpc-history-and-children · 1d'],
     ms:[
       {k:'M1', n:'Local development loop', st:'done', pct:100, when:'Closed 8 Nov'},
@@ -459,16 +465,16 @@ const PLANS = {
       {n:'files-and-source-editor', st:'Proposed', tasks:[0,0], agent:'-', pr:'-'},
       {n:'quick-open-and-review-to-chat', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
     ]},
-  blackgrid:{name:'Blackgrid', repos:['blackgrid'], cycle:'Cycle 6 · 24 Nov – 7 Dec', needs:'1 question: close #212 as a duplicate?',
+  blackgrid:{name:'Blackgrid', repos:['blackgrid'], cycle:'Cycle 6 · 24 Nov – 7 Dec',
     ms:[{k:'M1',n:'Levels and floors',st:'done',pct:100,when:'Closed 2 Nov'},{k:'M2',n:'Floor deck rail',st:'now',pct:80,when:'Now'},{k:'M3',n:'Public website',st:'next',pct:0,when:'Next'}],
-    changes:[{n:'floor-selector-redesign',st:'Archived',tasks:[9,9],agent:'Claude Code',pr:'#140'},{n:'floor-deck-rail',st:'In review',tasks:[12,12],agent:'Codex',pr:'#148'},{n:'rename-before-website',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
+    changes:[{n:'floor-selector-redesign',st:'Archived',tasks:[9,9],agent:'Claude Code',pr:'#140'},{n:'floor-deck-rail',st:'In review',tasks:[12,12],agent:'Codex',pr:'#148'},{n:'rename-before-website',ms:'M3',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
   correlia:{name:'Correlia', repos:['correlia'], cycle:'Cycle 9 · 24 Nov – 7 Dec',
     ms:[{k:'M1',n:'Rule simulator',st:'done',pct:100,when:'Closed 20 Nov'},{k:'M2',n:'Pipeline hardening',st:'now',pct:65,when:'Now'},{k:'M3',n:'Classification',st:'next',pct:0,when:'Next'}],
     changes:[{n:'dead-letter-replay',st:'In review',tasks:[10,10],agent:'Codex',pr:'#88'},{n:'retention-window',st:'Proposed',tasks:[0,6],agent:'-',pr:'-'}]},
   kaname:{name:'Kaname', repos:['kaname'], cycle:'No active cycle',
     ms:[{k:'M3',n:'Accounts',st:'now',pct:30,when:'Now'},{k:'M4',n:'Guild tools',st:'later',pct:0,when:'Later'}],
     changes:[{n:'member-accounts',st:'In review',tasks:[8,8],agent:'Claude Code',pr:'#31'}]},
-  mythspine:{name:'Mythspine', repos:['mythspine'], cycle:'Cycle 4 · paused', needs:'1 question: label 3 new issues "board"?',
+  mythspine:{name:'Mythspine', repos:['mythspine'], cycle:'Cycle 4 · paused',
     ms:[{k:'M5',n:'Messages with undo',st:'done',pct:100,when:'Closed 21 Nov'},{k:'M6',n:'Releases',st:'now',pct:20,when:'Now'}],
     changes:[{n:'add-ci-and-releases',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'}]},
   release:{name:'Release ops', repos:['kumiko','blackgrid','mythspine'], cycle:'Cycle 2 · 24 Nov – 7 Dec', cross:true,
@@ -904,18 +910,21 @@ function planView(pid, sec, opts={}){
   const head = `<div class="plan-h"><div><div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.06em">${P.cross ? 'Plan across repositories' : 'Plan'}</div><h1>${esc(P.name)}</h1><div class="sub row">${P.repos.map(r => `<span class="chip">${ic('folder','s')}${r}</span>`).join('')}<span>${esc(P.cycle)}</span></div></div><span class="grow"></span>${opts.tabs||''}<button class="btn sm">${ic('plus','s')} New issue</button><button class="btn sm">${ic('plus','s')} New change</button></div>`;
   let b = '';
   const roadmap = `<div class="road" style="grid-template-columns:repeat(${Math.max(P.ms.length,3)},minmax(170px,1fr))">${P.ms.map(m => `<div class="ms ${m.st==='now'?'now':''}" onclick="K.go({psec:'milestone',pms:'${m.k}'})"><div class="row"><span class="k">${m.k}</span><span class="grow"></span><span class="chip ${m.st==='done'?'ok':m.st==='now'?'acc':''}">${m.when}</span></div><div class="n">${esc(m.n)}</div><div class="bar ${m.st==='done'?'ok':''}"><i style="width:${m.pct}%"></i></div></div>`).join('')}</div>`;
-  const changes = `<div class="clist">${P.changes.map((c,i) => { const pct = c.tasks[1] ? Math.round(c.tasks[0]/c.tasks[1]*100) : 0; return `<div class="crow"><span class="num">${i+1}</span><span class="cn">${esc(c.n)}</span><span class="chip ${c.st==='Archived'?'ok':c.st.startsWith('In')?'acc':''}">${c.st}</span><span class="row"><span class="bar" style="width:70px"><i style="width:${pct}%"></i></span><span class="muted mono" style="font-size:11px">${c.tasks[0]}/${c.tasks[1]} tasks</span></span><span class="muted">${esc(c.agent)}</span><span class="muted mono">${c.pr}</span></div>`; }).join('')}</div>`;
+  const nowK = P.ms.find(m => m.st === 'now')?.k;
+  const msChanges = k => P.changes.filter(c => (c.ms || nowK) === k);
+  const changeList = list => `<div class="clist">${list.map((c,i) => { const pct = c.tasks[1] ? Math.round(c.tasks[0]/c.tasks[1]*100) : 0; return `<div class="crow"><span class="num">${i+1}</span><span class="cn">${esc(c.n)}</span><span class="chip ${c.st==='Archived'?'ok':c.st.startsWith('In')?'acc':''}">${c.st}</span><span class="row"><span class="bar" style="width:70px"><i style="width:${pct}%"></i></span><span class="muted mono" style="font-size:11px">${c.tasks[0]}/${c.tasks[1]} tasks</span></span><span class="muted">${esc(c.agent)}</span><span class="muted mono">${c.pr}</span></div>`; }).join('')}</div>`;
+  const changes = changeList(P.changes);
   const pIssues = ISSUES.filter(i => P.repos.includes(i.p));
   const cols = ['Backlog','Todo','In progress','Review','Done'];
   const board = `<div class="board">${cols.map(c => { const items = pIssues.filter(i => i.state===c || (c==='Todo' && i.state==='Triage')); const done = c==='Done' ? CLOSED.filter(x => P.repos.includes(x.p) && !items.some(i => i.p === x.p && i.n === x.n)) : []; return `<div class="bcol"><h4>${c}<span class="badge dim">${items.length+done.length}</span></h4>${items.concat(done).map(i => `<div class="bcard"><div>${esc(i.t)}</div><div class="meta"><span class="mono">${i.p}#${i.n}</span>${i.lab.slice(0,1).map(l=>`<span class="chip ghost">${l}</span>`).join('')}<span class="grow"></span>${i.who!=='-'?`<span>${esc(i.who)}</span>`:''}</div></div>`).join('') || '<div class="muted" style="padding:6px 4px;font-size:12px">Empty</div>'}</div>`; }).join('')}</div>`;
   if (sec === 'overview'){
-    b = `<h2 class="h">${ic('flag')} Roadmap</h2>${roadmap}<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px"><div><h2 class="h">${ic('layers')} Changes in ${P.ms.find(m=>m.st==='now')?.k||''}</h2>${changes}</div><div><h2 class="h">${ic('cycle')} ${esc(P.cycle)}</h2><div class="card"><dl class="kv"><dt>Issues</dt><dd>${pIssues.filter(i => i.state !== 'Done').length} open, ${pIssues.filter(i => i.state === 'Done').length + CLOSED.filter(x => P.repos.includes(x.p) && !pIssues.some(i => i.p === x.p && i.n === x.n)).length} done</dd><dt>Agents on it</dt><dd>${esc([...new Set(P.changes.filter(c => c.st !== 'Archived' && c.agent && c.agent !== '-').map(c => c.agent))].join(', ') || '-')}</dd><dt>Needs you</dt><dd class="${planNeeds(P) ? 'warn' : ''}">${esc(planNeeds(P) || 'Nothing')}</dd><dt>Next milestone</dt><dd>${esc(P.ms.find(m=>m.st==='next')?.n || '-')}</dd></dl></div>${P.activity ? `<h2 class="h">${ic('agents')} Activity</h2><div class="sec" style="font-size:12.5px;line-height:1.9">${P.activity.map(a => '· ' + esc(a)).join('<br>')}</div>` : ''}</div></div>`;
+    b = `<h2 class="h">${ic('flag')} Roadmap</h2>${roadmap}<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px"><div><h2 class="h">${ic('layers')} Changes in ${nowK||''}</h2>${changeList(msChanges(nowK))}</div><div><h2 class="h">${ic('cycle')} ${esc(P.cycle)}</h2><div class="card"><dl class="kv"><dt>Issues</dt><dd>${pIssues.filter(i => i.state !== 'Done').length} open, ${pIssues.filter(i => i.state === 'Done').length + CLOSED.filter(x => P.repos.includes(x.p) && !pIssues.some(i => i.p === x.p && i.n === x.n)).length} done</dd><dt>Agents on it</dt><dd>${esc([...new Set(P.changes.filter(c => c.st !== 'Archived' && c.agent && c.agent !== '-').map(c => c.agent))].join(', ') || '-')}</dd><dt>Needs you</dt><dd class="${planNeeds(P) ? 'warn' : ''}">${esc(planNeeds(P) || 'Nothing')}</dd><dt>Next milestone</dt><dd>${esc(P.ms.find(m=>m.st==='next')?.n || '-')}</dd></dl></div>${P.activity ? `<h2 class="h">${ic('agents')} Activity</h2><div class="sec" style="font-size:12.5px;line-height:1.9">${P.activity.map(a => '· ' + esc(a)).join('<br>')}</div>` : ''}</div></div>`;
   } else if (sec === 'roadmap'){
     b = roadmap + `<h2 class="h">${ic('layers')} Timeline</h2>` + timeline(P);
   } else if (sec === 'milestone'){
     const m = P.ms.find(x => x.k === K.state.pms) || P.ms.find(x=>x.st==='now');
     const det = MS_DETAIL[pid + ':' + m.k];
-    b = `<div class="row" style="margin-bottom:12px"><button class="btn quiet sm" onclick="K.go({psec:'roadmap'})">${ic('chev','s')} Roadmap</button></div><div class="ms now" style="cursor:default;margin-bottom:18px"><div class="row"><span class="k">${m.k}</span><span class="n" style="margin:0 0 0 8px;font-size:15px">${esc(m.n)}</span><span class="grow"></span><span class="chip acc">${m.when}</span></div>${det ? `<div class="sec" data-outcome style="margin:8px 0">Outcome: ${esc(det.outcome)}</div>` : ''}<div class="bar"><i style="width:${m.pct}%"></i></div></div>${det ? `<h2 class="h">Exit criteria</h2><div class="clist">${det.exit.map((e,i) => `<div class="crow" style="grid-template-columns:28px 1fr 120px"><span>${i<det.passed?`<span class="ok">${ic('check','s')}</span>`:'<span class="dot"></span>'}</span><span>${esc(e)}</span><span class="chip ${i<det.passed?'ok':''}">${i<det.passed?'Passed':'Open'}</span></div>`).join('')}</div>` : `<div class="empty" style="padding:16px">This sample plan has no outcome or exit criteria for ${esc(m.k)}.</div>`}${m.st === 'now' ? `<h2 class="h">Changes</h2>${changes}` : `<div class="muted" style="margin-top:12px">Changes are listed for the current milestone only.</div>`}`;
+    b = `<div class="row" style="margin-bottom:12px"><button class="btn quiet sm" onclick="K.go({psec:'roadmap'})">${ic('chev','s')} Roadmap</button></div><div class="ms now" style="cursor:default;margin-bottom:18px"><div class="row"><span class="k">${m.k}</span><span class="n" style="margin:0 0 0 8px;font-size:15px">${esc(m.n)}</span><span class="grow"></span><span class="chip acc">${m.when}</span></div>${det ? `<div class="sec" data-outcome style="margin:8px 0">Outcome: ${esc(det.outcome)}</div>` : ''}<div class="bar"><i style="width:${m.pct}%"></i></div></div>${det ? `<h2 class="h">Exit criteria</h2><div class="clist">${det.exit.map((e,i) => `<div class="crow" style="grid-template-columns:28px 1fr 120px"><span>${i<det.passed?`<span class="ok">${ic('check','s')}</span>`:'<span class="dot"></span>'}</span><span>${esc(e)}</span><span class="chip ${i<det.passed?'ok':''}">${i<det.passed?'Passed':'Open'}</span></div>`).join('')}</div>` : `<div class="empty" style="padding:16px">This sample plan has no outcome or exit criteria for ${esc(m.k)}.</div>`}${msChanges(m.k).length ? `<h2 class="h">Changes</h2>${changeList(msChanges(m.k))}` : `<div class="muted" style="margin-top:12px">No changes in this milestone yet.</div>`}`;
   } else if (sec === 'changes'){ b = changes; }
   else if (sec === 'cycle'){ b = board; }
   else if (sec === 'issues'){ b = `<div class="clist">${pIssues.map(i => `<div class="crow" style="grid-template-columns:70px 1fr 110px 120px 80px"><span class="num">#${i.n}</span><span>${esc(i.t)}</span><span class="chip ${i.state==='In progress'?'acc':''}">${i.state}</span><span class="muted">${esc(i.who)}</span><span class="muted">${i.up}</span></div>`).join('')}</div>`; }
@@ -960,7 +969,7 @@ const K = {
   closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
     if (gone?.panes.some(p => p.k === 'chat' && p.id === 'review') && !PERM.review){ PERM.review = 'Cancelled: its chat closed'; CHECKOUTS.kumiko.st.need = 0; }
     s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id;
-    const live = t => t.status === 'Running' || t.status === 'Streaming';
+    const live = t => t.status === 'Starting' || t.status === 'Running' || t.status === 'Streaming';
     if (gone && live(gone) && !s.tabs.some(live)) CHECKOUTS[co].st.run = 0;
     this.paint(); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
@@ -1016,7 +1025,7 @@ K.init = function(){
 };
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  const dlg = document.getElementById('dlg'); if (dlg){ dlg.remove(); return; }
+  const dlg = document.getElementById('dlg'); if (dlg){ if (typeof closeDlg === 'function') closeDlg(); else dlg.remove(); return; }
   if (K.state.mode === 'planning'){ if (K.state.psec === 'tasks') K.go({psec:'overview'}); }
   else if (K.state.view === 'tasks') K.go({view:'surface'});
 });
