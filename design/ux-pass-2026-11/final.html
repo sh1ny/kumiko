@@ -1107,7 +1107,9 @@ document.addEventListener('keydown', e => {
 
 /* ===== Final: sample-data changes for the decisions ===== */
 // Plans: one plan per project, a folder without Git included; a plan may list several repos. Blackgrid's plan lists its site repo too.
-PROJECTS.splice(2, 0, {id:'blackgrid-site', name:'blackgrid-site', path:'F:\\Dev\\blackgrid-site', plan:'blackgrid', checkouts:['blackgrid-site']});
+// blackgrid-site has its own default plan, and Blackgrid's plan lists it too (D64).
+PROJECTS.splice(2, 0, {id:'blackgrid-site', name:'blackgrid-site', path:'F:\\Dev\\blackgrid-site', plan:'blackgrid-site', checkouts:['blackgrid-site']});
+PLANS['blackgrid-site'] = {name:'Blackgrid site', repos:['blackgrid-site'], cycle:'No active cycle', ms:[{k:'M1',n:'Launch page',st:'now',pct:0,when:'Now'}], changes:[]};
 CHECKOUTS['blackgrid-site'] = {project:'blackgrid-site', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok'}, last:'5d'};
 SURF['blackgrid-site'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh@blackgrid-site'}]}]};
 PLANS.blackgrid.repos.push('blackgrid-site');
@@ -1289,8 +1291,8 @@ function leftPane(S){
   }
   if (S.mode === 'planning' && S.first) body += firstEmpty('plans');
   else if (S.mode === 'planning'){
-    // Every project's plan, in project order; a plan that lists several projects appears once.
-    const ids = [...new Set(PROJECTS.map(p => p.plan).filter(id => PLANS[id]))];
+    // Every plan: each project's default plan in project order, then any other plan. Direction B's cross-repo plan stays out.
+    const ids = [...new Set([...PROJECTS.map(p => p.plan), ...Object.keys(PLANS)])].filter(id => PLANS[id] && !PLANS[id].cross);
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id], open = S.plan === id, now = P.ms.find(m=>m.st==='now');
       const sub = (sec, label, icon, extra='', pms='') => `<button class="prow l2 ${open&&S.psec===sec&&(!pms||S.pms===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''}})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="st-in">${extra}</span></button>`;

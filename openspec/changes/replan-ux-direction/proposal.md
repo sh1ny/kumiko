@@ -33,7 +33,7 @@ None. No built behaviour changes, so the change sets `skip_specs: true`. The ame
 
 ## Impact
 
-- Planning documents only: `openspec/roadmap.md`, `openspec/strategy.md`, `openspec/changes/document-kumiko-direction/design.md` and two of its spec files, and the new `design/ux-pass-2026-11/` folder.
+- Planning documents only: `openspec/roadmap.md`, `openspec/strategy.md`, `openspec/changes/document-kumiko-direction/design.md`, its proposal and four of its spec files (`workbench-layout`, `discussion-authority`, `agent-tool-access`, `collaboration-deployment`), and the new `design/ux-pass-2026-11/` folder.
 - Later changes: changes 6 to 14 of M2 are planned from the new roadmap entries. The `project-surfaces` change records the ADR that supersedes ADR 0011 decision 3 (one global tab list), and `theme-tokens` records the theming ADR.
 
 ## Decision Making

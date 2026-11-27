@@ -744,4 +744,13 @@ check('Running test terminals keep their checkouts awake once the agent chat clo
   return w1 === 0 && l1 === 'Awake: terminal running mise run test:desktop' && h1.includes(l1) && w2 === 0 && l2 === 'Awake: terminal running cargo test -p pipeline' && h2.includes(l2);
 });
 
+check("Planning lists every project's default plan, and Blackgrid's plan still lists blackgrid-site", () => {
+  boot('#mode=planning&plan=blackgrid&psec=overview');
+  const rows = controls().filter(c => c.tag === 'button' && /^K\.go\(\{plan:'[^']+',psec:'overview'\}\)$/.test(c.code)).map(c => c.code.match(/plan:'([^']+)'/)[1]);
+  const own = vm.runInContext("PROJECTS.every(p => PLANS[p.plan]) && PROJECTS.find(p => p.id === 'blackgrid-site').plan", ctx) === 'blackgrid-site';
+  const lists = vm.runInContext("PLANS.blackgrid.repos.join()", ctx) === 'blackgrid,blackgrid-site';
+  const want = vm.runInContext("[...new Set(PROJECTS.map(p => p.plan))]", ctx);
+  return own && lists && want.every(id => rows.includes(id)) && !rows.includes('release') && rows.length === new Set(rows).size;
+});
+
 process.exit(failed ? 1 : 0);

@@ -17,16 +17,16 @@ Kumiko SHALL support local solo storage, agents, files, and terminals without a 
 - **WHEN** a solo user loses network access
 - **THEN** local work remains available without claiming that network-dependent providers or integrations are available.
 
-### Requirement: First launch is ready for Personal work
-On first desktop launch, Kumiko SHALL open the local Personal working set, ready for a local terminal or an already configured agent, without requiring an account, project creation, setup wizard, or team connection. Create project and Connect to team server SHALL be available without blocking local use. Agent availability MUST reflect the runtime's own configuration and authentication requirements.
+### Requirement: First launch is ready for local work in Scratch
+On first desktop launch, Kumiko SHALL open Scratch, empty, with New terminal (D57), ready for a local terminal or an already configured agent, without requiring an account, project creation, setup wizard, or team connection. Create project and Connect to team server SHALL be available without blocking local use. Agent availability MUST reflect the runtime's own configuration and authentication requirements.
 
 #### Scenario: First launch with a configured agent
 - **WHEN** a user launches Kumiko for the first time with an available configured agent runtime
-- **THEN** Personal opens with local terminal and configured-agent entry points, alongside Create project and Connect to team server, without requiring setup or team sign-in.
+- **THEN** Scratch opens with New terminal and configured-agent entry points, alongside Create project and Connect to team server, without requiring setup or team sign-in.
 
 #### Scenario: No agent is configured or authenticated
 - **WHEN** a user first launches Kumiko without a configured agent or its required authentication
-- **THEN** Personal and local terminal use remain available, and Kumiko identifies the agent's unmet requirements without claiming it is ready or making agent setup a prerequisite for local use.
+- **THEN** Scratch and local terminal use remain available, and Kumiko identifies the agent's unmet requirements without claiming it is ready or making agent setup a prerequisite for local use.
 
 ### Requirement: Team connection identifies its destination
 Kumiko SHALL let users enter a team server address, clearly identify the destination server/team before proceeding, and use that deployment's configured sign-in. Successful sign-in MUST NOT itself grant project membership; accepted projects and pending invitations SHALL remain distinct under project-access rules. A connection or sign-in failure, including missing configured authentication, MUST leave independent local work usable.
@@ -37,7 +37,7 @@ Kumiko SHALL let users enter a team server address, clearly identify the destina
 
 #### Scenario: Team connection or authentication fails
 - **WHEN** the server cannot be reached, has no usable configured authentication, or sign-in fails or is canceled
-- **THEN** Kumiko reports why team access was not established while Personal, local files, terminals, and locally available agents remain usable.
+- **THEN** Kumiko reports why team access was not established while Scratch, local files, terminals, and locally available agents remain usable.
 
 ### Requirement: Team association does not migrate solo data
 Connecting to or signing in to a team server SHALL NOT upload, synchronize, or make team-visible prior solo projects or private sessions. Establishing a team association MUST preserve independent local work and the personal-development storage boundary rather than implicitly converting local records into shared team records.
