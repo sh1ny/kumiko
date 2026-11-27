@@ -2,27 +2,27 @@
 
 ## Triage
 
-This change edits planning documents only. Each trigger was checked against what the change touches: no Dart, no store schema, no protocol message and no built spec.
+The planning documents (roadmap, strategy, direction record) trip no trigger: they hold no code, state or format. The change also brings in the design pass and edits it in review rounds 3 to 5, and that is runnable browser code: `design/ux-pass-2026-11/_src/kit.js` and five page scripts, inlined by `build.mjs` into five self-contained pages, plus `smoke.mjs`. Pre-ship review 5 (F10) pointed out that the first triage ignored it. Re-checked against that code, five triggers apply to the mockups, so the change is FULL. None of it ships in the Flutter app or the host.
 
 | Trigger | Applies? | Evidence |
 |---|---|---|
-| T1 Components (new component, or 3+ with directed relationships) | No | No component is added or rewired; the changes the roadmap lists triage their own components. |
-| T2 State (persistent state, caches, 3+ state machine) | No | No stored state or format changes. The per-surface layout is designed by `project-surfaces`. |
-| T3 Concurrency (background work, workers/isolates, async, retries) | No | No code runs. |
-| T4 Boundaries (data format, migration, shared interface, IPC, external) | No | No format, protocol or built spec (`openspec/specs/`) changes; `skip_specs: true`. |
-| T5 Volume (grows without a fixed bound) | No | Nothing grows. |
-| T6 Risk (security, money, data loss, unrecoverable user data) | No | No behaviour changes. The plan keeps D29's local-only boundary and states it again for transcripts (direction D65). |
+| T1 Components (new component, or 3+ with directed relationships) | Yes, mockups | `build.mjs` inlines `kit.css` and `kit.js` into each of five pages (`design/ux-pass-2026-11/_src/build.mjs:9-17`); `index.html` links into the others by fragment; `smoke.mjs` loads the built `final.html` (`design/ux-pass-2026-11/_src/smoke.mjs:14-16`). No component of the app is added. |
+| T2 State (persistent state, caches, 3+ state machine) | Yes, mockups | The view of a checkout moves between surface, tasks and wake (`design/ux-pass-2026-11/_src/final.html:137-148`), and a checkout is asleep, waking or awake (`design/ux-pass-2026-11/_src/final.html:151-160`). Nothing persists: a reload restores the sample data. |
+| T3 Concurrency (background work, workers/isolates, async, retries) | Yes, mockups | A 550 ms wake interval per checkout (`design/ux-pass-2026-11/_src/final.html:151-160`) and the 70 ms stream interval (`design/ux-pass-2026-11/_src/kit.js:349`) run while the user clicks. |
+| T4 Boundaries (data format, migration, shared interface, IPC, external) | Yes, mockups | The URL fragment is an input from outside the page: links in `index.html` and any pasted link set state through `K.init` (`design/ux-pass-2026-11/_src/kit.js:642-655`). No app format, protocol or built spec changes; `skip_specs: true`. |
+| T5 Volume (grows without a fixed bound) | Yes, mockups | Every click on New tab or Start adds a tab, and every rendered composer adds a draft entry (`design/ux-pass-2026-11/_src/kit.js:600-615`); nothing caps them within one page load. |
+| T6 Risk (security, money, data loss, unrecoverable user data) | Yes, mockups | Review 5's F1 showed a crafted link could run script in the page. The plan itself keeps D29's local-only boundary and states it again for transcripts (direction D65). |
 
-TIER: LIGHT
+TIER: FULL
 
 ## Context
 
-What the plan says today, and what the code does:
+What the plan said on `main` before this change, and what the code does. Citations of the roadmap, the strategy and the direction record are to their `main` versions, which this change rewrites:
 
-- The roadmap's M2 lists changes 6 to 9 as the Git panel, Files, quick-open and the read-only agent (`openspec/roadmap.md:25-28`). Its Git exit criterion says the panel follows the *selected* workspace (`openspec/roadmap.md:13`), while D5 says it follows the *focused* one (`openspec/changes/document-kumiko-direction/design.md:83`).
-- D28 says clicking a project restores that project's own tabs and splits (`openspec/changes/document-kumiko-direction/design.md:340`). The built spec says selecting a workspace only moves focus and leaves the tab strip alone (`openspec/specs/workbench-layout/spec.md:19-32`), and the code does that (`packages/desktop/lib/src/workbench_controller.dart:1225-1231`). The stored layout has one tab list for all workspaces, with `sidebar.selected` naming the workspace new tabs bind to (`docs/adr/0011-workbench-tabs-contain-panes.md:21`).
-- D30 keeps a Personal working set (`openspec/changes/document-kumiko-direction/design.md:360`). The owner dropped it on 27 November.
-- The strategy and D6 say Codex uses ACP (`openspec/strategy.md:43`, `openspec/changes/document-kumiko-direction/design.md:91`). The architecture says Codex uses the native App Server (`openspec/architecture.md:43`, ADR 0015).
+- The roadmap's M2 lists changes 6 to 9 as the Git panel, Files, quick-open and the read-only agent (`main:openspec/roadmap.md:25-28`). Its Git exit criterion says the panel follows the *selected* workspace (`main:openspec/roadmap.md:13`), while D5 says it follows the *focused* one (`main:openspec/changes/document-kumiko-direction/design.md:83`).
+- D28 says clicking a project restores that project's own tabs and splits (`main:openspec/changes/document-kumiko-direction/design.md:340`). The built spec says selecting a workspace only moves focus and leaves the tab strip alone (`openspec/specs/workbench-layout/spec.md:19-32`), and the code does that (`packages/desktop/lib/src/workbench_controller.dart:1225-1231`). The stored layout has one tab list for all workspaces, with `sidebar.selected` naming the workspace new tabs bind to (`docs/adr/0011-workbench-tabs-contain-panes.md:21`).
+- D30 keeps a Personal working set (`main:openspec/changes/document-kumiko-direction/design.md:360`). The owner dropped it on 27 November.
+- The strategy and D6 say Codex uses ACP (`main:openspec/strategy.md:43`, `main:openspec/changes/document-kumiko-direction/design.md:91`). The architecture says Codex uses the native App Server (`openspec/architecture.md:43`, ADR 0015).
 - Every agent event reaches the root: `WorkbenchController` forwards the agent controller's notifications (`packages/desktop/lib/src/workbench_controller.dart:197`), and the workbench page rebuilds from that controller (`packages/desktop/lib/src/workbench_page.dart:85-86`). That is the whole-page rebuild the streaming fix removes.
 - Widgets already take colours from the Material colour scheme. One colour literal exists in `packages/desktop/lib/src` (`packages/desktop/lib/src/workbench_page.dart:401`, `Colors.transparent`), so moving to semantic tokens is a small change today and grows with every widget added before it.
 
@@ -56,15 +56,15 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ### D4: Scratch replaces Personal
 
-- **Choice:** Terminals and notes outside any project live in Scratch, listed under "Outside projects". Scratch is a surface like a checkout, with no Git, no plan and no Tasks, and it follows the same sleep rules. D41's "work without creating anything" still holds; what the first launch shows (the design pass opens Scratch with **New terminal**) is an open question. Agent chats outside a project live in Agents mode.
+- **Choice:** Terminals and notes outside any project live in Scratch, listed under "Outside projects". Scratch is a surface like a checkout, with no Git, no plan and no Tasks, and it follows the same sleep rules. A first launch opens Scratch, empty, with **New terminal**, so D41's "work without creating anything" still holds. Agent chats outside a project live in Agents mode.
 - **Rejected:** A terminal and notes tab inside Agents mode, and opening the home folder as an ordinary project (the other two options in the design pass). The first mixes terminals into the agents' view; the second puts Git and Tasks on a folder that is not a repo.
 - **Reversal cost:** medium (the first-launch behaviour and the stored layout follow from it)
 - **Important:** yes (changes what users see)
-- **Chosen by:** user (owner confirmation on Itsaplan item 106: "Yes, Scratch"). What the first launch shows is still open.
+- **Chosen by:** user (owner decisions on Itsaplan item 106: "Yes, Scratch" and, for the first launch, "Scratch, empty, with New terminal (as designed)").
 
 ### D5: "Project" means a repo; the planning container is a "plan"
 
-- **Choice:** A project is one repo with its checkouts. A checkout is the project's main folder or one of its git worktrees (jj workspaces later). A plan is the planning container of M3 and M4: one per project by default, able to list several projects. The older direction text uses "workspace" for a checkout and "project" for a plan. D56 records the mapping, and the old text is not rewritten.
+- **Choice:** A project is one repo with its checkouts, or one folder without a repository with its single checkout (the built `execution-workspaces` spec keeps such folders openable). A checkout is the project's main folder or one of its git worktrees (jj workspaces later). A plan is the planning container of M3 and M4: one per project by default, able to list several projects. The older direction text uses "workspace" for a checkout and "project" for a plan. D56 records the mapping, and the old text is not rewritten.
 - **Rejected:** Keeping "project" for the planning container and calling repos "workspaces", because the owner renamed workspaces to projects. Also rejected: rewriting every D-entry in the parked record, because that touches about 40 decisions for a wording change and makes the record's history harder to follow.
 - **Reversal cost:** medium (later changes, the UI and the M4 sharing model use these words)
 - **Important:** yes (binds future changes)
@@ -105,8 +105,16 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ### D10: Reword the contradicting direction requirements; mark the read-only spec superseded
 
-- **Choice:** In the parked `specs/workbench-layout/spec.md`, rewrite "Direct project navigation restores its personal working set", "Direct workspace navigation activates its parent context" and "Personal work does not require a project" for per-checkout surfaces and Scratch, and rewrite the frame in "The workbench separates navigation working views and contextual tools" for D59, and "Contextual tools preserve their project and workspace scopes" for the selected checkout (added after pre-ship review rounds 1 and 2). The Scratch requirement keeps the projectless guarantee normative and leaves Scratch itself as a proposal until the owner confirms it. In `specs/discussion-authority/spec.md`, put a superseded note at the top of the Purpose, pointing to D62. The personal agents change writes that capability again.
+- **Choice:** In the parked `specs/workbench-layout/spec.md`, also point the Tasks entry at the left pane's quick link and add the per-mode Tasks scope (pre-ship review 5). Rewrite "Direct project navigation restores its personal working set", "Direct workspace navigation activates its parent context" and "Personal work does not require a project" for per-checkout surfaces and Scratch, and rewrite the frame in "The workbench separates navigation working views and contextual tools" for D59, and "Contextual tools preserve their project and workspace scopes" for the selected checkout (added after pre-ship review rounds 1 and 2). The Scratch requirement makes Scratch normative, with the first launch the owner chose (D4). In `specs/discussion-authority/spec.md`, put a superseded note at the top of the Purpose, pointing to D62. The personal agents change writes that capability again.
 - **Rejected:** Rewriting `discussion-authority` now, because the permissions model of personal agents has no design yet, and a rewrite would fix one before the owner has seen it.
+- **Reversal cost:** low
+- **Important:** no
+- **Chosen by:** agent
+
+### D11: The mockups stay a runnable reference, checked by a smoke script run by hand
+
+- **Choice:** The design pass stays in the repository as clickable pages. Review rounds fix the flows the reviews name, validate every deep-link field, and add a check to `design/ux-pass-2026-11/_src/smoke.mjs` for each fix, which clicks the rendered controls in a stub DOM. The script runs by hand and is listed in the test map; `mise run check` does not run it.
+- **Rejected:** Adding the script to `mise run check`, because the gate would then need Node for pages that the changes in the roadmap replace with the real UI; and dropping the pages from the repository, because each M2 UI change quotes them.
 - **Reversal cost:** low
 - **Important:** no
 - **Chosen by:** agent
@@ -121,13 +129,14 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 | D1 | Order after change 5 | Streaming, theme tokens, surfaces | Theme with or after surfaces | low | no | agent |
 | D2 | Surfaces split | Three changes | One change | low | no | agent |
 | D3 | Mode switch in M2 | Projects and Agents (Needs you); no empty modes | All three segments now; no switch until M3 | low | yes | agent |
-| D4 | Work outside projects | Scratch under "Outside projects"; first-launch view open | Agents-mode tab; home folder as project | medium | yes | user |
+| D4 | Work outside projects | Scratch under "Outside projects"; first launch opens it empty, with New terminal | Agents-mode tab; home folder as project | medium | yes | user |
 | D5 | Naming | Project = repo, checkout = folder or worktree, plan = planning container | Keep old words; rewrite all D-entries | medium | yes | user, agent |
 | D6 | M3 | Personal agents, then Planning mode; Next as a paragraph | Separate milestone, renumbering | low | yes | agent |
 | D7 | Tasks view | Last M2 change, GitHub via the PR connection | Move to M5 | low | no | user, agent |
 | D8 | jj and transcripts | Later lines | jj in M2 surfaces | low | no | user, agent |
 | D9 | Screenshot rule | Roadmap rule, per-entry line, exit criterion, and `AGENTS.md` | Only `AGENTS.md` | low | no | user, agent |
 | D10 | Parked specs | Reword three workbench-layout requirements; superseded note on discussion-authority | Rewrite discussion-authority now | low | no | agent |
+| D11 | Mockup checks | Fix each flow a review names, with a smoke check run by hand | `smoke.mjs` in `mise run check`; drop the pages | low | no | agent |
 
 ## Assumptions
 
@@ -135,4 +144,122 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ## Carried constraints
 
-None. Every fact this change settles is written by its own tasks into the roadmap, the strategy or the direction record, where later changes read it.
+Every fact this change settles is written by its own tasks into the roadmap, the strategy or the direction record, where later changes read it. These constraints from accepted ADRs bind the changes it plans:
+
+- ADR 0009 decision 2: a stored layout format changes only through a store migration with a schema version bump, in one transaction, and the store refuses a newer version, so older builds cannot overwrite it. Binds `project-surfaces` (direction D56).
+- ADR 0011 decision 7: its amendment to ADR 0009 decision 2 allowed discarding format 1 layouts once; the per-checkout migration converts instead, and every other part of decision 2 holds. Binds `project-surfaces`.
+- ADR 0012 decision 2: transcript data and priority control travel separately, and control never waits behind data. Binds `session-streaming` (direction D60).
+- ADR 0018 decision 1: OMP cards offer only OMP's one-shot choices and Kumiko never sends remembered approvals. Binds `mode-switch-and-needs-you`.
+
+## Diagrams (FULL)
+
+T1, how the mockup files relate:
+
+```mermaid
+flowchart LR
+  css[kit.css] --> build[build.mjs]
+  kit[kit.js] --> build
+  src["a.html, b.html, c.html, final.html, index.html"] --> build
+  build --> pages["five built pages"]
+  index[index.html] -- "fragment links" --> pages
+  smoke[smoke.mjs] -- "loads and clicks" --> final[built final.html]
+```
+
+T2, a checkout's sleep state and its view in `final.html`:
+
+```mermaid
+stateDiagram-v2
+  [*] --> Awake
+  Awake --> Asleep: sample data only (the mockup has no sleep timer)
+  Asleep --> Waking: select, deep link, or a mode change back to Projects
+  Waking --> Awake: fourth step, or Start in that project
+  state Waking {
+    [*] --> WakeBar: selected, shown with the thin bar
+    WakeBar --> Elsewhere: Tasks, another mode or checkout
+    Elsewhere --> WakeBar: back to the checkout
+  }
+```
+
+T3, a wake overlapping other clicks:
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant G as K.go
+  participant W as wake interval (550 ms)
+  U->>G: select a sleeping checkout
+  G->>W: start, unless one already runs for it
+  U->>G: open Tasks
+  W->>W: step; paints only while its wake bar shows
+  W->>G: fourth step: finishWake, then the view changes only if the wake bar shows
+```
+
+T4, the fragment boundary:
+
+```mermaid
+flowchart LR
+  frag["#k=v&..."] --> init[K.init]
+  init -- "field in FRAGMENT and value accepted" --> state[K.state]
+  init -- "anything else" --> drop[ignored]
+  frag -- "start: a known project id" --> start[K.startTask]
+```
+
+## State & Ownership (FULL)
+
+All state is in memory and lasts one page load. A reload rebuilds it from the sample data.
+
+| State | Owner (sole writer) | Lifetime | Invalidation / rebuild | Authoritative copy |
+|---|---|---|---|---|
+| `K.state` (mode, checkout, view, panels) | `K.go`, and `K.init` once at load (`design/ux-pass-2026-11/_src/final.html:137-148`, `design/ux-pass-2026-11/_src/kit.js:645-655`) | page load | every `K.go` repaints | itself |
+| `CHECKOUTS[co].asleep` | sample data sets it; `finishWake`, `startTask` and `startIn` clear it (`design/ux-pass-2026-11/_src/kit.js:626`, `design/ux-pass-2026-11/_src/final.html:183`) | until woken | the wake interval stops on its next tick once cleared (`design/ux-pass-2026-11/_src/final.html:154`) | itself |
+| `WAKE[co]` (wake progress) | the wake interval for that checkout (`design/ux-pass-2026-11/_src/final.html:151-160`) | while waking | deleted when the wake ends or the checkout is woken another way | itself |
+| `SURF[co]` (tabs, active tab) | `K.tab`, `closeTab`, `newTab`, `openChat`, `startIn` | page load | none needed | itself |
+| `DRAFTS` (composer text by checkout, tab and pane) | `K.paint`, which saves before and restores after each repaint (`design/ux-pass-2026-11/_src/kit.js:607-612`) | page load | a draft key names its pane, so a new pane starts empty | the textarea while shown |
+| `RPS`, `TASKS_BY` (right panel per checkout, Tasks scope per mode) | the `K.go` override and `K.tasks` (`design/ux-pass-2026-11/_src/final.html:132-133`) | page load | none needed | itself |
+
+## Failure & Visibility (FULL)
+
+| Component | Fails / dies mid-operation → | Recovery | Retry safe? | Who finds out |
+|---|---|---|---|---|
+| A page script | An exception in a render leaves the page blank or stale | Reload | Yes, nothing persists | The person clicking; `smoke.mjs` reports the failing step |
+| The wake interval | The checkout is woken another way, or every tab is closed | It stops on its next tick; finishing needs no tab | Yes | `smoke.mjs` checks both |
+| `K.init` | An unknown or inherited field, or a value it does not accept | Ignored; the page opens as if the field were absent | Yes | `smoke.mjs` checks a crafted fragment and inherited names |
+| `build.mjs` | A missing include marker leaves a page without the kit | Fix the source and rebuild | Yes | `node --check` on the page scripts and `smoke.mjs` |
+
+## Resource Bounds (FULL)
+
+| Queue / buffer / cache / transfer | Bound | At the bound | Timeout | At 10x / 100x |
+|---|---|---|---|---|
+| Tabs from New tab and Start | None within a page load | Each repaint renders every tab of the shown checkout | none | 100 tabs make one long strip; a reload resets it |
+| `DRAFTS` | One entry per composer rendered | Entries are short strings | none | Negligible |
+| Wake intervals | One per sleeping checkout; the sample data has one, tests add two | Each ends after four steps | four steps of 550 ms | n/a |
+| Stream interval | One (`design/ux-pass-2026-11/_src/kit.js:349`) | Ends when the sample reply is done | sample length | n/a |
+
+## Flow & State Gaps (FULL)
+
+- **Out of order:** opening Tasks, another checkout or another mode while a checkout wakes leaves the wake running; coming back shows the wake bar again and does not restart it. Two checkouts wake at the same time, each with its own progress.
+- **Partial completion:** closing every tab during a wake still finishes it. Start in a sleeping project wakes it at once.
+- **Stale actions:** Resume shows only while its chat tab exists; after the tab closes, the item offers Start again.
+- **Restart mid-operation:** a reload drops every change and opens the first launch, or the deep link's view. The mockup does not model the stored layout; `project-surfaces` and `surface-sleep` design that.
+
+## Mechanism Ledger (FULL)
+
+| Mechanism | Built? | Why (harm nobody catches / expensive later) | Evidence that would change the call |
+|---|---|---|---|
+| Fragment whitelist in `K.init` | Yes | A shared link could run script in the page (review 5, F1) | none |
+| Own-key checks on every fragment lookup | Yes | An inherited name such as `constructor` passed the whitelist and broke the page (design review, round 2) | none |
+| Draft keys by checkout, tab and pane | Yes | A draft showed up in another started chat (review 5, F2) | none |
+| One wake interval per checkout, progress per checkout | Yes | A second select restarted or mixed the wakes | none |
+| `smoke.mjs` clicking rendered controls | Yes | Calling handlers directly missed buttons that were not rendered (review 4, F12) | none |
+| `smoke.mjs` in `mise run check` | No (D11) | The mockups change only in this change's review rounds | A later change edits the mockups |
+| Stored mockup state | No | Sample data; a reload is the reset | none |
+
+## Risks / Trade-offs
+
+- [Each review round reads further into the mockups and finds another flow] → Every fix gets a smoke check, so a flow that is fixed stays fixed; the M2 changes build and test the real behaviour.
+- [The mockups and the plan text drift apart] → The plan text is the authority; where the reviews found a difference, both were brought in line, and the M2 changes quote the plan text.
+
+## ADRs
+
+- **In force, constraining this change:** none for the mockups. ADR 0011 stays in force until `project-surfaces` records the ADR that supersedes its decision 3 (direction D57).
+- **To record during apply:** none.

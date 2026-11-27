@@ -137,9 +137,9 @@ const baseGo = K.go;
 K.go = function(p){
   const S = this.state;
   if (p.agent !== undefined && p.achat === undefined) p.achat = 0;
+  if (p.mode && p.mode !== S.mode){ if (p.view === undefined) p.view = 'surface'; if (p.mode === 'agents' && p.agent === undefined) p.agent = null; if (p.peek === undefined) p.peek = null; }
   const target = p.co || S.co; let wake = false;
   if (p.view === 'surface' && (p.mode || S.mode) === 'projects' && CHECKOUTS[target]?.asleep){ p.view = 'wake'; wake = true; }
-  if (p.mode && p.mode !== S.mode){ if (p.view === undefined) p.view = 'surface'; if (p.mode === 'agents' && p.agent === undefined) p.agent = null; if (p.peek === undefined) p.peek = null; }
   const co = p.co || S.co;
   if ('rp' in p || 'rpHidden' in p) RPS[co] = {rp: p.rp ?? (RPS[co]?.rp || S.rp), rpHidden: p.rpHidden ?? (RPS[co]?.rpHidden || false)};
   else if (p.co && p.co !== S.co){ const r = RPS[p.co] || {rp:'changes', rpHidden:false}; p.rp = r.rp; p.rpHidden = r.rpHidden; }
@@ -149,11 +149,11 @@ K.go = function(p){
 // Waking: nothing in mythspine needs attention, so the project opens at once under a thin bar.
 // Waking runs on its own clock: opening Tasks or another view meanwhile neither stops nor restarts it.
 K.wakeRun = function(co){
-  if (this._waking === co) return; this._waking = co; this.state.wakeStep = 0;
+  if (Object.hasOwn(WAKE, co)) return; WAKE[co] = 0;
   const t = setInterval(() => {
-    if (!CHECKOUTS[co].asleep){ clearInterval(t); this._waking = null; return; }
-    this.state.wakeStep++;
-    if (this.state.wakeStep >= 4){ clearInterval(t); this._waking = null; this.finishWake(co); this.note(`<b>${esc(co)} is awake.</b> Layout, chat history and Git status are back. Its 2 terminals ended during sleep; each starts a new shell when you focus it.`); return; }
+    if (!CHECKOUTS[co].asleep){ clearInterval(t); delete WAKE[co]; return; }
+    WAKE[co]++;
+    if (WAKE[co] >= 4){ clearInterval(t); delete WAKE[co]; this.finishWake(co); this.note(`<b>${esc(co)} is awake.</b> Layout, chat history and Git status are back. Its 2 terminals ended during sleep; each starts a new shell when you focus it.`); return; }
     if (this.state.view === 'wake' && this.state.co === co) this.paint();
   }, 550);
 };
@@ -178,7 +178,7 @@ function startIn(p, title, slug){
   const pr = PROJECTS.find(x => x.id === p); let co = pr.checkouts[0];
   if (slug){
     co = p + '-' + slug;
-    if (!CHECKOUTS[co]){ CHECKOUTS[co] = {project:p, label:slug, branch:'feat/' + slug, wt:true, st:{run:1,need:0,dirty:0,ahead:0,checks:'none'}, last:'now'}; pr.checkouts.push(co); SURF[co] = {active:'t1', tabs:[]}; }
+    if (!CHECKOUTS[co]){ TREES[co] = (TREES[pr.checkouts[0]] || []).slice(); CHECKOUTS[co] = {project:p, label:slug, branch:'feat/' + slug, wt:true, st:{run:1,need:0,dirty:0,ahead:0,checks:'none'}, last:'now'}; pr.checkouts.push(co); SURF[co] = {active:'t1', tabs:[]}; }
   }
   delete CHECKOUTS[co].asleep;
   const id = 'n' + Date.now(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
@@ -225,7 +225,8 @@ function rowFor(S, co, cls, icon, name, extra='', tail=''){
 }
 function projectList(S){
   let h = `<div class="sect">Projects<span class="grow"></span><button class="ibtn" title="Add project">${ic('plus','s')}</button></div>`;
-  for (const p of PROJECTS){
+  if (S.first) h += `<div class="empty" style="padding:10px 12px;text-align:left">No projects yet.<div class="row" style="margin-top:8px"><button class="btn sm" onclick="K.note('<b>Open folder.</b> Kumiko adds the folder as a project; a Git repository brings its worktrees.')">${ic('folder','s')} Open folder</button><button class="btn quiet sm" onclick="K.go({first:false, co:'kumiko-stream'})">Show the sample projects</button></div></div>`;
+  for (const p of (S.first ? [] : PROJECTS)){
     const main = p.checkouts[0], wts = p.checkouts.slice(1), folded = S['collapse_' + p.id];
     const more = `<button class="ibtn more" style="width:20px;height:20px" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button>`;
     const lead = wts.length ? `<button class="fold" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({'collapse_${p.id}':${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
@@ -237,7 +238,7 @@ function projectList(S){
     }
   }
   h += `<div class="sect">Outside projects</div>`;
-  h += rowFor(S, 'scratch', '', `<span class="fold">${ic('doc','s')}</span>`, 'Scratch', `<span class="oq" title="Open question for the owner: where do terminals and notes outside a project go?">open question</span>`);
+  h += rowFor(S, 'scratch', '', `<span class="fold">${ic('doc','s')}</span>`, 'Scratch');
   return h;
 }
 function openMenu(e, pid){
@@ -274,7 +275,7 @@ function leftPane(S){
 }
 function projectHead(co){
   const c = CHECKOUTS[co], s = c.st;
-  if (!c.project) return `<div class="phead"><span class="ttl">Scratch</span><span class="sep"></span><span class="mono muted">C:\\Users\\you\\Kumiko\\scratch</span><span class="chip ghost">no repository</span><span class="oq">open question</span><span class="grow"></span><span class="muted row" title="Never sleeps while a terminal is busy; idle shells end">${ic('moon','s')} Sleeps after 30 min hidden</span></div>`;
+  if (!c.project) return `<div class="phead"><span class="ttl">Scratch</span><span class="sep"></span><span class="mono muted">C:\\Users\\you\\Kumiko\\scratch</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted row" title="Never sleeps while a terminal is busy; idle shells end">${ic('moon','s')} Sleeps after 30 min hidden</span></div>`;
   const runN = SURF[co].tabs.filter(t => t.status==='Running'||t.status==='Streaming').length || s.run;
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip" title="Commits to push">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
@@ -283,7 +284,7 @@ function projectHead(co){
     <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt.">${ic('moon','s')} ${sleepText(co)}</span><button class="ibtn" title="${c.pinned?'Let it sleep':'Keep awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }
 function wakeBar(co){
-  const n = K.state.wakeStep || 0, steps = ['layout and 4 tabs', 'chat history', 'terminals (they start fresh shells)', 'Git status and checks'];
+  const n = WAKE[co] || 0, steps = ['layout and 4 tabs', 'chat history', 'terminals (they start fresh shells)', 'Git status and checks'];
   return `<div class="wbar"><span class="spin"></span><span>Waking ${esc(co)} · ${steps[Math.min(n, 3)]}</span><span class="grow"></span><span class="mini">${Math.min(n + 1, 4)} of 4</span><button class="btn quiet sm" onclick="K.keepAwake('${co}')">${ic('pin','s')} Keep awake</button><i style="width:${(n + 1) * 25}%"></i></div>`;
 }
 function peek(S){
@@ -305,7 +306,7 @@ function needsYou(S){
       <div class="muted" style="margin-top:8px;font-size:12px;max-width:1100px">The host enforces these. A runtime that cannot enforce one shows it as unavailable. Until the team server (M4), only you, schedules, other agents and GitHub mentions can ask an agent.</div>`;
   } else {
     const items = [];
-    if (CHECKOUTS.kumiko.st.need) items.push(`<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">OMP wants to edit a file in kumiko</div><div class="muted">Chat "Review PR #51 fix" · packages/host/test/it/terminal_close_test.dart (+9 −14)</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow once</button><button class="btn sm" onclick="K.openChat('kumiko','t1')">Open chat</button></div></div>`);
+    if (CHECKOUTS.kumiko.st.need) items.push(`<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">OMP wants to edit a file in kumiko</div><div class="muted">Chat "Review PR #51 fix" · packages/host/test/it/terminal_close_test.dart (+9 −14)</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow once</button><button class="btn sm" onclick="K.perm('review','Denied')">Deny</button><button class="btn quiet sm" onclick="K.openChat('kumiko','t1')">Open chat</button></div></div>`);
     AGENTS.forEach(a => a.needs.forEach((n,i) => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i},${j})">${esc(b)}</button>`).join('')}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}'})">Open chat</button></div></div>`)));
     body = `${items.join('') || '<div class="empty">Nothing waits for you.</div>'}
       <h2 class="h">${ic('agents')} What the crew is doing</h2><div class="agrid">${AGENTS.map(a=>`<div class="acard" onclick="K.go({agent:'${a.id}'})"><div class="row"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="muted" style="font-size:11.5px">${a.role}</span><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:8px">${esc(a.working)}</div></div>`).join('')}</div>`;
@@ -320,20 +321,20 @@ function centre(S){
     return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<div class="tab ${i===(S.achat||0)?'on':''}" onclick="K.go({achat:${i}})" title="${esc(a.name + ' · ' + c.t)}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</div>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a, S.achat||0)}</div></div></div>`;
   }
   if (S.mode === 'planning'){
-    if (S.psec === 'tasks') return `<div class="center">${tasksView({scope: PLANS[S.plan].repos, foot: PLANS[S.plan].repos.length > 1 ? 'This plan lists two repos, so its tasks come from both. Each issue stays in its own repo. ' + START_FOOT : START_FOOT})}</div>`;
+    if (S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'})", closeTitle:'Back to the plan (Esc)', scope: PLANS[S.plan].repos, foot: PLANS[S.plan].repos.length > 1 ? 'This plan lists two repos, so its tasks come from both. Each issue stays in its own repo. ' + START_FOOT : START_FOOT})}</div>`;
     return `<div class="center">${planView(S.plan, S.psec)}</div>`;
   }
   if (S.view === 'wake') return `<div class="center">${projectHead(S.co)}${wakeBar(S.co)}${tabStrip(S.co)}<div class="waking">${surfaceBody(S.co)}</div></div>`;
   return `<div class="center">${projectHead(S.co)}${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden?`<button class="btn sm showrp" onclick="K.go({rpHidden:false})">${ic('panel','s')} Panel</button>`:''}</div>`;
 }
-function scratchPanel(){
-  return `<div class="rp-plain"><div class="sect" style="padding-left:0">Files</div><div class="tree">${['scratch.md','todo-lattice.md','ultrawide-notes.md'].map(f=>`<div style="padding-left:6px">${ic('doc','s muted')}<span>${f}</span></div>`).join('')}</div>
-    <div class="oqbox" style="margin-top:16px"><b>Open question: where do a terminal or a note that belong to no project go?</b><br>Proposal: a plain Scratch folder in the Projects list. It holds terminals and notes like any project, has no Git, no plan and no Tasks, and sleeps by the same rules. Agent chats outside a project live in the Agents mode.</div></div>`;
+function scratchPanel(S){
+  return `<div class="rp-plain"><div class="sect" style="padding-left:0">Files</div><div class="tree">${(S.first ? [] : ['scratch.md','todo-lattice.md','ultrawide-notes.md']).map(f=>`<div style="padding-left:6px">${ic('doc','s muted')}<span>${f}</span></div>`).join('') || '<div class="muted" style="padding-left:6px">No notes yet</div>'}</div>
+    <div class="muted" style="margin-top:16px;font-size:12px">Scratch holds terminals and notes that belong to no project. It has no Git, no plan and no Tasks, and sleeps by the same rules. Agent chats outside a project live in Agents mode.</div></div>`;
 }
 function rightCol(S){
   if (S.mode === 'agents') return S.agent && S.view !== 'tasks' ? `<div class="right"><div class="rp-plain">${agentProfile(agent(S.agent))}</div></div>` : '';
   if (S.mode === 'planning' || S.view === 'tasks') return '';
-  if (S.co === 'scratch') return `<div class="right">${scratchPanel()}</div>`;
+  if (S.co === 'scratch') return `<div class="right">${scratchPanel(S)}</div>`;
   const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" title="${t}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
   return `<div class="right">${S.rpHidden ? '' : rightPanel(S.co, S.rp)}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
 }
@@ -351,9 +352,11 @@ K.render = S => {
   <div class="main ${r?'':'norp'} ${surf?'strip':''} ${surf&&S.rpHidden?'rphid':''}">${leftPane(S)}${centre(S)}${r}${peek(S)}</div>
   <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(projOf(S.co)?.path || 'C:\\Users\\you\\Kumiko\\scratch')}</span><span>${ic('bolt','s')} 3 agents working</span><span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
 };
+// First launch: with no deep link, Kumiko opens Scratch, empty, with New terminal (owner decision, 27 Nov).
+if (!location.hash.slice(1)){ Object.assign(K.state, {first:true, co:'scratch', view:'surface', mode:'projects', peek:null}); SURF.scratch = {active:null, tabs:[]}; }
 K.init();
 const hs = new URLSearchParams(location.hash.slice(1));
-if (hs.get('start')) K.startTask(hs.get('start'), 'Right panel follows the selected project');
+if (PROJECTS.some(p => p.id === hs.get('start'))) K.startTask(hs.get('start'), 'Right panel follows the selected project');
 </script>
 </body>
 </html>

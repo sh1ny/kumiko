@@ -1,7 +1,10 @@
-// Smoke check for the built final mockup. It runs the page's script against a stub DOM,
+// Smoke check for the built final mockup. It runs the page's script against a stub DOM, not a browser,
 // then walks the flows the pre-ship reviews named by clicking the rendered controls:
 // each step finds a button or row in the current HTML by its label, title or handler,
-// and runs that control's onclick. A missing control fails the step.
+// and runs that control's onclick. While the agent drawer is open, only the drawer's
+// controls count as reachable, because its scrim covers the rest. A missing control
+// fails the step. The stub cannot check CSS, layout or focus: it checks what the page renders and
+// what its handlers do. Keys reach the page's own keydown listeners.
 // Run: node design/ux-pass-2026-11/_src/smoke.mjs [path to a built final.html]
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,40 +15,49 @@ const pagePath = process.argv[2] || join(dirname(fileURLToPath(import.meta.url))
 const page = readFileSync(pagePath, 'utf8');
 const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n;\n');
 
-// Stub DOM. Replacing the app's HTML drops whatever was typed into its textareas, as a browser does.
-const typed = {};
+// One page load per boot(), with its own stub DOM, timers and fragment.
+// Replacing the app's HTML drops whatever was typed into its textareas, as a browser does.
+let ctx, K, SURF, CHECKOUTS, PERM, agent, appHtml, typed, added, timers, later, listeners;
 const el = () => ({ innerHTML: '', dataset: {}, style: {}, className: '', textContent: '',
   classList: { toggle() {}, remove() {}, add() {} }, querySelector() { return el(); }, querySelectorAll: () => [],
   addEventListener() {}, dispatchEvent() {}, scrollTo() {}, appendChild() {}, remove() { this.removed = true; },
   insertAdjacentHTML(_, h) { this.innerHTML += h; }, getBoundingClientRect: () => ({ right: 0, top: 0, left: 0, bottom: 0 }) });
-let appHtml = '';
-const app = Object.assign(el(), {});
-Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; for (const k in typed) delete typed[k]; } });
-const els = new Map([['app', app]]);
-const added = [];
-const document = {
-  getElementById: id => { if (!els.has(id)) els.set(id, el()); return els.get(id); },
-  createElement: el, addEventListener() {},
-  body: Object.assign(el(), { appendChild(n) { added.push(n); if (n.id) els.set(n.id, n); } }),
-  querySelectorAll: sel => !sel.startsWith('textarea[data-draft]') ? [] :
-    [...appHtml.matchAll(/<textarea data-draft="([^"]*)"/g)].map(m => ({ dataset: { draft: m[1] },
-      get value() { return typed[m[1]] ?? ''; }, set value(v) { typed[m[1]] = v; } })),
-};
-const timers = [];
-const ctx = vm.createContext({ document, location: { hash: '' }, URLSearchParams, console, Math, Date,
-  setInterval: f => { timers.push(f); return timers.length; }, clearInterval: n => { timers[n - 1] = null; },
-  setTimeout: () => 0, clearTimeout() {}, Event: class {}, event: { stopPropagation() {}, preventDefault() {} } });
-vm.runInContext(script + '\n;globalThis.__T = {K, SURF, CHECKOUTS, agent};', ctx);
-const { K, SURF, CHECKOUTS, agent } = ctx.__T;
+function boot(hash) {
+  appHtml = ''; typed = {}; added = []; timers = []; later = []; listeners = {};
+  const app = el();
+  Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; for (const k in typed) delete typed[k]; } });
+  const els = new Map([['app', app]]);
+  const document = {
+    getElementById: id => { if (id === 'stream-scroll' && !appHtml.includes('id="stream-scroll"')) return null;
+      if (!els.has(id)) els.set(id, el()); return els.get(id); },
+    createElement: el, addEventListener: (type, f) => { (listeners[type] ||= []).push(f); },
+    body: Object.assign(el(), { appendChild(n) { added.push(n); if (n.id) els.set(n.id, n); } }),
+    querySelectorAll: sel => !sel.startsWith('textarea[data-draft]') ? [] :
+      [...appHtml.matchAll(/<textarea data-draft="([^"]*)"/g)].map(m => ({ dataset: { draft: m[1] },
+        get value() { return typed[m[1]] ?? ''; }, set value(v) { typed[m[1]] = v; } })),
+  };
+  ctx = vm.createContext({ document, location: { hash }, URLSearchParams, console, Math, Date, Number,
+    setInterval: f => { timers.push(f); return timers.length; }, clearInterval: n => { timers[n - 1] = null; },
+    setTimeout: f => { later.push(f); return later.length; }, clearTimeout() {}, Event: class {}, event: { stopPropagation() {}, preventDefault() {} },
+    alert: () => { ctx.__alerted = true; } });
+  vm.runInContext(script + '\n;globalThis.__T = {K, SURF, CHECKOUTS, PERM, agent};', ctx);
+  ({ K, SURF, CHECKOUTS, PERM, agent } = ctx.__T);
+}
 const html = () => appHtml;
 const tick = (n = 6) => { for (let i = 0; i < n; i++) timers.forEach(f => f && f()); };
+// Runs the timeouts the page has queued, as a browser would after their delay.
+const flush = () => { while (later.length) later.shift()(); };
+const key = k => (listeners.keydown || []).forEach(f => f({ key: k, preventDefault() {} }));
+const permOffers = () => controls().filter(c => c.code.startsWith("K.perm('review'")).map(c => c.text.replace(/ [YN]$/, ''));
 
-// Every element with an onclick in the app and in open dialogs, with its visible text and title.
+// Every reachable element with an onclick, in the app and in open dialogs, with its text and title.
 const decode = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 function controls() {
   const out = [];
   for (const src of [appHtml, ...added.filter(n => !n.removed).map(n => n.innerHTML)]) {
+    const scrim = src.indexOf('<div class="scrim"');
     for (const m of src.matchAll(/<([a-z]+)\b([^>]*?)\sonclick="([^"]*)"([^>]*)>/g)) {
+      if (scrim >= 0 && m.index < scrim) continue;
       const tag = m[1], start = m.index + m[0].length, re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'g');
       re.lastIndex = start; let depth = 1, t;
       while (depth && (t = re.exec(src))) depth += t[1] ? -1 : 1;
@@ -60,7 +72,7 @@ function controls() {
 }
 function click(desc, pred) {
   const hit = controls().find(pred);
-  if (!hit) throw new Error(`no rendered control: ${desc}`);
+  if (!hit) throw new Error(`no reachable control: ${desc}`);
   vm.runInContext(hit.code, ctx);
 }
 let failed = 0;
@@ -73,14 +85,52 @@ const row = co => c => c.code === `K.select('${co}')`;
 const rpTab = id => c => new RegExp(`rp:'${id}'`).test(c.code) && !/rpHidden:true/.test(c.code);
 const tasksLink = c => c.cls.includes('ql') && c.text.startsWith('Tasks');
 const agentsLink = c => c.cls.includes('ql') && c.text.startsWith('Agents');
+const modeBtn = m => c => c.code === `K.go({mode:'${m}'})`;
 const tabOf = (co, id) => c => c.code === `K.tab('${co}','${id}')`;
+const leaveTasks = () => { if (K.state.view === 'tasks') click('close Tasks', c => c.title.startsWith('Back to the project')); };
+const draftKeys = re => [...html().matchAll(/<textarea data-draft="([^"]*)"/g)].map(m => m[1]).filter(k => re.test(k));
 
+// ---- First launch and deep links ----
+boot('');
+check('First launch opens Scratch, empty, with New terminal', () => {
+  const ok = K.state.co === 'scratch' && SURF.scratch.tabs.length === 0 && !controls().some(row('kumiko'))
+    && !/open question/i.test(html()) && controls().some(c => c.text.startsWith('New terminal'));
+  click('New terminal', c => c.text.startsWith('New terminal'));
+  return ok && SURF.scratch.tabs.length === 1 && html().includes('PS C:');
+});
+check('First launch can show the sample projects', () => {
+  click('Show the sample projects', c => c.text.startsWith('Show the sample projects'));
+  return controls().some(row('kumiko')) && K.state.co === 'kumiko-stream';
+});
+check('A deep link still opens its view', () => {
+  boot('#co=mythspine'); const wake = K.state.view === 'wake' && K.state.co === 'mythspine';
+  boot('#mode=agents&agent=mori&achat=1'); const chat = K.state.achat === 1 && html().includes('Moved M2 change 7');
+  return wake && chat;
+});
+check('A crafted fragment sets no unknown field and injects no markup', () => {
+  boot('#mode=agents&agent=mori&achat=%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E&foo=%3Cb%3Ex%3C%2Fb%3E&start=%27)%3Balert(1)%2F%2F&co=%22%3E%3Cb%3E');
+  const a = K.state.achat === undefined && K.state.foo === undefined && !/onerror|<b>x/.test(html()) && !added.length && !ctx.__alerted;
+  boot('#mode=agents&agent=mori&achat=7'); const b = K.state.achat === undefined;
+  boot('#mode=agents&agent=mori&achat=1.5'); const c = K.state.achat === undefined;
+  return a && b && c;
+});
+
+// ---- The tour, from the sample projects ----
+boot('#co=kumiko-stream');
 check('Files shows the selected checkout', () => {
   click('blackgrid row', row('blackgrid')); click('Files tab', rpTab('files'));
   return html().includes('deck_rail.ts') && !html().includes('main.dart');
 });
+check('Files shows a worktree its own tree, not its main checkout', () => {
+  click('stream-batching row', row('kumiko-stream')); click('Files tab', rpTab('files'));
+  const wt = html().includes('session_feed.dart') && !html().includes('main.dart');
+  click('kumiko row', row('kumiko')); click('Files tab', rpTab('files'));
+  const main = html().includes('main.dart') && !html().includes('session_feed.dart');
+  click('workspace-git-panel row', row('kumiko-git')); click('Files tab', rpTab('files'));
+  return wt && main && html().includes('change_list.dart') && !html().includes('session_feed.dart');
+});
 check('Sessions shows only that checkout', () => {
-  click('Sessions tab', rpTab('sessions'));
+  click('blackgrid row', row('blackgrid')); click('Sessions tab', rpTab('sessions'));
   return html().includes('Floor deck rail') && !html().includes('PR #51');
 });
 check('Changes lists the selected checkout and its own diff', () => {
@@ -107,15 +157,43 @@ check('A started item turns into Resume for its chat', () => {
   click('Tasks link', tasksLink);
   return controls().some(c => c.text.startsWith('Resume') && c.code === `K.openChat('${co}','${tab}')`);
 });
+check('Two started chats keep separate drafts', () => {
+  const start = re => { click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})"); click('Start', c => c.text.startsWith('Start') && re.test(c.code));
+    click('Main checkout', c => c.text.startsWith('Main checkout') && c.code.startsWith('startIn(')); return SURF.kumiko.active; };
+  const first = start(/K\.startTask\('kumiko'/);
+  const [k1] = draftKeys(/^chat:kumiko:/); if (!k1) throw new Error('first chat has no composer');
+  typed[k1] = 'first draft'; click('Tasks link', tasksLink); click('close Tasks', c => c.title.startsWith('Back to the project'));
+  const second = start(/K\.startTask\('kumiko'/);
+  const [k2] = draftKeys(/^chat:kumiko:/);
+  const separate = first !== second && k1 !== k2 && (typed[k2] ?? '') === '';
+  click('first chat tab', tabOf('kumiko', first));
+  return separate && typed[k1] === 'first draft';
+});
+check('Resume gives way to Start after its chat is closed', () => {
+  leaveTasks();
+  click('kumiko-git row', row('kumiko-git'));
+  click('close the Git panel chat', c => c.code === "event.stopPropagation();K.closeTab('kumiko-git','t1')");
+  click('Tasks link', tasksLink); click('PRs', c => c.code === "K.tasks({tab:'prs'})");
+  return !controls().some(c => c.code === "K.openChat('kumiko-git','t1')")
+    && controls().some(c => c.text.startsWith('Start') && /Its chat was closed/.test(c.title));
+});
 check('Open chat from Needs you focuses the requesting chat', () => {
-  click('close Tasks', c => c.title.startsWith('Back to the project'));
+  leaveTasks();
   click('kumiko row', row('kumiko')); click('second tab', tabOf('kumiko', 't2'));
   click('Agents link', agentsLink);
   click('Open chat', c => c.text.startsWith('Open chat') && c.code.includes("'kumiko'"));
   return SURF.kumiko.active === 't1' && K.state.co === 'kumiko' && K.state.mode === 'projects';
 });
+check('Needs you can deny a permission in place, offering only OMP\'s one-shot choices', () => {
+  const inChat = permOffers().join('|');
+  click('Agents link', agentsLink);
+  const inbox = permOffers().join('|');
+  const offers = inChat === 'Allow once|Deny' && inbox === 'Allow once|Deny';
+  click('Deny', c => c.text === 'Deny' && c.code.startsWith("K.perm('review'"));
+  return offers && PERM.review === 'Denied' && !CHECKOUTS.kumiko.st.need && K.state.mode === 'agents';
+});
 check('Keep here does not post', () => {
-  click('Agents link', agentsLink); click('Keep here', c => c.text === 'Keep here' && c.code.startsWith("K.answer('mori'"));
+  click('Keep here', c => c.text === 'Keep here' && c.code.startsWith("K.answer('mori'"));
   return !/Posting/.test(agent('mori').working) && agent('mori').state !== 'run';
 });
 check('The bell opens Needs you from Tasks in Agents mode', () => {
@@ -126,32 +204,37 @@ check('The bell opens Needs you from Tasks in Agents mode', () => {
 });
 check("Each of Mori's chats opens itself", () => {
   click('Weekly plan row', c => c.text.includes('Weekly plan') && c.code.includes("agent:'mori'"));
-  const a = /class="tab on"[^>]*>[^<]*Weekly plan|class="tab on"[\s\S]{0,200}Weekly plan/.test(html()) && html().includes('Moved M2 change 7');
+  const a = /class="tab on"[\s\S]{0,200}Weekly plan/.test(html()) && html().includes('Moved M2 change 7');
   click('Lattice tokens tab', c => c.cls.startsWith('tab') && c.text.includes('Lattice tokens'));
   const b = /class="tab on"[\s\S]{0,200}Lattice tokens/.test(html()) && !html().includes('Moved M2 change 7');
   return a && b;
 });
-check('The agent drawer keeps a composer draft across a repaint', () => {
-  click('Projects mode', c => c.code === "K.go({mode:'projects'})");
+check('The agent drawer keeps its draft when it opens in Agents mode', () => {
+  click('Projects mode', modeBtn('projects'));
   click("Mori's mark", c => c.code.includes("K.go({peek:'mori'})"));
-  const key = [...html().matchAll(/<textarea data-draft="(agent:mori:[^"]*)"/g)][0]?.[1];
-  if (!key) throw new Error('drawer composer not rendered with a draft key');
+  const [key] = draftKeys(/^agent:mori:/); if (!key) throw new Error('drawer composer not rendered with a draft key');
+  const covered = !controls().some(rpTab('files'));
   typed[key] = 'draft for Mori';
-  click('Files tab', rpTab('files'));
-  const kept = typed[key] === 'draft for Mori';
-  click('close drawer', c => c.code === 'K.go({peek:null})');
-  return kept;
+  click('Open in Agents', c => c.text.startsWith('Open in') && c.code.includes("agent:'mori'"));
+  return covered && K.state.mode === 'agents' && draftKeys(/^agent:mori:/).includes(key) && typed[key] === 'draft for Mori';
 });
 check('Scratch Tasks does not scope to kumiko', () => {
+  click('Projects mode', modeBtn('projects'));
   click('Scratch row', row('scratch')); click('Tasks link', tasksLink);
   return !html().includes('repo:kumiko');
 });
 check('A tab click keeps the wake running', () => {
+  leaveTasks();
   CHECKOUTS.kaname.asleep = '1 d';
   click('kaname row', row('kaname'));
   const tab = SURF.kaname.tabs[1] || SURF.kaname.tabs[0];
   click('kaname tab', tabOf('kaname', tab.id));
   return K.state.view === 'wake';
+});
+check('Leaving for Planning and back keeps the wake bar', () => {
+  const step = vm.runInContext('WAKE.kaname', ctx);
+  click('Planning mode', modeBtn('planning')); click('Projects mode', modeBtn('projects'));
+  return K.state.view === 'wake' && K.state.co === 'kaname' && CHECKOUTS.kaname.asleep && vm.runInContext('WAKE.kaname', ctx) === step && html().includes('Waking kaname');
 });
 check('Opening Tasks during wake still finishes waking', () => {
   click('Tasks link', tasksLink); tick();
@@ -159,15 +242,54 @@ check('Opening Tasks during wake still finishes waking', () => {
   click('kaname row', row('kaname'));
   return awake && K.state.view === 'surface' && K.state.co === 'kaname';
 });
+check('Two checkouts wake at once, each with its own progress', () => {
+  CHECKOUTS.kaname.asleep = '1 d'; CHECKOUTS.correlia.asleep = '2 h';
+  click('kaname row', row('kaname')); tick(1); click('correlia row', row('correlia'));
+  const own = vm.runInContext('WAKE.kaname', ctx) === 1 && vm.runInContext('WAKE.correlia', ctx) === 0;
+  tick(6);
+  return own && !CHECKOUTS.kaname.asleep && !CHECKOUTS.correlia.asleep && K.state.co === 'correlia' && K.state.view === 'surface';
+});
 check('Closing every tab during wake still finishes waking', () => {
-  click('Projects mode', c => c.code === "K.go({mode:'projects'})");
-  click('mythspine row', row('mythspine'));
   CHECKOUTS.mythspine.asleep = '3 h'; click('blackgrid row', row('blackgrid')); click('mythspine row', row('mythspine'));
   if (K.state.view !== 'wake') throw new Error('mythspine did not start waking');
   for (let i = 0; i < 10 && SURF.mythspine.tabs.length; i++)
     click('close tab', c => /^event\.stopPropagation\(\);K\.closeTab\('mythspine'/.test(c.code));
   tick();
   return SURF.mythspine.tabs.length === 0 && !CHECKOUTS.mythspine.asleep && K.state.view === 'surface';
+});
+check("A plan's Done column holds only its own repositories' records", () => {
+  click('Planning mode', modeBtn('planning'));
+  const cycle = id => { click(`${id} plan row`, c => c.code === `K.go({plan:'${id}',psec:'overview'})`);
+    click(`${id} cycle row`, c => c.code === `K.go({plan:'${id}',psec:'cycle'})`); };
+  cycle('blackgrid');
+  const bg = !html().includes('OMP history restore') && !html().includes('Composer keys');
+  cycle('kumiko');
+  const n49 = (html().match(/Composer keys: Enter sends/g) || []).length;
+  return bg && n49 === 1;
+});
+
+check('Planning Tasks closes with its button and with Escape', () => {
+  click('Planning mode', modeBtn('planning')); click('Tasks link', tasksLink);
+  if (K.state.psec !== 'tasks') throw new Error('Planning Tasks did not open');
+  click('close Tasks', c => c.code === "K.go({psec:'overview'})" && c.title === 'Back to the plan (Esc)');
+  const byButton = K.state.psec === 'overview' && K.state.mode === 'planning';
+  click('Tasks link', tasksLink); key('Escape');
+  return byButton && K.state.psec === 'overview' && !html().includes('tasks-bar');
+});
+check('Escape closes Tasks in Projects mode', () => {
+  click('Projects mode', modeBtn('projects')); click('Tasks link', tasksLink);
+  const open = K.state.view === 'tasks'; key('Escape');
+  return open && K.state.view === 'surface' && K.state.mode === 'projects';
+});
+check('Inherited names in a link are ignored', () => {
+  boot('#constructor=1&__proto__=x&toString=1&hasOwnProperty=1&co=toString&plan=constructor&mode=valueOf&agent=constructor&achat=1');
+  const a = K.state.co !== 'toString' && K.state.plan !== 'constructor' && K.state.mode !== 'valueOf' && !K.state.agent && html().length > 0;
+  boot('#co=__proto__&plan=__proto__'); const b = K.state.co !== '__proto__' && K.state.plan !== '__proto__' && html().length > 0;
+  return a && b;
+});
+check('A scroll link to a page without the streaming chat does nothing', () => {
+  boot('#mode=planning&scroll=1'); flush();
+  return K.state.mode === 'planning' && html().length > 0;
 });
 
 process.exit(failed ? 1 : 0);

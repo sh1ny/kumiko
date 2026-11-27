@@ -609,12 +609,13 @@ function toolCard(nm, arg, st, extra){
   return `<div class="tool collapsed"><div class="tool-h" onclick="this.parentNode.classList.toggle('collapsed')">${icon}<span class="nm">${nm}</span><span class="arg">${esc(arg)}</span><span class="grow"></span>${right}${ic('chevd','s muted')}</div><div class="tool-b">${esc(body).replace(/^\$ (.*)$/m,'<span class="m">$ $1</span>')}</div></div>`;
 }
 const PERM = {};
-function permCard(id, title, detail){
+/* OMP offers only one-shot choices (ADR 0018), so the session option shows only when a runtime supports it. */
+function permCard(id, title, detail, session = false){
   if (PERM[id]) return `<div class="perm done row">${ic('shield','s')}<span class="sec">${esc(title.replace(' wants to',''))}:</span> <span class="mono">${esc(detail.split('  ')[0])}</span><span class="grow"></span><span class="chip ok">${esc(PERM[id])}</span></div>`;
   return `<div class="perm" id="perm-${id}"><div class="ph">${ic('shield')} ${esc(title)}<span class="grow"></span><span class="chip acc">Needs you</span></div>
     <div class="sec">The agent stops until you choose. Nothing else in this project waits on it.</div>
     <div class="pd">${esc(detail)}</div>
-    <div class="pa"><button class="btn pri" onclick="K.perm('${id}','Allowed once')">Allow once <kbd>Y</kbd></button><button class="btn" onclick="K.perm('${id}','Allowed for this session')">Allow for this session</button><button class="btn danger" onclick="K.perm('${id}','Denied')">Deny <kbd>N</kbd></button><span class="grow"></span><button class="btn quiet sm">Show diff</button></div></div>`;
+    <div class="pa"><button class="btn pri" onclick="K.perm('${id}','Allowed once')">Allow once <kbd>Y</kbd></button>${session ? `<button class="btn" onclick="K.perm('${id}','Allowed for this session')">Allow for this session</button>` : ''}<button class="btn danger" onclick="K.perm('${id}','Denied')">Deny <kbd>N</kbd></button><span class="grow"></span><button class="btn quiet sm">Show diff</button></div></div>`;
 }
 
 /* The one chat shown mid-stream. Its text grows on a timer; only this chat's nodes update. */
@@ -678,13 +679,13 @@ function streamMount(){
 function streamJump(){ STREAM.pinned = true; STREAM.unseen = 0; const sc = document.getElementById('stream-scroll'); sc.scrollTo({top: sc.scrollHeight, behavior:'smooth'}); document.getElementById('jump').classList.remove('show'); }
 function streamRestart(){ STREAM.pos = 0; STREAM.done = false; STREAM.pinned = true; STREAM.unseen = 0; STREAM.settled = -2; const s = document.getElementById('stream-state'); if (s){ s.className='chip acc'; s.textContent='streaming'; } if (!STREAM.timer) STREAM.timer = setInterval(streamTick, 70); }
 
-function chatPane(id){
+function chatPane(id, key = id){
   const live = id === 'stream';
   const body = live ? chatStream() : chatStatic(id);
   return `<div class="chat">
     <div class="chat-scroll" ${live ? 'id="stream-scroll"' : ''}><div class="chat-col">${body}</div></div>
     ${live ? `<button class="jump" id="jump" onclick="streamJump()">${ic('chevd','s')} Jump to latest <span class="n"></span></button>` : ''}
-    <div class="composer"><div class="composer-in"><textarea data-draft="chat:${id}" placeholder="${live ? 'Queue a follow-up. Enter sends after this turn ends' : 'Message the agent. Enter to send, Shift+Enter for a new line'}"></textarea>
+    <div class="composer"><div class="composer-in"><textarea data-draft="chat:${key}" placeholder="${live ? 'Queue a follow-up. Enter sends after this turn ends' : 'Message the agent. Enter to send, Shift+Enter for a new line'}"></textarea>
       <div class="cbar">${ic('plus','s')}<span>@ file</span><span>/ command</span><span class="grow"></span>${live ? `<button class="btn quiet sm" onclick="streamRestart()">${ic('refresh','s')} Replay stream</button><button class="btn sm">${ic('stop','s')} Stop</button>` : ''}<button class="btn pri sm">Send</button></div></div></div>
   </div>`;
 }
@@ -740,25 +741,25 @@ function tabStrip(co, extraBefore=''){
     return `<div class="tab ${t.id===s.active?'on':''}" onclick="K.tab('${co}','${t.id}')" title="${esc(t.title)}">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span>${t.split?ic(t.split==='row'?'splitr':'splitd','s muted'):''}${st}<span class="x" onclick="event.stopPropagation();K.closeTab('${co}','${t.id}')">${ic('x','s')}</span></div>`;
   }).join('')}<button class="add" title="New tab" onclick="K.newTab('${co}')">${ic('plus','s')}</button><span class="grow"></span></div>`;
 }
-function paneBody(p){ return p.k==='chat' ? chatPane(p.id) : p.k==='term' ? termPane(p.id) : p.k==='doc' ? docPane(p.id) : p.k==='tasks' ? tasksView(p.opts||{}) : ''; }
+function paneBody(p, key){ return p.k==='chat' ? chatPane(p.id, key) : p.k==='term' ? termPane(p.id) : p.k==='doc' ? docPane(p.id) : p.k==='tasks' ? tasksView(p.opts||{}) : ''; }
 function paneHead(p, t){
   const label = p.k==='chat' ? `${t.runtime} · ${t.title}` : p.k==='term' ? (p.id==='tests' ? 'pwsh · tests' : 'pwsh') : 'Document';
   return `<div class="pane-h">${ic(p.k==='chat'?'chat':p.k==='term'?'term':'doc','s')}<span>${esc(label)}</span><span class="grow"></span><button class="ibtn" title="Split right">${ic('splitr','s')}</button><button class="ibtn" title="Split down">${ic('splitd','s')}</button><button class="ibtn" title="Close pane">${ic('x','s')}</button></div>`;
 }
 function surfaceBody(co){
   const s = SURF[co]; const t = s.tabs.find(x => x.id === s.active) || s.tabs[0];
-  if (!t) return `<div class="empty">No tabs. Press ${ic('plus','s')} to open a chat or a terminal.</div>`;
-  if (t.panes.length === 1) return `<div class="panes"><div class="pane focus">${paneBody(t.panes[0])}</div></div>`;
+  if (!t) return `<div class="empty">Nothing open here yet.<div style="margin-top:12px"><button class="btn pri sm" onclick="K.newTab('${co}')">${ic('term','s')} New terminal</button></div></div>`;
+  if (t.panes.length === 1) return `<div class="panes"><div class="pane focus">${paneBody(t.panes[0], `${co}:${t.id}:0`)}</div></div>`;
   const [a, b] = t.panes;
   const flexA = t.split === 'row' ? 'style="flex:1.5"' : 'style="flex:1.6"';
-  return `<div class="panes ${t.split==='col'?'col':''}"><div class="pane focus" ${flexA}>${paneHead(a,t)}${paneBody(a)}</div><div class="grip"></div><div class="pane">${paneHead(b,t)}${paneBody(b)}</div></div>`;
+  return `<div class="panes ${t.split==='col'?'col':''}"><div class="pane focus" ${flexA}>${paneHead(a,t)}${paneBody(a, `${co}:${t.id}:0`)}</div><div class="grip"></div><div class="pane">${paneHead(b,t)}${paneBody(b, `${co}:${t.id}:1`)}</div></div>`;
 }
 
 /* ---------- wake ---------- */
 function wakeView(co){
   const s = SURF[co]; const c = CHECKOUTS[co];
   const steps = [['Layout and 4 tabs','Restored from the saved layout'],['Chat "Board scroll bug"','History loaded from the local transcript'],['2 terminals','Ended during sleep. Each starts a new shell when you focus it'],['Git status and checks','Refreshed: 1 changed file, 1 failing check on #120']];
-  const n = K.state.wakeStep || 0;
+  const n = WAKE[co] ?? (K.state.wakeStep || 0);
   return `<div class="tabstrip">${s.tabs.map(t => `<div class="tab ghost-tab">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span></div>`).join('')}</div>
   <div class="wake"><div class="wake-card">
     <div class="row" style="margin-bottom:8px">${ic('moon')}<span class="muted">Asleep for ${esc(c.asleep)}</span></div>
@@ -786,6 +787,8 @@ const DIFFS = {
 function diffFor(co, f){ const d = DIFFS[co]; if (!d || !f) return `<div class="muted" style="font-size:11.5px;padding:8px 2px">Select a file to see its diff.</div>`; return `<div class="diff"><div class="h">@@ ${esc(f[1].split('/').pop())} ${d[0]} @@</div>${d.slice(1).map(l => `<div${l[0] ? ` class="${l[0]}"` : ''}>${l[0]==='d'?'-':l[0]==='a'?'+':' '}${esc(l[1])}</div>`).join('')}</div>`; }
 const TREES = {
   kumiko:['▾ packages','  ▾ desktop','    ▾ lib','      ▸ chat','      ▸ git','      ▸ workbench','      main.dart','    ▸ test','  ▸ domain','  ▸ host','  ▸ host_protocol','▸ openspec','▸ docs','AGENTS.md','mise.toml'],
+  'kumiko-stream':['▾ packages','  ▾ desktop','    ▾ lib','      ▾ chat','        chat_pane.dart','        markdown_blocks.dart','        session_feed.dart','      ▸ workbench','    ▾ test','      ▸ chat','  ▸ host','▸ openspec','AGENTS.md'],
+  'kumiko-git':['▾ packages','  ▾ desktop','    ▾ lib','      ▾ git','        change_list.dart','        git_panel.dart','    ▾ test','      ▸ git','  ▾ host','    ▸ lib/src/scm','▾ openspec','  ▸ changes/workspace-git-panel','AGENTS.md'],
   blackgrid:['▾ src','  ▾ floor','    deck_rail.ts','    selector.ts','  ▸ board','  main.ts','▸ tests','package.json','README.md'],
   'blackgrid-site':['▾ pages','  index.astro','▸ public','astro.config.mjs','package.json'],
   correlia:['▾ src','  ▾ pipeline','    queue.rs','    dead_letter.rs','  main.rs','▸ tests','Cargo.toml','README.md'],
@@ -819,7 +822,7 @@ function rightPanel(co, tab, opts={}){
       ${diffFor(co, list[sel])}
       <div class="commit"><textarea data-draft="commit:${co}" placeholder="Commit message"></textarea><div class="row" style="margin-top:6px"><button class="btn pri sm">Commit</button><button class="btn sm">Commit and push</button><span class="grow"></span><span class="muted" style="font-size:11px">Nothing runs until you press</span></div></div>` : `<div class="empty" style="padding:24px">Working tree clean</div>`}`;
   } else if (tab === 'files'){
-    body = `<div class="tree">${(TREES[c.project] || ['README.md']).map(l => `<div style="padding-left:${6 + (l.length - l.trimStart().length)*5}px">${ic(l.trim().startsWith('▸')||l.trim().startsWith('▾')?'folder':'doc','s muted')}<span>${esc(l.trim().replace(/^[▸▾] /,''))}</span></div>`).join('')}</div>`;
+    body = `<div class="tree">${(TREES[co] || ['README.md']).map(l => `<div style="padding-left:${6 + (l.length - l.trimStart().length)*5}px">${ic(l.trim().startsWith('▸')||l.trim().startsWith('▾')?'folder':'doc','s muted')}<span>${esc(l.trim().replace(/^[▸▾] /,''))}</span></div>`).join('')}</div>`;
   } else {
     const ss = sessionsOf(co);
     body = (ss.length ? '' : `<div class="empty" style="padding:24px">No chats in ${esc(coTitle(co))} yet.</div>`) + ss.map(s => `<div class="srow">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]} · ${s[3]}</div></div><span class="chip ${s[2]==='live'?'acc':s[2]==='waiting'?'acc':''}">${s[2]}</span></div>`).join('') + `<div class="muted" style="font-size:11.5px;padding:8px 6px">Transcripts are saved on this PC only.</div>`;
@@ -842,7 +845,7 @@ function tasksView(o){
     : `<tr><td class="num">${ic('issue','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx">${r.lab.map(l => `<span class="chip ghost">${esc(l)}</span>`).join('')}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td><span class="chip ${r.state==='In progress'?'acc':r.state==='Review'?'ok':''}">${r.state}</span></td><td class="muted">${esc(r.who)}</td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`).join('');
   const segF = (k, v, l) => `<button class="${T[k]===v?'on':''}" onclick="K.tasks({${k}:'${v}'})">${l}</button>`;
   return `<div class="tasks">
-    <div class="tasks-bar">${o.close?`<button class="ibtn" title="Back to the project (Esc)" onclick="${o.close}">${ic('x')}</button>`:''}
+    <div class="tasks-bar">${o.close?`<button class="ibtn" title="${o.closeTitle || 'Back to the project (Esc)'}" onclick="${o.close}">${ic('x')}</button>`:''}
       <div class="seg">${segF('tab','issues','Issues')}${segF('tab','prs','Pull requests')}</div>
       <button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
       ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true})">Widen to all projects</button>`}
@@ -855,7 +858,9 @@ function tasksView(o){
   </div>`;
 }
 function actBtn(r){
-  return r.act === 'Resume' && r.co && r.tab ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm" onclick="K.startTask('${r.p}','${esc(r.t).replace(/'/g,'')}')">Start ${ic('chev','s')}</button>`;
+  const live = r.act === 'Resume' && r.co && SURF[r.co]?.tabs.some(t => t.id === r.tab);
+  const closed = r.act === 'Resume' && !live ? ' title="Its chat was closed. Start opens a new one."' : '';
+  return live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm"${closed} onclick="K.startTask('${r.p}','${esc(r.t).replace(/'/g,'')}')">Start ${ic('chev','s')}</button>`;
 }
 
 /* ---------- agents ---------- */
@@ -881,10 +886,13 @@ function agentChat(a, idx = 0){
     : a.id==='mori' ? chatStatic('mori-home') + `<div class="msg-u">Review #53 when Codex marks it ready.</div><div class="msg-a"><div class="who"><span class="mark sm">森</span> Mori</div><div class="md">${md("Done. The change list drops stale replies correctly. Two notes: the panel refreshes on every focus change, which is more often than it needs, and the empty state says \"No repo\" where the spec says \"Working tree clean\".")}</div></div>${needBlock(a)}`
     : a.id==='kura' ? `<div class="msg-a"><div class="who"><span class="mark sm">蔵</span> Kura · scheduled run</div><div class="md">${md("Nightly audit, 27 Nov.\n\n- **kumiko**: clean.\n- **blackgrid**: clean.\n- **correlia**: 2 advisories, both in dev dependencies.")}</div></div>${toolCard('Run','mise run audit  (kaname)','run','2 of 5')}`
     : `<div class="msg-a"><div class="who"><span class="mark sm">飛</span> Tobi</div><div class="md">${md("Three new issues since 09:00. One looks like a duplicate.")}</div></div>${needBlock(a)}`;
-  return `<div class="chat"><div class="chat-scroll"><div class="chat-col">${c}</div></div><div class="composer"><div class="composer-in"><textarea data-draft="agent:${a.id}:${idx}" placeholder="Ask ${a.name}…"></textarea><div class="cbar"><span>${a.runtime}</span><span class="grow"></span><button class="btn pri sm">Send</button></div></div></div></div>`;
+  return `<div class="chat"><div class="chat-scroll"><div class="chat-col">${c}</div></div><div class="composer"><div class="composer-in"><textarea data-draft="agent:${a.id}:${Number(idx) || 0}" placeholder="Ask ${a.name}…"></textarea><div class="cbar"><span>${a.runtime}</span><span class="grow"></span><button class="btn pri sm">Send</button></div></div></div></div>`;
 }
 
 /* ---------- planning ---------- */
+// Issues closed this cycle, each in its own repository.
+const CLOSED = [{n:50,p:'kumiko',t:'OMP history restore and child activity',lab:['M2'],who:'Claude Code'},{n:49,p:'kumiko',t:'Composer keys: Enter sends',lab:['M2'],who:'Codex'},
+  {n:141,p:'blackgrid',t:'Selector keeps focus after a drop',lab:['M1'],who:'Claude Code'},{n:84,p:'correlia',t:'Queue length metric',lab:['M1'],who:'Codex'}];
 function planView(pid, sec, opts={}){
   const P = PLANS[pid]; if (!P) return '<div class="empty">No plan</div>';
   const head = `<div class="plan-h"><div><div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.06em">${P.cross ? 'Plan across repositories' : 'Plan'}</div><h1>${esc(P.name)}</h1><div class="sub row">${P.repos.map(r => `<span class="chip">${ic('folder','s')}${r}</span>`).join('')}<span>${esc(P.cycle)}</span></div></div><span class="grow"></span>${opts.tabs||''}<button class="btn sm">${ic('plus','s')} New issue</button><button class="btn sm">${ic('plus','s')} New change</button></div>`;
@@ -893,9 +901,9 @@ function planView(pid, sec, opts={}){
   const changes = `<div class="clist">${P.changes.map((c,i) => { const pct = c.tasks[1] ? Math.round(c.tasks[0]/c.tasks[1]*100) : 0; return `<div class="crow"><span class="num">${i+1}</span><span class="cn">${esc(c.n)}</span><span class="chip ${c.st==='Archived'?'ok':c.st.startsWith('In')?'acc':''}">${c.st}</span><span class="row"><span class="bar" style="width:70px"><i style="width:${pct}%"></i></span><span class="muted mono" style="font-size:11px">${c.tasks[0]}/${c.tasks[1]} tasks</span></span><span class="muted">${esc(c.agent)}</span><span class="muted mono">${c.pr}</span></div>`; }).join('')}</div>`;
   const pIssues = ISSUES.filter(i => P.repos.includes(i.p));
   const cols = ['Backlog','Todo','In progress','Review','Done'];
-  const board = `<div class="board">${cols.map(c => { const items = pIssues.filter(i => i.state===c || (c==='Todo' && i.state==='Triage')); const done = c==='Done' ? [{n:50,p:P.repos[0],t:'OMP history restore and child activity',lab:['M2'],who:'Claude Code'},{n:49,p:P.repos[0],t:'Composer keys: Enter sends',lab:['M2'],who:'Codex'}] : []; return `<div class="bcol"><h4>${c}<span class="badge dim">${items.length+done.length}</span></h4>${items.concat(done).map(i => `<div class="bcard"><div>${esc(i.t)}</div><div class="meta"><span class="mono">${i.p}#${i.n}</span>${i.lab.slice(0,1).map(l=>`<span class="chip ghost">${l}</span>`).join('')}<span class="grow"></span>${i.who!=='-'?`<span>${esc(i.who)}</span>`:''}</div></div>`).join('') || '<div class="muted" style="padding:6px 4px;font-size:12px">Empty</div>'}</div>`; }).join('')}</div>`;
+  const board = `<div class="board">${cols.map(c => { const items = pIssues.filter(i => i.state===c || (c==='Todo' && i.state==='Triage')); const done = c==='Done' ? CLOSED.filter(x => P.repos.includes(x.p) && !items.some(i => i.p === x.p && i.n === x.n)) : []; return `<div class="bcol"><h4>${c}<span class="badge dim">${items.length+done.length}</span></h4>${items.concat(done).map(i => `<div class="bcard"><div>${esc(i.t)}</div><div class="meta"><span class="mono">${i.p}#${i.n}</span>${i.lab.slice(0,1).map(l=>`<span class="chip ghost">${l}</span>`).join('')}<span class="grow"></span>${i.who!=='-'?`<span>${esc(i.who)}</span>`:''}</div></div>`).join('') || '<div class="muted" style="padding:6px 4px;font-size:12px">Empty</div>'}</div>`; }).join('')}</div>`;
   if (sec === 'overview'){
-    b = `<h2 class="h">${ic('flag')} Roadmap</h2>${roadmap}<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px"><div><h2 class="h">${ic('layers')} Changes in ${P.ms.find(m=>m.st==='now')?.k||''}</h2>${changes}</div><div><h2 class="h">${ic('cycle')} ${esc(P.cycle)}</h2><div class="card"><dl class="kv"><dt>Issues</dt><dd>${pIssues.length} open, 2 done</dd><dt>Agents on it</dt><dd>Claude Code, Codex</dd><dt>Needs you</dt><dd class="warn">1 permission, 1 review</dd><dt>Next milestone</dt><dd>${esc(P.ms.find(m=>m.st==='next')?.n || '-')}</dd></dl></div><h2 class="h">${ic('agents')} Activity</h2><div class="sec" style="font-size:12.5px;line-height:1.9">· Codex pushed 2 commits to #53 · 12m<br>· Claude Code ticked task 3 of stream-batching · 20m<br>· You archived omp-rpc-history-and-children · 1d</div></div></div>`;
+    b = `<h2 class="h">${ic('flag')} Roadmap</h2>${roadmap}<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px"><div><h2 class="h">${ic('layers')} Changes in ${P.ms.find(m=>m.st==='now')?.k||''}</h2>${changes}</div><div><h2 class="h">${ic('cycle')} ${esc(P.cycle)}</h2><div class="card"><dl class="kv"><dt>Issues</dt><dd>${pIssues.filter(i => i.state !== 'Done').length} open, ${pIssues.filter(i => i.state === 'Done').length + CLOSED.filter(x => P.repos.includes(x.p) && !pIssues.some(i => i.p === x.p && i.n === x.n)).length} done</dd><dt>Agents on it</dt><dd>Claude Code, Codex</dd><dt>Needs you</dt><dd class="warn">1 permission, 1 review</dd><dt>Next milestone</dt><dd>${esc(P.ms.find(m=>m.st==='next')?.n || '-')}</dd></dl></div><h2 class="h">${ic('agents')} Activity</h2><div class="sec" style="font-size:12.5px;line-height:1.9">· Codex pushed 2 commits to #53 · 12m<br>· Claude Code ticked task 3 of stream-batching · 20m<br>· You archived omp-rpc-history-and-children · 1d</div></div></div>`;
   } else if (sec === 'roadmap'){
     b = roadmap + `<h2 class="h">${ic('layers')} Timeline</h2>` + timeline(P);
   } else if (sec === 'milestone'){
@@ -918,6 +926,7 @@ function timeline(P){
 
 /* ---------- controller ---------- */
 const DRAFTS = {}; // composer text by pane, kept across repaints
+const WAKE = {}; // wake progress by checkout, for pages that wake several at once
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
@@ -931,7 +940,7 @@ const K = {
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co]; s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id; this.paint(); },
-  newTab(co){ const s = SURF[co]; const id = 'n' + Date.now(); s.tabs.push({id, title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-kaname'}]}); s.active = id; this.paint(); },
+  newTab(co){ const s = SURF[co]; const id = 'n' + Date.now(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh-kaname'}]}); s.active = id; this.paint(); },
   perm(id, v){ PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
   answer(aid, i, j){ const a = agent(aid); const n = a.needs[i]; if (!n) return; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0]; this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
   tasks(p){ Object.assign(this.state.tasks, p); this.paint(); },
@@ -954,16 +963,29 @@ const K = {
   },
   note(html){ let n = document.getElementById('note'); if (!n){ n = document.createElement('div'); n.id='note'; n.className='note'; document.body.appendChild(n); } n.innerHTML = `<button class="close" onclick="this.parentNode.remove()">${ic('x','s')}</button>${html}`; clearTimeout(this._nt); this._nt = setTimeout(() => n.remove(), 5200); },
 };
+// Fields a deep link may set, each with the values it accepts; anything else in the fragment is ignored.
+const oneOf = list => v => list.includes(v) ? v : undefined;
+const bool = v => v === 'true' ? true : v === 'false' ? false : undefined;
+const agentId = v => v === 'null' ? null : AGENTS.some(a => a.id === v) ? v : undefined;
+const FRAGMENT = {mode:oneOf(['projects','agents','planning']), view:oneOf(['surface','tasks']), rp:oneOf(['changes','files','sessions']), rpHidden:bool,
+  agent:agentId, peek:agentId, agentTab:oneOf(['needs','perms']), plan:v => Object.hasOwn(PLANS, v) ? v : undefined,
+  psec:oneOf(['overview','roadmap','milestone','changes','cycle','issues','tasks']), pms:v => /^M[0-9]{1,2}$/.test(v) ? v : undefined};
 K.init = function(){
   const h = new URLSearchParams(location.hash.slice(1));
-  for (const [k,v] of h) if (k !== 'co') this.state[k] = v === 'null' ? null : v === 'true' ? true : v;
-  if (h.get('tab')) this.state.tasks.tab = h.get('tab');
-  if (h.get('all')) this.state.tasks.all = true;
-  if (h.get('co')) { this.state.co = h.get('co'); if (CHECKOUTS[this.state.co].asleep && this.state.mode === 'projects'){ this.state.view = 'wake'; this.paint(); this.wakeRun(this.state.co); return; } }
-  if (h.get('scroll')) { this.paint(); setTimeout(() => { const sc = document.getElementById('stream-scroll'); STREAM.pinned = false; sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); }, 400); return; }
+  for (const [k,v] of h){ const ok = Object.hasOwn(FRAGMENT, k) ? FRAGMENT[k] : (k.startsWith('collapse_') && PROJECTS.some(p => 'collapse_' + p.id === k) ? bool : null); const val = ok ? ok(v) : undefined; if (val !== undefined) this.state[k] = val; }
+  const ag = AGENTS.find(a => a.id === this.state.agent), n = Number(h.get('achat'));
+  if (ag && h.has('achat') && Number.isInteger(n) && n >= 0 && n < ag.chats.length) this.state.achat = n;
+  if (['prs','issues'].includes(h.get('tab'))) this.state.tasks.tab = h.get('tab');
+  if (['1','true'].includes(h.get('all'))) this.state.tasks.all = true;
+  if (h.has('co') && Object.hasOwn(CHECKOUTS, h.get('co'))) { this.state.co = h.get('co'); if (CHECKOUTS[this.state.co].asleep && this.state.mode === 'projects'){ this.state.view = 'wake'; this.paint(); this.wakeRun(this.state.co); return; } }
+  if (h.get('scroll')) { this.paint(); setTimeout(() => { const sc = document.getElementById('stream-scroll'); if (!sc) return; STREAM.pinned = false; sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); }, 400); return; }
   this.paint();
 };
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && K.state.view === 'tasks'){ K.go({view:'surface'}); } });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (K.state.mode === 'planning'){ if (K.state.psec === 'tasks') K.go({psec:'overview'}); }
+  else if (K.state.view === 'tasks') K.go({view:'surface'});
+});
 
 
 /* ===== Direction B: modes on a left rail with the crew under them; Tasks is a tab in the project; status in a project header ===== */

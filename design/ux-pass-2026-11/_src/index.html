@@ -73,7 +73,7 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
 <header class="top"><div class="wrap">
   <div class="row" style="margin-bottom:14px"><span class="mark">組</span><span class="meta">Kumiko design pass · 27 Nov 2026 · Lattice theme</span></div>
   <h1>Projects, Agents and Planning: the final mockup and three directions</h1>
-  <p class="lede"><b>Start with <a class="acc-link" href="final.html">final.html</a>.</b> The owner chose direction A with parts of B and C on 27 November, and the final mockup puts those decisions together. The three directions stay below for reference.</p>
+  <p class="lede"><b>Start with <a class="acc-link" href="final.html#co=kumiko-stream">final.html</a>.</b> The owner chose direction A with parts of B and C on 27 November, and the final mockup puts those decisions together. The three directions stay below for reference.</p>
   <p>Each mockup is the whole window and you can click through it. All three follow the owner's decisions of 26 and 27 November. Every project and worktree gets its own surface. Workspaces become projects. Hidden projects go to sleep. Projects, Agents and Planning sit behind one mode switch. Tasks and Agents have quick links at the top of the left pane.</p>
   <p>The directions differ in four structural choices: where the mode switch sits, how the Tasks and Agents quick links relate to the Agents mode, how Planning takes over the left pane, and where each project shows its status. Colours, fonts and spacing are the same Lattice tokens in all three, written as CSS custom properties such as <code>--surface-raised</code> for <code>surface.raised</code>.</p>
   <p class="meta">All projects, agents, issues, PRs and numbers in the mockups are sample data. Project names match the owner's own repos so the lists look familiar.</p>
@@ -83,11 +83,12 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
 <section id="final"><div class="wrap">
   <h2>Final mockup</h2>
   <div class="final">
-    <div class="thumb"><iframe src="final.html" loading="lazy" tabindex="-1" title="Final mockup preview"></iframe><a href="final.html" aria-label="Open the final mockup"></a></div>
+    <div class="thumb"><iframe src="final.html#co=kumiko-stream" loading="lazy" tabindex="-1" title="Final mockup preview"></iframe><a href="final.html#co=kumiko-stream" aria-label="Open the final mockup"></a></div>
     <div>
       <p>Direction A's frame: the mode switch in the title bar, quick links at the top of the left pane and status inline on each project row. It adds B's agent drawer, project header line, Needs you list, worktree rows and icon strip, and C's permissions matrix, milestone rows and worktree fold.</p>
       <div class="links">
-        <a href="final.html">Open the final mockup</a>
+        <a href="final.html#co=kumiko-stream">Open the final mockup</a>
+        <a href="final.html">First launch: Scratch, empty, with New terminal</a>
         <a href="final.html#peek=mori">Agent drawer over a project</a>
         <a href="final.html#mode=agents">Needs you</a>
         <a href="final.html#mode=agents&amp;agentTab=perms">Permissions matrix</a>
@@ -98,7 +99,7 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
         <a href="final.html#view=tasks">Tasks</a>
         <a href="final.html#start=kumiko">Start asks about a worktree</a>
         <a href="final.html#co=kumiko&amp;collapse_kumiko=true">Folded worktrees</a>
-        <a href="final.html#co=scratch">Scratch (open question)</a>
+        <a href="final.html#co=scratch">Scratch</a>
         <a href="final.html#scroll=1">Jump to latest</a>
       </div>
       <p class="meta" style="margin-top:12px">Below 1440 px the right panel's tabs turn into B's icon strip. Narrow the window to see it.</p>
@@ -113,7 +114,7 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
     <li><b>Frame.</b> Direction A, with B's agent drawer (the marks in A's Agents quick link open that agent's chat over the project), B's project header line above the tabs, Agents mode landing on B's Needs you list with C's permissions matrix as a second tab, and C's milestone rows under the selected plan in Planning.</li>
     <li><b>Per-area picks.</b> B's worktree rows with C's fold. B's icon strip for the right panel under 1440 px. A's dimmed sleeping rows, with B's tab count in a tooltip. The thin wake bar when nothing needs attention. The Tasks scope is remembered per mode.</li>
     <li><b>Plans.</b> One plan per code project by default, and the data model lets a plan list several repos. The mockup shows the Blackgrid plan listing blackgrid and blackgrid-site, with no separate cross-repo group.</li>
-    <li><b>Personal entry dropped.</b> Personal agents' chats live in the Agents mode. Where a terminal or a note that belongs to no project goes is still open; see below.</li>
+    <li><b>Personal entry dropped.</b> Personal agents' chats live in the Agents mode. Terminals and notes that belong to no project go to Scratch; see below.</li>
     <li><b>Sleep.</b> After 30 minutes out of view, with a setting and a keep-awake pin. Never while an agent works, a permission waits or a terminal is busy. Idle shells end.</li>
     <li><b>Quick links</b> stay at the top of the left pane in every mode.</li>
     <li><b>Tasks</b> show GitHub issues and pull requests until local tasks exist.</li>
@@ -122,7 +123,7 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
     <li><b>Who may ask an agent before M4:</b> the owner, schedules, other agents and GitHub mentions.</li>
   </ol>
   <ul class="qs">
-    <li class="big open"><b>Open question: where does a terminal or a note that belongs to no project go?</b><span>Proposal in the mockup: a plain Scratch folder under "Outside projects" in the Projects list. It holds terminals and notes like any project, with no Git, no plan and no Tasks, and it sleeps by the same rules. Agent chats outside a project stay in the Agents mode. The other options are a terminal and notes tab inside the Agents mode, or opening the home folder as an ordinary project.</span></li>
+    <li class="big"><b>Decided: Scratch holds a terminal or a note that belongs to no project.</b><span>The owner confirmed it on 27 November. Scratch sits under "Outside projects" in the Projects list. It holds terminals and notes like any project, with no Git, no plan and no Tasks, and it sleeps by the same rules. Agent chats outside a project stay in the Agents mode. The first launch opens Scratch, empty, with New terminal. The options not taken were a terminal and notes tab inside the Agents mode, or opening the home folder as an ordinary project.</span></li>
   </ul>
 </div></section>
 

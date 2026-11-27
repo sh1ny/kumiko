@@ -7,7 +7,7 @@ The change sets `skip_specs: true` and has no scenarios to map. Each task names 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
 | none (`skip_specs: true`) | none | n/a | `openspec validate replan-ux-direction --strict` and `openspec validate document-kumiko-direction` | n/a |
-| none (mockup behaviour, added after pre-ship rounds 3 and 4) | per-checkout Files, Sessions and Changes; Resume and Start; Tasks kept across sibling checkouts; Needs you answers and the bell; each agent chat; composer drafts; Scratch Tasks; waking behind Tasks or with every tab closed | `design/ux-pass-2026-11/_src/smoke.mjs` | `node design/ux-pass-2026-11/_src/smoke.mjs` (15 checks; each clicks the rendered control) | passing |
+| none (mockup behaviour, added after pre-ship rounds 3 to 5) | first launch in Scratch; deep links, and a crafted fragment that sets nothing; per-checkout Files (worktree trees), Sessions and Changes; Resume, Start, and Resume after its chat closes; Tasks kept across sibling checkouts; separate drafts for started chats; Needs you answers, Deny in place with only OMP's one-shot choices, and the bell; each agent chat; the drawer draft; Scratch Tasks; waking behind Tasks, across a mode change, two at once and with every tab closed; a plan's own Done records; closing Planning and Projects Tasks by button and Escape; inherited names and a scroll link without the streaming chat ignored | `design/ux-pass-2026-11/_src/smoke.mjs` | `node design/ux-pass-2026-11/_src/smoke.mjs` (30 checks in a stub DOM, not a browser: each clicks a control the page rendered, or sends Escape to its keydown listener; CSS, layout and focus are not checked) | passing |
 
 ## 1. Roadmap
 
@@ -22,7 +22,7 @@ The change sets `skip_specs: true` and has no scenarios to map. Each task names 
 ## 3. Direction record
 
 - [x] 3.1 Add decisions D56 to D66 to `openspec/changes/document-kumiko-direction/design.md`: naming, per-checkout surfaces, sleep, the frame, streaming, themes, personal agents, the Tasks view, plans, transcripts and jj workspaces. Update the status lines of D5, D6, D8, D28, D30, D41 and D54 to name what supersedes them. Verify that every superseded note names an existing D-entry or ADR.
-- [x] 3.2 Reword the three requirements of the parked `specs/workbench-layout/spec.md` named in design D10, and put the superseded note in the Purpose of `specs/discussion-authority/spec.md`. Verify with `openspec validate document-kumiko-direction`.
+- [x] 3.2 Rewrite the parked `specs/workbench-layout/spec.md` as design D10 names: the frame and Tasks scope, the right panel's scope, the Tasks entry point, and the three requirements renamed for per-checkout surfaces and Scratch, and put the superseded note in the Purpose of `specs/discussion-authority/spec.md`. Verify with `openspec validate document-kumiko-direction`.
 
 ## 4. Checks
 

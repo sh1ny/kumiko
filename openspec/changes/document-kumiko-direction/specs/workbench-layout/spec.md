@@ -108,7 +108,7 @@ Kumiko SHALL stack task properties above content in a narrow pane rather than sq
 - **THEN** the central creation view offers its title, description, and applicable properties without empty cycle, milestone, estimate, or other disabled sections.
 
 ### Requirement: Contextual tools preserve their project and workspace scopes
-Kumiko SHALL identify the current scope of contextual tools. Changes, Files and current-branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL be scoped to the selected project in Projects mode, to the projects the selected plan lists in Planning mode, or to all projects when the user widens it. Selection MUST NOT retarget existing sessions or present another checkout's state as the selected checkout's state. Source: D57, D63.
+Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL default to the selected project, or in Planning mode to the plan's projects; the user MAY widen it to all projects, and each mode SHALL keep its last chosen scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
 
 #### Scenario: Select another checkout
 - **WHEN** a user selects a different checkout and opens Changes, Files or branch PRs
@@ -119,8 +119,12 @@ Kumiko SHALL identify the current scope of contextual tools. Changes, Files and 
 - **THEN** Tasks remains scoped to that project rather than becoming only the newly selected checkout's task list.
 
 #### Scenario: A plan lists several projects
-- **WHEN** a user opens Tasks in Planning mode with a plan selected that lists two projects
+- **WHEN** a user who has not widened Planning Tasks opens it with a plan selected that lists two projects
 - **THEN** Tasks shows the items of both listed projects and none from projects the plan does not list.
+
+#### Scenario: A widened scope is remembered per mode
+- **WHEN** a user widens Planning Tasks to all projects, leaves it, and opens it again
+- **THEN** Tasks shows all projects, marks the scope as widened and offers to narrow it back to the plan's projects, while Projects-mode Tasks keeps its own scope.
 
 ### Requirement: A Tasks-only project provides complete basic task use
 Kumiko SHALL support a project with Tasks enabled and all other planning features disabled. Its basic task list and full task detail SHALL remain usable without enabling boards, timelines, calendars, milestones, roadmaps, cycles, dashboards, documents, notes, estimates, or time logging.
@@ -458,11 +462,11 @@ The right panel (Changes, Files, Sessions) SHALL show the selected checkout, whi
 - **THEN** its surface and right panel show the checkout as unavailable rather than switching to another checkout's data.
 
 ### Requirement: Work outside projects lives in Scratch
-Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Starting such work MUST NOT require a project, repository or team account. Scratch has no Git, plan or project Tasks. What the first launch shows is not yet decided. Source: D41, D57 (Scratch confirmed by the owner, 2026-11-27).
+Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Starting such work MUST NOT require a project, repository or team account. Scratch has no Git, plan or project Tasks. A first launch SHALL open Scratch, empty, with New terminal. Source: D41, D57 (owner decisions, 2026-11-27).
 
 #### Scenario: Start projectless daily work
 - **WHEN** a user without a team account or any project opens Kumiko for the first time
-- **THEN** a terminal can be opened in Scratch without creating a project or repository.
+- **THEN** Kumiko opens Scratch with nothing in it and offers New terminal, and a terminal opens there without creating a project or repository.
 
 #### Scenario: Scratch has no repository
 - **WHEN** the user opens the right panel or the Tasks view while Scratch is selected
