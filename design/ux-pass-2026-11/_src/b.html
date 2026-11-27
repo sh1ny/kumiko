@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kumiko UX · B · Left rail</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Shippori+Mincho:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/*@include kit.css*/
+/* ===== Direction B layout ===== */
+#app{height:100vh;display:grid;grid-template-rows:34px minmax(0,1fr) 24px}
+.titlebar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding-left:14px;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle)}
+.brand{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:700;font-size:14px}
+.tsearch{display:flex;align-items:center;gap:8px;height:24px;width:clamp(260px,28vw,560px);padding:0 10px;background:var(--surface-base);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);color:var(--text-muted);font-size:12px}
+.wc{display:flex;justify-content:flex-end}.wc span{width:44px;height:34px;display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
+.main{display:grid;grid-template-columns:60px var(--pane-left) minmax(0,1fr) auto;min-height:0;position:relative}
+.rail{background:var(--surface-sunken);border-right:1px solid var(--border-subtle);display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:4px}
+.rbtn{width:50px;padding:7px 0 5px;border-radius:var(--radius-md);display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--text-muted);font-size:10px;font-weight:500;position:relative}
+.rbtn svg.i{width:19px;height:19px}
+.rbtn:hover{color:var(--text-primary);background:var(--hover)}
+.rbtn.on{color:var(--text-primary);background:var(--surface-selected)}
+.rbtn.on::before{content:"";position:absolute;left:-5px;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--accent)}
+.rbtn .badge{position:absolute;top:2px;right:6px;transform:scale(.85)}
+.rsep{width:30px;height:1px;background:var(--border-subtle);margin:6px 0}
+.rlabel{font-size:9.5px;color:var(--text-muted);letter-spacing:.06em;text-transform:uppercase}
+.crew{padding:3px;border-radius:var(--radius-md);position:relative}
+.crew:hover,.crew.on{background:var(--surface-selected)}
+.crew .mark{width:34px;height:34px;font-size:17px}
+.crew .st{position:absolute;bottom:1px;right:1px;width:10px;height:10px;border-radius:50%;border:2px solid var(--surface-sunken)}
+.left{border-right:1px solid var(--border-subtle);display:flex;flex-direction:column;min-height:0}
+.lhead{display:flex;align-items:center;gap:6px;height:40px;padding:0 8px 0 14px;font-family:var(--font-display);font-weight:700;font-size:15px;border-bottom:1px solid var(--border-subtle)}
+.left-scroll{flex:1;overflow-y:auto;padding:6px 0 12px}
+.prow{display:flex;align-items:center;gap:8px;margin:0 6px;padding:5px 8px;border-radius:var(--radius-sm);cursor:pointer;position:relative}
+.prow:hover{background:var(--hover)}
+.prow.on{background:var(--surface-selected)}
+.prow .nm{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow.wt{padding-left:28px}.prow.wt .nm{font-weight:400;font-family:var(--font-mono);font-size:11.5px}
+.prow.asleep .nm{color:var(--text-muted);font-style:italic}
+.prow .r{margin-left:auto;display:flex;gap:6px;align-items:center}
+.mini{font:10.5px var(--font-mono);color:var(--text-muted)}
+.pin-tasks{margin:8px 8px 4px;display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--surface-raised);cursor:pointer}
+.pin-tasks:hover{border-color:var(--border-strong)}
+.center{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative}
+.phead>*{flex:none}.phead{display:flex;flex-wrap:wrap;row-gap:4px;align-items:center;gap:10px;min-height:40px;padding:6px 12px 6px 16px;border-bottom:1px solid var(--border-subtle);background:var(--surface-base);flex:none;white-space:nowrap}
+.phead .ttl{font-family:var(--font-display);font-weight:700;font-size:15px}
+.phead .sep{width:1px;height:18px;background:var(--border-subtle)}
+.rside{display:flex;min-height:0;border-left:1px solid var(--border-subtle)}
+.rside .rp{width:var(--pane-right);border-right:1px solid var(--border-subtle)}
+.rside .rp-tabs{display:none}
+.rstrip{width:44px;display:flex;flex-direction:column;align-items:center;padding-top:6px;gap:4px;background:var(--surface-sunken)}
+.rstrip button{width:34px;height:34px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
+.rstrip button:hover{color:var(--text-primary);background:var(--hover)}
+.rstrip button.on{color:var(--accent);background:var(--surface-selected)}
+.rp-title{height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--border-subtle);font-weight:600;flex:none}
+.drawer{left:0}
+.peek-h>*{flex:none}.peek-h>div:nth-child(2){flex:1 1 auto}.peek-h{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border-subtle)}
+.inbox{flex:1;overflow:auto;padding:var(--space-6) var(--space-7)}
+.inbox .item{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:start;padding:14px 0;border-bottom:1px solid var(--border-subtle);max-width:1100px}
+.agent2{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,420px);min-height:0}
+.agent2 .side{border-left:1px solid var(--border-subtle);overflow:auto;padding:16px}
+.plantabs{display:flex;gap:2px;margin-left:12px}
+.plantabs button{height:28px;padding:0 12px;border-radius:var(--radius-sm);color:var(--text-muted);font-weight:500}
+.plantabs button.on{background:var(--surface-selected);color:var(--text-primary);box-shadow:inset 0 -2px 0 var(--accent)}
+.repos{display:flex;gap:4px;flex-wrap:wrap;padding:0 8px 4px 34px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+//@include kit.js
+
+/* ===== Direction B: modes on a left rail with the crew under them; Tasks is a tab in the project; status in a project header ===== */
+K.state.psec = 'overview';
+function topDot(co){
+  const c = CHECKOUTS[co], s = c.st;
+  if (c.asleep) return `${ic('moon','s muted')}`;
+  if (s.need) return '<span class="dot ask" title="Needs you"></span>';
+  if (s.run) return '<span class="dot run" title="Agent working"></span>';
+  if (s.checks === 'err') return '<span class="dot err" title="Checks failing"></span>';
+  return '';
+}
+function rail(S){
+  const rb = (m, label, icon, badge='') => `<button class="rbtn ${S.mode===m?'on':''}" onclick="K.go({mode:'${m}', peek:null})">${ic(icon)}<span>${label}</span>${badge}</button>`;
+  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+  return `<div class="rail">${rb('projects','Projects','projects')}${rb('agents','Agents','agents', nNeed?`<span class="badge">${nNeed}</span>`:'')}${rb('planning','Planning','plan')}
+    <div class="rsep"></div><div class="rlabel">Crew</div>
+    ${AGENTS.map(a => `<button class="crew ${S.peek===a.id?'on':''}" title="${a.name}: ${esc(a.working)}" onclick="K.go({peek:${S.peek===a.id?'null':`'${a.id}'`}})"><span class="mark">${a.ch}</span><span class="st" style="background:${a.needs.length?'var(--accent)':a.state==='run'?'var(--status-ok)':'var(--text-muted)'}"></span></button>`).join('')}
+    <button class="crew" title="New agent"><span class="mark" style="background-image:none;color:var(--text-muted);border-style:dashed">${ic('plus','s')}</span></button>
+    <span class="grow"></span><button class="rbtn">${ic('gear')}</button></div>`;
+}
+function leftPane(S){
+  if (S.mode === 'projects'){
+    const pid = CHECKOUTS[S.co].project || 'kumiko';
+    const n = PRS.filter(p=>p.p===pid).length + ISSUES.filter(i=>i.p===pid).length;
+    let h = `<div class="pin-tasks" onclick="openTasksTab()">${ic('tasks')}<div><div style="font-weight:500">Tasks</div><div class="mini">issues and PRs · ${pid}</div></div><span class="badge dim" style="margin-left:auto">${n}</span></div>
+      <div class="sect">Projects<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>`;
+    for (const p of PROJECTS){
+      const main = p.checkouts[0], c = CHECKOUTS[main];
+      h += `<div class="prow ${S.co===main?'on':''} ${c.asleep?'asleep':''}" onclick="K.select('${main}')">${ic('folder','s muted')}<span class="nm">${p.name}</span><span class="r">${c.asleep?`<span class="mini">asleep · ${SURF[main].tabs.length} tabs</span>`:''}${topDot(main)}</span></div>`;
+      for (const co of p.checkouts.slice(1)) h += `<div class="prow wt ${S.co===co?'on':''}" onclick="K.select('${co}')">${ic('branch','s muted')}<span class="nm">${CHECKOUTS[co].label}</span><span class="r">${topDot(co)}</span></div>`;
+      if (p.checkouts.length > 1) h += `<div class="prow wt" style="opacity:.6" onclick="K.note('<b>New worktree.</b> Kumiko asks for a branch name, creates the worktree and opens an empty surface for it. jj workspaces will appear here later, as their own rows.')">${ic('plus','s muted')}<span class="nm" style="font-family:var(--font-body)">New worktree</span></div>`;
+    }
+    return `<div class="left"><div class="lhead">Projects</div><div class="left-scroll">${h}</div></div>`;
+  }
+  if (S.mode === 'agents'){
+    const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+    let h = `<div class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null})">${ic('bell','s muted')}<span class="nm">Needs you</span><span class="r"><span class="badge">${nNeed}</span></span></div><div class="sect">Personal agents</div>`;
+    h += AGENTS.map(a => `<div class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}'})"><span class="mark sm">${a.ch}</span><div style="min-width:0"><div class="nm">${a.name} <span class="muted" style="font-weight:400">· ${a.role}</span></div><div class="mini" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.working)}</div></div></div>` + (S.agent===a.id ? a.chats.map(c => `<div class="prow wt">${ic('chat','s muted')}<span class="nm" style="font-family:var(--font-body)">${esc(c.t)}</span><span class="r mini">${c.when}</span></div>`).join('') : '')).join('');
+    return `<div class="left"><div class="lhead">Agents</div><div class="left-scroll">${h}</div></div>`;
+  }
+  const own = ['kumiko','blackgrid','correlia','kaname','mythspine'];
+  const prow = id => { const P = PLANS[id]; const now = P.ms.find(m=>m.st==='now'); return `<div class="prow ${S.plan===id?'on':''}" onclick="K.go({plan:'${id}'})">${ic(P.cross?'layers':'plan','s muted')}<span class="nm">${P.name}</span><span class="r"><span class="mini">${now?now.k+' '+now.pct+'%':''}</span></span></div>${P.cross?`<div class="repos">${P.repos.map(r=>`<span class="chip">${r}</span>`).join('')}</div>`:''}`; };
+  return `<div class="left"><div class="lhead">Planning<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div><div class="left-scroll"><div class="sect">Plans</div>${own.map(prow).join('')}<div class="sect">Across repositories</div>${prow('release')}<div class="mini" style="padding:6px 16px;font-family:var(--font-body);font-size:11.5px">A plan here gathers changes from several repos. Its issues stay in their own repos.</div></div></div>`;
+}
+function openTasksTab(){
+  const co = K.state.co; const s = SURF[co]; const pid = CHECKOUTS[co].project || 'all';
+  if (!s.tabs.find(t => t.id === 'tasks')) s.tabs.push({id:'tasks', title:`Tasks · ${pid}`, kind:'tasks', panes:[{k:'tasks'}]});
+  s.active = 'tasks'; K.go({view:'surface', mode:'projects'});
+}
+function projectHead(co){
+  const c = CHECKOUTS[co], s = c.st;
+  if (!c.project) return '';
+  const runN = SURF[co].tabs.filter(t => t.status==='Running'||t.status==='Streaming').length;
+  return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
+    <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip">↑${s.ahead} to push</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
+    ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
+    <span class="sep"></span>${runN?`<span class="row"><span class="dot run"></span>${runN} agent${runN>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}
+    <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes">${ic('moon','s')} ${c.pinned?'Kept awake':'Sleeps after 30 min hidden'}</span><button class="ibtn" title="Keep awake" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
+}
+function peek(S){
+  if (!S.peek) return '';
+  const a = agent(S.peek);
+  return `<div class="scrim" style="left:calc(60px + var(--pane-left))" onclick="K.go({peek:null})"></div><div class="drawer" style="left:calc(60px + var(--pane-left))">
+    <div class="peek-h"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${esc(a.working)}</div></div><span class="grow"></span><button class="btn sm" onclick="K.go({mode:'agents',agent:'${a.id}',peek:null})">Open in Agents ${ic('ext','s')}</button><button class="ibtn" onclick="K.go({peek:null})">${ic('x')}</button></div>
+    ${agentChat(a)}</div>`;
+}
+function centre(S){
+  if (S.mode === 'planning'){
+    const tabs = [['overview','Overview'],['roadmap','Roadmap'],['changes','Changes'],['cycle','Cycle'],['issues','Issues']];
+    return `<div class="center">${planView(S.plan, S.psec==='milestone'?'milestone':S.psec, {tabs:`<div class="plantabs">${tabs.map(t=>`<button class="${S.psec===t[0]?'on':''}" onclick="K.go({psec:'${t[0]}'})">${t[1]}</button>`).join('')}</div>`})}</div>`;
+  }
+  if (S.mode === 'agents'){
+    if (!S.agent){
+      const items = [];
+      if (CHECKOUTS.kumiko.st.need) items.push(`<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">OMP wants to edit a file in kumiko</div><div class="muted">Chat "Review PR #51 fix" · packages/host/test/it/terminal_close_test.dart (+9 −14)</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow once</button><button class="btn sm" onclick="K.select('kumiko')">Open chat</button></div></div>`);
+      AGENTS.forEach(a => a.needs.forEach((n,i) => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i})">${esc(b)}</button>`).join('')}</div></div>`)));
+      return `<div class="center"><div class="inbox"><div class="plan-h"><div><h1>Needs you</h1><div class="sub">Questions from your agents and permission requests from project chats, newest first.</div></div></div>${items.join('') || '<div class="empty">Nothing waits for you.</div>'}
+        <h2 class="h">${ic('agents')} What the crew is doing</h2><div class="agrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px">${AGENTS.map(a=>`<div class="acard" onclick="K.go({agent:'${a.id}'})"><div class="row"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:8px">${esc(a.working)}</div></div>`).join('')}</div></div></div>`;
+    }
+    const a = agent(S.agent);
+    return `<div class="center"><div class="agent2"><div style="display:flex;flex-direction:column;min-height:0">${`<div class="tabstrip">${a.chats.map((c,i)=>`<div class="tab ${i===0?'on':''}">${ic('chat','s')}<span class="t">${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</div>`).join('')}<button class="add">${ic('plus','s')}</button></div>`}${agentChat(a)}</div><div class="side">${agentProfile(a)}</div></div></div>`;
+  }
+  if (S.view === 'wake') return `<div class="center">${wakeView(S.co)}</div>`;
+  return `<div class="center">${projectHead(S.co)}${tabStrip(S.co)}${surfaceBody(S.co)}</div>`;
+}
+function rightSide(S){
+  if (S.mode !== 'projects' || S.view === 'wake') return '<div></div>';
+  const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" title="${t}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
+  const titles = {changes:'Changes', files:'Files', sessions:'Sessions'};
+  return `<div class="rside">${S.rpHidden ? '' : `<div class="rp" style="display:flex;flex-direction:column"><div class="rp-title">${titles[S.rp]}<span class="grow"></span><span class="mini">${esc(coTitle(S.co))}</span></div>${rightPanel(S.co, S.rp)}</div>`}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
+}
+K.render = S => `<div class="titlebar"><span class="brand"><span class="mark sm">組</span>Kumiko</span><div class="tsearch">${ic('search','s')}<span>Search projects, chats, tasks, agents…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div>
+  <div class="main">${rail(S)}${leftPane(S)}${centre(S)}${rightSide(S)}${peek(S)}</div>
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('bolt','s')} 3 agents working</span><span>${ic('moon','s')} 1 project asleep</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction B · left rail</span></div>`;
+K.init();
+</script>
+</body>
+</html>

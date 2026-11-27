@@ -1,0 +1,590 @@
+/* Kumiko UX pass, shared kit: sample data and the components all three directions use.
+   SAMPLE DATA: every project, agent, issue, PR, branch and number below is invented
+   for the mockups. Project names echo the owner's real repos so the lists look familiar. */
+
+const ICON = {
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  branch:'<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 5-8 3-11 7"/>',
+  moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+  term:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>',
+  doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  tasks:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+  agents:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .2 5.5 2.4 5.5 5.8"/>',
+  plan:'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  projects:'<rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7"/>',
+  chev:'<path d="M9 6l6 6-6 6"/>',
+  chevd:'<path d="M6 9l6 6 6-6"/>',
+  git:'<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 8v8M8 6h4a4 4 0 0 1 4 4v0"/>',
+  files:'<path d="M4 4h6l2 2h8v13H4z"/>',
+  hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  shield:'<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/>',
+  bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  pin:'<path d="M9 4h6l-1 6 4 3H6l4-3zM12 13v8"/>',
+  filter:'<path d="M4 5h16l-6 8v6l-4-2v-4z"/>',
+  refresh:'<path d="M20 11a8 8 0 0 0-14.6-4M4 13a8 8 0 0 0 14.6 4"/><path d="M5 3v4h4M19 21v-4h-4"/>',
+  ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  pr:'<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 8v8M18 16V9a3 3 0 0 0-3-3h-4M13 4l-2 2 2 2"/>',
+  issue:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.5"/>',
+  splitr:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
+  splitd:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/>',
+  home:'<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>',
+  play:'<path d="M7 5l12 7-12 7z"/>',
+  stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  dots:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  cycle:'<path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/>',
+  flag:'<path d="M5 21V4h11l-2 4 2 4H5"/>',
+};
+const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24">${ICON[n]||''}</svg>`;
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+/* ---------- sample data ---------- */
+const PROJECTS = [
+  {id:'kumiko', name:'kumiko', path:'F:\\Dev\\kumiko', plan:'kumiko', checkouts:['kumiko','kumiko-git','kumiko-stream']},
+  {id:'blackgrid', name:'blackgrid', path:'F:\\Dev\\blackgrid', plan:'blackgrid', checkouts:['blackgrid']},
+  {id:'correlia', name:'correlia', path:'F:\\Dev\\correlia', plan:'correlia', checkouts:['correlia']},
+  {id:'kaname', name:'kaname', path:'F:\\Dev\\kaname', plan:'kaname', checkouts:['kaname']},
+  {id:'mythspine', name:'mythspine', path:'F:\\Dev\\mythspine', plan:'mythspine', checkouts:['mythspine']},
+];
+// A checkout is a project's main folder or one of its git worktrees. Each one owns a surface.
+const CHECKOUTS = {
+  'kumiko':        {project:'kumiko', label:'main', branch:'main', wt:false, st:{run:0,need:1,dirty:0,ahead:0,checks:'ok'}, last:'4m'},
+  'kumiko-git':    {project:'kumiko', label:'workspace-git-panel', branch:'feat/workspace-git-panel', wt:true, st:{run:1,need:0,dirty:12,ahead:4,checks:'run',pr:53}, last:'now'},
+  'kumiko-stream': {project:'kumiko', label:'stream-batching', branch:'fix/stream-batching', wt:true, st:{run:1,need:0,dirty:7,ahead:2,checks:'none'}, last:'now'},
+  'blackgrid':     {project:'blackgrid', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok',pr:148}, last:'38m'},
+  'correlia':      {project:'correlia', label:'main', branch:'feat/dead-letter-replay', wt:false, st:{run:1,need:0,dirty:3,ahead:1,checks:'ok',pr:88}, last:'2m'},
+  'kaname':        {project:'kaname', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok'}, last:'1d', idle:true},
+  'mythspine':     {project:'mythspine', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:1,ahead:0,checks:'err',pr:120}, last:'3h', asleep:'3 h'},
+  'personal':      {project:null, label:'Personal', branch:null, wt:false, st:{run:0,need:0,dirty:0,ahead:0}, last:'1h'},
+};
+const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
+const coTitle = co => { const c = CHECKOUTS[co]; return c.project ? (c.wt ? `${c.project} › ${c.label}` : c.project) : c.label; };
+
+const AGENTS = [
+  {id:'mori', name:'Mori', ch:'森', role:'Personal assistant', runtime:'Claude Code · opus', state:'need',
+   working:'Reviewing PR #53 (workspace Git panel) in kumiko', since:'14m',
+   needs:[{q:'I finished the review of #53. Post it as a PR comment, or keep it here for you to read first?', a:['Post comment','Keep here']}],
+   chats:[{t:'Home', last:'Review of #53 is ready.', when:'2m', live:true},{t:'Weekly plan', last:'Moved M2 change 7 after the streaming fix.', when:'1d'},{t:'Lattice tokens', last:'Wrote the contrast table.', when:'1d'}],
+   wakes:['When you @mention it in any chat','Every weekday at 09:00 (morning brief)','When a PR you own gets a review'],
+   who:[['You','always'],['Team members with maintainer role','ask in project chat'],['GitHub @kumiko-mori on kumiko, blackgrid','from collaborators only']],
+   may:[['Read code and history','al'],['Run commands in its own worktree','al'],['Edit files','as'],['Comment on issues and PRs','as'],['Push branches','as'],['Merge or release','no'],['Spend more than $5 on one task','as']],
+   scope:['kumiko','blackgrid','correlia','kaname','mythspine']},
+  {id:'kura', name:'Kura', ch:'蔵', role:'Repo keeper', runtime:'Codex · gpt-5.5', state:'run',
+   working:'Nightly dependency audit, 3 of 5 projects done', since:'6m', needs:[],
+   chats:[{t:'Audit 27 Nov', last:'correlia: 2 advisories, both dev-only.', when:'now', live:true},{t:'Toolchain bumps', last:'Flutter 3.50 is safe for kumiko.', when:'2d'}],
+   wakes:['Every night at 02:00','When a lockfile changes on main'],
+   who:[['You','always'],['Schedules','nightly audit'],['Other agents','Mori only']],
+   may:[['Read code and history','al'],['Run commands in its own worktree','al'],['Edit files','al'],['Comment on issues and PRs','al'],['Push branches','as'],['Merge or release','no'],['Spend more than $5 on one task','no']],
+   scope:['kumiko','blackgrid','correlia','kaname','mythspine']},
+  {id:'tobi', name:'Tobi', ch:'飛', role:'Issue triage', runtime:'OMP · sonnet', state:'need',
+   working:'Waiting for you', since:'31m',
+   needs:[{q:'blackgrid #212 looks like a duplicate of #198 (floor selector overlaps at 1280 px). Close it as a duplicate?', a:['Close as duplicate','Leave open']},
+          {q:'Label the 3 new mythspine issues as "board"?', a:['Apply labels','Show them']}],
+   chats:[{t:'Triage',last:'Two questions for you.',when:'31m',live:true}],
+   wakes:['When an issue is opened in a watched repo','Every 4 hours'],
+   who:[['You','always'],['GitHub issue authors','can ask it to re-check']],
+   may:[['Read code and history','al'],['Run commands in its own worktree','no'],['Edit files','no'],['Comment on issues and PRs','al'],['Label and close issues','as'],['Push branches','no'],['Merge or release','no']],
+   scope:['blackgrid','mythspine','kaname']},
+];
+const agent = id => AGENTS.find(a => a.id === id);
+
+const PRS = [
+  {n:53, p:'kumiko', t:'Workspace Git panel and session history', br:'feat/workspace-git-panel', by:'KintsugiBot', checks:['run','3 of 5 running'], merge:'Draft', up:'12 min', act:'Resume', co:'kumiko-git', risk:'high'},
+  {n:51, p:'kumiko', t:'Record Windows qualification for OMP RPC', br:'omp-rpc-qualification', by:'KintsugiBot', checks:['err','1 failing'], merge:'Blocked', up:'41 min', act:'Start'},
+  {n:148,p:'blackgrid', t:'Floor deck rail', br:'feat/floor-deck-rail', by:'KintsugiBot', checks:['ok','6 of 6 passed'], merge:'Ready', up:'2 h', act:'Start'},
+  {n:88, p:'correlia', t:'Bound pipeline queues and add dead-letter replay', br:'feat/dead-letter-replay', by:'KintsugiBot', checks:['ok','4 of 4 passed'], merge:'Ready', up:'54 min', act:'Resume', co:'correlia'},
+  {n:120,p:'mythspine', t:'Hosted Windows checks and owner releases', br:'add-ci-and-releases', by:'KintsugiBot', checks:['err','1 failing'], merge:'Draft', up:'2 d', act:'Start'},
+  {n:31, p:'kaname', t:'Member accounts with main and linked alts', br:'feat/member-accounts', by:'sh1ny', checks:['ok','3 of 3 passed'], merge:'Review', up:'1 d', act:'Start'},
+];
+const ISSUES = [
+  {n:54, p:'kumiko', t:'Per-session notifier instead of whole-page rebuilds', lab:['streaming','M2'], who:'Claude Code', state:'In progress', up:'now', act:'Resume', co:'kumiko-stream'},
+  {n:55, p:'kumiko', t:'Right panel follows the selected project', lab:['workbench','M2'], who:'-', state:'Todo', up:'3 h', act:'Start'},
+  {n:56, p:'kumiko', t:'Hidden project surfaces go to sleep', lab:['workbench'], who:'-', state:'Todo', up:'3 h', act:'Start'},
+  {n:26, p:'kumiko', t:'Tests must not fail because the runner is slow', lab:['ci','flaky'], who:'Codex', state:'Review', up:'1 d', act:'Resume'},
+  {n:57, p:'kumiko', t:'Rename workspaces to projects in specs and UI', lab:['naming'], who:'-', state:'Backlog', up:'1 h', act:'Start'},
+  {n:212,p:'blackgrid', t:'Floor selector overlaps the rail at 1280 px', lab:['bug'], who:'Tobi', state:'Triage', up:'31 min', act:'Start'},
+  {n:90, p:'correlia', t:'Retention window for dead letters', lab:['pipeline'], who:'-', state:'Todo', up:'5 h', act:'Start'},
+  {n:131,p:'mythspine', t:'Board view loses its scroll position on reopen', lab:['board'], who:'-', state:'Todo', up:'2 d', act:'Start'},
+  {n:14, p:'kaname', t:'Invite flow for linked alts', lab:['accounts'], who:'-', state:'Backlog', up:'4 d', act:'Start'},
+];
+
+/* plans: one per code project, plus a cross-repo plan used only by direction B */
+const PLANS = {
+  kumiko:{name:'Kumiko', repos:['kumiko'], cycle:'Cycle 14 · 24 Nov – 7 Dec',
+    ms:[
+      {k:'M1', n:'Local development loop', st:'done', pct:100, when:'Closed 8 Nov'},
+      {k:'M2', n:'Daily-driver workbench', st:'now', pct:52, when:'Now'},
+      {k:'M3', n:'Local planning and documents', st:'next', pct:0, when:'Next'},
+      {k:'M4', n:'Team server and collaboration', st:'later', pct:0, when:'Later'},
+      {k:'M5', n:'Integrations and attention', st:'later', pct:0, when:'Later'},
+      {k:'M6', n:'Distribution and operations', st:'later', pct:0, when:'Later'},
+    ],
+    changes:[
+      {n:'codex-app-server-session', st:'Archived', tasks:[18,18], agent:'Codex', pr:'#38'},
+      {n:'omp-rpc-transport', st:'Archived', tasks:[14,14], agent:'OMP', pr:'#42'},
+      {n:'omp-rpc-permissions-and-tools', st:'Archived', tasks:[16,16], agent:'OMP', pr:'#46'},
+      {n:'omp-rpc-history-and-children', st:'Archived', tasks:[12,12], agent:'Claude Code', pr:'#50'},
+      {n:'omp-rpc-qualification', st:'In progress', tasks:[11,14], agent:'Codex', pr:'#51'},
+      {n:'stream-batching', st:'In progress', tasks:[3,9], agent:'Claude Code', pr:'-'},
+      {n:'workspace-git-and-session-history', st:'In progress', tasks:[6,15], agent:'Codex', pr:'#53'},
+      {n:'files-and-source-editor', st:'Proposed', tasks:[0,0], agent:'-', pr:'-'},
+      {n:'quick-open-and-review-to-chat', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
+      {n:'personal-agents', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
+    ]},
+  blackgrid:{name:'Blackgrid', repos:['blackgrid'], cycle:'Cycle 6 · 24 Nov – 7 Dec',
+    ms:[{k:'M1',n:'Levels and floors',st:'done',pct:100,when:'Closed 2 Nov'},{k:'M2',n:'Floor deck rail',st:'now',pct:80,when:'Now'},{k:'M3',n:'Public website',st:'next',pct:0,when:'Next'}],
+    changes:[{n:'floor-selector-redesign',st:'Archived',tasks:[9,9],agent:'Claude Code',pr:'#140'},{n:'floor-deck-rail',st:'In review',tasks:[12,12],agent:'Codex',pr:'#148'},{n:'rename-before-website',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
+  correlia:{name:'Correlia', repos:['correlia'], cycle:'Cycle 9 · 24 Nov – 7 Dec',
+    ms:[{k:'M1',n:'Rule simulator',st:'done',pct:100,when:'Closed 20 Nov'},{k:'M2',n:'Pipeline hardening',st:'now',pct:65,when:'Now'},{k:'M3',n:'Classification',st:'next',pct:0,when:'Next'}],
+    changes:[{n:'dead-letter-replay',st:'In review',tasks:[10,10],agent:'Codex',pr:'#88'},{n:'retention-window',st:'Proposed',tasks:[0,6],agent:'-',pr:'-'}]},
+  kaname:{name:'Kaname', repos:['kaname'], cycle:'No active cycle',
+    ms:[{k:'M3',n:'Accounts',st:'now',pct:30,when:'Now'},{k:'M4',n:'Guild tools',st:'later',pct:0,when:'Later'}],
+    changes:[{n:'member-accounts',st:'In review',tasks:[8,8],agent:'Claude Code',pr:'#31'}]},
+  mythspine:{name:'Mythspine', repos:['mythspine'], cycle:'Cycle 4 · paused',
+    ms:[{k:'M5',n:'Messages with undo',st:'done',pct:100,when:'Closed 21 Nov'},{k:'M6',n:'Releases',st:'now',pct:20,when:'Now'}],
+    changes:[{n:'add-ci-and-releases',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'}]},
+  release:{name:'Release ops', repos:['kumiko','blackgrid','mythspine'], cycle:'Cycle 2 · 24 Nov – 7 Dec', cross:true,
+    ms:[{k:'R1',n:'Signed Windows builds',st:'now',pct:40,when:'Now'},{k:'R2',n:'Shared release notes',st:'next',pct:0,when:'Next'}],
+    changes:[{n:'kumiko: windows-signing',st:'In progress',tasks:[3,7],agent:'Codex',pr:'-'},{n:'mythspine: add-ci-and-releases',st:'In progress',tasks:[2,10],agent:'Codex',pr:'#120'},{n:'blackgrid: release-workflow',st:'Planned',tasks:[0,0],agent:'-',pr:'-'}]},
+};
+
+/* ---------- per-checkout surfaces: each has its own tabs, active tab and splits ---------- */
+const SURF = {
+  'kumiko-stream':{active:'t1', tabs:[
+    {id:'t1', title:'Batch streamed text', kind:'chat', runtime:'Claude Code', status:'Streaming', split:'row', panes:[{k:'chat', id:'stream'},{k:'term', id:'tests'}]},
+    {id:'t2', title:'design.md', kind:'doc', panes:[{k:'doc', id:'design'}]},
+    {id:'t3', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh'}]},
+  ]},
+  'kumiko-git':{active:'t1', tabs:[
+    {id:'t1', title:'Git panel: change list', kind:'chat', runtime:'Codex', status:'Running', panes:[{k:'chat', id:'gitpanel'}]},
+    {id:'t2', title:'flutter test', kind:'term', panes:[{k:'term', id:'flutter'}]},
+  ]},
+  'kumiko':{active:'t1', tabs:[
+    {id:'t1', title:'Review PR #51 fix', kind:'chat', runtime:'OMP', status:'Waiting for approval', panes:[{k:'chat', id:'review'}]},
+    {id:'t2', title:'roadmap.md', kind:'doc', panes:[{k:'doc', id:'roadmap'}]},
+  ]},
+  'blackgrid':{active:'t1', tabs:[
+    {id:'t1', title:'Floor deck rail', kind:'chat', runtime:'Claude Code', status:'Done', split:'col', panes:[{k:'chat', id:'floor'},{k:'term', id:'bgdev'}]},
+  ]},
+  'correlia':{active:'t1', tabs:[
+    {id:'t1', title:'Dead-letter replay', kind:'chat', runtime:'Codex', status:'Running', panes:[{k:'chat', id:'dlq'}]},
+    {id:'t2', title:'cargo test', kind:'term', panes:[{k:'term', id:'cargo'}]},
+  ]},
+  'kaname':{active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-kaname'}]}]},
+  'mythspine':{active:'t1', tabs:[
+    {id:'t1', title:'Board scroll bug', kind:'chat', runtime:'Codex', status:'Saved', panes:[{k:'chat', id:'myth'}]},
+    {id:'t2', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-myth'}]},
+    {id:'t3', title:'wsl: ubuntu', kind:'term', panes:[{k:'term', id:'wsl-myth'}]},
+    {id:'t4', title:'board.md', kind:'doc', panes:[{k:'doc', id:'board'}]},
+  ]},
+  'personal':{active:'t1', tabs:[
+    {id:'t1', title:'Mori · Home', kind:'chat', runtime:'Claude Code', status:'Done', panes:[{k:'chat', id:'mori-home'}]},
+    {id:'t2', title:'scratch.md', kind:'doc', panes:[{k:'doc', id:'scratch'}]},
+    {id:'t3', title:'pwsh ~', kind:'term', panes:[{k:'term', id:'pwsh-home'}]},
+  ]},
+};
+
+/* ---------- Markdown, small and only for this sample text ---------- */
+function inl(s){
+  return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/\[([^\]]+)\]\(([^)]+)\)/g,'<a href="#" onclick="return false">$1</a>');
+}
+function md(src){
+  const L = src.split('\n'); let o = '', i = 0;
+  while (i < L.length){
+    const l = L[i];
+    if (l.startsWith('```')){ const lang = l.slice(3); const c = []; i++; while (i < L.length && !L[i].startsWith('```')){ c.push(L[i]); i++; } i++; o += `<pre class="code"><span class="lang">${esc(lang)}</span><code>${esc(c.join('\n'))}</code></pre>`; continue; }
+    if (/^#{1,4} /.test(l)){ o += `<h3>${inl(l.replace(/^#+ /,''))}</h3>`; i++; continue; }
+    if (/^[-*] /.test(l)){ o += '<ul>'; while (i < L.length && /^[-*] /.test(L[i])){ o += `<li>${inl(L[i].slice(2))}</li>`; i++; } o += '</ul>'; continue; }
+    if (/^\d+\. /.test(l)){ o += '<ol>'; while (i < L.length && /^\d+\. /.test(L[i])){ o += `<li>${inl(L[i].replace(/^\d+\. /,''))}</li>`; i++; } o += '</ol>'; continue; }
+    if (!l.trim()){ i++; continue; }
+    const p = []; while (i < L.length && L[i].trim() && !/^(```|#{1,4} |[-*] |\d+\. )/.test(L[i])){ p.push(L[i]); i++; }
+    o += `<p>${inl(p.join(' '))}</p>`;
+  }
+  return o;
+}
+
+/* ---------- chats ---------- */
+const STREAM_TEXT = `### What I changed so far
+
+- \`SessionFeed\` owns one session's entries and notifies **only** the panes showing that session.
+- Text deltas wait in a 48 ms batch. A tool call, permission request or turn end flushes the batch first, so the order on screen matches the order the agent sent.
+- \`WorkbenchController\` no longer forwards transcript changes, so the sidebar and the tab strip stop rebuilding while an agent types.
+
+### Why the batch is time-based but the tests are not
+
+The batch window comes from an injected \`Clock\`. The tests drive a fake clock and assert what was flushed and in which order. None of them measures elapsed time:
+
+\`\`\`dart
+test('a tool call flushes pending text first', () {
+  final clock = FakeClock();
+  final feed = SessionFeed(clock: clock);
+  feed.addText('Reading the ');
+  feed.addText('controller');
+  feed.addTool(ToolStarted(name: 'Read'));
+  expect(feed.entries.map((e) => e.kind), [Kind.text, Kind.tool]);
+  expect(feed.entries.first.text, 'Reading the controller');
+});
+\`\`\`
+
+### Next
+
+1. Swap \`SelectableText\` for block-wise Markdown, so a settled block is parsed once and only the last block re-parses while text streams in.
+2. Replace the 80 px "near the bottom" check with a pinned flag that tells my scrolls from yours.
+3. Run \`mise run test:desktop\` again and then the OMP walk.
+
+The block cache keys each block by its start offset and its text hash. While a turn is streaming, only the tail block can change, so its key is the only one that misses. When the agent sends a tool call, the tail block settles and joins the cache. I checked this against the two transcripts in the walk recording: the first has 2,000 entries and 41 blocks change during the busiest turn; the second shows the same pattern with fewer entries.`;
+
+function chatStatic(id){
+  switch(id){
+    case 'review': return `
+      <div class="msg-u">Look at the failing check on #51 and fix it if it is a test that depends on timing.</div>
+      <div class="msg-a"><div class="who">${ic('chat','s')} OMP · sonnet</div><div class="md">${md("The failing row is `terminal_close_test.dart`. It asserts that close finishes in under 250 ms, which breaks rule 1 in `AGENTS.md`. I'll change it to wait for the exit handle and assert the order of events instead.")}</div></div>
+      ${toolCard('Read','packages/host/test/it/terminal_close_test.dart','done','L1-L118')}
+      ${permCard('review', 'OMP wants to edit a file', 'packages/host/test/it/terminal_close_test.dart  (+9 −14)')}`;
+    case 'gitpanel': return `
+      <div class="msg-u">Build the change list for the Git panel. Paint the cached result first, then refresh.</div>
+      <div class="msg-a"><div class="who">${ic('chat','s')} Codex · gpt-5.5</div><div class="md">${md("The panel keeps the last result per checkout and drops any reply whose key (repo, branch, head) no longer matches. I'm writing the stale-reply test now.")}</div></div>
+      ${toolCard('Edit','packages/desktop/lib/git/change_list.dart','done','+84 −0')}
+      ${toolCard('Run','mise exec -- flutter test test/git','run','118 of 140')}`;
+    case 'floor': return `
+      <div class="msg-u">Finish the floor deck rail and open the PR.</div>
+      <div class="msg-a"><div class="who">${ic('chat','s')} Claude Code · opus</div><div class="md">${md("PR **#148** is open. All 6 checks passed. The rail keeps its width at 1280 px, and the floor selector no longer overlaps it.")}</div></div>
+      <div class="turnline">${ic('check','s')} Turn complete · 38 min ago</div>`;
+    case 'dlq': return `
+      <div class="msg-u">Add replay for dead letters, bounded by the same queue limits.</div>
+      <div class="msg-a"><div class="who">${ic('chat','s')} Codex · gpt-5.5</div><div class="md">${md("Replay reads letters in pages of 200 and stops when the downstream queue reports back-pressure. Running the pipeline tests now.")}</div></div>
+      ${toolCard('Run','cargo test -p pipeline','run','61 of 92')}`;
+    case 'new': return `<div class="msg-u">Pick this up. Read the item, propose a plan, and wait for my OK before editing.</div>
+      <div class="msg-a"><div class="who">${ic('chat','s')} Claude Code · opus <span class="chip acc">starting</span></div><div class="md"><p><span class="caret"></span></p></div></div>`;
+    case 'myth': return `<div class="msg-u">Why does the board lose its scroll position when I reopen it?</div>
+      <div class="msg-a"><div class="who">${ic('chat','s')} Codex</div><div class="md">${md("The board rebuilds its list with a new key on reopen, so Flutter makes a fresh scroll controller. Keeping the key stable fixes it.")}</div></div>`;
+    case 'mori-home': return `<div class="msg-u">Morning. What needs me today?</div>
+      <div class="msg-a"><div class="who"><span class="mark sm">森</span> Mori</div><div class="md">${md("Three things:\n\n1. **#51** in kumiko has one failing check. OMP is fixing it and waits for your OK to edit the test.\n2. Tobi has two triage questions.\n3. My review of **#53** is ready. I'll post it when you say so.")}</div></div>`;
+    default: return '';
+  }
+}
+function toolCard(nm, arg, st, extra){
+  const icon = st==='run' ? '<span class="spin"></span>' : `<span class="ok">${ic('check','s')}</span>`;
+  const right = st==='run' ? `<span class="muted mono">${esc(extra)}</span><div class="prog"><i style="width:${Math.round(parseInt(extra)/parseInt(extra.split(' of ')[1]||100)*100)||40}%"></i></div>` : `<span class="muted mono">${esc(extra||'')}</span>`;
+  const body = nm==='Run' ? `<span class="m">$ ${esc(arg)}</span>\n00:41 +118: test/git/change_list_test.dart: drops a reply for an old head\n00:42 +119: test/git/change_list_test.dart: paints the cached list first` :
+               nm==='Edit' ? `@@ -0,0 +1,84 @@\n+final class ChangeList {\n+  ChangeList(this._cache);\n+  ...` : `1  import 'package:test/test.dart';\n2  import 'package:kumiko_host/terminal.dart';\n3  ...`;
+  return `<div class="tool collapsed"><div class="tool-h" onclick="this.parentNode.classList.toggle('collapsed')">${icon}<span class="nm">${nm}</span><span class="arg">${esc(arg)}</span><span class="grow"></span>${right}${ic('chevd','s muted')}</div><div class="tool-b">${esc(body).replace(/^\$ (.*)$/m,'<span class="m">$ $1</span>')}</div></div>`;
+}
+const PERM = {};
+function permCard(id, title, detail){
+  if (PERM[id]) return `<div class="perm done row">${ic('shield','s')}<span class="sec">${esc(title.replace(' wants to',''))}:</span> <span class="mono">${esc(detail.split('  ')[0])}</span><span class="grow"></span><span class="chip ok">${esc(PERM[id])}</span></div>`;
+  return `<div class="perm" id="perm-${id}"><div class="ph">${ic('shield')} ${esc(title)}<span class="grow"></span><span class="chip acc">Needs you</span></div>
+    <div class="sec">The agent stops until you choose. Nothing else in this project waits on it.</div>
+    <div class="pd">${esc(detail)}</div>
+    <div class="pa"><button class="btn pri" onclick="K.perm('${id}','Allowed once')">Allow once <kbd>Y</kbd></button><button class="btn" onclick="K.perm('${id}','Allowed for this session')">Allow for this session</button><button class="btn danger" onclick="K.perm('${id}','Denied')">Deny <kbd>N</kbd></button><span class="grow"></span><button class="btn quiet sm">Show diff</button></div></div>`;
+}
+
+/* The one chat shown mid-stream. Its text grows on a timer; only this chat's nodes update. */
+const STREAM = {pos:0, timer:null, pinned:true, unseen:0, settled:-1, done:false};
+function chatStream(){
+  return `
+    <div class="msg-u">Read the streaming section of the Orca comparison report and tell me what Kumiko does today, in five lines.</div>
+    <div class="msg-a"><div class="who">${ic('chat','s')} Claude Code · opus</div><div class="md">${md("- The host is solid: bounded queues, flow control, nothing dropped.\n- Each text delta is its own event, with no batching on either side.\n- Every event calls `notifyListeners()` on the workbench, so the whole window rebuilds, hidden tabs included.\n- Chat text is plain `SelectableText`; there is no Markdown.\n- Auto-scroll jumps to the end when you are within 80 px of the bottom.")}</div></div>
+    <div class="turnline">${ic('check','s')} Turn complete · 22 min ago</div>
+    <div class="msg-u">Batch the streamed agent text. One notifier per session, a short batch on the desktop side, and flush before tool and permission events so the order holds. Keep the tests free of timing asserts.</div>
+    <div class="msg-a"><div class="who">${ic('chat','s')} Claude Code · opus · fix/stream-batching</div><div class="md">${md("I'll start with how a delta reaches the chat pane today.")}</div></div>
+    ${toolCard('Read','packages/desktop/lib/workbench/workbench_controller.dart','done','L1-L240')}
+    ${toolCard('Grep','notifyListeners  packages/desktop/lib','done','14 matches')}
+    <div class="perm done row">${ic('shield','s')}<span class="sec">Edit</span> <span class="mono">packages/desktop/lib/chat/session_feed.dart</span><span class="grow"></span><span class="chip ok">Allowed for this session · 6 min ago</span></div>
+    ${toolCard('Edit','packages/desktop/lib/chat/session_feed.dart','done','+112 −0')}
+    ${toolCard('Run','mise exec -- flutter test test/chat','done','86 passed')}
+    <div class="msg-a"><div class="who">${ic('chat','s')} Claude Code · opus <span class="chip acc" id="stream-state">streaming</span></div><div class="md" id="stream-settled"></div><div class="md" id="stream-tail"></div></div>`;
+}
+function streamSplit(t){ // settled blocks end at the last blank line outside a code fence
+  let idx = -1, fence = false;
+  for (let i = 0; i < t.length; i++){
+    if (t.startsWith('```', i) && (i === 0 || t[i-1] === '\n')) fence = !fence;
+    if (!fence && t[i] === '\n' && t[i+1] === '\n') idx = i;
+  }
+  return idx;
+}
+function streamPaint(){
+  const tail = document.getElementById('stream-tail'); if (!tail) return;
+  const txt = STREAM_TEXT.slice(0, STREAM.pos);
+  const cut = streamSplit(txt);
+  if (cut !== STREAM.settled){ document.getElementById('stream-settled').innerHTML = cut > 0 ? md(txt.slice(0, cut)) : ''; STREAM.settled = cut; }
+  tail.innerHTML = md(cut > 0 ? txt.slice(cut+2) : txt).replace(/<\/(p|li|code|h3)>(<\/(ul|ol|pre)>)?$/, m => '<span class="caret"></span>' + m) || '<span class="caret"></span>';
+  if (STREAM.done){ tail.querySelectorAll('.caret').forEach(c => c.remove()); const s = document.getElementById('stream-state'); if (s){ s.className = 'chip ok'; s.textContent = 'turn complete'; } }
+  const sc = document.getElementById('stream-scroll'); if (!sc) return;
+  if (STREAM.pinned) sc.scrollTop = sc.scrollHeight;
+  const j = document.getElementById('jump');
+  if (j){ j.classList.toggle('show', !STREAM.pinned); j.querySelector('.n').textContent = STREAM.unseen ? `${STREAM.unseen} new` : ''; }
+}
+function streamTick(){
+  if (STREAM.pos >= STREAM_TEXT.length){ STREAM.done = true; streamPaint(); clearInterval(STREAM.timer); STREAM.timer = null; return; }
+  const step = 3 + Math.floor(Math.random()*7);
+  const before = STREAM_TEXT.slice(0, STREAM.pos).split('\n').length;
+  STREAM.pos = Math.min(STREAM_TEXT.length, STREAM.pos + step);
+  const after = STREAM_TEXT.slice(0, STREAM.pos).split('\n').length;
+  if (!STREAM.pinned && after > before) STREAM.unseen += after - before;
+  streamPaint();
+}
+function streamMount(){
+  const sc = document.getElementById('stream-scroll'); if (!sc) return;
+  sc.addEventListener('scroll', () => {
+    const gap = sc.scrollHeight - sc.scrollTop - sc.clientHeight;
+    if (gap < 48){ STREAM.pinned = true; STREAM.unseen = 0; } else STREAM.pinned = false;
+    const j = document.getElementById('jump'); if (j){ j.classList.toggle('show', !STREAM.pinned); j.querySelector('.n').textContent = STREAM.unseen ? `${STREAM.unseen} new` : ''; }
+  }, {passive:true});
+  STREAM.settled = -2; streamPaint();
+  if (!STREAM.timer && !STREAM.done) STREAM.timer = setInterval(streamTick, 70);
+}
+function streamJump(){ STREAM.pinned = true; STREAM.unseen = 0; const sc = document.getElementById('stream-scroll'); sc.scrollTo({top: sc.scrollHeight, behavior:'smooth'}); document.getElementById('jump').classList.remove('show'); }
+function streamRestart(){ STREAM.pos = 0; STREAM.done = false; STREAM.pinned = true; STREAM.unseen = 0; STREAM.settled = -2; const s = document.getElementById('stream-state'); if (s){ s.className='chip acc'; s.textContent='streaming'; } if (!STREAM.timer) STREAM.timer = setInterval(streamTick, 70); }
+
+function chatPane(id){
+  const live = id === 'stream';
+  const body = live ? chatStream() : chatStatic(id);
+  return `<div class="chat">
+    <div class="chat-scroll" ${live ? 'id="stream-scroll"' : ''}><div class="chat-col">${body}</div></div>
+    ${live ? `<button class="jump" id="jump" onclick="streamJump()">${ic('chevd','s')} Jump to latest <span class="n"></span></button>` : ''}
+    <div class="composer"><div class="composer-in"><textarea placeholder="${live ? 'Queue a follow-up. Enter sends after this turn ends' : 'Message the agent. Enter to send, Shift+Enter for a new line'}"></textarea>
+      <div class="cbar">${ic('plus','s')}<span>@ file</span><span>/ command</span><span class="grow"></span>${live ? `<button class="btn quiet sm" onclick="streamRestart()">${ic('refresh','s')} Replay stream</button><button class="btn sm">${ic('stop','s')} Stop</button>` : ''}<button class="btn pri sm">Send</button></div></div></div>
+  </div>`;
+}
+
+/* ---------- terminals and docs ---------- */
+const TERM = {
+  tests:`<span class="p">PS F:\\Dev\\kumiko-wt\\stream-batching&gt;</span> mise exec -- flutter test test/chat
+<span class="m">00:00 +0: loading test/chat/session_feed_test.dart</span>
+00:03 +12: session_feed_test.dart: text deltas share one batch
+00:03 +13: session_feed_test.dart: a tool call flushes pending text first
+00:04 +14: session_feed_test.dart: a permission request flushes pending text first
+00:04 +15: chat_pane_test.dart: only the visible session's pane rebuilds
+00:05 +16: chat_pane_test.dart: jump to latest appears when the reader scrolls away
+<span class="g">00:06 +86: All tests passed!</span>
+<span class="p">PS F:\\Dev\\kumiko-wt\\stream-batching&gt;</span> <span class="caret"></span>`,
+  pwsh:`<span class="p">PS F:\\Dev\\kumiko-wt\\stream-batching&gt;</span> git status -sb
+## fix/stream-batching...origin/fix/stream-batching [ahead 2]
+<span class="g"> M</span> packages/desktop/lib/chat/chat_pane.dart
+<span class="g">A </span> packages/desktop/lib/chat/session_feed.dart
+<span class="g"> M</span> packages/desktop/lib/workbench/workbench_controller.dart
+<span class="p">PS F:\\Dev\\kumiko-wt\\stream-batching&gt;</span> `,
+  flutter:`<span class="p">PS F:\\Dev\\kumiko-wt\\workspace-git-panel&gt;</span> mise run test:desktop
+00:41 +118: test/git/change_list_test.dart: drops a reply for an old head
+<span class="m">running…</span>`,
+  bgdev:`<span class="p">PS F:\\Dev\\blackgrid&gt;</span> bun run dev
+<span class="g">  ready</span> on http://localhost:5179
+<span class="m">  hmr update /src/floor/DeckRail.tsx</span>`,
+  cargo:`<span class="p">PS F:\\Dev\\correlia&gt;</span> cargo test -p pipeline
+   Compiling pipeline v0.9.0
+test replay::pages_of_200 ... <span class="g">ok</span>
+test replay::stops_on_backpressure ... <span class="g">ok</span>
+<span class="m">test replay::resumes_after_restart ... running</span>`,
+  'pwsh-kaname':`<span class="p">PS F:\\Dev\\kaname&gt;</span> `,
+  'pwsh-myth':`<span class="m">Ended while asleep. Press Enter to start a new shell here.</span>`,
+  'wsl-myth':`<span class="m">Ended while asleep. Press Enter to start a new shell here.</span>`,
+  'pwsh-home':`<span class="p">PS C:\\Users\\you&gt;</span> `,
+};
+const termPane = id => `<div class="term">${TERM[id] || ''}</div>`;
+const DOCS = {
+  design:['design.md · stream-batching', "### Context\n\nEvery text delta calls `notifyListeners()` on the workbench controller, which rebuilds the sidebar, the strip and every tab body.\n\n### Decisions\n\n- One `SessionFeed` per session. Panes listen to their own feed.\n- A 48 ms batch on the desktop, driven by an injected clock.\n- Tool, permission and turn-end events flush the batch first.\n\n### Risks\n\n- Tests must not assert elapsed time (rule 1)."],
+  roadmap:['roadmap.md', "### Now: M2 - Daily-driver workbench\n\n1. `codex-app-server-session`\n2. `omp-rpc-transport`\n3. `omp-rpc-permissions-and-tools`\n4. `omp-rpc-history-and-children`\n5. `omp-rpc-qualification`"],
+  board:['board.md', "### Board view\n\nColumns keep their own scroll position."],
+  scratch:['scratch.md', "### Notes\n\n- Ask Mori for the Lattice contrast table.\n- Ultrawide: try two chats side by side."],
+};
+const docPane = id => `<div class="doc"><div class="md"><h1>${esc(DOCS[id][0])}</h1>${md(DOCS[id][1])}</div></div>`;
+
+/* ---------- surface: tab strip + panes ---------- */
+function kindIcon(k){ return k==='chat' ? 'chat' : k==='term' ? 'term' : k==='doc' ? 'doc' : k==='tasks' ? 'tasks' : 'doc'; }
+function tabStrip(co, extraBefore=''){
+  const s = SURF[co];
+  return `<div class="tabstrip">${extraBefore}${s.tabs.map(t => {
+    const st = t.status ? `<span class="st ${t.status==='Done'||t.status==='Saved'?'done':''}">${esc(t.status)}</span>` : '';
+    return `<div class="tab ${t.id===s.active?'on':''}" onclick="K.tab('${co}','${t.id}')" title="${esc(t.title)}">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span>${t.split?ic(t.split==='row'?'splitr':'splitd','s muted'):''}${st}<span class="x" onclick="event.stopPropagation();K.closeTab('${co}','${t.id}')">${ic('x','s')}</span></div>`;
+  }).join('')}<button class="add" title="New tab" onclick="K.newTab('${co}')">${ic('plus','s')}</button><span class="grow"></span></div>`;
+}
+function paneBody(p){ return p.k==='chat' ? chatPane(p.id) : p.k==='term' ? termPane(p.id) : p.k==='doc' ? docPane(p.id) : p.k==='tasks' ? tasksView(p.opts||{}) : ''; }
+function paneHead(p, t){
+  const label = p.k==='chat' ? `${t.runtime} · ${t.title}` : p.k==='term' ? (p.id==='tests' ? 'pwsh · tests' : 'pwsh') : 'Document';
+  return `<div class="pane-h">${ic(p.k==='chat'?'chat':p.k==='term'?'term':'doc','s')}<span>${esc(label)}</span><span class="grow"></span><button class="ibtn" title="Split right">${ic('splitr','s')}</button><button class="ibtn" title="Split down">${ic('splitd','s')}</button><button class="ibtn" title="Close pane">${ic('x','s')}</button></div>`;
+}
+function surfaceBody(co){
+  const s = SURF[co]; const t = s.tabs.find(x => x.id === s.active) || s.tabs[0];
+  if (!t) return `<div class="empty">No tabs. Press ${ic('plus','s')} to open a chat or a terminal.</div>`;
+  if (t.panes.length === 1) return `<div class="panes"><div class="pane focus">${paneBody(t.panes[0])}</div></div>`;
+  const [a, b] = t.panes;
+  const flexA = t.split === 'row' ? 'style="flex:1.5"' : 'style="flex:1.6"';
+  return `<div class="panes ${t.split==='col'?'col':''}"><div class="pane focus" ${flexA}>${paneHead(a,t)}${paneBody(a)}</div><div class="grip"></div><div class="pane">${paneHead(b,t)}${paneBody(b)}</div></div>`;
+}
+
+/* ---------- wake ---------- */
+function wakeView(co){
+  const s = SURF[co]; const c = CHECKOUTS[co];
+  const steps = [['Layout and 4 tabs','Restored from the saved layout'],['Chat "Board scroll bug"','History loaded from the local transcript'],['2 terminals','Ended during sleep. Each starts a new shell when you focus it'],['Git status and checks','Refreshed: 1 changed file, 1 failing check on #120']];
+  const n = K.state.wakeStep || 0;
+  return `<div class="tabstrip">${s.tabs.map(t => `<div class="tab ghost-tab">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span></div>`).join('')}</div>
+  <div class="wake"><div class="wake-card">
+    <div class="row" style="margin-bottom:8px">${ic('moon')}<span class="muted">Asleep for ${esc(c.asleep)}</span></div>
+    <h2>${n >= steps.length ? 'Mythspine is awake' : 'Waking mythspine'}</h2>
+    <div class="sec" style="margin-bottom:12px">Kumiko unloaded this project after 30 minutes out of view. Nothing was running, so nothing was lost. ${n >= steps.length ? '' : 'This takes a moment.'}</div>
+    ${steps.map((st,i) => `<div class="wstep">${i < n ? `<span class="ok">${ic('check')}</span>` : i === n ? '<span class="spin"></span>' : `<span class="dot"></span>`}<div><div style="color:var(--text-primary)">${st[0]}</div><div class="muted" style="font-size:12px">${st[1]}</div></div></div>`).join('')}
+    <div class="row" style="margin-top:14px"><button class="btn pri" ${n < steps.length ? 'disabled style="opacity:.5"' : ''} onclick="K.finishWake('${co}')">Open project</button><button class="btn quiet" onclick="K.keepAwake('${co}')">${ic('pin','s')} Keep awake</button><span class="grow"></span><span class="muted" style="font-size:11.5px">Settings › Projects › Sleep after 30 min</span></div>
+  </div></div>`;
+}
+
+/* ---------- right panel ---------- */
+const CHANGES = {
+  'kumiko-stream':[['A','packages/desktop/lib/chat/session_feed.dart',112,0],['M','packages/desktop/lib/chat/chat_pane.dart',23,41],['M','packages/desktop/lib/workbench/workbench_controller.dart',4,19],['A','packages/desktop/test/chat/session_feed_test.dart',96,0],['M','packages/desktop/lib/chat/markdown_blocks.dart',31,2],['M','openspec/changes/stream-batching/tasks.md',3,3],['M','packages/desktop/pubspec.yaml',1,0]],
+};
+function rightPanel(co, tab, opts={}){
+  const c = CHECKOUTS[co];
+  const tabs = [['changes','git','Changes'],['files','files','Files'],['sessions','hist','Sessions']];
+  let body = '';
+  if (!c.project && tab !== 'sessions') body = `<div class="empty">Personal has no repository. Files and changes appear when you open a project.</div>`;
+  else if (tab === 'changes'){
+    const list = CHANGES[co] || (c.st.dirty ? [['M','src/main.rs',12,3],['M','README.md',2,1],['A','tests/replay.rs',44,0]].slice(0, c.st.dirty) : []);
+    body = `<div class="card"><div class="row">${ic('branch','s')}<span class="mono" style="color:var(--text-primary)">${esc(c.branch)}</span><span class="grow"></span>${c.st.ahead?`<span class="chip">↑${c.st.ahead}</span>`:''}</div>
+      <div class="row" style="margin-top:6px;font-size:12px">${c.st.pr ? `${ic('pr','s')}<span>#${c.st.pr}</span>${checksChip(c.st.checks)}` : `<span class="muted">No pull request</span><span class="grow"></span><button class="btn sm">Open PR</button>`}</div></div>
+      <div class="sect" style="padding-left:2px">Changes <span class="badge dim">${list.length}</span></div>
+      ${list.length ? `<div class="flist">${list.map((f,i) => `<div class="frow ${i===1?'on':''}"><span class="fst ${f[0]==='A'?'ok':'warn'}">${f[0]}</span><span class="fn">${esc(f[1].split('/').pop())}</span><span class="muted mono" style="font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="grow">${esc(f[1].split('/').slice(-3,-1).join('/'))}</span><span class="grow"></span><span class="ok mono" style="font-size:10.5px">+${f[2]}</span><span class="err mono" style="font-size:10.5px">−${f[3]}</span></div>`).join('')}</div>
+      <div class="diff"><div class="h">@@ chat_pane.dart -48,9 +48,6 @@</div><div class="d">-    controller.addListener(_rebuild);</div><div class="a">+    feed.addListener(_onFeed);</div><div>     final entries = feed.entries;</div><div class="d">-    if (_nearBottom(80)) _jumpToEnd();</div><div class="a">+    if (_pinned) _keepPinned();</div></div>
+      <div class="commit"><textarea placeholder="Commit message"></textarea><div class="row" style="margin-top:6px"><button class="btn pri sm">Commit</button><button class="btn sm">Commit and push</button><span class="grow"></span><span class="muted" style="font-size:11px">Nothing runs until you press</span></div></div>` : `<div class="empty" style="padding:24px">Working tree clean</div>`}`;
+  } else if (tab === 'files'){
+    body = `<div class="tree">${['▾ packages','  ▾ desktop','    ▾ lib','      ▸ chat','      ▸ git','      ▸ workbench','      main.dart','    ▸ test','  ▸ domain','  ▸ host','  ▸ host_protocol','▸ openspec','▸ docs','AGENTS.md','mise.toml'].map(l => `<div style="padding-left:${6 + (l.length - l.trimStart().length)*5}px">${ic(l.trim().startsWith('▸')||l.trim().startsWith('▾')?'folder':'doc','s muted')}<span>${esc(l.trim().replace(/^[▸▾] /,''))}</span></div>`).join('')}</div>`;
+  } else {
+    const ss = c.project ? [['Batch streamed text','Claude Code','live','now'],['Git panel: change list','Codex','live','now'],['Review PR #51 fix','OMP','waiting','4m'],['OMP history restore','Claude Code','saved','2d'],['Composer keys','Codex','saved','5d']] : [['Mori · Home','Claude Code','saved','1h'],['Lattice tokens','Claude Code','saved','1d']];
+    body = ss.map(s => `<div class="srow">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]} · ${s[3]}</div></div><span class="chip ${s[2]==='live'?'acc':s[2]==='waiting'?'acc':''}">${s[2]}</span></div>`).join('') + `<div class="muted" style="font-size:11.5px;padding:8px 6px">Transcripts are saved on this PC only.</div>`;
+  }
+  return `<div class="rp">${opts.head||''}<div class="rp-tabs">${tabs.map(t => `<button class="${t[0]===tab?'on':''}" onclick="K.go({rp:'${t[0]}'})">${ic(t[1],'s')}${t[2]}</button>`).join('')}<span class="grow"></span><button class="ibtn" title="Hide panel" onclick="K.go({rpHidden:true})">${ic('panel','s')}</button></div><div class="rp-body">${body}</div></div>`;
+}
+function checksChip(c){ return c==='ok' ? `<span class="chip ok">${ic('check','s')} checks passed</span>` : c==='err' ? `<span class="chip err">1 failing</span>` : c==='run' ? `<span class="chip acc">checks running</span>` : `<span class="chip">no checks</span>`; }
+
+/* ---------- tasks view (issues and PRs, contextual) ---------- */
+function tasksView(o){
+  const T = K.state.tasks; const scope = T.all ? null : (CHECKOUTS[K.state.co].project || 'kumiko');
+  const pr = T.tab === 'prs';
+  let rows = (pr ? PRS : ISSUES).filter(r => !scope || r.p === scope);
+  if (T.who === 'mine') rows = rows.filter(r => pr ? r.by === 'KintsugiBot' : r.who !== '-');
+  const head = pr ? '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>Checks</th><th>Merge</th><th>Updated</th><th></th></tr>'
+                  : '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>State</th><th>Agent</th><th>Updated</th><th></th></tr>';
+  const body = rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
+    : `<tr><td class="num">${ic('issue','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx">${r.lab.map(l => `<span class="chip ghost">${esc(l)}</span>`).join('')}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td><span class="chip ${r.state==='In progress'?'acc':r.state==='Review'?'ok':''}">${r.state}</span></td><td class="muted">${esc(r.who)}</td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`).join('');
+  const segF = (k, v, l) => `<button class="${T[k]===v?'on':''}" onclick="K.tasks({${k}:'${v}'})">${l}</button>`;
+  return `<div class="tasks">
+    <div class="tasks-bar">${o.close?`<button class="ibtn" title="Back to the project (Esc)" onclick="${o.close}">${ic('x')}</button>`:''}
+      <div class="seg">${segF('tab','issues','Issues')}${segF('tab','prs','Pull requests')}</div>
+      <button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scope)} ${ic('chevd','s')}</button>
+      ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true})">Widen to all projects</button>`}
+      <span class="grow"></span><span class="muted" style="font-size:11.5px">GitHub · synced 1 min ago</span><button class="ibtn">${ic('refresh','s')}</button>
+    </div>
+    <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>
+      <button class="btn sm">${ic('filter','s')} Filters</button><div class="search">${ic('search','s')}<input value="is:${pr?'pr':'issue'} is:open${scope?' repo:'+scope:''}"></div></div>
+    <div class="tbl-wrap"><table class="tbl"><thead>${head}</thead><tbody>${body || `<tr><td colspan="7" class="empty">Nothing here for ${esc(scope)}.</td></tr>`}</tbody></table></div>
+    <div class="muted" style="font-size:11.5px;padding:8px 2px 12px">Start opens a new worktree and an agent chat for the item. Resume returns to the chat that is already working on it.</div>
+  </div>`;
+}
+function actBtn(r){
+  return r.act === 'Resume' ? `<button class="btn sm" onclick="K.resume('${r.co||''}','${r.p}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm" onclick="K.startTask('${r.p}','${esc(r.t).replace(/'/g,'')}')">Start ${ic('chev','s')}</button>`;
+}
+
+/* ---------- agents ---------- */
+function agentStateChip(a){ return a.state==='need' ? `<span class="chip acc">Needs you · ${a.needs.length}</span>` : a.state==='run' ? `<span class="chip acc"><span class="dot run" style="width:6px;height:6px"></span> Working</span>` : `<span class="chip">Idle</span>`; }
+function needBlock(a){ return a.needs.map((n,i) => `<div class="need"><div class="q">${esc(n.q)}</div><div class="row">${n.a.map((b,j) => `<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i})">${esc(b)}</button>`).join('')}<span class="grow"></span><span class="muted" style="font-size:11px">${a.since} ago</span></div></div>`).join(''); }
+function permRows(a){
+  const lv = v => `<span class="lvl"><span class="al ${v==='al'?'on':''}">Allow</span><span class="as ${v==='as'?'on':''}">Ask</span><span class="no ${v==='no'?'on':''}">Never</span></span>`;
+  return `<div class="perm-grid">${a.may.map(m => `<div class="pr"><span>${esc(m[0])}</span>${lv(m[1])}</div>`).join('')}</div>`;
+}
+function whoRows(a){ return `<div class="perm-grid">${a.who.map(w => `<div class="pr" style="grid-template-columns:1fr auto"><span>${esc(w[0])}</span><span class="muted" style="font-size:11.5px">${esc(w[1])}</span></div>`).join('')}</div>`; }
+function agentProfile(a, compact){
+  return `<div class="row" style="gap:12px;margin-bottom:12px;flex-wrap:wrap"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:20px">${a.name}</div><div class="muted">${a.role} · ${a.runtime}</div></div><span class="grow"></span>${agentStateChip(a)}</div>
+    ${a.needs.length ? `<div class="sect" style="padding-left:0">Needs you</div>${needBlock(a)}` : ''}
+    <div class="sect" style="padding-left:0">Working on</div><div class="card row">${a.state==='run'?'<span class="dot run"></span>':a.state==='need'?'<span class="dot ask"></span>':'<span class="dot"></span>'}<span>${esc(a.working)}</span><span class="grow"></span><span class="muted">${a.since}</span></div>
+    <div class="sect" style="padding-left:0">Wakes up when</div><div class="sec" style="font-size:12.5px">${a.wakes.map(w => `<div style="padding:2px 0">· ${esc(w)}</div>`).join('')}</div>
+    <div class="sect" style="padding-left:0">Who can ask it</div>${whoRows(a)}
+    <div class="sect" style="padding-left:0">What it may do</div>${permRows(a)}
+    <div class="sect" style="padding-left:0">Projects it can reach</div><div class="row" style="flex-wrap:wrap">${a.scope.map(p => `<span class="chip">${ic('folder','s')}${p}</span>`).join('')}</div>`;
+}
+function agentChat(a){
+  const c = a.id==='mori' ? chatStatic('mori-home') + `<div class="msg-u">Review #53 when Codex marks it ready.</div><div class="msg-a"><div class="who"><span class="mark sm">森</span> Mori</div><div class="md">${md("Done. The change list drops stale replies correctly. Two notes: the panel refreshes on every focus change, which is more often than it needs, and the empty state says \"No repo\" where the spec says \"Working tree clean\".")}</div></div>${needBlock(a)}`
+    : a.id==='kura' ? `<div class="msg-a"><div class="who"><span class="mark sm">蔵</span> Kura · scheduled run</div><div class="md">${md("Nightly audit, 27 Nov.\n\n- **kumiko**: clean.\n- **blackgrid**: clean.\n- **correlia**: 2 advisories, both in dev dependencies.")}</div></div>${toolCard('Run','mise run audit  (kaname)','run','2 of 5')}`
+    : `<div class="msg-a"><div class="who"><span class="mark sm">飛</span> Tobi</div><div class="md">${md("Three new issues since 09:00. One looks like a duplicate.")}</div></div>${needBlock(a)}`;
+  return `<div class="chat"><div class="chat-scroll"><div class="chat-col">${c}</div></div><div class="composer"><div class="composer-in"><textarea placeholder="Ask ${a.name}…"></textarea><div class="cbar"><span>${a.runtime}</span><span class="grow"></span><button class="btn pri sm">Send</button></div></div></div></div>`;
+}
+
+/* ---------- planning ---------- */
+function planView(pid, sec, opts={}){
+  const P = PLANS[pid]; if (!P) return '<div class="empty">No plan</div>';
+  const head = `<div class="plan-h"><div><div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.06em">${P.cross ? 'Plan across repositories' : 'Plan'}</div><h1>${esc(P.name)}</h1><div class="sub row">${P.repos.map(r => `<span class="chip">${ic('folder','s')}${r}</span>`).join('')}<span>${esc(P.cycle)}</span></div></div><span class="grow"></span>${opts.tabs||''}<button class="btn sm">${ic('plus','s')} New issue</button><button class="btn sm">${ic('plus','s')} New change</button></div>`;
+  let b = '';
+  const roadmap = `<div class="road" style="grid-template-columns:repeat(${Math.max(P.ms.length,3)},minmax(170px,1fr))">${P.ms.map(m => `<div class="ms ${m.st==='now'?'now':''}" onclick="K.go({psec:'milestone',pms:'${m.k}'})"><div class="row"><span class="k">${m.k}</span><span class="grow"></span><span class="chip ${m.st==='done'?'ok':m.st==='now'?'acc':''}">${m.when}</span></div><div class="n">${esc(m.n)}</div><div class="bar ${m.st==='done'?'ok':''}"><i style="width:${m.pct}%"></i></div></div>`).join('')}</div>`;
+  const changes = `<div class="clist">${P.changes.map((c,i) => { const pct = c.tasks[1] ? Math.round(c.tasks[0]/c.tasks[1]*100) : 0; return `<div class="crow"><span class="num">${i+1}</span><span class="cn">${esc(c.n)}</span><span class="chip ${c.st==='Archived'?'ok':c.st.startsWith('In')?'acc':''}">${c.st}</span><span class="row"><span class="bar" style="width:70px"><i style="width:${pct}%"></i></span><span class="muted mono" style="font-size:11px">${c.tasks[0]}/${c.tasks[1]} tasks</span></span><span class="muted">${esc(c.agent)}</span><span class="muted mono">${c.pr}</span></div>`; }).join('')}</div>`;
+  const pIssues = ISSUES.filter(i => P.repos.includes(i.p));
+  const cols = ['Backlog','Todo','In progress','Review','Done'];
+  const board = `<div class="board">${cols.map(c => { const items = pIssues.filter(i => i.state===c || (c==='Todo' && i.state==='Triage')); const done = c==='Done' ? [{n:50,p:P.repos[0],t:'OMP history restore and child activity',lab:['M2'],who:'Claude Code'},{n:49,p:P.repos[0],t:'Composer keys: Enter sends',lab:['M2'],who:'Codex'}] : []; return `<div class="bcol"><h4>${c}<span class="badge dim">${items.length+done.length}</span></h4>${items.concat(done).map(i => `<div class="bcard"><div>${esc(i.t)}</div><div class="meta"><span class="mono">${i.p}#${i.n}</span>${i.lab.slice(0,1).map(l=>`<span class="chip ghost">${l}</span>`).join('')}<span class="grow"></span>${i.who!=='-'?`<span>${esc(i.who)}</span>`:''}</div></div>`).join('') || '<div class="muted" style="padding:6px 4px;font-size:12px">Empty</div>'}</div>`; }).join('')}</div>`;
+  if (sec === 'overview'){
+    b = `<h2 class="h">${ic('flag')} Roadmap</h2>${roadmap}<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px"><div><h2 class="h">${ic('layers')} Changes in ${P.ms.find(m=>m.st==='now')?.k||''}</h2>${changes}</div><div><h2 class="h">${ic('cycle')} ${esc(P.cycle)}</h2><div class="card"><dl class="kv"><dt>Issues</dt><dd>${pIssues.length} open, 2 done</dd><dt>Agents on it</dt><dd>Claude Code, Codex</dd><dt>Needs you</dt><dd class="warn">1 permission, 1 review</dd><dt>Next milestone</dt><dd>${esc(P.ms.find(m=>m.st==='next')?.n || '-')}</dd></dl></div><h2 class="h">${ic('agents')} Activity</h2><div class="sec" style="font-size:12.5px;line-height:1.9">· Codex pushed 2 commits to #53 · 12m<br>· Claude Code ticked task 3 of stream-batching · 20m<br>· You archived omp-rpc-history-and-children · 1d</div></div></div>`;
+  } else if (sec === 'roadmap'){
+    b = roadmap + `<h2 class="h">${ic('layers')} Timeline</h2>` + timeline(P);
+  } else if (sec === 'milestone'){
+    const m = P.ms.find(x => x.k === K.state.pms) || P.ms.find(x=>x.st==='now');
+    b = `<div class="row" style="margin-bottom:12px"><button class="btn quiet sm" onclick="K.go({psec:'roadmap'})">${ic('chev','s')} Roadmap</button></div><div class="ms now" style="cursor:default;margin-bottom:18px"><div class="row"><span class="k">${m.k}</span><span class="n" style="margin:0 0 0 8px;font-size:15px">${esc(m.n)}</span><span class="grow"></span><span class="chip acc">${m.when}</span></div><div class="sec" style="margin:8px 0">Outcome: the author uses Kumiko on Windows as the main place for agent work, source control, light editing and review.</div><div class="bar"><i style="width:${m.pct}%"></i></div></div><h2 class="h">Exit criteria</h2><div class="clist">${['Codex and OMP stream replies, show tool activity, handle permissions and Stop','The Git panel follows the selected project','Files open in the lightweight editor; Save is explicit','Quick-open and review target the right checkout','Personal agents respect their permissions'].map((e,i) => `<div class="crow" style="grid-template-columns:28px 1fr 120px"><span>${i<1?`<span class="ok">${ic('check','s')}</span>`:'<span class="dot"></span>'}</span><span>${e}</span><span class="chip ${i<1?'ok':''}">${i<1?'Passed':'Open'}</span></div>`).join('')}</div><h2 class="h">Changes</h2>${changes}`;
+  } else if (sec === 'changes'){ b = changes; }
+  else if (sec === 'cycle'){ b = board; }
+  else if (sec === 'issues'){ b = `<div class="clist">${pIssues.map(i => `<div class="crow" style="grid-template-columns:70px 1fr 110px 120px 80px"><span class="num">#${i.n}</span><span>${esc(i.t)}</span><span class="chip ${i.state==='In progress'?'acc':''}">${i.state}</span><span class="muted">${esc(i.who)}</span><span class="muted">${i.up}</span></div>`).join('')}</div>`; }
+  else if (sec === 'tasks'){ return tasksView({}); }
+  return `<div class="plan">${head}${b}</div>`;
+}
+function timeline(P){
+  const weeks = ['Nov 3','Nov 10','Nov 17','Nov 24','Dec 1','Dec 8','Dec 15','Dec 22','Dec 29','Jan 5','Jan 12','Jan 19'];
+  const bars = P.changes.slice(-7).map((c,i) => ({c, s:Math.min(i+2,9), w: c.st==='Archived'?2:c.st.startsWith('In')?3:2}));
+  return `<div class="card" style="padding:0;overflow:auto"><div style="display:grid;grid-template-columns:260px repeat(${weeks.length},minmax(60px,1fr));min-width:960px">
+    <div style="padding:8px 12px;border-bottom:1px solid var(--border-subtle)" class="muted">Change</div>${weeks.map((w,i) => `<div class="muted" style="padding:8px 6px;border-bottom:1px solid var(--border-subtle);border-left:1px solid var(--border-subtle);font-size:11px;${i===3?'color:var(--accent)':''}">${w}</div>`).join('')}
+    ${bars.map(b => `<div class="mono" style="padding:7px 12px;font-size:11.5px;border-bottom:1px solid var(--border-subtle);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.c.n)}</div><div style="grid-column:span ${weeks.length};position:relative;border-bottom:1px solid var(--border-subtle)"><div style="position:absolute;top:6px;bottom:6px;left:${b.s/weeks.length*100}%;width:${b.w/weeks.length*100}%;border-radius:4px;background:${b.c.st==='Archived'?'var(--ok-soft)':b.c.st.startsWith('In')?'var(--accent-soft)':'var(--surface-selected)'};border:1px solid ${b.c.st.startsWith('In')?'var(--accent)':'var(--border-strong)'}"></div></div>`).join('')}
+  </div></div>`;
+}
+
+/* ---------- controller ---------- */
+const K = {
+  state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
+         tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
+  render:null,
+  go(p){ Object.assign(this.state, p); this.paint(); },
+  paint(){ const keepT = STREAM.timer; document.getElementById('app').innerHTML = this.render(this.state); streamMount(); },
+  tab(co, id){ SURF[co].active = id; this.go({co, view:'surface'}); },
+  closeTab(co, id){ const s = SURF[co]; s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id; this.paint(); },
+  newTab(co){ const s = SURF[co]; const id = 'n' + Date.now(); s.tabs.push({id, title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-kaname'}]}); s.active = id; this.paint(); },
+  perm(id, v){ PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; SURF.kumiko.tabs[0].status = 'Running'; } this.paint(); },
+  answer(aid, i){ const a = agent(aid); a.needs.splice(i,1); if (!a.needs.length){ a.state = aid==='mori' ? 'run' : 'idle'; a.working = aid==='mori' ? 'Posting the review of #53' : 'Idle until the next issue'; } this.paint(); },
+  tasks(p){ Object.assign(this.state.tasks, p); this.paint(); },
+  select(co){
+    const c = CHECKOUTS[co];
+    if (c.asleep){ this.state.wakeStep = 0; this.go({co, view:'wake', mode:'projects'}); this.wakeRun(co); return; }
+    this.go({co, view:'surface', mode:'projects'});
+  },
+  wakeRun(co){ const t = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
+  finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; SURF[co].tabs[0].status = 'Saved'; this.go({view:'surface'}); },
+  keepAwake(co){ CHECKOUTS[co].pinned = true; this.note('<b>Kept awake.</b> Mythspine will not sleep again until you unpin it.'); },
+  resume(co, p){ const target = co || PROJECTS.find(x => x.id === p).checkouts[0]; this.select(target); },
+  startTask(p, title){
+    const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
+    if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
+    const id = 'n' + Date.now(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
+    this.go({co, view:'surface', mode:'projects'});
+    this.note(`<b>Started.</b> A new chat tab opened in ${esc(p)}. In the product, Start also offers a fresh worktree.`);
+  },
+  note(html){ let n = document.getElementById('note'); if (!n){ n = document.createElement('div'); n.id='note'; n.className='note'; document.body.appendChild(n); } n.innerHTML = `<button class="close" onclick="this.parentNode.remove()">${ic('x','s')}</button>${html}`; clearTimeout(this._nt); this._nt = setTimeout(() => n.remove(), 5200); },
+};
+K.init = function(){
+  const h = new URLSearchParams(location.hash.slice(1));
+  for (const [k,v] of h) if (k !== 'co') this.state[k] = v === 'null' ? null : v === 'true' ? true : v;
+  if (h.get('tab')) this.state.tasks.tab = h.get('tab');
+  if (h.get('all')) this.state.tasks.all = true;
+  if (h.get('co')) { this.state.co = h.get('co'); if (CHECKOUTS[this.state.co].asleep && this.state.mode === 'projects'){ this.state.view = 'wake'; this.paint(); this.wakeRun(this.state.co); return; } }
+  if (h.get('scroll')) { this.paint(); setTimeout(() => { const sc = document.getElementById('stream-scroll'); STREAM.pinned = false; sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); }, 400); return; }
+  this.paint();
+};
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && K.state.view === 'tasks'){ K.go({view:'surface'}); } });

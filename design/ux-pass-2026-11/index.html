@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kumiko UX pass: Projects, Agents, Planning</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Shippori+Mincho:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* ===== Lattice theme: semantic tokens =====
+   Token names follow reports/2026-11-26-kumiko-lattice-design.md.
+   A dot in a token name becomes a dash here: surface.base -> --surface-base.
+   Components below read only these properties. A theme is a new :root block. */
+:root{
+  color-scheme:dark;
+  --surface-base:#16130F;
+  --surface-sunken:#13100C;
+  --surface-raised:#1D1914;
+  --surface-selected:#2A231B;
+  --surface-attention:#221B12;
+  --surface-terminal:#0F0D0A;
+  --border-subtle:#2E2820;
+  --border-strong:#3A3228;
+  --text-primary:#EDE6DA;
+  --text-secondary:#CFC6B8;
+  --text-muted:#A89F90;
+  --accent:#E2B26C;
+  --accent-on:#1A140C;
+  --status-ok:#7FCB8A;
+  --status-error:#E8907A;
+  --status-warn:#E2B26C;
+  --ornament-opacity:7%;
+  --ornament-color:color-mix(in srgb,var(--accent) var(--ornament-opacity),transparent);
+  --ornament-pattern:repeating-linear-gradient(45deg,var(--ornament-color) 0 1px,transparent 1px 11px),repeating-linear-gradient(-45deg,var(--ornament-color) 0 1px,transparent 1px 11px);
+  --font-display:"Shippori Mincho",serif;
+  --font-body:"Inter",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,monospace;
+  --radius-sm:6px;--radius-md:10px;--radius-lg:14px;
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-7:32px;
+  /* Derived roles. They are computed from the tokens above, so a theme never sets them. */
+  --accent-soft:color-mix(in srgb,var(--accent) 14%,transparent);
+  --ok-soft:color-mix(in srgb,var(--status-ok) 14%,transparent);
+  --error-soft:color-mix(in srgb,var(--status-error) 14%,transparent);
+  --hover:color-mix(in srgb,var(--surface-selected) 60%,transparent);
+  /* Layout sizes, adjusted for wide screens below */
+  --pane-left:272px;--pane-right:340px;--read-max:860px;
+}
+@media (min-width:2200px){:root{--pane-left:300px;--pane-right:400px;--read-max:980px}}
+@media (max-width:1366px){:root{--pane-left:240px;--pane-right:292px}}
+
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--surface-base);color:var(--text-primary);font:13px/1.45 var(--font-body);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:var(--radius-sm)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+svg.i{width:15px;height:15px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+svg.i.s{width:13px;height:13px}
+.mono{font-family:var(--font-mono);font-size:12px}
+.muted{color:var(--text-muted)}.sec{color:var(--text-secondary)}
+.ok{color:var(--status-ok)}.err{color:var(--status-error)}.warn{color:var(--status-warn)}
+.display{font-family:var(--font-display);font-weight:700;letter-spacing:.01em}
+.lattice{background-image:var(--ornament-pattern)}
+.grow{flex:1}
+.row{display:flex;align-items:center;gap:var(--space-2)}
+.sample-tag{color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);border-radius:999px;padding:0 8px;line-height:16px}
+
+/* ===== small parts ===== */
+.chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:var(--radius-sm);background:var(--surface-raised);border:1px solid var(--border-subtle);color:var(--text-secondary);font-size:11px;white-space:nowrap}
+.chip.acc{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+.chip.ok{background:var(--ok-soft);border-color:transparent;color:var(--status-ok)}
+.chip.err{background:var(--error-soft);border-color:transparent;color:var(--status-error)}
+.chip.ghost{background:none}
+.badge{min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:var(--accent);color:var(--accent-on);font-size:10.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.badge.dim{background:var(--surface-selected);color:var(--text-secondary)}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--text-muted)}
+.dot.run{background:var(--status-warn);box-shadow:0 0 0 3px var(--accent-soft);animation:pulse 1.6s ease-in-out infinite}
+.dot.ok{background:var(--status-ok)}.dot.err{background:var(--status-error)}.dot.ask{background:var(--accent)}
+.dot.sleep{background:transparent;border:1.5px solid var(--text-muted)}
+@keyframes pulse{50%{box-shadow:0 0 0 5px transparent}}
+@media (prefers-reduced-motion:reduce){.dot.run{animation:none}}
+.btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:var(--radius-sm);background:var(--surface-raised);border:1px solid var(--border-strong);color:var(--text-primary);font-weight:500;font-size:12.5px;white-space:nowrap}
+.btn:hover{background:var(--surface-selected)}
+.btn.pri{background:var(--accent);color:var(--accent-on);border-color:var(--accent)}
+.btn.pri:hover{filter:brightness(1.07)}
+.btn.sm{height:24px;padding:0 9px;font-size:12px}
+.btn.quiet{background:none;border-color:transparent;color:var(--text-secondary)}
+.btn.quiet:hover{background:var(--hover)}
+.btn.danger{color:var(--status-error)}
+.ibtn{width:26px;height:26px;border-radius:var(--radius-sm);display:inline-flex;align-items:center;justify-content:center;color:var(--text-muted)}
+.ibtn:hover{background:var(--hover);color:var(--text-primary)}
+.btn.pri kbd{color:var(--accent-on);border-color:currentColor;opacity:.7}
+kbd{font:11px var(--font-mono);color:var(--text-muted);border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:4px;padding:0 4px}
+.mark{width:28px;height:28px;border-radius:var(--radius-sm);display:inline-flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;font-size:15px;color:var(--accent);background-color:var(--surface-attention);background-image:var(--ornament-pattern);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);flex:none;position:relative}
+.mark.sm{width:22px;height:22px;font-size:12px}
+.mark.lg{width:44px;height:44px;font-size:22px;border-radius:var(--radius-md)}
+.mark .nd{position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--accent);border:2px solid var(--surface-base)}
+.seg{display:inline-flex;background:var(--surface-sunken);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:2px;gap:2px}
+.seg button{height:24px;padding:0 12px;border-radius:8px;color:var(--text-muted);font-weight:500;display:inline-flex;align-items:center;gap:6px;font-size:12.5px}
+.seg button:hover{color:var(--text-primary)}
+.seg button.on{background:var(--surface-selected);color:var(--text-primary);box-shadow:inset 0 -2px 0 var(--accent)}
+.sect{display:flex;align-items:center;gap:6px;padding:12px 12px 4px;color:var(--text-muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.empty{padding:40px;text-align:center;color:var(--text-muted)}
+
+/* ===== tab strip and panes ===== */
+.tabstrip{display:flex;align-items:stretch;height:36px;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle);padding-left:4px;overflow-x:auto;overflow-y:hidden;flex:none}
+.tab{display:flex;align-items:center;gap:7px;padding:0 10px 0 12px;max-width:240px;color:var(--text-muted);border-right:1px solid var(--border-subtle);white-space:nowrap;position:relative;font-size:12.5px}
+.tab:hover{color:var(--text-primary);background:var(--hover)}
+.tab.on{background:var(--surface-base);color:var(--text-primary)}
+.tab.on::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--accent)}
+.tab .t{overflow:hidden;text-overflow:ellipsis}
+.tab .x{opacity:0;width:18px;height:18px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center}
+.tab:hover .x,.tab.on .x{opacity:.7}.tab .x:hover{background:var(--surface-selected);opacity:1}
+.tab .st{font-size:10.5px;padding:0 6px;height:17px;border-radius:999px;display:inline-flex;align-items:center;background:var(--accent-soft);color:var(--accent)}
+.tab .st.done{background:var(--ok-soft);color:var(--status-ok)}
+.tabstrip .add{padding:0 10px;color:var(--text-muted);display:flex;align-items:center}
+.tabstrip .add:hover{color:var(--text-primary)}
+.panes{flex:1;display:flex;min-height:0}
+.panes.col{flex-direction:column}
+.pane{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0;position:relative}
+.pane-h{height:28px;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:1px solid var(--border-subtle);color:var(--text-muted);font-size:11.5px;flex:none;background:var(--surface-base)}
+.pane.focus .pane-h{color:var(--text-primary)}
+.pane.focus .pane-h::after{content:"";position:absolute;left:0;top:0;width:2px;height:28px;background:var(--accent)}
+.grip{flex:none;background:var(--border-subtle);position:relative}
+.panes:not(.col)>.grip{width:1px;cursor:col-resize}
+.panes.col>.grip{height:1px;cursor:row-resize}
+.grip::after{content:"";position:absolute;inset:-3px}
+.grip:hover{background:var(--accent)}
+
+/* ===== chat ===== */
+.chat{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+.chat-scroll{flex:1;overflow-y:auto;padding:var(--space-6) var(--space-6) var(--space-4)}
+.chat-col{max-width:var(--read-max);margin:0 auto;display:flex;flex-direction:column;gap:var(--space-4)}
+.msg-u{align-self:flex-end;max-width:78%;background:var(--surface-selected);border-radius:var(--radius-lg) var(--radius-lg) 4px var(--radius-lg);padding:10px 14px;color:var(--text-primary);font-size:13.5px;line-height:1.55}
+.msg-a{font-size:13.5px;line-height:1.62;color:var(--text-primary)}
+.msg-a .who{display:flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--text-muted);font-size:11.5px}
+.md p{margin:0 0 10px}.md h3{font-family:var(--font-display);font-size:16px;margin:14px 0 6px;font-weight:700}
+.md ul,.md ol{margin:0 0 10px;padding-left:22px}.md li{margin:2px 0}
+.md code{font:12px var(--font-mono);background:var(--surface-raised);border:1px solid var(--border-subtle);padding:0 4px;border-radius:4px}
+.md strong{font-weight:600;color:var(--text-primary)}
+.md a,.lnk{color:var(--accent);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+pre.code{position:relative;margin:0 0 12px;background:var(--surface-terminal);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:24px 14px 12px;font:12px/1.55 var(--font-mono);color:var(--text-secondary);overflow-x:auto}
+pre.code .lang{position:absolute;top:5px;left:12px;font-size:10.5px;color:var(--text-muted);text-transform:lowercase}
+.caret{display:inline-block;width:7px;height:15px;background:var(--accent);vertical-align:-2px;margin-left:1px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.tool{border:1px solid var(--border-subtle);background:var(--surface-raised);border-radius:var(--radius-md);font-size:12.5px;overflow:hidden}
+.tool-h{display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer}
+.tool-h:hover{background:var(--hover)}
+.tool-h .nm{font-weight:600;margin-right:2px;flex:none}.tool-h>span:first-child,.perm.done>svg,.perm.done .sec{flex:none}.tool-h>.muted,.tool-h .prog{flex:none;white-space:nowrap}.tool-h .arg{flex:0 1 auto;font:12px var(--font-mono);color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool-b{border-top:1px solid var(--border-subtle);background:var(--surface-terminal);padding:8px 12px;font:11.5px/1.6 var(--font-mono);color:var(--text-secondary);max-height:180px;overflow:auto;white-space:pre}
+.tool.collapsed .tool-b{display:none}
+.tool .spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--accent-soft);border-top-color:var(--accent);animation:spin .9s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.prog{height:3px;background:var(--surface-selected);border-radius:3px;overflow:hidden;width:90px}.prog i{display:block;height:100%;background:var(--accent)}
+.perm{border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);background-color:var(--surface-attention);background-image:var(--ornament-pattern);border-radius:var(--radius-lg);padding:14px 16px}
+.perm .ph{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:6px}
+.perm .pd{font:12px var(--font-mono);color:var(--text-secondary);background:var(--surface-terminal);border-radius:var(--radius-sm);padding:8px 10px;margin:8px 0 12px;border:1px solid var(--border-subtle)}
+.perm .pa{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.perm.done .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}.perm.done .chip{flex:none}.perm.done{background-image:none;background:var(--surface-raised);border-color:var(--border-subtle);padding:8px 12px}
+.jump{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);display:none;align-items:center;gap:8px;height:30px;padding:0 14px;border-radius:999px;background:var(--surface-selected);border:1px solid var(--border-strong);box-shadow:0 6px 18px rgba(0,0,0,.45);color:var(--text-primary);font-weight:500;z-index:4}
+.jump.show{display:inline-flex}
+.jump .n{color:var(--accent)}
+.composer{flex:none;padding:0 var(--space-6) var(--space-4)}
+.composer-in{max-width:var(--read-max);margin:0 auto;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-lg);padding:10px 12px 8px}
+.composer-in textarea{width:100%;resize:none;border:0;background:none;outline:none;height:38px;color:var(--text-primary)}
+.composer-in .cbar>*{white-space:nowrap;flex:none}.composer-in .cbar{flex-wrap:wrap;row-gap:4px;display:flex;align-items:center;gap:8px;color:var(--text-muted);font-size:11.5px}
+.turnline{display:flex;align-items:center;gap:8px;color:var(--text-muted);font-size:11.5px}
+.turnline::after{content:"";flex:1;height:1px;background:var(--border-subtle)}
+
+/* ===== terminal and doc ===== */
+.term{flex:1;background:var(--surface-terminal);padding:10px 14px;font:12px/1.6 var(--font-mono);color:var(--text-secondary);overflow:auto;white-space:pre}
+.term .p{color:var(--accent)}.term .g{color:var(--status-ok)}.term .r{color:var(--status-error)}.term .m{color:var(--text-muted)}
+.doc{flex:1;overflow:auto;padding:var(--space-7) var(--space-6)}
+.doc .md{max-width:760px;margin:0 auto;font-size:14px;line-height:1.7}
+.doc h1{font-family:var(--font-display);font-size:28px;margin:0 0 6px}
+
+/* ===== right panel ===== */
+.rp{display:flex;flex-direction:column;min-height:0;background:var(--surface-base)}
+.rp-tabs{display:flex;gap:2px;padding:6px 8px;border-bottom:1px solid var(--border-subtle);flex:none}
+.rp-tabs button{height:26px;padding:0 10px;border-radius:var(--radius-sm);color:var(--text-muted);font-weight:500;display:inline-flex;gap:6px;align-items:center}
+.rp-tabs button.on{background:var(--surface-selected);color:var(--text-primary)}
+.rp-body{flex:1;overflow:auto;padding:10px}
+.card{background:var(--surface-raised);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:10px 12px}
+.flist{margin:6px -4px}
+.frow{display:flex;align-items:center;gap:8px;padding:4px;border-radius:var(--radius-sm);font-size:12px;cursor:pointer}
+.frow:hover{background:var(--hover)}.frow.on{background:var(--surface-selected)}
+.frow .fn{font-family:var(--font-mono);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fst{width:14px;font:600 11px var(--font-mono);text-align:center}
+.diff{font:11.5px/1.6 var(--font-mono);background:var(--surface-terminal);border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow:hidden;margin:8px 0}
+.diff div{padding:0 8px;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.diff .a{background:var(--ok-soft);color:var(--status-ok)}.diff .d{background:var(--error-soft);color:var(--status-error)}.diff .h{color:var(--text-muted);background:var(--surface-raised)}
+.commit .row{flex-wrap:wrap}.commit textarea{width:100%;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:8px;height:56px;resize:none;color:var(--text-primary)}
+.tree div{padding:3px 6px;border-radius:var(--radius-sm);font-size:12px;display:flex;gap:6px;align-items:center;cursor:pointer}.tree div:hover{background:var(--hover)}
+.srow{display:flex;gap:10px;padding:8px 6px;border-radius:var(--radius-sm);cursor:pointer;align-items:flex-start}.srow:hover{background:var(--hover)}
+
+/* ===== tasks table ===== */
+.tasks{flex:1;display:flex;flex-direction:column;min-height:0;padding:var(--space-4) var(--space-5) 0}
+.tasks-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.search{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;background:var(--surface-sunken);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);color:var(--text-muted);flex:1;min-width:200px}
+.search input{background:none;border:0;outline:none;flex:1;color:var(--text-primary)}
+.tbl-wrap{flex:1;overflow:auto;border:1px solid var(--border-subtle);border-radius:var(--radius-md)}
+table.tbl{border-collapse:collapse;width:100%;font-size:12.5px}
+.tbl th{position:sticky;top:0;background:var(--surface-sunken);text-align:left;font-size:10.5px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;padding:8px 10px;border-bottom:1px solid var(--border-subtle);white-space:nowrap}
+.tbl td{padding:7px 10px;border-bottom:1px solid var(--border-subtle);vertical-align:middle;white-space:nowrap}
+.tbl tr:hover td{background:var(--hover)}
+.tbl .ttl{font-weight:500;color:var(--text-primary);white-space:normal}
+.tbl .ctx{display:flex;gap:6px;align-items:center;color:var(--text-muted);font-size:11.5px;margin-top:2px}
+.num{font:12px var(--font-mono);color:var(--text-muted)}
+
+/* ===== planning ===== */
+.plan{flex:1;overflow:auto;padding:var(--space-6) var(--space-7)}
+.plan-h{display:flex;align-items:flex-end;gap:16px;margin-bottom:var(--space-5);flex-wrap:wrap}
+.plan-h h1{font-family:var(--font-display);font-size:26px;margin:0;line-height:1.1}
+.plan-h .sub{color:var(--text-muted);margin-top:4px}
+.road{display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:10px;margin-bottom:var(--space-6)}
+.ms{border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:12px;background:var(--surface-raised);cursor:pointer;position:relative}
+.ms:hover{border-color:var(--border-strong)}
+.ms.now{border-color:color-mix(in srgb,var(--accent) 50%,transparent);background-color:var(--surface-attention);background-image:var(--ornament-pattern)}
+.ms .k{font-family:var(--font-display);font-size:18px;font-weight:700}
+.ms .n{font-weight:600;margin:2px 0 8px;font-size:12.5px}
+.bar{height:4px;background:var(--surface-selected);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}.bar.ok i{background:var(--status-ok)}
+.clist{border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow:hidden}
+.crow{display:grid;grid-template-columns:28px minmax(220px,1.4fr) 110px 150px minmax(150px,1fr) 90px;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border-subtle);font-size:12.5px}
+.crow:last-child{border-bottom:0}.crow:hover{background:var(--hover)}
+.crow .cn{font-family:var(--font-mono);font-size:12px}
+.board{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:12px;align-items:start}
+.bcol{background:var(--surface-sunken);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:8px}
+.bcol h4{margin:2px 4px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);display:flex;gap:6px;align-items:center}
+.bcard{background:var(--surface-raised);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:8px 10px;margin-bottom:6px;font-size:12.5px;cursor:grab}
+.bcard:hover{border-color:var(--border-strong)}
+.bcard .meta{display:flex;gap:6px;align-items:center;margin-top:6px;color:var(--text-muted);font-size:11px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:12.5px}.kv dt{color:var(--text-muted)}.kv dd{margin:0}
+h2.h{font-family:var(--font-display);font-size:17px;margin:var(--space-6) 0 var(--space-3);display:flex;align-items:center;gap:10px}
+
+/* ===== agents ===== */
+.acard{background:var(--surface-raised);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);padding:14px 16px;cursor:pointer}
+.acard:hover{border-color:var(--border-strong)}
+.acard.on{border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.need{background:var(--surface-attention);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);border-radius:var(--radius-md);padding:10px 12px;margin-top:8px}
+.need .row{flex-wrap:wrap}.need .btn{flex:none}.need .q{font-weight:500;margin-bottom:8px}
+.perm-grid{border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow:hidden;font-size:12.5px}
+.perm-grid .pr{display:grid;grid-template-columns:1fr 128px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--border-subtle);gap:10px}
+.perm-grid .pr:last-child{border-bottom:0}
+.lvl{display:inline-flex;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);overflow:hidden;font-size:11px}
+.lvl span{padding:2px 7px;color:var(--text-muted);cursor:pointer}
+.lvl span.on.al{background:var(--ok-soft);color:var(--status-ok)}.lvl span.on.as{background:var(--accent-soft);color:var(--accent)}.lvl span.on.no{background:var(--error-soft);color:var(--status-error)}
+
+/* ===== wake ===== */
+.wake{flex:1;display:flex;align-items:center;justify-content:center;background-color:var(--surface-base);background-image:var(--ornament-pattern);padding:24px}
+.wake-card{width:min(560px,100%);background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-lg);padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.wake-card h2{font-family:var(--font-display);margin:0 0 4px;font-size:22px}
+.wstep{display:flex;gap:10px;align-items:center;padding:6px 0;color:var(--text-secondary)}
+.ghost-tab{opacity:.45;font-style:italic}
+
+/* ===== overlay / drawer ===== */
+.scrim{position:absolute;inset:0;background:rgba(10,8,6,.55);z-index:20}
+.drawer{position:absolute;top:0;bottom:0;width:min(560px,46vw);background:var(--surface-base);border:1px solid var(--border-strong);z-index:21;display:flex;flex-direction:column;box-shadow:0 0 40px rgba(0,0,0,.5)}
+.menu{position:absolute;z-index:30;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-md);padding:4px;min-width:220px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.menu button{display:flex;width:100%;gap:8px;align-items:center;padding:6px 8px;border-radius:var(--radius-sm);text-align:left}
+.menu button:hover{background:var(--hover)}
+.menu button[disabled]{color:var(--text-muted);cursor:default}.menu button[disabled]:hover{background:none}
+.statusbar{height:24px;display:flex;align-items:center;gap:14px;padding:0 10px;border-top:1px solid var(--border-subtle);background:var(--surface-sunken);color:var(--text-muted);font-size:11px;flex:none;white-space:nowrap;overflow:hidden}
+.statusbar span{display:inline-flex;gap:5px;align-items:center}
+.note{position:fixed;right:14px;bottom:34px;z-index:60;max-width:330px;background:var(--surface-attention);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);border-radius:var(--radius-md);padding:10px 12px;font-size:12px;color:var(--text-secondary);box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.note b{color:var(--accent);font-weight:600}
+.note .close{float:right;color:var(--text-muted);margin-left:8px}
+
+/* ===== comparison page ===== */
+body{overflow:auto;font-size:15px;line-height:1.6}
+.wrap{max-width:1500px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+header.top{background-color:var(--surface-sunken);background-image:var(--ornament-pattern);border-bottom:1px solid var(--border-subtle);padding:40px 0 32px}
+h1{font-family:var(--font-display);font-size:clamp(30px,3.4vw,44px);line-height:1.1;margin:0 0 12px}
+h2{font-family:var(--font-display);font-size:24px;margin:0 0 10px}
+h3{font-size:16px;margin:18px 0 6px}
+p{max-width:78ch;margin:0 0 12px;color:var(--text-secondary)}
+.lede{font-size:17px;color:var(--text-primary)}
+.meta{color:var(--text-muted);font-size:13px}
+nav.jump{position:sticky;top:0;z-index:5;background:var(--surface-base);border-bottom:1px solid var(--border-subtle)}
+nav.jump .wrap{display:flex;gap:6px;overflow-x:auto;padding-top:10px;padding-bottom:10px}
+nav.jump a{flex:none;color:var(--text-secondary);text-decoration:none;font-size:13px;padding:5px 11px;border:1px solid var(--border-subtle);border-radius:999px}
+nav.jump a:hover{border-color:var(--accent);color:var(--text-primary)}
+section{padding:36px 0;border-bottom:1px solid var(--border-subtle)}
+.dirs{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin-top:18px}
+.dir{background:var(--surface-raised);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);overflow:hidden;display:flex;flex-direction:column}
+.dir.rec{border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.thumb{position:relative;height:260px;overflow:hidden;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle)}
+.thumb iframe{position:absolute;left:0;top:0;width:1440px;height:900px;border:0;transform:scale(.3);transform-origin:0 0;pointer-events:none}
+.thumb a{position:absolute;inset:0}
+.dir .body{padding:16px 18px 18px}
+.dir .k{font-family:var(--font-display);font-size:22px;font-weight:700}
+.dir ul{margin:8px 0 12px;padding-left:20px;color:var(--text-secondary)}
+.dir li{margin:3px 0}
+.dir .links{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.dir .links a{font-size:12.5px;color:var(--accent);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.tw{overflow-x:auto;margin-top:14px;border:1px solid var(--border-subtle);border-radius:var(--radius-md)}
+table.cmp{border-collapse:collapse;width:100%;font-size:14px;min-width:980px}
+.cmp th,.cmp td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--border-subtle)}
+.cmp thead th{background:var(--surface-sunken);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted)}
+.cmp td:first-child{font-weight:600;width:13%;color:var(--text-primary)}
+.cmp td{color:var(--text-secondary);width:21%}
+.cmp td.rec{background:var(--surface-attention);color:var(--text-primary);width:24%}
+.cmp td.rec b{color:var(--accent);font-weight:600}
+.cmp a{color:var(--accent)}
+.qs{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:12px}
+.qs li{border-left:3px solid var(--accent);background:var(--surface-raised);border-radius:0 var(--radius-md) var(--radius-md) 0;padding:12px 16px}
+.qs li b{display:block;color:var(--text-primary);font-size:15px;margin-bottom:4px}
+.qs li span{color:var(--text-secondary)}
+.qs li.big{border-left-width:5px;background-color:var(--surface-attention)}
+.recbox{background-color:var(--surface-attention);background-image:var(--ornament-pattern);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:var(--radius-lg);padding:20px 24px;margin-top:20px}
+.recbox p{color:var(--text-primary)}
+.recbox ol{margin:6px 0 0;padding-left:22px;color:var(--text-secondary)}
+.recbox li{margin:4px 0}
+code{font:13px var(--font-mono);background:var(--surface-raised);border:1px solid var(--border-subtle);border-radius:4px;padding:0 4px}
+.deeplinks{columns:3 300px;font-size:13.5px;margin-top:10px}
+.deeplinks a{display:block;color:var(--accent);text-decoration:none;padding:2px 0;break-inside:avoid}
+footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="row" style="margin-bottom:14px"><span class="mark">組</span><span class="meta">Kumiko design pass · 27 Nov 2026 · Lattice theme</span></div>
+  <h1>Projects, Agents and Planning: three whole-app directions</h1>
+  <p class="lede">Each mockup is the whole window and you can click through it. All three follow the owner's decisions of 26 and 27 November. Every project and worktree gets its own surface. Workspaces become projects. Hidden projects go to sleep. Projects, Agents and Planning sit behind one mode switch. Tasks and Agents have quick links at the top of the left pane.</p>
+  <p>The directions differ in four structural choices: where the mode switch sits, how the Tasks and Agents quick links relate to the Agents mode, how Planning takes over the left pane, and where each project shows its status. Colours, fonts and spacing are the same Lattice tokens in all three, written as CSS custom properties such as <code>--surface-raised</code> for <code>surface.raised</code>.</p>
+  <p class="meta">All projects, agents, issues, PRs and numbers in the mockups are sample data. Project names match the owner's own repos so the lists look familiar.</p>
+</div></header>
+<nav class="jump"><div class="wrap"><a href="#directions">Directions</a><a href="#rec">Recommendation</a><a href="#modes">Mode switch</a><a href="#quick">Quick links</a><a href="#tasks">Tasks</a><a href="#surface">Project surface</a><a href="#status">Project status</a><a href="#sleep">Sleep</a><a href="#agents">Agents mode</a><a href="#planning">Planning</a><a href="#chat">Chat streaming</a><a href="#questions">Open questions</a><a href="#links">Deep links</a></div></nav>
+
+<section id="directions"><div class="wrap">
+  <h2>The three directions</h2>
+  <p>Open one in a full browser window. Each works from 1280 to 3440 px wide. Narrow screens make the side panes smaller, and wide screens give the chat column more room.</p>
+  <div class="dirs">
+    <div class="dir rec"><div class="thumb"><iframe src="a-titlebar-switch.html" loading="lazy" tabindex="-1" title="Direction A preview"></iframe><a href="a-titlebar-switch.html" aria-label="Open direction A"></a></div><div class="body">
+      <div class="row"><span class="k">A · Title bar switch</span><span class="grow"></span><span class="chip acc">Recommended base</span></div>
+      <ul><li>Projects, Agents and Planning sit in the centre of the title bar, as in Mythspine.</li><li>Tasks opens a full view over the project, with a close button and Esc, as in Orca.</li><li>Each project row in the list shows its own status: agent working, needs you, changed files, commits to push, failing checks.</li><li>Planning keeps the quick links and nests a plan's sections under the selected plan.</li><li>Personal stays as an entry without a repo.</li></ul>
+      <div class="links"><a href="a-titlebar-switch.html">Open A</a><a href="a-titlebar-switch.html#view=tasks">Tasks</a><a href="a-titlebar-switch.html#mode=agents&agent=mori">Agents</a><a href="a-titlebar-switch.html#mode=planning">Planning</a><a href="a-titlebar-switch.html#co=mythspine">Wake mythspine</a></div></div></div>
+    <div class="dir"><div class="thumb"><iframe src="b-left-rail.html" loading="lazy" tabindex="-1" title="Direction B preview"></iframe><a href="b-left-rail.html" aria-label="Open direction B"></a></div><div class="body">
+      <div class="k">B · Left rail</div>
+      <ul><li>A narrow rail on the far left holds the three modes, and under them the crew: one mark per personal agent.</li><li>Clicking an agent's mark opens its chat in a drawer over the project, so you can ask it something without leaving the project.</li><li>Tasks is a pinned card. It opens as a tab in the current project's tab strip.</li><li>A header line above the tabs shows the selected project's branch, PR, checks, working agents and sleep timer.</li><li>Planning lists plans, including one that spans three repos, and shows sections as tabs.</li></ul>
+      <div class="links"><a href="b-left-rail.html">Open B</a><a href="b-left-rail.html#peek=mori">Crew drawer</a><a href="b-left-rail.html#mode=agents&agent=null">Needs you</a><a href="b-left-rail.html#mode=planning&plan=release">Cross-repo plan</a></div></div></div>
+    <div class="dir"><div class="thumb"><iframe src="c-pane-switch.html" loading="lazy" tabindex="-1" title="Direction C preview"></iframe><a href="c-pane-switch.html" aria-label="Open direction C"></a></div><div class="body">
+      <div class="k">C · Pane switch</div>
+      <ul><li>The mode switch is the top of the left pane, so the pane changes with the mode.</li><li>A Needs you block under it collects agent questions and permission requests in every mode.</li><li>The quick links jump into modes. Tasks opens Planning at that project's issues and PRs.</li><li>Project status is a card at the top of the right panel. Sleeping projects move to their own group.</li><li>Agents mode is a board (Needs you, Working, Idle) with a permissions matrix, and the chat opens on the right.</li></ul>
+      <div class="links"><a href="c-pane-switch.html">Open C</a><a href="c-pane-switch.html#mode=agents&agent=tobi">Agent board</a><a href="c-pane-switch.html#mode=agents&agentTab=perms">Permissions matrix</a><a href="c-pane-switch.html#mode=planning&psec=milestone">Milestone</a></div></div></div>
+  </div>
+</div></section>
+
+<section id="rec"><div class="wrap">
+  <h2>Recommendation</h2>
+  <div class="recbox">
+    <p>Build A as the frame and borrow four parts from B and C. A's title bar switch matches the Mythspine reference, stays visible in every mode and leaves the full left pane for content. Its inline row status lets you see which project needs you before you switch, and that matters more now that each project is a separate surface.</p>
+    <ol>
+      <li>From B: the crew drawer. Make the agent marks in A's Agents quick link open that agent's chat over the project.</li>
+      <li>From B: the project header line above the tabs, for the selected project's detail (PR, checks, sleep timer). A's rows keep the summary.</li>
+      <li>From B and C: Agents mode opens on a Needs you list that also holds permission requests from project chats, with C's permissions matrix as a second tab.</li>
+      <li>From C: in Planning, show milestones as rows under the selected plan, so the roadmap is visible in the pane.</li>
+    </ol>
+  </div>
+</div></section>
+
+<section id="modes"><div class="wrap">
+  <h2>Mode switch</h2>
+  <div class="tw"><table class="cmp"><thead><tr><th>Area</th><th>A · Title bar</th><th>B · Left rail</th><th>C · Pane switch</th><th>Recommendation</th></tr></thead><tbody>
+    <tr><td>Where it sits</td><td>Segmented control in the centre of the title bar. A badge on Agents counts open questions.</td><td>Icon and label buttons stacked on a 60 px rail at the far left.</td><td>Full-width segmented control at the top of the left pane.</td><td class="rec"><b>A.</b> It is the closest to the Mythspine reference and is always on screen. C's switch disappears when the pane is collapsed, and B's rail costs 60 px on every screen.</td></tr>
+    <tr><td>What changes with the mode</td><td>Left pane, centre and right panel. The title bar shows where you are.</td><td>Left pane, centre and right side. The rail and crew stay.</td><td>Everything, including the pane that holds the switch.</td><td class="rec">Same in all three. Each mode should remember its own selection, so going back to Projects restores the project you left.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section id="quick"><div class="wrap">
+  <h2>Tasks and Agents quick links</h2>
+  <div class="tw"><table class="cmp"><thead><tr><th>Area</th><th>A</th><th>B</th><th>C</th><th>Recommendation</th></tr></thead><tbody>
+    <tr><td>Tasks link</td><td>Row at the top of the left pane. It names the selected project and its item count.</td><td>Pinned card at the top of the Projects pane.</td><td>Button beside Agents, under the Needs you block.</td><td class="rec"><b>A.</b> It looks like Orca's and says which project it will show.</td></tr>
+    <tr><td>Agents link</td><td>Row with the three agent marks and a Needs you count. It switches to the Agents mode.</td><td>No row. The crew marks on the rail act as the link, and each opens a drawer.</td><td>Button that switches to the Agents mode.</td><td class="rec"><b>A with B's drawer.</b> The row goes to the Agents mode, and each mark in it opens that agent's chat in a drawer.</td></tr>
+    <tr><td>Needs you</td><td>Bell in the title bar with a count. It opens the Agents overview.</td><td>First entry in the Agents pane: one list of agent questions and project permission requests.</td><td>Block under the mode switch in every mode, two items shown, with inline answers.</td><td class="rec"><b>B's list</b>, reached from A's bell. C's always-visible block is useful but pushes the project list down by 170 px.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section id="tasks"><div class="wrap">
+  <h2>Tasks view</h2>
+  <p>All three use the same dense table, modelled on Orca's Tasks view: Issues and Pull requests, Open, Closed and All, Everyone, Mine and Reviewing, a query box, checks, merge state and a Start or Resume action. Start opens a new agent chat in that project. Resume returns to the chat that already works on the item.</p>
+  <div class="tw"><table class="cmp"><thead><tr><th>Area</th><th>A</th><th>B</th><th>C</th><th>Recommendation</th></tr></thead><tbody>
+    <tr><td>Where it opens</td><td>Over the centre and right panel. The close button or Esc returns to the project's tabs.</td><td>As a tab in the selected project's strip, so it stays with that project.</td><td>Inside Planning, as the first entry under the selected plan.</td><td class="rec"><b>A.</b> It matches Orca and keeps the project's tabs as they were. B's tab gets odd once you widen it to all projects, because the tab still belongs to one project.</td></tr>
+    <tr><td>Scope</td><td colspan="3">The selected project by default. A project button and a "Widen to all projects" link switch to every project.</td><td class="rec">Keep. Remember the last scope per mode.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section id="surface"><div class="wrap">
+  <h2>Project surface, worktrees and right panel</h2>
+  <p>Every checkout (a project's main folder or one of its git worktrees) has its own tab strip, active tab, splits and right panel. In each mockup, switch between kumiko › stream-batching, kumiko › main and blackgrid. Each restores its own tabs. The stream-batching chat is split with a test terminal, and blackgrid splits a chat over a dev server.</p>
+  <div class="tw"><table class="cmp"><thead><tr><th>Area</th><th>A</th><th>B</th><th>C</th><th>Recommendation</th></tr></thead><tbody>
+    <tr><td>Worktrees in the list</td><td>The project row is a heading. main and each worktree are child rows.</td><td>The project row is main. Worktrees are indented under it, followed by a "New worktree" row.</td><td>Like A, and the project row folds its children away.</td><td class="rec"><b>B with C's fold.</b> It takes one row less per project, and most projects have no worktrees.</td></tr>
+    <tr><td>Room for jj workspaces</td><td>The project menu has "New jj workspace", marked later.</td><td>The note on "New worktree" says jj rows will appear beside worktrees.</td><td>Not shown.</td><td class="rec">jj workspaces become child rows of the same kind as worktrees, with their own icon.</td></tr>
+    <tr><td>Right panel</td><td>Changes, Files and Sessions as tabs at the top. It can be hidden.</td><td>An icon strip at the far right opens one panel at a time. Click the open one to close it.</td><td>Project card on top, then the same tabs as A.</td><td class="rec"><b>A,</b> with B's icon strip when the window is narrower than 1440 px.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section id="status"><div class="wrap">
+  <h2>Where per-project status shows</h2>
+  <div class="tw"><table class="cmp"><thead><tr><th>Area</th><th>A</th><th>B</th><th>C</th><th>Recommendation</th></tr></thead><tbody>
+    <tr><td>In the list</td><td>Inline on every row: a pulsing dot for an agent working, a count for needs you, ±changed files, ↑commits to push, a red dot for failing checks.</td><td>One dot per row, showing the most urgent state.</td><td>Only the time of last activity.</td><td class="rec"><b>A.</b> You can see which project to switch to without switching.</td></tr>
+    <tr><td>For the selected project</td><td>Breadcrumb and branch in the title bar.</td><td>A header line above the tabs: branch, push count, changes, PR and checks, agents working, needs you, sleep timer with a pin.</td><td>A card at the top of the right panel, listing each working chat as a link.</td><td class="rec"><b>B's header line.</b> It stays visible when the right panel is hidden.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section id="sleep"><div class="wrap">
+  <h2>Sleeping projects</h2>
+  <p>mythspine is asleep in all three mockups. Click it to see the wake sequence: the saved tab titles appear greyed, then layout, chat history, terminals, and Git status and checks come back one step at a time. The terminals ended during sleep and start a new shell when focused. Keep awake pins a project so it never sleeps.</p>
+  <div class="tw"><table class="cmp"><thead><tr><th>Area</th><th>A</th><th>B</th><th>C</th><th>Recommendation</th></tr></thead><tbody>
+    <tr><td>In the list</td><td>Dimmed in place, with a moon and how long it has slept.</td><td>Italic in place, with "asleep · 4 tabs" and a moon.</td><td>Moved to an Asleep group at the bottom.</td><td class="rec"><b>A,</b> with B's tab count in a tooltip. Rows that stay in place are easier to find, and C's rows would jump each time a project falls asleep.</td></tr>
+    <tr><td>Waking</td><td colspan="3">The same wake screen in all three, with a step list, an Open project button and a link to the sleep setting.</td><td class="rec">Keep. When nothing needs attention, open the project straight away and show the steps as a thin bar.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section id="agents"><div class="wrap">
+  <h2>Agents mode</h2>
+  <p>The three sample agents are Mori (personal assistant, Claude Code), Kura (repo keeper, Codex) and Tobi (issue triage, OMP). Each has chats, current work, open questions, wake triggers, who may ask it, what it may do (Allow, Ask or Never per action) and the projects it can reach.</p>
+  <div class="tw"><table class="cmp"><thead><tr><th>Area</th><th>A</th><th>B</th><th>C</th><th>Recommendation</th></tr></thead><tbody>
+    <tr><td>Landing view</td><td>Three agent cards with their questions inline.</td><td>Needs you list across agents and project chats, then a row of crew cards.</td><td>Board with Needs you, Working and Idle columns.</td><td class="rec"><b>B.</b> Most visits to this mode are to answer something.</td></tr>
+    <tr><td>One agent</td><td>Chat in the centre with chat tabs, profile and permissions in the right panel.</td><td>Chat and profile side by side in the centre.</td><td>Chat in a wide right panel next to the board.</td><td class="rec"><b>A.</b> It uses the same tab strip as projects, so agent chats act like project chats.</td></tr>
+    <tr><td>Permissions</td><td>Per agent, in its profile.</td><td>Per agent, in its profile.</td><td>Per agent, and a matrix of all agents against all actions.</td><td class="rec"><b>Both.</b> Edit per agent and compare in C's matrix.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section id="planning"><div class="wrap">
+  <h2>Planning</h2>
+  <p>Planning looks like Itsaplan's project views (roadmap, milestones, cycles, issues), arranged by Kumiko's own units: milestones M1 to M6 and the OpenSpec changes inside them. The Kumiko plan uses the milestone and change names from the real roadmap, plus two changes from the owner's recent decisions, with made-up progress.</p>
+  <div class="tw"><table class="cmp"><thead><tr><th>Area</th><th>A</th><th>B</th><th>C</th><th>Recommendation</th></tr></thead><tbody>
+    <tr><td>Left pane</td><td>Quick links stay. Below them the plans, one per project, and the selected plan opens its sections: Overview, Roadmap, Milestone, Changes, Current cycle, Issues.</td><td>Plans, then a separate group of plans that span repositories. No quick links.</td><td>A tree: plan, then Tasks, Cycle, Changes and one row per milestone with a progress bar.</td><td class="rec"><b>C's tree.</b> The milestones and their progress are visible while you read a change list.</td></tr>
+    <tr><td>Sections</td><td>From the left pane.</td><td>Tabs in the plan header.</td><td>From the left pane.</td><td class="rec">From the left pane, as in A and C. Header tabs repeat what the pane already offers.</td></tr>
+    <tr><td>Plan and repo</td><td>Always one plan per code project.</td><td>Plans can span repos. "Release ops" covers kumiko, blackgrid and mythspine.</td><td>One per project, with its repos listed.</td><td class="rec">See the first open question.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section id="chat"><div class="wrap">
+  <h2>Chat streaming</h2>
+  <p>The stream-batching chat in each mockup is mid-stream. Text arrives on a timer and renders as Markdown block by block: settled blocks render once and only the last block changes. Tool calls are cards that expand to show output. An earlier edit shows as an approved permission, and the kumiko main chat holds a live permission request you can answer. Scroll up while it streams and a "Jump to latest" button appears with a count of new lines. Scroll back to the bottom, or press it, and the chat follows the stream again. "Replay stream" in the composer starts it over.</p>
+  <p>This shows what the owner decided on 27 November: one notifier per session, batching, and Markdown rendered a block at a time. While text streams, only that chat updates in the mockup.</p>
+</div></section>
+
+<section id="questions"><div class="wrap">
+  <h2>Open questions</h2>
+  <p>The mockups had to guess at these. Each guess is visible in at least one direction.</p>
+  <ul class="qs">
+    <li class="big"><b>Is a planning project always the same thing as a code project, or can it span several repos?</b><span>A assumes one plan per project. B adds "Release ops", a plan whose changes live in three repos while each issue stays in its own repo. C keeps one plan per project but lists its repos, which leaves room for more later. My suggestion is one plan per project by default, with a data model that lets a plan list several repos, because M4 shares planning projects through the team server and a team's project is often bigger than one repo.</span></li>
+    <li class="big"><b>Does the Personal surface survive as its own entry?</b><span>A keeps Personal as a list entry with no repo, holding Mori's Home chat, a scratch note and a terminal in the home folder. B and C drop it, because personal agents' chats now live in the Agents mode. If it goes, a terminal or scratch note that belongs to no project needs another home.</span></li>
+    <li><b>Does sleep end running processes?</b><span>The mockups assume sleep unloads views only for a project with nothing running. A project with a working agent, a pending permission or a busy terminal stays awake, and idle shells end, as with today's "not restored" terminals (D7). The other option keeps shells alive and reattaches them, which D7 rules out for now.</span></li>
+    <li><b>How long before a hidden project sleeps?</b><span>The mockups say 30 minutes, with a setting and a per-project pin. Orca parks views after 30 seconds, but it keeps the processes running.</span></li>
+    <li><b>Do the quick links stay in Planning and Agents?</b><span>The brief puts them at the top of the left pane and also says Planning takes the pane over. A and C keep them in every mode, and B shows the Tasks card only in Projects.</span></li>
+    <li><b>Where do Tasks come from before M5?</b><span>The mockups show GitHub issues and PRs, as Orca does. Once M3 adds local tasks, the view could merge them or keep separate tabs.</span></li>
+    <li><b>Does Start always create a worktree?</b><span>The mockups open a new chat tab in the project's main checkout and mention that Start could offer a fresh worktree. Orca asks.</span></li>
+    <li><b>Who can ask a personal agent before the team server exists?</b><span>The sample permissions include "team members with maintainer role" and GitHub mentions. Until M4, only the user, schedules, other agents and GitHub mentions can reach an agent.</span></li>
+    <li><b>Does each worktree get its own right panel state?</b><span>The mockups treat each worktree as a full surface with its own changes, files and sessions. Sessions could instead be listed per project across its worktrees.</span></li>
+  </ul>
+</div></section>
+
+<section id="links"><div class="wrap">
+  <h2>Deep links</h2>
+  <p>Each mockup reads its starting state from the address after <code>#</code>, so you can link straight to a view.</p>
+  <div class="deeplinks">
+    <a href="a-titlebar-switch.html#scroll=1">A · chat scrolled up, Jump to latest</a><a href="a-titlebar-switch.html#co=kumiko">A · kumiko main, permission request</a><a href="a-titlebar-switch.html#view=tasks&all=1">A · Tasks, all projects</a><a href="a-titlebar-switch.html#view=tasks&tab=issues">A · Tasks, issues</a><a href="a-titlebar-switch.html#mode=planning&psec=roadmap">A · Roadmap timeline</a><a href="a-titlebar-switch.html#mode=planning&psec=cycle">A · Cycle board</a><a href="a-titlebar-switch.html#co=personal">A · Personal</a>
+    <a href="b-left-rail.html#co=blackgrid">B · blackgrid, split down</a><a href="b-left-rail.html#co=kumiko-git">B · worktree with PR #53</a><a href="b-left-rail.html#mode=agents&agent=kura">B · Kura</a><a href="b-left-rail.html#co=mythspine">B · wake mythspine</a>
+    <a href="c-pane-switch.html#mode=planning&psec=tasks">C · Tasks inside Planning</a><a href="c-pane-switch.html#mode=planning&psec=cycle">C · Cycle board</a><a href="c-pane-switch.html#co=mythspine">C · wake mythspine</a><a href="c-pane-switch.html#scroll=1">C · Jump to latest</a>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <p class="meta">Made for Ormy item 104. References: the 27 November Orca and Kumiko comparison, the Lattice design report (26 November), the owner's screenshots of Mythspine's mode switch and Orca's left pane and Tasks view, and the Itsaplan and Orca source code, which was read for layout and behaviour only. No code was copied. The mockups are built from <code>_src/</code> with <code>node design/ux-pass-2026-11/_src/build.mjs</code>, which inlines the shared kit so each page is one file.</p>
+</div></footer>
+</body>
+</html>
