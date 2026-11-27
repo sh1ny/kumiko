@@ -7,11 +7,11 @@ Provide a project-optional desktop workbench whose personal working sets combine
 ## ADDED Requirements
 
 ### Requirement: The workbench separates navigation working views and contextual tools
-Kumiko SHALL provide left navigation with global My tasks and Needs attention above member projects, workspaces, and project chat; a central working area; and right-side Files, Sessions, SCM, current-branch PRs, and Tasks tool selectors. Contextual tools MUST NOT replace full working views with cramped sidebar editors.
+Kumiko SHALL provide a title-bar mode switch (Projects, Agents, Planning); a left pane with Tasks and Agents quick links above the projects and their checkout rows; a central area with the selected checkout's surface; and a right panel with Changes, Files and Sessions tabs for that checkout. Contextual tools MUST NOT replace full working views with cramped sidebar editors. Source: D59, superseding D28's three zones.
 
 #### Scenario: Navigate and inspect contextual work
-- **WHEN** a user opens a project workspace in the workbench
-- **THEN** left navigation identifies the project and workspace, global My tasks and Needs attention remain above project navigation, and right-side selectors expose contextual tools for the active work.
+- **WHEN** a user selects a project checkout in Projects mode
+- **THEN** the left pane identifies the project and checkout under the Tasks and Agents quick links, the centre shows that checkout's surface, and the right panel's tabs show its changes, files and sessions.
 
 #### Scenario: A tool selection needs a full editor
 - **WHEN** a user opens a task, document, file, or other editable work object from a contextual tool
@@ -442,7 +442,7 @@ The right panel (Changes, Files, Sessions) SHALL show the selected checkout, whi
 - **THEN** its surface and right panel show the checkout as unavailable rather than switching to another checkout's data.
 
 ### Requirement: Work outside projects lives in Scratch
-Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Scratch has no Git, plan or Tasks. Starting such work MUST NOT require a project, repository or team account. Source: D57, D41.
+Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Scratch has no Git, plan or Tasks. Starting such work MUST NOT require a project, repository or team account. Source: D57 (proposed; pending the owner's confirmation), D41.
 
 #### Scenario: Start projectless daily work
 - **WHEN** a user without a team account or any project opens Kumiko for the first time

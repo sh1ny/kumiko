@@ -80,7 +80,7 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ### D7: The Tasks view is the last M2 change
 
-- **Choice:** `tasks-view` comes after quick-open. It lists GitHub issues and PRs for the selected project, can be widened to all projects, and opens over the project. Start asks each time whether to create a new worktree, then opens a chat in the chosen checkout. It reads GitHub through the same connection the Git panel uses for branch PRs, and the change's own design chooses that connection.
+- **Choice:** `tasks-view` comes after quick-open. It lists GitHub issues and PRs for the selected project, can be widened to all projects, and opens over the project. Start asks each time whether to create a new worktree or use the main checkout, then opens a chat there. It reads GitHub through the same connection the Git panel uses for branch PRs, and the change's own design chooses that connection.
 - **Rejected:** Moving it to M5 with the GitHub/GHES integration, because the owner wants Tasks in the frame now, as Orca has, and D5 already brings GitHub PR reads into M2.
 - **Reversal cost:** low
 - **Important:** no
@@ -104,7 +104,7 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ### D10: Reword the contradicting direction requirements; mark the read-only spec superseded
 
-- **Choice:** In the parked `specs/workbench-layout/spec.md`, rewrite "Direct project navigation restores its personal working set", "Direct workspace navigation activates its parent context" and "Personal work does not require a project" for per-checkout surfaces and Scratch. In `specs/discussion-authority/spec.md`, put a superseded note at the top of the Purpose, pointing to D62. The personal agents change writes that capability again.
+- **Choice:** In the parked `specs/workbench-layout/spec.md`, rewrite "Direct project navigation restores its personal working set", "Direct workspace navigation activates its parent context" and "Personal work does not require a project" for per-checkout surfaces and Scratch, and rewrite the frame in "The workbench separates navigation working views and contextual tools" for D59 (added after the pre-ship review, finding F4). In `specs/discussion-authority/spec.md`, put a superseded note at the top of the Purpose, pointing to D62. The personal agents change writes that capability again.
 - **Rejected:** Rewriting `discussion-authority` now, because the permissions model of personal agents has no design yet, and a rewrite would fix one before the owner has seen it.
 - **Reversal cost:** low
 - **Important:** no
