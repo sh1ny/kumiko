@@ -7,11 +7,19 @@ Provide a project-optional desktop workbench whose personal working sets combine
 ## ADDED Requirements
 
 ### Requirement: The workbench separates navigation working views and contextual tools
-Kumiko SHALL provide a title-bar mode switch (Projects, Agents, Planning); a left pane with Tasks and Agents quick links above the projects and their checkout rows; a central area with the selected checkout's surface; and a right panel with Changes, Files and Sessions tabs for that checkout. Contextual tools MUST NOT replace full working views with cramped sidebar editors. Source: D59, superseding D28's three zones.
+Kumiko SHALL provide a title-bar mode switch; a left pane with quick links above the projects and their checkout rows; a central area with the selected checkout's surface; and a right panel with Changes, Files and Sessions for that checkout. A mode or quick link SHALL appear only once it has content, never disabled. Below 1440 px the right panel's tabs SHALL become an icon strip opening one panel at a time. Contextual tools MUST NOT replace full views with cramped sidebar editors. Source: D59.
 
 #### Scenario: Navigate and inspect contextual work
-- **WHEN** a user selects a project checkout in Projects mode
-- **THEN** the left pane identifies the project and checkout under the Tasks and Agents quick links, the centre shows that checkout's surface, and the right panel's tabs show its changes, files and sessions.
+- **WHEN** a user selects a project checkout in Projects mode in a window at least 1440 px wide
+- **THEN** the left pane identifies the project and checkout under the quick links that have content, the centre shows that checkout's surface, and the right panel's tabs show its changes, files and sessions.
+
+#### Scenario: A mode has no content yet
+- **WHEN** Planning mode has no plans to show
+- **THEN** the switch shows only Projects and Agents, with no disabled or "coming soon" Planning segment.
+
+#### Scenario: Narrow window
+- **WHEN** the window is narrower than 1440 px
+- **THEN** the right panel shows an icon strip, and choosing an icon opens that one panel for the selected checkout.
 
 #### Scenario: A tool selection needs a full editor
 - **WHEN** a user opens a task, document, file, or other editable work object from a contextual tool
@@ -96,7 +104,7 @@ Kumiko SHALL stack task properties above content in a narrow pane rather than sq
 - **THEN** the central creation view offers its title, description, and applicable properties without empty cycle, milestone, estimate, or other disabled sections.
 
 ### Requirement: Contextual tools preserve their project and workspace scopes
-Kumiko SHALL identify the current scope of contextual tools. Changes, Files and current-branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL be scoped to the selected project, or to all projects when the user widens it. Selection MUST NOT retarget existing sessions or present another checkout's state as the selected checkout's state. Source: D57, D63.
+Kumiko SHALL identify the current scope of contextual tools. Changes, Files and current-branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL be scoped to the selected project in Projects mode, to the projects the selected plan lists in Planning mode, or to all projects when the user widens it. Selection MUST NOT retarget existing sessions or present another checkout's state as the selected checkout's state. Source: D57, D63.
 
 #### Scenario: Select another checkout
 - **WHEN** a user selects a different checkout and opens Changes, Files or branch PRs
@@ -105,6 +113,10 @@ Kumiko SHALL identify the current scope of contextual tools. Changes, Files and 
 #### Scenario: Multiple checkouts belong to one project
 - **WHEN** the selected checkout changes within a project while the Tasks view is open
 - **THEN** Tasks remains scoped to that project rather than becoming only the newly selected checkout's task list.
+
+#### Scenario: A plan lists several projects
+- **WHEN** a user opens Tasks in Planning mode with a plan selected that lists two projects
+- **THEN** Tasks shows the items of both listed projects and none from projects the plan does not list.
 
 ### Requirement: A Tasks-only project provides complete basic task use
 Kumiko SHALL support a project with Tasks enabled and all other planning features disabled. Its basic task list and full task detail SHALL remain usable without enabling boards, timelines, calendars, milestones, roadmaps, cycles, dashboards, documents, notes, estimates, or time logging.

@@ -399,7 +399,7 @@ const coTitle = co => { const c = CHECKOUTS[co]; return c.project ? (c.wt ? `${c
 const AGENTS = [
   {id:'mori', name:'Mori', ch:'森', role:'Personal assistant', runtime:'Claude Code · opus', state:'need',
    working:'Reviewing PR #53 (workspace Git panel) in kumiko', since:'14m',
-   needs:[{q:'I finished the review of #53. Post it as a PR comment, or keep it here for you to read first?', a:['Post comment','Keep here']}],
+   needs:[{q:'I finished the review of #53. Post it as a PR comment, or keep it here for you to read first?', a:['Post comment','Keep here'], res:[['run','Posting the review of #53'],['idle','Holding the review of #53 here for you to read']]}],
    chats:[{t:'Home', last:'Review of #53 is ready.', when:'2m', live:true},{t:'Weekly plan', last:'Moved M2 change 7 after the streaming fix.', when:'1d'},{t:'Lattice tokens', last:'Wrote the contrast table.', when:'1d'}],
    wakes:['When you @mention it in any chat','Every weekday at 09:00 (morning brief)','When a PR you own gets a review'],
    who:[['You','always'],['Team members with maintainer role','ask in project chat'],['GitHub @kumiko-mori on kumiko, blackgrid','from collaborators only']],
@@ -414,8 +414,8 @@ const AGENTS = [
    scope:['kumiko','blackgrid','correlia','kaname','mythspine']},
   {id:'tobi', name:'Tobi', ch:'飛', role:'Issue triage', runtime:'OMP · sonnet', state:'need',
    working:'Waiting for you', since:'31m',
-   needs:[{q:'blackgrid #212 looks like a duplicate of #198 (floor selector overlaps at 1280 px). Close it as a duplicate?', a:['Close as duplicate','Leave open']},
-          {q:'Label the 3 new mythspine issues as "board"?', a:['Apply labels','Show them']}],
+   needs:[{q:'blackgrid #212 looks like a duplicate of #198 (floor selector overlaps at 1280 px). Close it as a duplicate?', a:['Close as duplicate','Leave open'], res:[['idle','Closed blackgrid #212 as a duplicate of #198'],['idle','Left blackgrid #212 open']]},
+          {q:'Label the 3 new mythspine issues as "board"?', a:['Apply labels','Show them'], res:[['idle','Labelled 3 mythspine issues "board"'],['idle','Listed the 3 new mythspine issues in its chat, unlabelled']]}],
    chats:[{t:'Triage',last:'Two questions for you.',when:'31m',live:true}],
    wakes:['When an issue is opened in a watched repo','Every 4 hours'],
    who:[['You','always'],['GitHub issue authors','can ask it to re-check']],
@@ -425,23 +425,25 @@ const AGENTS = [
 const agent = id => AGENTS.find(a => a.id === id);
 
 const PRS = [
-  {n:53, p:'kumiko', t:'Workspace Git panel and session history', br:'feat/workspace-git-panel', by:'KintsugiBot', checks:['run','3 of 5 running'], merge:'Draft', up:'12 min', act:'Resume', co:'kumiko-git', risk:'high'},
+  {n:53, p:'kumiko', t:'Workspace Git panel and session history', br:'feat/workspace-git-panel', by:'KintsugiBot', checks:['run','3 of 5 running'], merge:'Draft', up:'12 min', act:'Resume', co:'kumiko-git', tab:'t1', risk:'high'},
   {n:51, p:'kumiko', t:'Record Windows qualification for OMP RPC', br:'omp-rpc-qualification', by:'KintsugiBot', checks:['err','1 failing'], merge:'Blocked', up:'41 min', act:'Start'},
   {n:148,p:'blackgrid', t:'Floor deck rail', br:'feat/floor-deck-rail', by:'KintsugiBot', checks:['ok','6 of 6 passed'], merge:'Ready', up:'2 h', act:'Start'},
-  {n:88, p:'correlia', t:'Bound pipeline queues and add dead-letter replay', br:'feat/dead-letter-replay', by:'KintsugiBot', checks:['ok','4 of 4 passed'], merge:'Ready', up:'54 min', act:'Resume', co:'correlia'},
+  {n:88, p:'correlia', t:'Bound pipeline queues and add dead-letter replay', br:'feat/dead-letter-replay', by:'KintsugiBot', checks:['ok','4 of 4 passed'], merge:'Ready', up:'54 min', act:'Resume', co:'correlia', tab:'t1'},
   {n:120,p:'mythspine', t:'Hosted Windows checks and owner releases', br:'add-ci-and-releases', by:'KintsugiBot', checks:['err','1 failing'], merge:'Draft', up:'2 d', act:'Start'},
   {n:31, p:'kaname', t:'Member accounts with main and linked alts', br:'feat/member-accounts', by:'sh1ny', checks:['ok','3 of 3 passed'], merge:'Review', up:'1 d', act:'Start'},
+  {n:50, p:'kumiko', t:'OMP history restore and child activity', br:'omp-rpc-history-and-children', by:'KintsugiBot', checks:['ok','5 of 5 passed'], merge:'Merged', up:'1 d', act:'Start', closed:true},
 ];
 const ISSUES = [
-  {n:54, p:'kumiko', t:'Per-session notifier instead of whole-page rebuilds', lab:['streaming','M2'], who:'Claude Code', state:'In progress', up:'now', act:'Resume', co:'kumiko-stream'},
+  {n:54, p:'kumiko', t:'Per-session notifier instead of whole-page rebuilds', lab:['streaming','M2'], who:'Claude Code', state:'In progress', up:'now', act:'Resume', co:'kumiko-stream', tab:'t1'},
   {n:55, p:'kumiko', t:'Right panel follows the selected project', lab:['workbench','M2'], who:'-', state:'Todo', up:'3 h', act:'Start'},
   {n:56, p:'kumiko', t:'Hidden project surfaces go to sleep', lab:['workbench'], who:'-', state:'Todo', up:'3 h', act:'Start'},
-  {n:26, p:'kumiko', t:'Tests must not fail because the runner is slow', lab:['ci','flaky'], who:'Codex', state:'Review', up:'1 d', act:'Resume'},
+  {n:26, p:'kumiko', t:'Tests must not fail because the runner is slow', lab:['ci','flaky'], who:'-', state:'Review', up:'1 d', act:'Start'},
   {n:57, p:'kumiko', t:'Rename workspaces to projects in specs and UI', lab:['naming'], who:'-', state:'Backlog', up:'1 h', act:'Start'},
   {n:212,p:'blackgrid', t:'Floor selector overlaps the rail at 1280 px', lab:['bug'], who:'Tobi', state:'Triage', up:'31 min', act:'Start'},
   {n:90, p:'correlia', t:'Retention window for dead letters', lab:['pipeline'], who:'-', state:'Todo', up:'5 h', act:'Start'},
   {n:131,p:'mythspine', t:'Board view loses its scroll position on reopen', lab:['board'], who:'-', state:'Todo', up:'2 d', act:'Start'},
   {n:14, p:'kaname', t:'Invite flow for linked alts', lab:['accounts'], who:'-', state:'Backlog', up:'4 d', act:'Start'},
+  {n:49, p:'kumiko', t:'Composer keys: Enter sends', lab:['M2'], who:'Codex', state:'Done', up:'5 d', act:'Start', closed:true},
 ];
 
 /* plans: one per code project, plus a cross-repo plan used only by direction B */
@@ -643,7 +645,10 @@ function streamPaint(){
   const tail = document.getElementById('stream-tail'); if (!tail) return;
   const txt = STREAM_TEXT.slice(0, STREAM.pos);
   const cut = streamSplit(txt);
-  if (cut !== STREAM.settled){ document.getElementById('stream-settled').innerHTML = cut > 0 ? md(txt.slice(0, cut)) : ''; STREAM.settled = cut; }
+  const done = document.getElementById('stream-settled'); const prev = done.dataset.cut ? +done.dataset.cut : -1;
+  if (cut < prev){ done.innerHTML = cut > 0 ? md(txt.slice(0, cut)) : ''; done.dataset.cut = cut; }
+  else if (cut > prev){ done.insertAdjacentHTML('beforeend', md(txt.slice(prev > 0 ? prev + 2 : 0, cut))); done.dataset.cut = cut; }
+  STREAM.settled = cut;
   tail.innerHTML = md(cut > 0 ? txt.slice(cut+2) : txt).replace(/<\/(p|li|code|h3)>(<\/(ul|ol|pre)>)?$/, m => '<span class="caret"></span>' + m) || '<span class="caret"></span>';
   if (STREAM.done){ tail.querySelectorAll('.caret').forEach(c => c.remove()); const s = document.getElementById('stream-state'); if (s){ s.className = 'chip ok'; s.textContent = 'turn complete'; } }
   const sc = document.getElementById('stream-scroll'); if (!sc) return;
@@ -768,6 +773,27 @@ function wakeView(co){
 const CHANGES = {
   'kumiko-stream':[['A','packages/desktop/lib/chat/session_feed.dart',112,0],['M','packages/desktop/lib/chat/chat_pane.dart',23,41],['M','packages/desktop/lib/workbench/workbench_controller.dart',4,19],['A','packages/desktop/test/chat/session_feed_test.dart',96,0],['M','packages/desktop/lib/chat/markdown_blocks.dart',31,2],['M','openspec/changes/stream-batching/tasks.md',3,3],['M','packages/desktop/pubspec.yaml',1,0]],
 };
+const TREES = {
+  kumiko:['▾ packages','  ▾ desktop','    ▾ lib','      ▸ chat','      ▸ git','      ▸ workbench','      main.dart','    ▸ test','  ▸ domain','  ▸ host','  ▸ host_protocol','▸ openspec','▸ docs','AGENTS.md','mise.toml'],
+  blackgrid:['▾ src','  ▾ floor','    deck_rail.ts','    selector.ts','  ▸ board','  main.ts','▸ tests','package.json','README.md'],
+  'blackgrid-site':['▾ pages','  index.astro','▸ public','astro.config.mjs','package.json'],
+  correlia:['▾ src','  ▾ pipeline','    queue.rs','    dead_letter.rs','  main.rs','▸ tests','Cargo.toml','README.md'],
+  kaname:['▾ app','  ▸ accounts','  ▸ invites','▸ migrations','pyproject.toml','README.md'],
+  mythspine:['▾ src','  ▸ board','  ▸ story','  main.gd','▸ assets','project.godot','board.md'],
+};
+// Saved conversations per checkout; live and waiting ones come from the checkout's own chat tabs.
+const SAVED = {
+  'kumiko':[['OMP history restore','Claude Code','2d'],['Composer keys','Codex','5d']],
+  'kumiko-git':[['Git panel: first sketch','Codex','1d']],
+  'kumiko-stream':[['Streaming notes','Claude Code','3h']],
+  'blackgrid':[['Floor selector at 1280 px','Claude Code','2d']],
+  'correlia':[['Queue bounds','Codex','4d']],
+  'mythspine':[['Board scroll repro','Codex','1d']],
+};
+function sessionsOf(co){
+  const live = (SURF[co]?.tabs || []).filter(t => t.kind === 'chat').map(t => [t.title, t.runtime || 'Claude Code', /wait/i.test(t.status||'') ? 'waiting' : /run|stream|start/i.test(t.status||'') ? 'live' : 'saved', 'now']);
+  return live.concat((SAVED[co] || []).map(s => [s[0], s[1], 'saved', s[2]]));
+}
 function rightPanel(co, tab, opts={}){
   const c = CHECKOUTS[co];
   const tabs = [['changes','git','Changes'],['files','files','Files'],['sessions','hist','Sessions']];
@@ -782,10 +808,10 @@ function rightPanel(co, tab, opts={}){
       <div class="diff"><div class="h">@@ chat_pane.dart -48,9 +48,6 @@</div><div class="d">-    controller.addListener(_rebuild);</div><div class="a">+    feed.addListener(_onFeed);</div><div>     final entries = feed.entries;</div><div class="d">-    if (_nearBottom(80)) _jumpToEnd();</div><div class="a">+    if (_pinned) _keepPinned();</div></div>
       <div class="commit"><textarea placeholder="Commit message"></textarea><div class="row" style="margin-top:6px"><button class="btn pri sm">Commit</button><button class="btn sm">Commit and push</button><span class="grow"></span><span class="muted" style="font-size:11px">Nothing runs until you press</span></div></div>` : `<div class="empty" style="padding:24px">Working tree clean</div>`}`;
   } else if (tab === 'files'){
-    body = `<div class="tree">${['▾ packages','  ▾ desktop','    ▾ lib','      ▸ chat','      ▸ git','      ▸ workbench','      main.dart','    ▸ test','  ▸ domain','  ▸ host','  ▸ host_protocol','▸ openspec','▸ docs','AGENTS.md','mise.toml'].map(l => `<div style="padding-left:${6 + (l.length - l.trimStart().length)*5}px">${ic(l.trim().startsWith('▸')||l.trim().startsWith('▾')?'folder':'doc','s muted')}<span>${esc(l.trim().replace(/^[▸▾] /,''))}</span></div>`).join('')}</div>`;
+    body = `<div class="tree">${(TREES[c.project] || ['README.md']).map(l => `<div style="padding-left:${6 + (l.length - l.trimStart().length)*5}px">${ic(l.trim().startsWith('▸')||l.trim().startsWith('▾')?'folder':'doc','s muted')}<span>${esc(l.trim().replace(/^[▸▾] /,''))}</span></div>`).join('')}</div>`;
   } else {
-    const ss = c.project ? [['Batch streamed text','Claude Code','live','now'],['Git panel: change list','Codex','live','now'],['Review PR #51 fix','OMP','waiting','4m'],['OMP history restore','Claude Code','saved','2d'],['Composer keys','Codex','saved','5d']] : [['Mori · Home','Claude Code','saved','1h'],['Lattice tokens','Claude Code','saved','1d']];
-    body = ss.map(s => `<div class="srow">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]} · ${s[3]}</div></div><span class="chip ${s[2]==='live'?'acc':s[2]==='waiting'?'acc':''}">${s[2]}</span></div>`).join('') + `<div class="muted" style="font-size:11.5px;padding:8px 6px">Transcripts are saved on this PC only.</div>`;
+    const ss = sessionsOf(co);
+    body = (ss.length ? '' : `<div class="empty" style="padding:24px">No chats in ${esc(coTitle(co))} yet.</div>`) + ss.map(s => `<div class="srow">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]} · ${s[3]}</div></div><span class="chip ${s[2]==='live'?'acc':s[2]==='waiting'?'acc':''}">${s[2]}</span></div>`).join('') + `<div class="muted" style="font-size:11.5px;padding:8px 6px">Transcripts are saved on this PC only.</div>`;
   }
   return `<div class="rp">${opts.head||''}<div class="rp-tabs">${tabs.map(t => `<button class="${t[0]===tab?'on':''}" onclick="K.go({rp:'${t[0]}'})">${ic(t[1],'s')}${t[2]}</button>`).join('')}<span class="grow"></span><button class="ibtn" title="Hide panel" onclick="K.go({rpHidden:true})">${ic('panel','s')}</button></div><div class="rp-body">${body}</div></div>`;
 }
@@ -793,10 +819,12 @@ function checksChip(c){ return c==='ok' ? `<span class="chip ok">${ic('check','s
 
 /* ---------- tasks view (issues and PRs, contextual) ---------- */
 function tasksView(o){
-  const T = K.state.tasks; const scope = T.all ? null : [].concat(o.scope || CHECKOUTS[K.state.co].project || 'kumiko'); const scopeName = scope ? scope.join(' + ') : '';
+  const T = K.state.tasks; const own = CHECKOUTS[K.state.co]?.project; const scope = T.all ? null : o.scope ? [].concat(o.scope) : own ? [own] : null; const scopeName = scope ? scope.join(' + ') : 'All projects';
   const pr = T.tab === 'prs';
   let rows = (pr ? PRS : ISSUES).filter(r => !scope || scope.includes(r.p));
+  if (T.state === 'open') rows = rows.filter(r => !r.closed); else if (T.state === 'closed') rows = rows.filter(r => r.closed);
   if (T.who === 'mine') rows = rows.filter(r => pr ? r.by === 'KintsugiBot' : r.who !== '-');
+  else if (T.who === 'review') rows = rows.filter(r => pr ? r.merge === 'Review' : r.state === 'Review');
   const head = pr ? '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>Checks</th><th>Merge</th><th>Updated</th><th></th></tr>'
                   : '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>State</th><th>Agent</th><th>Updated</th><th></th></tr>';
   const body = rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
@@ -810,18 +838,18 @@ function tasksView(o){
       <span class="grow"></span><span class="muted" style="font-size:11.5px">GitHub · synced 1 min ago</span><button class="ibtn">${ic('refresh','s')}</button>
     </div>
     <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>
-      <button class="btn sm">${ic('filter','s')} Filters</button><div class="search">${ic('search','s')}<input value="is:${pr?'pr':'issue'} is:open${scope?scope.map(r=>' repo:'+r).join(''):''}"></div></div>
+      <button class="btn sm">${ic('filter','s')} Filters</button><div class="search">${ic('search','s')}<input value="is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${scope?scope.map(r=>' repo:'+r).join(''):''}"></div></div>
     <div class="tbl-wrap"><table class="tbl"><thead>${head}</thead><tbody>${body || `<tr><td colspan="7" class="empty">Nothing here for ${esc(scopeName)}.</td></tr>`}</tbody></table></div>
     <div class="muted" style="font-size:11.5px;padding:8px 2px 12px">${o.foot || 'Start opens a new worktree and an agent chat for the item. Resume returns to the chat that is already working on it.'}</div>
   </div>`;
 }
 function actBtn(r){
-  return r.act === 'Resume' ? `<button class="btn sm" onclick="K.resume('${r.co||''}','${r.p}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm" onclick="K.startTask('${r.p}','${esc(r.t).replace(/'/g,'')}')">Start ${ic('chev','s')}</button>`;
+  return r.act === 'Resume' && r.co && r.tab ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm" onclick="K.startTask('${r.p}','${esc(r.t).replace(/'/g,'')}')">Start ${ic('chev','s')}</button>`;
 }
 
 /* ---------- agents ---------- */
 function agentStateChip(a){ return a.state==='need' ? `<span class="chip acc">Needs you · ${a.needs.length}</span>` : a.state==='run' ? `<span class="chip acc"><span class="dot run" style="width:6px;height:6px"></span> Working</span>` : `<span class="chip">Idle</span>`; }
-function needBlock(a){ return a.needs.map((n,i) => `<div class="need"><div class="q">${esc(n.q)}</div><div class="row">${n.a.map((b,j) => `<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i})">${esc(b)}</button>`).join('')}<span class="grow"></span><span class="muted" style="font-size:11px">${a.since} ago</span></div></div>`).join(''); }
+function needBlock(a){ return a.needs.map((n,i) => `<div class="need"><div class="q">${esc(n.q)}</div><div class="row">${n.a.map((b,j) => `<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i},${j})">${esc(b)}</button>`).join('')}<span class="grow"></span><span class="muted" style="font-size:11px">${a.since} ago</span></div></div>`).join(''); }
 function permRows(a){
   const lv = v => `<span class="lvl"><span class="al ${v==='al'?'on':''}">Allow</span><span class="as ${v==='as'?'on':''}">Ask</span><span class="no ${v==='no'?'on':''}">Never</span></span>`;
   return `<div class="perm-grid">${a.may.map(m => `<div class="pr"><span>${esc(m[0])}</span>${lv(m[1])}</div>`).join('')}</div>`;
@@ -882,11 +910,11 @@ const K = {
   render:null,
   go(p){ Object.assign(this.state, p); this.paint(); },
   paint(){ const keepT = STREAM.timer; document.getElementById('app').innerHTML = this.render(this.state); streamMount(); },
-  tab(co, id){ SURF[co].active = id; this.go({co, view:'surface'}); },
+  tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co]; s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = 'n' + Date.now(); s.tabs.push({id, title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-kaname'}]}); s.active = id; this.paint(); },
-  perm(id, v){ PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; SURF.kumiko.tabs[0].status = 'Running'; } this.paint(); },
-  answer(aid, i){ const a = agent(aid); a.needs.splice(i,1); if (!a.needs.length){ a.state = aid==='mori' ? 'run' : 'idle'; a.working = aid==='mori' ? 'Posting the review of #53' : 'Idle until the next issue'; } this.paint(); },
+  perm(id, v){ PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
+  answer(aid, i, j){ const a = agent(aid); const n = a.needs[i]; if (!n) return; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0]; this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
   tasks(p){ Object.assign(this.state.tasks, p); this.paint(); },
   select(co){
     const c = CHECKOUTS[co];
@@ -896,7 +924,7 @@ const K = {
   wakeRun(co){ const t = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; SURF[co].tabs[0].status = 'Saved'; this.go({view:'surface'}); },
   keepAwake(co){ CHECKOUTS[co].pinned = true; this.note('<b>Kept awake.</b> Mythspine will not sleep again until you unpin it.'); },
-  resume(co, p){ const target = co || PROJECTS.find(x => x.id === p).checkouts[0]; this.select(target); },
+  openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; this.select(co); },
   startTask(p, title){
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
     if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
@@ -992,7 +1020,7 @@ function centre(S){
     if (!S.agent){
       const items = [];
       if (CHECKOUTS.kumiko.st.need) items.push(`<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">OMP wants to edit a file in kumiko</div><div class="muted">Chat "Review PR #51 fix" · packages/host/test/it/terminal_close_test.dart (+9 −14)</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow once</button><button class="btn sm" onclick="K.select('kumiko')">Open chat</button></div></div>`);
-      AGENTS.forEach(a => a.needs.forEach((n,i) => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i})">${esc(b)}</button>`).join('')}</div></div>`)));
+      AGENTS.forEach(a => a.needs.forEach((n,i) => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i},${j})">${esc(b)}</button>`).join('')}</div></div>`)));
       return `<div class="center"><div class="inbox"><div class="plan-h"><div><h1>Needs you</h1><div class="sub">Questions from your agents and permission requests from project chats, newest first.</div></div></div>${items.join('') || '<div class="empty">Nothing waits for you.</div>'}
         <h2 class="h">${ic('agents')} What the crew is doing</h2><div class="agrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px">${AGENTS.map(a=>`<div class="acard" onclick="K.go({agent:'${a.id}'})"><div class="row"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:8px">${esc(a.working)}</div></div>`).join('')}</div></div></div>`;
     }

@@ -7,6 +7,7 @@ The change sets `skip_specs: true` and has no scenarios to map. Each task names 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
 | none (`skip_specs: true`) | none | n/a | `openspec validate replan-ux-direction --strict` and `openspec validate document-kumiko-direction` | n/a |
+| none (mockup behaviour, added after pre-ship round 3) | per-checkout Files and Sessions, Resume, Needs you answers, Scratch Tasks, waking | `design/ux-pass-2026-11/_src/smoke.mjs` | `node design/ux-pass-2026-11/_src/smoke.mjs` (8 checks) | passing |
 
 ## 1. Roadmap
 

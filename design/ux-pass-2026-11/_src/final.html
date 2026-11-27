@@ -74,6 +74,7 @@
 .rstrip button:hover{color:var(--text-primary);background:var(--hover)}
 .rstrip button.on{color:var(--accent);background:var(--surface-selected)}
 .main.rphid .right{display:none}
+.main.strip.rphid{grid-template-columns:var(--pane-left) minmax(0,1fr)}
 @media (max-width:1439px){
   .main.strip{grid-template-columns:var(--pane-left) minmax(0,1fr) calc(var(--pane-right) + 44px)}
   .main.strip.rphid{grid-template-columns:var(--pane-left) minmax(0,1fr) 44px}
@@ -195,17 +196,18 @@ function statusInline(co){
 }
 function tasksScope(S){
   if (S.mode === 'planning') return PLANS[S.plan].repos;
-  return [CHECKOUTS[S.co].project || 'kumiko'];
+  return CHECKOUTS[S.co].project ? [CHECKOUTS[S.co].project] : null;
 }
 function quickLinks(S){
   const T = TASKS_BY[S.mode]; const scope = tasksScope(S);
-  const n = PRS.filter(p => T.all || scope.includes(p.p)).length + ISSUES.filter(i => T.all || scope.includes(i.p)).length;
+  const inScope = r => !r.closed && (T.all || !scope || scope.includes(r.p));
+  const n = PRS.filter(inScope).length + ISSUES.filter(inScope).length;
   const nNeed = AGENTS.reduce((k,a)=>k+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
   const tasksOn = S.mode === 'planning' ? S.psec === 'tasks' : S.view === 'tasks';
   const tasksGo = S.mode === 'planning' ? `K.go({psec:'tasks'})` : `K.go({view:'tasks'})`;
   const markGo = a => S.mode === 'agents' ? `K.go({agent:'${a.id}',view:'surface'})` : `K.go({peek:${S.peek===a.id?'null':`'${a.id}'`}})`;
   return `<div class="lsearch search">${ic('search','s')}<input placeholder="${S.mode==='projects'?'Filter projects':S.mode==='agents'?'Filter agents and chats':'Filter plans'}"></div>
-    <div class="ql ${tasksOn?'on':''}" onclick="${tasksGo}" title="GitHub issues and pull requests until local tasks exist">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto;white-space:nowrap">${T.all?'all projects':S.mode==='planning'?esc(PLANS[S.plan].name)+' plan':esc(scope[0])} · ${n}</span></div>
+    <div class="ql ${tasksOn?'on':''}" onclick="${tasksGo}" title="GitHub issues and pull requests until local tasks exist">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto;white-space:nowrap">${T.all||!scope?'all projects':S.mode==='planning'?esc(PLANS[S.plan].name)+' plan':esc(scope[0])} · ${n}</span></div>
     <div class="ql ${S.mode==='agents'&&!S.agent&&S.view!=='tasks'?'on':''}" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('agents')}<span>Agents</span><span class="qm">${AGENTS.map(a=>`<button class="qmark ${S.peek===a.id?'on':''}" title="${a.name}: ${esc(a.working)}. ${S.mode==='agents'?'Open its chat':'Open its chat over the project'}" onclick="event.stopPropagation();${markGo(a)}"><span class="mark sm">${a.ch}</span>${a.needs.length?'<span class="nd"></span>':''}</button>`).join('')}${nNeed?`<span class="badge" title="Needs you">${nNeed}</span>`:''}</span></div>`;
 }
 function rowFor(S, co, cls, icon, name, extra='', tail=''){
@@ -218,7 +220,7 @@ function projectList(S){
   for (const p of PROJECTS){
     const main = p.checkouts[0], wts = p.checkouts.slice(1), folded = S['collapse_' + p.id];
     const more = `<button class="ibtn more" style="width:20px;height:20px" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button>`;
-    const lead = wts.length ? `<button class="fold" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({collapse_${p.id}:${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
+    const lead = wts.length ? `<button class="fold" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({'collapse_${p.id}':${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
     const foldNote = wts.length && folded ? `<span class="mini" title="${wts.length} worktrees hidden">+${wts.length}${wts.some(w=>CHECKOUTS[w].st.run)?' ●':''}</span>` : '';
     h += rowFor(S, main, '', lead, p.name, foldNote, more);
     if (wts.length && !folded){
@@ -295,8 +297,8 @@ function needsYou(S){
       <div class="muted" style="margin-top:8px;font-size:12px;max-width:1100px">The host enforces these. A runtime that cannot enforce one shows it as unavailable. Until the team server (M4), only you, schedules, other agents and GitHub mentions can ask an agent.</div>`;
   } else {
     const items = [];
-    if (CHECKOUTS.kumiko.st.need) items.push(`<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">OMP wants to edit a file in kumiko</div><div class="muted">Chat "Review PR #51 fix" · packages/host/test/it/terminal_close_test.dart (+9 −14)</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow once</button><button class="btn sm" onclick="K.select('kumiko')">Open chat</button></div></div>`);
-    AGENTS.forEach(a => a.needs.forEach((n,i) => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i})">${esc(b)}</button>`).join('')}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}'})">Open chat</button></div></div>`)));
+    if (CHECKOUTS.kumiko.st.need) items.push(`<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">OMP wants to edit a file in kumiko</div><div class="muted">Chat "Review PR #51 fix" · packages/host/test/it/terminal_close_test.dart (+9 −14)</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow once</button><button class="btn sm" onclick="K.openChat('kumiko','t1')">Open chat</button></div></div>`);
+    AGENTS.forEach(a => a.needs.forEach((n,i) => items.push(`<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}',${i},${j})">${esc(b)}</button>`).join('')}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}'})">Open chat</button></div></div>`)));
     body = `${items.join('') || '<div class="empty">Nothing waits for you.</div>'}
       <h2 class="h">${ic('agents')} What the crew is doing</h2><div class="agrid">${AGENTS.map(a=>`<div class="acard" onclick="K.go({agent:'${a.id}'})"><div class="row"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="muted" style="font-size:11.5px">${a.role}</span><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:8px">${esc(a.working)}</div></div>`).join('')}</div>`;
   }
