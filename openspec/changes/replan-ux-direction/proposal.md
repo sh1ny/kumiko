@@ -18,7 +18,7 @@ The Orca and Kumiko comparison of 27 November also found text that contradicts i
   - Every UI change posts screenshots or a short clip to its Itsaplan issue before it is called ready.
   - The exit criteria are rewritten so that each one names how it is checked.
 - Fix `openspec/strategy.md`: Codex runs through the native App Server (ADR 0015), the read-only chat role becomes personal agents, and "project" gets the new meaning.
-- Amend the parked direction change `document-kumiko-direction`: add decisions D56 to D66 for the new direction, mark which parts of D5, D6, D8, D28, D30 and D54 they supersede, and reword the direction `workbench-layout` requirements that contradict per-project surfaces.
+- Amend the parked direction change `document-kumiko-direction`: add decisions D56 to D66 for the new direction, mark which parts of D5, D6, D8, D28, D30, D41 and D54 they supersede, and reword the direction `workbench-layout` requirements that contradict per-project surfaces.
 - No Dart code, built spec (`openspec/specs/`) or ADR changes. The ADRs this direction needs (layout per surface, theme tokens) are written by the changes that build them.
 
 ## Capabilities
@@ -51,7 +51,7 @@ Source: setting
 
 ### S2: Fix the stale text by amending the parked change, not by a new ADR
 
-- **Choice:** Add new decisions D56 to D66 to the parked `document-kumiko-direction/design.md`, and add a superseded note to the status lines of D5, D6, D8, D28, D30 and D54, as D54 did for D8. Fix the strategy text in place.
+- **Choice:** Add new decisions D56 to D66 to the parked `document-kumiko-direction/design.md`, and add a superseded note to the status lines of D5, D6, D8, D28, D30, D41 and D54, as D54 did for D8. Fix the strategy text in place.
 - **Rejected:** A new ADR now, because the facts in question are product decisions, not accepted ADRs, and the schema writes ADR files during the apply of the change that builds them. An ADR written now would fix a layout storage format before `project-surfaces` has designed it.
 - **Reversal cost:** low
 - **Important:** yes (binds future changes)
