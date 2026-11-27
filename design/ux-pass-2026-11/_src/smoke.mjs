@@ -31,6 +31,7 @@ function boot(hash) {
   const els = new Map([['app', app]]);
   const document = {
     getElementById: id => { if (id === 'stream-scroll' && !appHtml.includes('id="stream-scroll"')) return null;
+      if (id === 'dlg') return added.find(n => n.id === 'dlg' && !n.removed) || null;
       if (!els.has(id)) els.set(id, el()); return els.get(id); },
     createElement: el, addEventListener: (type, f) => { (listeners[type] ||= []).push(f); },
     body: Object.assign(el(), { appendChild(n) { added.push(n); if (n.id) els.set(n.id, n); } }),
@@ -96,7 +97,7 @@ const tabOf = (co, id) => c => c.code === `K.tab('${co}','${id}')`;
 const leaveTasks = () => { if (K.state.view === 'tasks') click('close Tasks', c => c.title.startsWith('Back to the project')); };
 const draftKeys = re => [...html().matchAll(/<(?:textarea|input) data-draft="([^"]*)"/g)].map(m => decode(m[1])).filter(k => re.test(k));
 // The right panel's HTML only, so a title in the tab strip cannot satisfy a panel check.
-const panel = () => { const i = html().indexOf('<div class="rp">'); return i < 0 ? '' : html().slice(i); };
+const panel = () => { const i = html().indexOf('<div class="rp">'), j = html().indexOf('<div class="statusbar"'); return i < 0 ? '' : html().slice(i, j > i ? j : undefined); };
 
 // ---- First launch and deep links ----
 boot('');
@@ -359,7 +360,9 @@ check('A new terminal shows its own checkout folder', () => {
   boot('#co=kumiko'); click('New tab', c => c.code === "K.newTab('kumiko')");
   const main = html().includes('PS F:\\Dev\\kumiko&gt;') && !html().includes('F:\\Dev\\kaname&gt;');
   click('stream-batching row', row('kumiko-stream')); click('New tab', c => c.code === "K.newTab('kumiko-stream')");
-  return main && html().includes(`PS ${CHECKOUTS['kumiko-stream'].wt ? 'F:\\Dev\\kumiko-' + CHECKOUTS['kumiko-stream'].label : ''}&gt;`);
+  const wt = 'F:\\Dev\\kumiko-wt\\' + CHECKOUTS['kumiko-stream'].label;
+  const status = html().slice(html().indexOf('<div class="statusbar"'));
+  return main && html().includes(`PS ${wt}&gt;`) && status.includes(wt) && vm.runInContext("TERM.pwsh", ctx).includes(`PS ${wt}&gt;`);
 });
 
 check('A Tasks link in Planning sets Planning filters and leaves Projects alone', () => {
@@ -377,7 +380,7 @@ check('The woken chat is a running idle session, and Sessions says where saved c
   return s?.[2] === 'idle' && SURF.mythspine.tabs[0].status === 'Idle' && /keeps no copy of transcripts/.test(panel()) && !/saved on this PC/.test(html());
 });
 check('An ended terminal offers Start shell, which starts one in its own folder', () => {
-  const words = /new shell when (you )?focus/i.test(page);
+  const words = /new shell when (you )?focus|fresh shells/i.test(page);
   click('pwsh tab', tabOf('mythspine', 't2'));
   click('Start shell', c => c.text === 'Start shell' && c.code === "K.restartTerm('pwsh-myth')");
   const pwsh = SURF.mythspine.tabs[1].panes[0].id === 'pwsh@mythspine' && html().includes(`PS ${vm.runInContext("coPath('mythspine')", ctx).replace(/\\/g, '\\')}&gt;`) && !html().includes('Ended while asleep');
@@ -423,6 +426,36 @@ check("A repaint keeps an unpinned reader's place in the streaming chat", () => 
   click('Files tab', rpTab('files'));
   const after = ctx.document.getElementById('stream-scroll');
   return after && after !== before && after.scrollTop === 120;
+});
+
+check('While waking, the terminal step says the shells are ended and offer Start shell', () => {
+  boot('#co=mythspine'); tick(2); const bar = html();
+  return K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && /terminals \(ended; each offers Start shell\)/.test(bar) && !/fresh shells/.test(bar);
+});
+check('First launch shows no sample activity in the title or status bar, in any mode', () => {
+  boot(''); const bars = () => html().slice(0, html().indexOf('<div class="main')) + html().slice(html().indexOf('<div class="statusbar"'));
+  const clean = () => !/agents working|asleep ·|Kumiko<\/b><span>plan|<span class="badge">[1-9]/.test(bars());
+  const projects = clean();
+  click('Agents mode', modeBtn('agents')); const agents = clean();
+  click('Planning mode', modeBtn('planning')); const planning = clean() && bars().includes('<b>Planning</b>');
+  return projects && agents && planning;
+});
+check("Switching tabs away from the streaming chat and back keeps an unpinned reader's place", () => {
+  boot('#co=kumiko-stream');
+  const sc = ctx.document.getElementById('stream-scroll'); if (!sc) throw new Error('no streaming chat');
+  vm.runInContext('STREAM.pinned = false', ctx); sc.scrollTop = 120;
+  click('design.md tab', tabOf('kumiko-stream', 't2'));
+  const away = !ctx.document.getElementById('stream-scroll');
+  click('chat tab', tabOf('kumiko-stream', 't1'));
+  const back = ctx.document.getElementById('stream-scroll');
+  return away && back && back !== sc && back.scrollTop === 120;
+});
+check('Escape closes the Start dialog first and keeps Tasks open', () => {
+  boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
+  click('Start on #57', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Rename workspaces"));
+  const open = !!ctx.document.getElementById('dlg');
+  key('Escape');
+  return open && !ctx.document.getElementById('dlg') && K.state.view === 'tasks';
 });
 
 process.exit(failed ? 1 : 0);

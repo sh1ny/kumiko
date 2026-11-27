@@ -437,7 +437,7 @@ const CHECKOUTS = {
 };
 const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
 // A worktree sits beside its repo, in <repo>-<label>.
-const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-' + c.label : p.path; };
+const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-wt\\' + c.label : p.path; };
 const coTitle = co => { const c = CHECKOUTS[co]; return c.project ? (c.wt ? `${c.project} › ${c.label}` : c.project) : c.label; };
 
 const AGENTS = [
@@ -986,11 +986,11 @@ const K = {
     const fields = () => document.querySelectorAll('[data-draft]');
     fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
     const focused = document.activeElement?.dataset?.draft;
-    const sc0 = document.getElementById('stream-scroll'), readAt = sc0 && !STREAM.pinned ? sc0.scrollTop : null;
+    const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused) t.focus(); });
     streamMount();
-    const sc1 = readAt != null && document.getElementById('stream-scroll'); if (sc1) sc1.scrollTop = readAt;
+    const sc1 = !STREAM.pinned && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1) sc1.scrollTop = STREAM.readAt;
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
@@ -1049,6 +1049,7 @@ K.init = function(){
 };
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  const dlg = document.getElementById('dlg'); if (dlg){ dlg.remove(); return; }
   if (K.state.mode === 'planning'){ if (K.state.psec === 'tasks') K.go({psec:'overview'}); }
   else if (K.state.view === 'tasks') K.go({view:'surface'});
 });
@@ -1240,7 +1241,7 @@ function projectHead(co){
     <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt.">${ic('moon','s')} ${sleepText(co)}</span><button class="ibtn" title="${c.pinned?'Let it sleep':'Keep awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }
 function wakeBar(co){
-  const n = WAKE[co] || 0, steps = ['layout and 4 tabs', 'chats (their sessions kept running)', 'terminals (they start fresh shells)', 'Git status and checks'];
+  const n = WAKE[co] || 0, steps = ['layout and 4 tabs', 'chats (their sessions kept running)', 'terminals (ended; each offers Start shell)', 'Git status and checks'];
   return `<div class="wbar"><span class="spin"></span><span>Waking ${esc(co)} · ${steps[Math.min(n, 3)]}</span><span class="grow"></span><span class="mini">${Math.min(n + 1, 4)} of 4</span><button class="btn quiet sm" onclick="K.keepAwake('${co}')">${ic('pin','s')} Keep awake</button><i style="width:${(n + 1) * 25}%"></i></div>`;
 }
 function peek(S){
@@ -1301,13 +1302,13 @@ K.render = S => {
   const r = rightCol(S);
   const surf = S.mode === 'projects' && S.view !== 'tasks' && S.co !== 'scratch';
   const modeBtn = (m, label, icon, extra='') => `<button class="${S.mode===m?'on':''}" onclick="K.go({mode:'${m}'})">${ic(icon,'s')}${label}${extra}</button>`;
-  const crumb = S.mode==='projects' ? `<span>${ic('folder','s')}</span><b>${esc(coTitle(S.co))}</b>${CHECKOUTS[S.co].branch?`<span class="mono">${esc(CHECKOUTS[S.co].branch)}</span>`:''}` : S.mode==='planning' ? `<b>${PLANS[S.plan].name}</b><span>plan</span>` : `<b>${S.agent?agent(S.agent).name:'Needs you'}</b>`;
-  const asleep = Object.keys(CHECKOUTS).filter(co => CHECKOUTS[co].asleep);
+  const crumb = S.mode==='projects' ? `<span>${ic('folder','s')}</span><b>${esc(coTitle(S.co))}</b>${CHECKOUTS[S.co].branch?`<span class="mono">${esc(CHECKOUTS[S.co].branch)}</span>`:''}` : S.mode==='planning' ? (S.first ? '<b>Planning</b>' : `<b>${PLANS[S.plan].name}</b><span>plan</span>`) : `<b>${S.agent?agent(S.agent).name:'Needs you'}</b>`;
+  const asleep = S.first ? [] : Object.keys(CHECKOUTS).filter(co => CHECKOUTS[co].asleep);
   return `<div class="titlebar"><div class="l"><span class="brand"><span class="mark sm">組</span>Kumiko</span><span class="crumb">${crumb}</span></div>
     <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', nNeed?' <span class="badge">'+nNeed+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
     <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
   <div class="main ${r?'':'norp'} ${surf?'strip':''} ${surf&&S.rpHidden?'rphid':''}">${leftPane(S)}${centre(S)}${r}${peek(S)}</div>
-  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(projOf(S.co)?.path || 'C:\\Users\\you\\Kumiko\\scratch')}</span><span>${ic('bolt','s')} 3 agents working</span><span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || 'C:\\Users\\you\\Kumiko\\scratch')}</span>${S.first ? '' : `<span>${ic('bolt','s')} 3 agents working</span>`}<span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
 };
 // First launch: with no deep link, Kumiko opens Scratch, empty, with New terminal (owner decision, 27 Nov).
 // A link whose fields are all rejected counts as no link.

@@ -381,7 +381,7 @@ const CHECKOUTS = {
 };
 const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
 // A worktree sits beside its repo, in <repo>-<label>.
-const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-' + c.label : p.path; };
+const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-wt\\' + c.label : p.path; };
 const coTitle = co => { const c = CHECKOUTS[co]; return c.project ? (c.wt ? `${c.project} › ${c.label}` : c.project) : c.label; };
 
 const AGENTS = [
@@ -930,11 +930,11 @@ const K = {
     const fields = () => document.querySelectorAll('[data-draft]');
     fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
     const focused = document.activeElement?.dataset?.draft;
-    const sc0 = document.getElementById('stream-scroll'), readAt = sc0 && !STREAM.pinned ? sc0.scrollTop : null;
+    const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused) t.focus(); });
     streamMount();
-    const sc1 = readAt != null && document.getElementById('stream-scroll'); if (sc1) sc1.scrollTop = readAt;
+    const sc1 = !STREAM.pinned && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1) sc1.scrollTop = STREAM.readAt;
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
@@ -993,6 +993,7 @@ K.init = function(){
 };
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  const dlg = document.getElementById('dlg'); if (dlg){ dlg.remove(); return; }
   if (K.state.mode === 'planning'){ if (K.state.psec === 'tasks') K.go({psec:'overview'}); }
   else if (K.state.view === 'tasks') K.go({view:'surface'});
 });

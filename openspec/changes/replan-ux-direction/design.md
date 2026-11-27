@@ -150,7 +150,7 @@ Every fact this change settles is written by its own tasks into the roadmap, the
 - ADR 0011 decision 7: its amendment to ADR 0009 decision 2 allowed discarding layouts only for format 1 in the store v4 migration. The exception does not carry forward: `project-surfaces` converts every layout under ADR 0009, and every other part of decision 2 holds.
 - ADR 0012 decision 2: transcript data and priority control travel on separate channels, and control never waits behind data. ADR 0018 decision 4 limits this for OMP: an approval not yet read from OMP's native output can wait behind that run's output when its host queue is full. Binds `session-streaming` (direction D60).
 - ADR 0018 decision 1: OMP cards offer only OMP's one-shot choices, and Kumiko never sends a remembered approval, from a visible control or in an outgoing reply. Binds `mode-switch-and-needs-you`.
-- ADR 0014 decision 7: the read-to-close race it accepts covers only a close the user asked for. Binds `surface-sleep`, which ends shells only through one host request that the host admits for all of a surface's shells or none, each with current prompt evidence and no running job, and shows a shell as ended only once the host confirms it stopped (direction D58, owner decisions).
+- ADR 0014 decision 7: the read-to-close race it accepts covers only a close the user asked for. Binds `surface-sleep`, which ends shells only through one host request that the host admits for all of a surface's shells or none, each with current prompt evidence and no running job and with no agent turn or permission active, shows a shell as ended only once the host confirms it stopped, and treats host loss as its own outcome (direction D58, owner decisions).
 
 ## Diagrams (FULL)
 
