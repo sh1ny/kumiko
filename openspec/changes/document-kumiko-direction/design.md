@@ -79,7 +79,7 @@ The configured `openspec/architecture.md`, `openspec/roadmap.md`, and `docs/adr`
 
 ### D5: Workspace-aware SCM in the right-side panel
 
-- **Status:** Agreed initial Git scope; jj and GitButler deferred.
+- **Status:** Agreed initial Git scope; jj and GitButler deferred. The panel-follow rule is superseded by D57 (2026-11-27): the right panel follows the selected checkout, which is always the one in view.
 - **Choice:** A dedicated right-side panel follows the focused workspace and displays the active SCM and branch/change. Initial Git controls include status, staged/unstaged/untracked files, ahead/behind, diffs and conflicts, stage/unstage, discard, commit, fetch/pull/push, branch creation/switch/deletion, and worktree creation/open/removal. Show open PRs for the current branch with the correct GitHub/GHES repository and instance.
 - **Rejected:** A mandatory commit/push/PR sequence or calling every backend Git beneath the UI.
 - **Reversal cost:** Medium. Keep each workspace's SCM context explicit so later backends can supply their actual operations rather than renamed Git controls.
@@ -87,7 +87,7 @@ The configured `openspec/architecture.md`, `openspec/roadmap.md`, and `docs/adr`
 
 ### D6: Existing runtimes behind qualified adapters
 
-- **Status:** Agreed integration direction; versions and capabilities unverified.
+- **Status:** Agreed integration direction; versions and capabilities unverified. Superseded in part: Codex uses its native App Server (ADR 0015, 2026-11-10), not ACP, and OMP uses native RPC (ADR 0016). Claude Code stays on ACP.
 - **Choice:** Flutter UI talks through Kumiko's agent host. OMP uses native RPC; Claude Code and Codex use ACP adapters. Normalize common messages, activity, questions, and session state while retaining supported richer controls per adapter. Terminal input/output remains a separate channel from structured protocol frames.
 - **Rejected:** Building an agent runtime; forcing every runtime through one protocol; claiming all adapter features are identical.
 - **Reversal cost:** Medium for adapter internals, high for session identity and permission contracts. Qualify exact runtime/adapter versions before promising capabilities.
@@ -111,7 +111,7 @@ The configured `openspec/architecture.md`, `openspec/roadmap.md`, and `docs/adr`
 
 ### D8: Personal local read-only chat role
 
-- **Status:** Agreed product contract as corrected in D54; enforcement remains unverified. The prior shared-agent and owner-authorized collaboration-write model is superseded.
+- **Status:** Agreed product contract as corrected in D54; enforcement remains unverified. The prior shared-agent and owner-authorized collaboration-write model is superseded. The read-only role is superseded by D62 (2026-11-26): personal agents can act, under per-action permissions.
 - **Choice:** Each user has their own locally running chat agent, separate from write-capable coding sessions. It reads accessible local code and authorized project context, explains behavior, reports findings, and suggests improvements privately. It is not an initial project-owned or shared-room participant.
 - **Rejected:** Shared discussion agents in initial scope, team-member/administrator control of personal sessions, and relying only on a model instruction while leaving forbidden tools available.
 - **Reversal cost:** High. Qualify the restricted runtime profile and host-side read-only operation checks without implying that native plan mode alone supplies an enforced sandbox.
@@ -333,7 +333,7 @@ SCM diff --> Draft line/range notes --> Explicit send to selected agent
 
 ### D28: One tabbed and split workbench with optional contextual sidebars
 
-- **Status:** General layout and interaction direction agreed. The supplied Orca/Tern screenshots are visual references, not source dependencies or approval of their full feature sets.
+- **Status:** General layout and interaction direction agreed. The supplied Orca/Tern screenshots are visual references, not source dependencies or approval of their full feature sets. Superseded in part (2026-11-27): the *Three zones* bullet by D59, and the *Context* and *Direct navigation* bullets by D57.
 - **Three zones:** Left navigation places global My tasks and Needs attention above member projects, project chat, and workspaces. The middle holds full working tabs: structured chats, real terminals, file editors/diffs, task details and creation/editing, project documents, and planning views. The right provides Files, Sessions, SCM, PRs, and Tasks selectors and contextual lists. Opening details there opens or focuses the proper middle-area tab rather than forcing full work into a narrow sidebar.
 - **Context:** Files, SCM, and branch PRs follow the focused workspace and show its repository/host context; tasks remain project-scoped. Session/history lookup remains owner-local under D29. Changing focus cannot silently retarget the underlying workspace of an existing terminal or agent conversation.
 - **Tabs and panes:** Independent tab groups support horizontal/vertical splits and moving tabs. Each group's visible + launches new working views into that group with its current applicable context. The readable click-to-open labeled menu is the baseline; an icon-only hover strip is not required to discover essential actions. Opening an already-open item focuses its view by default rather than starting another session.
@@ -356,7 +356,7 @@ SCM diff --> Draft line/range notes --> Explicit send to selected agent
 
 ### D30: Project-optional Personal work and equal terminal/Chat UI support
 
-- **Status:** Agreed. Projects are central organizational context, not an application-use requirement.
+- **Status:** Agreed. Projects are central organizational context, not an application-use requirement. The *Personal working set* bullet is superseded by D57 (2026-11-27): projectless terminals and notes live in Scratch.
 - **Personal working set:** A local Personal entry provides projectless tabs/splits alongside named project working sets. A user can immediately open a terminal without creating/selecting a project, repository, or team account; no hidden scratch project is created. Host, directory, shell, and runtime context can exist independently of project context. Switching to a project does not discard or share Personal work.
 - **Equal surfaces:** Users can use Kumiko's structured Chat UI or launch Claude Code, Codex, OMP, or another installed CLI directly in a real terminal. Terminal-native use does not require a Chat UI adapter, an agent conversation, or hidden sidebars. Mixed, all-terminal, and app-view layouts use the same workbench rather than rigid product modes.
 - **Daily-driver quality:** Terminal focus, shell/TUI key handling, selection/copy/paste, scrollback/search, font sizing, interactive rendering and resizing need proper qualification. The selected terminal package is still a candidate, not proof of terminal quality. This is not an instruction to reproduce all iTerm2 features.
@@ -484,7 +484,7 @@ SCM diff --> Draft line/range notes --> Explicit send to selected agent
 
 ### D41: Personal-first onboarding and explicit administrator establishment
 
-- **Status:** Agreed in discussion and explicitly approved for capture with D42-D43. No application, configuration, server setup, or mockup implementation is included.
+- **Status:** Agreed in discussion and explicitly approved for capture with D42-D43. No application, configuration, server setup, or mockup implementation is included. The first desktop launch now opens Scratch instead of Personal (D57, 2026-11-27).
 - **First desktop launch:** Open directly in Personal for a local terminal or already configured agent. No mandatory account, project creation, setup wizard, or team-server connection. Keep Create project and Connect to team server available without blocking local work. Existing native agent/provider prerequisites still apply; this is not a claim that an unconfigured runtime can run.
 - **Existing team connection:** Enter the server address and use that deployment's configured sign-in, with its server/team identity clear before proceeding. Sign-in alone grants no project membership. Accepted projects and pending invitations are distinct (D42). Connection/sign-in failure leaves independent local work usable.
 - **No implicit migration:** Connecting to a team never uploads existing solo projects, private sessions, working copies, or other personal development state. Existing local/shared ownership boundaries remain unchanged.
@@ -626,7 +626,7 @@ SCM diff --> Draft line/range notes --> Explicit send to selected agent
 
 ### D54: Replace initial shared discussion agents with personal local read-only chat agents
 
-- **Status:** The user rejected a shared discussion agent for the start, specified personal locally running read-only agents that can inspect code and suggest improvements, and explicitly authorized capturing the correction. This supersedes D8's former collaboration-write grants and shared-role assumptions in D15/D29; no code, configuration, or runtime qualification is included.
+- **Status:** The user rejected a shared discussion agent for the start, specified personal locally running read-only agents that can inspect code and suggest improvements, and explicitly authorized capturing the correction. This supersedes D8's former collaboration-write grants and shared-role assumptions in D15/D29; no code, configuration, or runtime qualification is included. Superseded by D62 (2026-11-26): personal agents can act.
 - **Personal local model:** Each user's chat agent runs locally like their other agents, with its own private conversation and the existing personal session/history lifecycle. It can explain, brainstorm, review accessible local code, report findings, and suggest improvements in that private chat. Reading code is an intended capability, not a prohibited shared-content disclosure.
 - **Read-only role ceiling:** Owner access and current permissions constrain reads. Even an owner request does not authorize code/file writes, Git mutation, task updates, external publication, local command/task execution, or delegating those actions. A private conversational reply and normal owner-local session persistence are not forbidden task/source/publication mutations.
 - **Keep coding work separate:** The correction applies to this read-only chat role, not every agent. Existing freeform coding sessions keep their authorized development, task, and publication capabilities. No automatic handoff, role escalation, or conversion from advice into execution is selected.
@@ -642,6 +642,95 @@ SCM diff --> Draft line/range notes --> Explicit send to selected agent
 - **Authority remains separate:** A solo owner restores local data only, never a connected team's datastore. Team-server replacement remains a deployment-operator operation through server administration (D53), not a privilege gained through project leadership or a Kumiko administrator account. Confirmation cannot supply missing authority.
 - **Validity and scope preserved:** Basic integrity and supported-version checks precede changes (D47). Confirmation does not make corrupt or unsupported backups acceptable. D22's eligible-record/attachment boundary and exclusions remain; restoring records does not recreate checkouts, native histories, credentials, or live processes.
 - **Still unresolved:** Concrete backup identification/destination selection and confirmation presentation, snapshot/dump/check mechanisms, replacement sequencing, interruption/crash recovery and atomicity/all-or-nothing guarantees, supported version range, and operator tooling. No merge engine, automatic pre-restore backup, rollback layer, maintenance lock, or encryption feature is selected by this agreement.
+
+### D56: "Project" means a repo; checkouts and plans
+
+- **Status:** Owner decision, 2026-11-27: workspaces are renamed projects, in Orca's sense of a repo, with full support for git worktrees under a project. Recorded by change `replan-ux-direction`, which chose the word "plan".
+- **Words:** A *project* is one repo. A *checkout* is a project's main folder or one of its git worktrees; jj workspaces join later (D66). A *plan* is the planning container: one per project by default, able to list several projects (D64). The team server shares plans, not projects.
+- **Reading older text:** D1-D55 and their specs are not rewritten. Where they say "workspace" or "execution workspace", read *checkout*. Where they say "project" in the planning or sharing sense (D3, D27, D31-D36, D42-D44, D48, D53, M3 and M4), read *plan*. Where they say "Personal" for projectless work, read *Scratch* (D57).
+- **Rejected:** Keeping "project" for the planning container, because the owner renamed workspaces to projects. Rewriting every older entry, because it is a wording change across about 40 decisions and would hide what each one originally said.
+- **Reversal cost:** Medium. Later changes, the UI and the M4 sharing model use these words.
+
+### D57: One surface per checkout; Scratch replaces Personal
+
+- **Status:** Owner decisions, 2026-11-27: each project gets its own surface, as in Orca, and the Personal entry is dropped. Each worktree is a full surface with its own right panel. This supersedes D28's *Context* and *Direct navigation* bullets, D30's *Personal working set*, D41's "open directly in Personal", and the D5 rule that the panel follows the *focused* workspace.
+- **Surface:** Every checkout has its own tab strip, active tab, split trees and right panel (Changes, Files, Sessions). Selecting a checkout in the left pane shows its surface exactly as it was left, and quitting and reopening restores every surface. Selection never stops, retargets or duplicates a session; a view's checkout binding still never changes (ADR 0004).
+- **The right panel follows the selected checkout.** The visible surface belongs to the selected checkout, so the focused and the selected checkout cannot differ, and D5's focused-versus-selected question no longer arises.
+- **Left pane:** A project row holds the main checkout; worktrees are child rows that fold away, followed by a "New worktree" row. Each row shows its own status: an agent working, a needs-you count, changed files, commits to push, failing checks. A header line above the tabs shows the selected checkout's branch, push count, changes, PR and checks, working agents, needs-you count and sleep timer with its pin.
+- **Scratch:** Terminals and notes outside any project live in Scratch, under "Outside projects" in the left pane. It is a surface with no Git, no plan and no Tasks, and it follows D58's sleep rules. First launch opens Scratch with the empty state and **New terminal**, so D41's promise of local work without an account, project or server still holds. Agent chats outside a project live in Agents mode (D59). The design pass listed Scratch as its proposal for an open question; the owner confirms it at the review of `replan-ux-direction`.
+- **Rejected:** One shared tab strip with focus jumps, which is what the built `workbench-layout` spec describes and what the owner found wrong in use. A Personal surface beside projects, which the owner dropped.
+- **Reversal cost:** High for the stored layout (one document per checkout instead of one global tab list, superseding ADR 0011 decision 3, recorded by `project-surfaces`); medium for the UI.
+
+### D58: Hidden surfaces sleep
+
+- **Status:** Owner decisions, 2026-11-27: hidden project surfaces go to sleep after a time, as mocked in the design pass.
+- **Rule:** A surface out of view for 30 minutes sleeps. The time is a setting, and a per-project keep-awake pin stops sleep. A surface never sleeps while an agent works in it, a permission waits or a terminal is busy. Sleep unloads the views; idle shells end and show as "not restored", as terminals do after reopen today (D7).
+- **Waking:** Selecting a sleeping row shows its saved tab titles at once, then restores layout, chat history, terminals and Git status. When nothing needs attention it opens straight away with the steps shown as a thin bar. Sleeping rows stay in place, dimmed, with a moon, how long they have slept and the tab count in a tooltip.
+- **Rejected:** Keeping every surface alive, because the cost of hidden views grows with every project. Keeping shells alive across sleep and reattaching them, which D7 excludes from the initial scope.
+- **Reversal cost:** Low. The timeout and the rules are policy; no stored format depends on them.
+
+### D59: Projects / Agents / Planning frame
+
+- **Status:** Owner decision, 2026-11-27: design direction A with parts of B and C ([`final.html`](../../../design/ux-pass-2026-11/final.html), decisions in [`index.html`](../../../design/ux-pass-2026-11/index.html)). Supersedes D28's *Three zones* bullet; D28's tabs-contain-panes model (ADR 0011), optional sidebars and whole-app restoration still hold.
+- **Mode switch:** Projects, Agents and Planning sit in the centre of the title bar. Each mode remembers its own selection. A mode appears in the switch only once it has content: no disabled or "coming soon" segment, as D30 already rules for the launcher.
+- **Quick links:** Tasks and Agents links stay at the top of the left pane in every mode. The Agents link carries one mark per personal agent; a mark opens that agent's chat in a drawer over the current project.
+- **Agents mode** lands on Needs you: every waiting agent question and every permission request from any project's chats, answered in place. A permissions matrix of all agents against all actions is its second tab. An agent's own chat uses the same tab strip as project chats.
+- **Tasks** opens as a full view over the project's centre and right panel, closed with a button or Esc (D63).
+- **Planning** shows plans in the left pane with milestones as rows under the selected plan (D64).
+- **Right panel:** tabs at the top; below 1440 px they turn into an icon strip that opens one panel at a time.
+- **Rejected:** A left rail for the modes (costs 60 px on every screen) and a switch at the top of the left pane (disappears when the pane is collapsed).
+- **Reversal cost:** Medium for the UI.
+
+### D60: Stream agent replies without redrawing the window
+
+- **Status:** Owner decision, 2026-11-27: fix streaming before more UI is built, as its own change before the Git panel.
+- **Choice:** One notifier per session, so a streamed delta rebuilds only its own chat pane, never the sidebar, the tab strip or another pane. A hidden chat catches up when it is shown instead of rebuilding on every delta. The host and the desktop batch text deltas; a tool, permission or turn event flushes the text before it, so the order holds. Markdown renders block by block: settled blocks render once and only the last block is rebuilt while it streams. The chat follows the stream until the reader scrolls away, then shows "Jump to latest" with a count of new lines.
+- **Rejected:** Keeping one root notifier and narrowing rebuilds later, because every later panel would inherit the whole-page rebuild.
+- **Reversal cost:** Medium. It sets the desktop's state pattern for every later view.
+- **Tests:** Assert counts of rebuilds, batches and block renders, never elapsed time (ADR 0017).
+
+### D61: Every part of the UI is themable; Lattice is the default theme
+
+- **Status:** Owner decisions, 2026-11-26: Kumiko's look is direction A "Lattice", and everything in the UI must be themable. Tokens and screens: the Lattice design report of 2026-11-26.
+- **Choice:** Widgets use semantic tokens only: surfaces, text, accent, status, ornament, fonts, radius, spacing, terminal ANSI colours and diff colours. A theme is one set of token values and declares whether it is dark or light. Lattice is built in: warm dark charcoal, a hinoki-wood accent, a faint kumiko lattice pattern as an ornament token, and a serif display face for titles.
+- **Contract:** A theme gives 4.5:1 contrast for text on every surface and 3:1 for strong borders and focus rings, or it does not ship.
+- **Rejected:** Hard-coded Lattice styling restyled later, because every later theme would then touch screens and components.
+- **Reversal cost:** Medium. The token set binds every widget; `theme-tokens` records it as an ADR.
+
+### D62: Personal agents that can act
+
+- **Status:** Owner decision, 2026-11-26: the personal read-only agent becomes personal agents that can do things, like Orca's bots, with permissions over who may ask them and what they may do. Owner decision, 2026-11-27: before the team server, the owner, schedules, other agents and GitHub mentions can ask an agent. Supersedes D54 and D8's read-only role and prohibitions. D29's local ownership still holds.
+- **Choice:** Each agent has chats, current work, wake triggers, the projects it can reach, who may ask it, and a permission per action: Allow, Ask or Never. An Ask waits in Needs you (D59). Agent chats and history stay on the owner's PC (D29, D65).
+- **Enforcement:** A permission is enforced by the host where the runtime allows it. An action a runtime cannot enforce is shown as unavailable for that agent, never as allowed or as enforced.
+- **Not yet decided:** Team members asking someone else's agent comes with M4 and needs its own decision. The capability spec `discussion-authority` describes the superseded read-only role and is rewritten by the personal agents change.
+- **Rejected:** A read-only chat agent, which the owner found too narrow.
+- **Reversal cost:** High for the permission model, which binds the tool service (ADR 0005); its change designs it.
+
+### D63: Tasks from GitHub, started in a chosen checkout
+
+- **Status:** Owner decisions, 2026-11-27.
+- **Choice:** Until Kumiko has its own tasks, the Tasks view shows GitHub issues and pull requests, as Orca does. It shows the selected project by default and can widen to all projects; the scope is remembered per mode. Start asks each time whether to create a new worktree or use an existing checkout, then opens an agent chat there. Resume returns to the chat already working on the item. Local tasks from Planning (D64) join the view later.
+- **Rejected:** Always creating a worktree on Start, and a Tasks tab in a project's strip, which no longer fits once the view is widened to all projects.
+- **Reversal cost:** Low.
+
+### D64: Plans, one per project by default, able to list several projects
+
+- **Status:** Owner decision, 2026-11-27.
+- **Choice:** Planning mode follows Itsaplan's project views, arranged by Kumiko's units: a plan's milestones as rows under it with progress, its changes, current cycle and tasks. Each project gets one plan by default, and the data model lets a plan list several projects, because a team's work often spans repos and M4 shares plans. Planning mode is the UI for the agreed D31-D36, D11 and D49-D52 records.
+- **Rejected:** Always exactly one plan per project, which M4 would have to break; a separate group of cross-repo plans, which adds a second kind of plan.
+- **Reversal cost:** High once plans are stored; the model is decided before the first plan record ships.
+
+### D65: Saved transcripts stay local
+
+- **Status:** Owner decision, 2026-11-27: if transcripts are saved, they are saved locally only, never on the shared team server.
+- **Choice:** Kumiko still stores no transcript. A host journal that lets a chat catch up from a cursor is a later option and needs its own decision. If it is adopted, it is an owner-local record under D29 and is never uploaded, synchronized or exposed through the team server.
+- **Reversal cost:** Low until a journal exists.
+
+### D66: jj workspaces later, as checkouts
+
+- **Status:** Owner decision, 2026-11-27: jj workspaces come later, placed on the roadmap where they belong.
+- **Choice:** A jj workspace becomes a checkout row of its own kind beside git worktrees, with its own surface, and with jj's own SCM operations in the Changes tab, as D5 requires for later backends. M2's surfaces only need to leave room for another checkout kind.
+- **Reversal cost:** Low.
 
 ## Proposed Defaults - Not Yet Approved
 

@@ -419,38 +419,38 @@ Kumiko SHALL focus an already-open item rather than create another view of the s
 - **WHEN** a user selects a chat or terminal session already represented by an open pane
 - **THEN** Kumiko focuses the existing session view without launching another agent or terminal process.
 
-### Requirement: Direct project navigation restores its personal working set
-A direct project click SHALL activate that project's owner-local working set, restoring its open tabs, splits, selected contextual tool, and last active workspace and pane. Switching projects MUST NOT stop processes, silently retarget existing terminals or chats, or launch duplicate work.
+### Requirement: Selecting a checkout shows its own surface
+Each checkout (a project's main folder or one of its git worktrees) SHALL have its own surface: tab strip, active tab, split trees and right panel. Selecting a checkout SHALL show its surface as the user left it. Selection MUST NOT stop processes, silently retarget existing terminals or chats, or launch duplicate work. Source: D57.
 
-#### Scenario: Return to a project's work
-- **WHEN** a user clicks a project previously used with multiple tabs and splits
-- **THEN** Kumiko restores that project's tabs, split arrangement, selected tool, and last active workspace.
+#### Scenario: Return to a checkout's work
+- **WHEN** a user selects a checkout previously used with multiple tabs and splits, after working in another project
+- **THEN** Kumiko shows that checkout's tabs, split arrangement, active tab and right panel tab as they were left.
 
 #### Scenario: Switch away from running work
-- **WHEN** a user clicks another project while the current project has running terminals or chats
-- **THEN** the original sessions keep their existing contexts and processes, and activating the other project does not duplicate them.
+- **WHEN** a user selects another checkout while the current one has running terminals or chats
+- **THEN** the original sessions keep their checkouts and processes, they are not shown in the other checkout's tab strip, and selecting the other checkout does not duplicate them.
 
-### Requirement: Direct workspace navigation activates its parent context
-A direct workspace click SHALL activate its parent project and focus that workspace's existing work. It MUST NOT silently retarget another workspace's open terminal or chat, stop processes, or create duplicate sessions as a consequence of navigation.
+### Requirement: The right panel follows the selected checkout
+The right panel (Changes, Files, Sessions) SHALL show the selected checkout, which is the checkout whose surface is in view. A worktree's panel MUST NOT show its parent's main checkout. Source: D5 as amended by D57.
 
-#### Scenario: Select a workspace under another project
-- **WHEN** a user clicks a workspace belonging to a different project from the active one
-- **THEN** Kumiko activates that parent project and focuses the selected workspace's existing work.
+#### Scenario: Select a worktree
+- **WHEN** a user selects a git worktree row under a project
+- **THEN** the right panel shows that worktree's changes, files and sessions, and the project header line names the worktree's branch.
 
-#### Scenario: Another workspace has a running terminal
-- **WHEN** a user selects a different workspace while an existing terminal is running in the current workspace
-- **THEN** the terminal retains its original workspace and process rather than being retargeted, stopped, or duplicated.
+#### Scenario: Selected checkout becomes unavailable
+- **WHEN** the selected worktree's folder is removed outside Kumiko
+- **THEN** its surface and right panel show the checkout as unavailable rather than switching to another checkout's data.
 
-### Requirement: Personal work does not require a project
-Kumiko SHALL provide a local Personal working set alongside project working sets for projectless chat, terminals, and local development. Starting such work MUST NOT require a project, repository, team account, or fabricated scratch project.
+### Requirement: Work outside projects lives in Scratch
+Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Scratch has no Git, plan or Tasks. Starting such work MUST NOT require a project, repository or team account. Source: D57, D41.
 
 #### Scenario: Start projectless daily work
-- **WHEN** a user without a team account or project opens Kumiko to start a local terminal or supported private chat
-- **THEN** the user can work in Personal without first creating a project or repository.
+- **WHEN** a user without a team account or any project opens Kumiko for the first time
+- **THEN** Scratch is shown with the empty state and **New terminal**, and a terminal opens there without creating a project or repository.
 
-#### Scenario: Personal work has no repository
-- **WHEN** a Personal working set has no repository or project association
-- **THEN** its applicable local views remain usable without inventing a scratch project or requiring team sign-in.
+#### Scenario: Scratch has no repository
+- **WHEN** the user opens Scratch's right panel or the Tasks view while Scratch is selected
+- **THEN** no Changes tab or GitHub task list is offered for Scratch, and its terminals and notes remain usable.
 
 ### Requirement: Personal working layouts stay on the user's PC
 Kumiko MUST keep personal tabs, split arrangements, selected tools, and project or Personal working-set restoration state on the user's PC. These records MUST NOT be uploaded, synchronized, indexed, or exposed through the team server, including to administrators.

@@ -20,8 +20,8 @@ The change sets `skip_specs: true` and has no scenarios to map. Each task names 
 
 ## 3. Direction record
 
-- [ ] 3.1 Add decisions D56 to D66 to `openspec/changes/document-kumiko-direction/design.md`: naming, per-checkout surfaces, sleep, the frame, streaming, themes, personal agents, the Tasks view, plans, transcripts and jj workspaces. Update the status lines of D5, D6, D8, D28, D30 and D54 to name what supersedes them. Verify that every superseded note names an existing D-entry or ADR.
-- [ ] 3.2 Reword the three requirements of the parked `specs/workbench-layout/spec.md` named in design D10, and put the superseded note in the Purpose of `specs/discussion-authority/spec.md`. Verify with `openspec validate document-kumiko-direction`.
+- [x] 3.1 Add decisions D56 to D66 to `openspec/changes/document-kumiko-direction/design.md`: naming, per-checkout surfaces, sleep, the frame, streaming, themes, personal agents, the Tasks view, plans, transcripts and jj workspaces. Update the status lines of D5, D6, D8, D28, D30 and D54 to name what supersedes them. Verify that every superseded note names an existing D-entry or ADR.
+- [x] 3.2 Reword the three requirements of the parked `specs/workbench-layout/spec.md` named in design D10, and put the superseded note in the Purpose of `specs/discussion-authority/spec.md`. Verify with `openspec validate document-kumiko-direction`.
 
 ## 4. Checks
 
