@@ -1,8 +1,8 @@
 // Smoke check for the built final mockup. It runs the page's script against a stub DOM, not a browser,
 // then walks the flows the pre-ship reviews named by clicking the rendered controls:
 // each step finds a button or row in the current HTML by its label, title or handler,
-// and runs that control's onclick. While the agent drawer is open, only the drawer's
-// controls count as reachable, because its scrim covers the rest. A missing control
+// and runs that control's onclick. A control inside an inert element does not count as reachable:
+// the open agent drawer makes the region it covers inert. A missing control
 // fails the step. The stub cannot check CSS or layout: it checks what the page renders and
 // what its handlers do. Focus is only document.activeElement, which a repaint clears and .focus() sets; a draft field's selection is cleared with it. Keys reach the page's own keydown listeners.
 // An element's scroll listeners run when a check dispatches a scroll event on it; nothing scrolls by itself. Every element
@@ -77,9 +77,15 @@ const decode = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&l
 function controls() {
   const out = [];
   for (const src of [appHtml, ...added.filter(n => !n.removed).map(n => n.innerHTML)]) {
-    const scrim = src.indexOf('<div class="scrim"');
+    // The extent of every inert element, matched by depth on its tag.
+    const inert = [];
+    for (const m of src.matchAll(/<([a-z]+)\s+inert\b[^>]*>/g)) {
+      const re = new RegExp(`<(/?)${m[1]}\\b[^>]*>`, 'g'); re.lastIndex = m.index + m[0].length; let depth = 1, t;
+      while (depth && (t = re.exec(src))) depth += t[1] ? -1 : 1;
+      inert.push([m.index, t ? t.index : src.length]);
+    }
     for (const m of src.matchAll(/<([a-z]+)\b([^>]*?)\sonclick="([^"]*)"([^>]*)>/g)) {
-      if (scrim >= 0 && m.index < scrim) continue;
+      if (inert.some(([a, b]) => m.index > a && m.index < b)) continue;
       const tag = m[1], start = m.index + m[0].length, re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'g');
       re.lastIndex = start; let depth = 1, t;
       while (depth && (t = re.exec(src))) depth += t[1] ? -1 : 1;
@@ -685,6 +691,34 @@ check('A folder project with no Git offers no worktree and no plan', () => {
   vm.runInContext("closeMenu(); K.startTask('lattice-notes', 'Tidy the notes')", ctx);
   const opts = controls().filter(c => c.code.startsWith("startIn('lattice-notes'"));
   return noMenu && opts.length === 1 && opts[0].code.endsWith("'')") && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
+});
+
+check('The open drawer makes the covered checkout inert and leaves the left pane and the drawer reachable', () => {
+  boot('#co=kumiko'); const before = controls().some(c => c.code === "K.perm('review','Allowed once')");
+  click("Mori's mark", c => c.code.includes("K.go({peek:'mori'})"));
+  const h = html(), cov = !controls().some(c => c.code === "K.perm('review','Allowed once')" || c.code === "K.perm('review','Denied')") && !controls().some(rpTab('files'));
+  const live = controls().some(c => c.code === "K.select('kumiko')") && controls().some(c => c.code.includes("K.go({mode:'agents',agent:'mori',peek:null})"));
+  return before && cov && live && h.includes('<div inert class="center">') && h.includes('<div inert class="right">');
+});
+check('Blackgrid stays awake while its dev server runs, and the label says why', () => {
+  boot('#co=blackgrid'); const on = sleepLabel('blackgrid') === 'Awake: terminal running bun run dev' && html().includes('Awake: terminal running bun run dev');
+  vm.runInContext("SURF.blackgrid.tabs.forEach(t => t.panes = t.panes.filter(p => p.id !== 'bgdev'))", ctx);
+  return on && sleepLabel('blackgrid') === 'Sleeps after 30 min hidden';
+});
+check('The status bar counts working project chats and follows them', () => {
+  boot('#co=kumiko-stream'); const bar = () => html().slice(html().indexOf('<div class="statusbar"'));
+  const total = () => vm.runInContext('Object.keys(CHECKOUTS).reduce((n, co) => n + working(co), 0)', ctx);
+  const n0 = total(), first = n0 > 0 && bar().includes(`${n0} project chat${n0 > 1 ? 's' : ''} working`) && !bar().includes('3 agents working');
+  vm.runInContext('STREAM.pos = STREAM_TEXT.length', ctx); tick(1);
+  const n1 = total(); return first && n1 === n0 - 1 && bar().includes(n1 ? `${n1} project chat${n1 > 1 ? 's' : ''} working` : 'No project chats working');
+});
+check("Closing Tobi's duplicate closes blackgrid #212 in Tasks and on the cycle board", () => {
+  boot('#mode=agents'); click('Close as duplicate', c => c.code.startsWith("K.answer('tobi'") && c.text === 'Close as duplicate');
+  const is = vm.runInContext("ISSUES.find(x => x.p === 'blackgrid' && x.n === 212)", ctx);
+  return is.closed === true && is.state === 'Done' && !vm.runInContext("PRS.concat(ISSUES).filter(r => !r.closed).some(r => r.n === 212)", ctx);
+});
+check('A sleeping row keeps its text at full colour and dims only its icon', () => {
+  return !/\.prow\.asleep\{opacity/.test(page) && /\.prow\.asleep>svg\.i\{opacity:\.55\}/.test(page);
 });
 
 process.exit(failed ? 1 : 0);

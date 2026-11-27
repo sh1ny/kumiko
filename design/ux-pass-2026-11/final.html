@@ -306,8 +306,8 @@ button.ql,button.prow{width:calc(100% - 12px);text-align:left}
 .prow.l2 .nm{font-weight:400;font-size:12.5px}
 .prow.add{opacity:.6}.prow.add:hover{opacity:1}
 .prow.add .nm{font-weight:400;font-size:12px}
-.prow.asleep{opacity:.55}
-.prow.asleep:hover{opacity:.85}
+.prow.asleep>svg.i{opacity:.55}
+.prow.asleep:hover>svg.i{opacity:.85}
 .prow .more{opacity:0}.prow:hover .more{opacity:1}
 .fold{width:16px;height:16px;display:flex;align-items:center;justify-content:center;color:var(--text-muted);border-radius:3px;flex:none;padding:0}
 .fold:hover{background:var(--hover);color:var(--text-primary)}
@@ -468,7 +468,7 @@ const AGENTS = [
    scope:['kumiko','blackgrid','correlia','kaname','mythspine']},
   {id:'tobi', name:'Tobi', ch:'飛', role:'Issue triage', runtime:'OMP · sonnet', state:'need',
    working:'Waiting for you', since:'31m',
-   needs:[{p:'blackgrid', kind:'question', q:'blackgrid #212 looks like a duplicate of #198 (floor selector overlaps at 1280 px). Close it as a duplicate?', a:['Close as duplicate','Leave open'], res:[['idle','Closed blackgrid #212 as a duplicate of #198'],['idle','Left blackgrid #212 open']]},
+   needs:[{p:'blackgrid', kind:'question', q:'blackgrid #212 looks like a duplicate of #198 (floor selector overlaps at 1280 px). Close it as a duplicate?', a:['Close as duplicate','Leave open'], res:[['idle','Closed blackgrid #212 as a duplicate of #198',{close:['blackgrid',212]}],['idle','Left blackgrid #212 open']]},
           {p:'mythspine', kind:'question', q:'Label the 3 new mythspine issues as "board"?', a:['Apply labels','Show them'], res:[['idle','Labelled 3 mythspine issues "board"'],['idle','Listed the 3 new mythspine issues in its chat, unlabelled']]}],
    chats:[{t:'Triage',last:'Two questions for you.',when:'31m',live:true}],
    wakes:['When an issue is opened in a watched repo','Every 4 hours'],
@@ -1047,7 +1047,9 @@ const K = {
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ if (PERM[id]) return; PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
-  answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0]; this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
+  answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0];
+    if (r[2]?.close){ const [p, num] = r[2].close, is = ISSUES.find(x => x.p === p && x.n === num); if (is){ is.closed = true; is.state = 'Done'; } }
+    this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
   tasks(p){ Object.assign(this.state.tasks, p); this.paint(); },
   select(co){
     const c = CHECKOUTS[co];
@@ -1205,11 +1207,15 @@ const PINS = {};
 const pinKey = co => CHECKOUTS[co].project || co;
 const pinned = co => !!PINS[pinKey(co)];
 const pinName = co => CHECKOUTS[co].project || coTitle(co);
+// Terminals whose command is still running, with no prompt shown: they keep their surface awake (D58).
+const BUSY_TERMS = {bgdev:'bun run dev'};
+const busyTerm = co => (SURF[co]?.tabs || []).flatMap(t => t.panes).find(p => p.k === 'term' && BUSY_TERMS[p.id]);
 function sleepText(co){
   const c = CHECKOUTS[co], s = c.st;
   if (pinned(co)) return 'Kept awake';
   if (working(co)) return 'Awake: agent working';
   if (s.need) return 'Awake: permission waits';
+  const bt = busyTerm(co); if (bt) return `Awake: terminal running ${BUSY_TERMS[bt.id]}`;
   return 'Sleeps after 30 min hidden';
 }
 function statusInline(co){
@@ -1369,11 +1375,15 @@ K.render = S => {
   const modeBtn = (m, label, icon, extra='') => `<button class="${S.mode===m?'on':''}" onclick="K.go({mode:'${m}'})">${ic(icon,'s')}${label}${extra}</button>`;
   const crumb = S.mode==='projects' ? `<span>${ic('folder','s')}</span><b>${esc(coTitle(S.co))}</b>${CHECKOUTS[S.co].branch?`<span class="mono">${esc(CHECKOUTS[S.co].branch)}</span>`:''}` : S.mode==='planning' ? (S.first ? '<b>Planning</b>' : `<b>${PLANS[S.plan].name}</b><span>plan</span>`) : `<b>${S.agent?agent(S.agent).name:'Needs you'}</b>`;
   const asleep = S.first ? [] : Object.keys(CHECKOUTS).filter(co => CHECKOUTS[co].asleep);
+  // The open drawer covers the centre and right column: they become inert, and the left pane stays reachable.
+  const cover = h => S.peek && S.mode !== 'agents' && h ? h.replace(/^<div /, '<div inert ') : h;
+  // F5: the status bar counts the chats working in project checkouts, as the rows and headers do.
+  const nWork = Object.keys(CHECKOUTS).reduce((n, co) => n + working(co), 0);
   return `<div class="titlebar"><div class="l"><span class="brand"><span class="mark sm">組</span>Kumiko</span><span class="crumb">${crumb}</span></div>
     <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', nNeed?' <span class="badge">'+nNeed+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
     <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
-  <div class="main ${r?'':'norp'} ${surf?'strip':''} ${surf&&S.rpHidden?'rphid':''}">${leftPane(S)}${centre(S)}${r}${peek(S)}</div>
-  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || 'C:\\Users\\you\\Kumiko\\scratch')}</span>${S.first ? '' : `<span>${ic('bolt','s')} 3 agents working</span>`}<span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
+  <div class="main ${r?'':'norp'} ${surf?'strip':''} ${surf&&S.rpHidden?'rphid':''}">${leftPane(S)}${cover(centre(S))}${cover(r)}${peek(S)}</div>
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || 'C:\\Users\\you\\Kumiko\\scratch')}</span>${S.first ? '' : `<span title="Chats working in project checkouts">${ic('bolt','s')} ${nWork ? `${nWork} project chat${nWork > 1 ? 's' : ''} working` : 'No project chats working'}</span>`}<span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
 };
 // First launch: with no deep link, Kumiko opens Scratch, empty, with New terminal (owner decision, 27 Nov).
 // A link whose fields are all rejected counts as no link.

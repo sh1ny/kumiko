@@ -9,7 +9,7 @@ The planning documents (roadmap, strategy, direction record) trip no trigger: th
 | T1 Components (new component, or 3+ with directed relationships) | Yes, mockups | `build.mjs` inlines `kit.css` and `kit.js` into each of five pages (`design/ux-pass-2026-11/_src/build.mjs:9-17`); `index.html` links into the others by fragment; `smoke.mjs` loads the built `final.html` (`design/ux-pass-2026-11/_src/smoke.mjs:14-16`). No component of the app is added. |
 | T2 State (persistent state, caches, 3+ state machine) | Yes, mockups | The view of a checkout moves between surface, tasks and wake (`design/ux-pass-2026-11/_src/final.html:145-160`), and a checkout is asleep, waking or awake (`design/ux-pass-2026-11/_src/final.html:164-173`). Nothing persists: a reload restores the sample data. |
 | T3 Concurrency (background work, workers/isolates, async, retries) | Yes, mockups | A 550 ms wake interval per checkout (`design/ux-pass-2026-11/_src/final.html:164-173`) and the 70 ms stream interval (`design/ux-pass-2026-11/_src/kit.js:378`) run while the user clicks. |
-| T4 Boundaries (data format, migration, shared interface, IPC, external) | Yes, mockups | The URL fragment is an input from outside the page: links in `index.html` and any pasted link set state through `K.init` (`design/ux-pass-2026-11/_src/kit.js:702-724`). No app format, protocol or built spec changes; `skip_specs: true`. |
+| T4 Boundaries (data format, migration, shared interface, IPC, external) | Yes, mockups | The URL fragment is an input from outside the page: links in `index.html` and any pasted link set state through `K.init` (`design/ux-pass-2026-11/_src/kit.js:704-726`). No app format, protocol or built spec changes; `skip_specs: true`. |
 | T5 Volume (grows without a fixed bound) | Yes, mockups | Every click on New tab or Start adds a tab, and every rendered composer adds a draft entry (`design/ux-pass-2026-11/_src/kit.js:648-675`); nothing caps them within one page load. |
 | T6 Risk (security, money, data loss, unrecoverable user data) | Yes, mockups | Review 5's F1 showed a crafted link could run script in the page. The plan itself keeps D29's local-only boundary and states it again for transcripts (direction D65). |
 
@@ -80,7 +80,7 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ### D7: The Tasks view is the last M2 change
 
-- **Choice:** `tasks-view` comes after quick-open. It lists GitHub issues and PRs for the selected project, can be widened to all projects, and opens over the project. Start asks each time whether to create a new worktree or use the main checkout, then opens a chat there. It reads GitHub through the same connection the Git panel uses for branch PRs (roadmap change 11 names that lookup), and the change's own design chooses that connection. From Scratch or a folder project with no repository it lists all projects (owner decisions).
+- **Choice:** `tasks-view` comes after quick-open. It lists GitHub issues and PRs for the selected project, can be widened to all projects, and opens over the project. Start asks each time whether to create a new worktree or use the main checkout, then opens a chat there. It reads GitHub through the same connection the Git panel uses for branch PRs (roadmap change 11 names that lookup), and the change's own design chooses that connection. From Scratch, from a folder project with no repository and in Agents mode it lists all projects (owner decisions).
 - **Rejected:** Moving it to M5 with the GitHub/GHES integration, because the owner wants Tasks in the frame now, as Orca has, and D5 already brings GitHub PR reads into M2.
 - **Reversal cost:** low
 - **Important:** no
@@ -211,8 +211,8 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 
 | State | Owner (sole writer) | Lifetime | Invalidation / rebuild | Authoritative copy |
 |---|---|---|---|---|
-| `K.state` (mode, checkout, view, panels) | `K.go`, and `K.init` once at load (`design/ux-pass-2026-11/_src/final.html:145-160`, `design/ux-pass-2026-11/_src/kit.js:706-724`) | page load | every `K.go` repaints | itself |
-| `CHECKOUTS[co].asleep` | sample data sets it; `finishWake`, `startTask` and `startIn` clear it (`design/ux-pass-2026-11/_src/kit.js:686`, `design/ux-pass-2026-11/_src/final.html:204`) | until woken | the wake interval stops on its next tick once cleared (`design/ux-pass-2026-11/_src/final.html:167`) | itself |
+| `K.state` (mode, checkout, view, panels) | `K.go`, and `K.init` once at load (`design/ux-pass-2026-11/_src/final.html:145-160`, `design/ux-pass-2026-11/_src/kit.js:708-726`) | page load | every `K.go` repaints | itself |
+| `CHECKOUTS[co].asleep` | sample data sets it; `finishWake`, `startTask` and `startIn` clear it (`design/ux-pass-2026-11/_src/kit.js:688`, `design/ux-pass-2026-11/_src/final.html:204`) | until woken | the wake interval stops on its next tick once cleared (`design/ux-pass-2026-11/_src/final.html:167`) | itself |
 | `WAKE[co]` (wake progress) | the wake interval for that checkout (`design/ux-pass-2026-11/_src/final.html:164-173`) | while waking | deleted when the wake ends or the checkout is woken another way | itself |
 | `SURF[co]` (tabs, active tab) | `K.tab`, `closeTab`, `newTab`, `openChat`, `startIn` | page load | none needed | itself |
 | `DRAFTS` (composer text by checkout, tab and pane) | `K.paint`, which saves before and restores after each repaint (`design/ux-pass-2026-11/_src/kit.js:653-666`) | page load | a draft key names its pane, so a new pane starts empty | the textarea while shown |
