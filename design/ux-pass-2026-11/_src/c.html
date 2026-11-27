@@ -111,7 +111,7 @@ function projectCard(co){
     ${live.length ? `<div class="ln" style="margin-top:8px;flex-direction:column;align-items:stretch;gap:4px">${live.map(t => `<div class="row" style="cursor:pointer" onclick="K.tab('${co}','${t.id}')">${t.status==='Waiting for approval'?'<span class="dot ask"></span>':'<span class="dot run"></span>'}<span>${esc(t.runtime)} · ${esc(t.title)}</span><span class="grow"></span><span class="${t.status==='Waiting for approval'?'warn':'muted'}" style="font-size:11.5px">${t.status}</span></div>`).join('')}</div>` : `<div class="ln muted">No agents working here</div>`}</div>`;
 }
 function centre(S){
-  if (S.mode === 'planning') return `<div class="center">${S.psec==='tasks' ? tasksView({}) : planView(S.plan, S.psec)}</div>`;
+  if (S.mode === 'planning') return `<div class="center">${S.psec==='tasks' ? tasksView({scope: PLANS[S.plan].repos}) : planView(S.plan, S.psec)}</div>`;
   if (S.mode === 'agents'){
     const tabs = `<div class="seg">${[['board','Board'],['perms','Permissions']].map(t=>`<button class="${S.agentTab===t[0]?'on':''}" onclick="K.go({agentTab:'${t[0]}'})">${t[1]}</button>`).join('')}</div>`;
     let body;

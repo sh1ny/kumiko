@@ -136,19 +136,25 @@ Object.assign(K.state, {agent:null, agentTab:'needs', peek:null});
 const baseGo = K.go;
 K.go = function(p){
   const S = this.state;
+  if (p.agent !== undefined && p.achat === undefined) p.achat = 0;
+  const target = p.co || S.co; let wake = false;
+  if (p.view === 'surface' && (p.mode || S.mode) === 'projects' && CHECKOUTS[target]?.asleep){ p.view = 'wake'; wake = true; }
   if (p.mode && p.mode !== S.mode){ if (p.view === undefined) p.view = 'surface'; if (p.mode === 'agents' && p.agent === undefined) p.agent = null; if (p.peek === undefined) p.peek = null; }
   const co = p.co || S.co;
   if ('rp' in p || 'rpHidden' in p) RPS[co] = {rp: p.rp ?? (RPS[co]?.rp || S.rp), rpHidden: p.rpHidden ?? (RPS[co]?.rpHidden || false)};
   else if (p.co && p.co !== S.co){ const r = RPS[p.co] || {rp:'changes', rpHidden:false}; p.rp = r.rp; p.rpHidden = r.rpHidden; }
   baseGo.call(this, p);
+  if (wake) this.wakeRun(target);
 };
 // Waking: nothing in mythspine needs attention, so the project opens at once under a thin bar.
+// Waking runs on its own clock: opening Tasks or another view meanwhile neither stops nor restarts it.
 K.wakeRun = function(co){
+  if (this._waking === co) return; this._waking = co; this.state.wakeStep = 0;
   const t = setInterval(() => {
-    if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; }
+    if (!CHECKOUTS[co].asleep){ clearInterval(t); this._waking = null; return; }
     this.state.wakeStep++;
-    if (this.state.wakeStep >= 4){ clearInterval(t); this.finishWake(co); this.note(`<b>${esc(co)} is awake.</b> Layout, chat history and Git status are back. Its 2 terminals ended during sleep; each starts a new shell when you focus it.`); return; }
-    this.paint();
+    if (this.state.wakeStep >= 4){ clearInterval(t); this._waking = null; this.finishWake(co); this.note(`<b>${esc(co)} is awake.</b> Layout, chat history and Git status are back. Its 2 terminals ended during sleep; each starts a new shell when you focus it.`); return; }
+    if (this.state.view === 'wake' && this.state.co === co) this.paint();
   }, 550);
 };
 K.keepAwake = function(co){
@@ -176,6 +182,8 @@ function startIn(p, title, slug){
   }
   delete CHECKOUTS[co].asleep;
   const id = 'n' + Date.now(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
+  const item = PRS.concat(ISSUES).find(r => r.p === p && esc(r.t).replace(/'/g,'') === title);
+  if (item){ item.act = 'Resume'; item.co = co; item.tab = id; }
   K.go({co, view:'surface', mode:'projects'});
   K.note(slug ? `<b>Worktree created.</b> ${esc(p)} › ${esc(slug)} has its own surface, right panel and chat.` : `<b>Started.</b> A new chat tab opened in ${esc(p)}.`);
 }
@@ -248,7 +256,7 @@ function leftPane(S){
     const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
     body += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn" title="New agent">${ic('plus','s')}</button></div>`
       + AGENTS.map(a => `<div class="prow ${S.agent===a.id&&S.view!=='tasks'?'on':''}" onclick="K.go({agent:'${a.id}',view:'surface'})"><span class="mark sm">${a.ch}${a.needs.length?'<span class="nd"></span>':''}</span><div style="min-width:0"><div class="nm">${a.name}</div><div class="mini" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.working)}</div></div>${a.needs.length?`<span class="badge" style="margin-left:auto">${a.needs.length}</span>`:''}</div>`).join('')
-      + `<div class="sect">Chats</div>` + AGENTS.flatMap(a => a.chats.map(c => `<div class="prow" onclick="K.go({agent:'${a.id}',view:'surface'})" style="padding-left:12px">${ic('chat','s muted')}<span class="nm" style="font-weight:400">${a.name} · ${esc(c.t)}</span><span class="mini" style="margin-left:auto">${c.when}</span></div>`)).join('');
+      + `<div class="sect">Chats</div>` + AGENTS.flatMap(a => a.chats.map((c, ci) => `<div class="prow ${S.agent===a.id&&(S.achat||0)===ci&&S.view!=='tasks'?'on':''}" onclick="K.go({agent:'${a.id}',achat:${ci},view:'surface'})" style="padding-left:12px">${ic('chat','s muted')}<span class="nm" style="font-weight:400">${a.name} · ${esc(c.t)}</span><span class="mini" style="margin-left:auto">${c.when}</span></div>`)).join('');
   }
   if (S.mode === 'planning'){
     const ids = ['kumiko','blackgrid','correlia','kaname','mythspine'];
@@ -272,7 +280,7 @@ function projectHead(co){
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip" title="Commits to push">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
     ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
     <span class="sep"></span>${runN?`<span class="row"><span class="dot run"></span>${runN} agent${runN>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}
-    <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is busy. Idle shells end.">${ic('moon','s')} ${sleepText(co)}</span><button class="ibtn" title="${c.pinned?'Let it sleep':'Keep awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
+    <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt.">${ic('moon','s')} ${sleepText(co)}</span><button class="ibtn" title="${c.pinned?'Let it sleep':'Keep awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }
 function wakeBar(co){
   const n = K.state.wakeStep || 0, steps = ['layout and 4 tabs', 'chat history', 'terminals (they start fresh shells)', 'Git status and checks'];
@@ -309,7 +317,7 @@ function centre(S){
   if (S.mode === 'agents'){
     if (!S.agent) return needsYou(S);
     const a = agent(S.agent);
-    return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<div class="tab ${i===0?'on':''}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</div>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a)}</div></div></div>`;
+    return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<div class="tab ${i===(S.achat||0)?'on':''}" onclick="K.go({achat:${i}})" title="${esc(a.name + ' · ' + c.t)}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</div>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a, S.achat||0)}</div></div></div>`;
   }
   if (S.mode === 'planning'){
     if (S.psec === 'tasks') return `<div class="center">${tasksView({scope: PLANS[S.plan].repos, foot: PLANS[S.plan].repos.length > 1 ? 'This plan lists two repos, so its tasks come from both. Each issue stays in its own repo. ' + START_FOOT : START_FOOT})}</div>`;
@@ -339,9 +347,9 @@ K.render = S => {
   const asleep = Object.keys(CHECKOUTS).filter(co => CHECKOUTS[co].asleep);
   return `<div class="titlebar"><div class="l"><span class="brand"><span class="mark sm">組</span>Kumiko</span><span class="crumb">${crumb}</span></div>
     <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', nNeed?' <span class="badge">'+nNeed+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
-    <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null,agentTab:'needs'})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
+    <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
   <div class="main ${r?'':'norp'} ${surf?'strip':''} ${surf&&S.rpHidden?'rphid':''}">${leftPane(S)}${centre(S)}${r}${peek(S)}</div>
-  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(projOf(S.co)?.path || 'C:\\Users\\you\\Kumiko\\scratch')}</span><span>${ic('bolt','s')} 3 agents working</span><span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is busy. Idle shells end. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(projOf(S.co)?.path || 'C:\\Users\\you\\Kumiko\\scratch')}</span><span>${ic('bolt','s')} 3 agents working</span><span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
 };
 K.init();
 const hs = new URLSearchParams(location.hash.slice(1));

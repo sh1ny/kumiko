@@ -7,15 +7,19 @@ Provide a project-optional desktop workbench whose personal working sets combine
 ## ADDED Requirements
 
 ### Requirement: The workbench separates navigation working views and contextual tools
-Kumiko SHALL provide a title-bar mode switch; a left pane with quick links above the projects and their checkout rows; a central area with the selected checkout's surface; and a right panel with Changes, Files and Sessions for that checkout. A mode or quick link SHALL appear only once it has content, never disabled. Below 1440 px the right panel's tabs SHALL become an icon strip opening one panel at a time. Contextual tools MUST NOT replace full views with cramped sidebar editors. Source: D59.
+Kumiko SHALL provide a title-bar mode switch; a left pane with quick links above the checkout rows; a central area with the selected checkout's surface; and a right panel for that checkout. A mode or quick link SHALL appear only once it is built, never disabled; a built but empty one SHALL stay. Below 1440 px the right panel's tabs SHALL become an icon strip. Contextual tools MUST NOT replace full views with cramped sidebar editors. Source: D59.
 
 #### Scenario: Navigate and inspect contextual work
 - **WHEN** a user selects a project checkout in Projects mode in a window at least 1440 px wide
 - **THEN** the left pane identifies the project and checkout under the quick links that have content, the centre shows that checkout's surface, and the right panel's tabs show its changes, files and sessions.
 
-#### Scenario: A mode has no content yet
-- **WHEN** Planning mode has no plans to show
+#### Scenario: A mode is not built yet
+- **WHEN** the build has Projects and Agents modes but not Planning
 - **THEN** the switch shows only Projects and Agents, with no disabled or "coming soon" Planning segment.
+
+#### Scenario: A built mode is empty
+- **WHEN** the last waiting request in Needs you is answered
+- **THEN** Agents stays in the switch and its quick link stays, and Agents mode shows that nothing waits.
 
 #### Scenario: Narrow window
 - **WHEN** the window is narrower than 1440 px
@@ -453,15 +457,15 @@ The right panel (Changes, Files, Sessions) SHALL show the selected checkout, whi
 - **WHEN** the selected worktree's folder is removed outside Kumiko
 - **THEN** its surface and right panel show the checkout as unavailable rather than switching to another checkout's data.
 
-### Requirement: Work outside projects needs no project
-Kumiko SHALL let a user open terminals and notes that belong to no project, listed under "Outside projects". Starting such work MUST NOT require a project, repository or team account. Such work has no Git, plan or project Tasks. The proposed place for it is Scratch; until the owner confirms that proposal, the name and the first-launch view are open. Source: D41, D57 (Scratch proposed; pending the owner's confirmation).
+### Requirement: Work outside projects lives in Scratch
+Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Starting such work MUST NOT require a project, repository or team account. Scratch has no Git, plan or project Tasks. What the first launch shows is not yet decided. Source: D41, D57 (Scratch confirmed by the owner, 2026-11-27).
 
 #### Scenario: Start projectless daily work
 - **WHEN** a user without a team account or any project opens Kumiko for the first time
-- **THEN** a terminal can be opened outside any project without creating a project or repository.
+- **THEN** a terminal can be opened in Scratch without creating a project or repository.
 
-#### Scenario: Projectless work has no repository
-- **WHEN** the user opens the right panel or the Tasks view while projectless work is selected
+#### Scenario: Scratch has no repository
+- **WHEN** the user opens the right panel or the Tasks view while Scratch is selected
 - **THEN** no Changes tab or project task list is offered for it, and its terminals and notes remain usable.
 
 ### Requirement: Personal working layouts stay on the user's PC

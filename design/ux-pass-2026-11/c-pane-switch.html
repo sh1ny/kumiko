@@ -378,7 +378,7 @@ const PROJECTS = [
 // A checkout is a project's main folder or one of its git worktrees. Each one owns a surface.
 const CHECKOUTS = {
   'kumiko':        {project:'kumiko', label:'main', branch:'main', wt:false, st:{run:0,need:1,dirty:0,ahead:0,checks:'ok'}, last:'4m'},
-  'kumiko-git':    {project:'kumiko', label:'workspace-git-panel', branch:'feat/workspace-git-panel', wt:true, st:{run:1,need:0,dirty:12,ahead:4,checks:'run',pr:53}, last:'now'},
+  'kumiko-git':    {project:'kumiko', label:'workspace-git-panel', branch:'feat/workspace-git-panel', wt:true, st:{run:1,need:0,dirty:5,ahead:4,checks:'run',pr:53}, last:'now'},
   'kumiko-stream': {project:'kumiko', label:'stream-batching', branch:'fix/stream-batching', wt:true, st:{run:1,need:0,dirty:7,ahead:2,checks:'none'}, last:'now'},
   'blackgrid':     {project:'blackgrid', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok',pr:148}, last:'38m'},
   'correlia':      {project:'correlia', label:'main', branch:'feat/dead-letter-replay', wt:false, st:{run:1,need:0,dirty:3,ahead:1,checks:'ok',pr:88}, last:'2m'},
@@ -677,7 +677,7 @@ function chatPane(id){
   return `<div class="chat">
     <div class="chat-scroll" ${live ? 'id="stream-scroll"' : ''}><div class="chat-col">${body}</div></div>
     ${live ? `<button class="jump" id="jump" onclick="streamJump()">${ic('chevd','s')} Jump to latest <span class="n"></span></button>` : ''}
-    <div class="composer"><div class="composer-in"><textarea placeholder="${live ? 'Queue a follow-up. Enter sends after this turn ends' : 'Message the agent. Enter to send, Shift+Enter for a new line'}"></textarea>
+    <div class="composer"><div class="composer-in"><textarea data-draft="chat:${id}" placeholder="${live ? 'Queue a follow-up. Enter sends after this turn ends' : 'Message the agent. Enter to send, Shift+Enter for a new line'}"></textarea>
       <div class="cbar">${ic('plus','s')}<span>@ file</span><span>/ command</span><span class="grow"></span>${live ? `<button class="btn quiet sm" onclick="streamRestart()">${ic('refresh','s')} Replay stream</button><button class="btn sm">${ic('stop','s')} Stop</button>` : ''}<button class="btn pri sm">Send</button></div></div></div>
   </div>`;
 }
@@ -765,7 +765,18 @@ function wakeView(co){
 /* ---------- right panel ---------- */
 const CHANGES = {
   'kumiko-stream':[['A','packages/desktop/lib/chat/session_feed.dart',112,0],['M','packages/desktop/lib/chat/chat_pane.dart',23,41],['M','packages/desktop/lib/workbench/workbench_controller.dart',4,19],['A','packages/desktop/test/chat/session_feed_test.dart',96,0],['M','packages/desktop/lib/chat/markdown_blocks.dart',31,2],['M','openspec/changes/stream-batching/tasks.md',3,3],['M','packages/desktop/pubspec.yaml',1,0]],
+  'kumiko-git':[['A','packages/desktop/lib/git/change_list.dart',88,0],['M','packages/desktop/lib/git/git_panel.dart',41,12],['A','packages/desktop/test/git/change_list_test.dart',64,0],['M','packages/host/lib/src/scm/status.dart',9,3],['M','openspec/changes/workspace-git-panel/tasks.md',4,4]],
+  'correlia':[['M','src/pipeline/dead_letter.rs',36,8],['M','src/pipeline/queue.rs',12,3],['A','tests/replay.rs',44,0]],
+  'mythspine':[['M','src/board/board_view.gd',6,2]],
 };
+// One sample diff per checkout, for its highlighted file; a checkout without one shows no diff.
+const DIFFS = {
+  'kumiko-stream':['-48,9 +48,6', ['d','    controller.addListener(_rebuild);'],['a','    feed.addListener(_onFeed);'],['',  '     final entries = feed.entries;'],['d','    if (_nearBottom(80)) _jumpToEnd();'],['a','    if (_pinned) _keepPinned();']],
+  'kumiko-git':['-20,6 +20,9', ['',  '  Widget build(BuildContext context) {'],['d','    return ChangeList(files: repo.files);'],['a','    final head = status.head;'],['a','    if (head != _shownHead) return const SizedBox.shrink();'],['a','    return ChangeList(files: status.files);']],
+  'correlia':['-12,4 +12,7', ['',  'impl Queue {'],['d','    pub fn push(&mut self, m: Msg) { self.items.push(m); }'],['a','    pub fn push(&mut self, m: Msg) -> Result<(), Full> {'],['a','        if self.items.len() >= self.cap { return Err(Full(m)); }'],['a','        self.items.push(m); Ok(())']],
+  'mythspine':['-31,3 +31,4', ['',  'func _on_reopen():'],['d','    scroll = Vector2.ZERO'],['a','    scroll = saved_scroll']],
+};
+function diffFor(co, f){ const d = DIFFS[co]; if (!d || !f) return `<div class="muted" style="font-size:11.5px;padding:8px 2px">Select a file to see its diff.</div>`; return `<div class="diff"><div class="h">@@ ${esc(f[1].split('/').pop())} ${d[0]} @@</div>${d.slice(1).map(l => `<div${l[0] ? ` class="${l[0]}"` : ''}>${l[0]==='d'?'-':l[0]==='a'?'+':' '}${esc(l[1])}</div>`).join('')}</div>`; }
 const TREES = {
   kumiko:['▾ packages','  ▾ desktop','    ▾ lib','      ▸ chat','      ▸ git','      ▸ workbench','      main.dart','    ▸ test','  ▸ domain','  ▸ host','  ▸ host_protocol','▸ openspec','▸ docs','AGENTS.md','mise.toml'],
   blackgrid:['▾ src','  ▾ floor','    deck_rail.ts','    selector.ts','  ▸ board','  main.ts','▸ tests','package.json','README.md'],
@@ -793,13 +804,13 @@ function rightPanel(co, tab, opts={}){
   let body = '';
   if (!c.project && tab !== 'sessions') body = `<div class="empty">Personal has no repository. Files and changes appear when you open a project.</div>`;
   else if (tab === 'changes'){
-    const list = CHANGES[co] || (c.st.dirty ? [['M','src/main.rs',12,3],['M','README.md',2,1],['A','tests/replay.rs',44,0]].slice(0, c.st.dirty) : []);
+    const list = CHANGES[co] || []; const sel = Math.min(1, list.length - 1);
     body = `<div class="card"><div class="row">${ic('branch','s')}<span class="mono" style="color:var(--text-primary)">${esc(c.branch)}</span><span class="grow"></span>${c.st.ahead?`<span class="chip">↑${c.st.ahead}</span>`:''}</div>
       <div class="row" style="margin-top:6px;font-size:12px">${c.st.pr ? `${ic('pr','s')}<span>#${c.st.pr}</span>${checksChip(c.st.checks)}` : `<span class="muted">No pull request</span><span class="grow"></span><button class="btn sm">Open PR</button>`}</div></div>
       <div class="sect" style="padding-left:2px">Changes <span class="badge dim">${list.length}</span></div>
-      ${list.length ? `<div class="flist">${list.map((f,i) => `<div class="frow ${i===1?'on':''}"><span class="fst ${f[0]==='A'?'ok':'warn'}">${f[0]}</span><span class="fn">${esc(f[1].split('/').pop())}</span><span class="muted mono" style="font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="grow">${esc(f[1].split('/').slice(-3,-1).join('/'))}</span><span class="grow"></span><span class="ok mono" style="font-size:10.5px">+${f[2]}</span><span class="err mono" style="font-size:10.5px">−${f[3]}</span></div>`).join('')}</div>
-      <div class="diff"><div class="h">@@ chat_pane.dart -48,9 +48,6 @@</div><div class="d">-    controller.addListener(_rebuild);</div><div class="a">+    feed.addListener(_onFeed);</div><div>     final entries = feed.entries;</div><div class="d">-    if (_nearBottom(80)) _jumpToEnd();</div><div class="a">+    if (_pinned) _keepPinned();</div></div>
-      <div class="commit"><textarea placeholder="Commit message"></textarea><div class="row" style="margin-top:6px"><button class="btn pri sm">Commit</button><button class="btn sm">Commit and push</button><span class="grow"></span><span class="muted" style="font-size:11px">Nothing runs until you press</span></div></div>` : `<div class="empty" style="padding:24px">Working tree clean</div>`}`;
+      ${list.length ? `<div class="flist">${list.map((f,i) => `<div class="frow ${i===sel?'on':''}"><span class="fst ${f[0]==='A'?'ok':'warn'}">${f[0]}</span><span class="fn">${esc(f[1].split('/').pop())}</span><span class="muted mono" style="font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="grow">${esc(f[1].split('/').slice(-3,-1).join('/'))}</span><span class="grow"></span><span class="ok mono" style="font-size:10.5px">+${f[2]}</span><span class="err mono" style="font-size:10.5px">−${f[3]}</span></div>`).join('')}</div>
+      ${diffFor(co, list[sel])}
+      <div class="commit"><textarea data-draft="commit:${co}" placeholder="Commit message"></textarea><div class="row" style="margin-top:6px"><button class="btn pri sm">Commit</button><button class="btn sm">Commit and push</button><span class="grow"></span><span class="muted" style="font-size:11px">Nothing runs until you press</span></div></div>` : `<div class="empty" style="padding:24px">Working tree clean</div>`}`;
   } else if (tab === 'files'){
     body = `<div class="tree">${(TREES[c.project] || ['README.md']).map(l => `<div style="padding-left:${6 + (l.length - l.trimStart().length)*5}px">${ic(l.trim().startsWith('▸')||l.trim().startsWith('▾')?'folder':'doc','s muted')}<span>${esc(l.trim().replace(/^[▸▾] /,''))}</span></div>`).join('')}</div>`;
   } else {
@@ -857,11 +868,13 @@ function agentProfile(a, compact){
     <div class="sect" style="padding-left:0">What it may do</div>${permRows(a)}
     <div class="sect" style="padding-left:0">Projects it can reach</div><div class="row" style="flex-wrap:wrap">${a.scope.map(p => `<span class="chip">${ic('folder','s')}${p}</span>`).join('')}</div>`;
 }
-function agentChat(a){
-  const c = a.id==='mori' ? chatStatic('mori-home') + `<div class="msg-u">Review #53 when Codex marks it ready.</div><div class="msg-a"><div class="who"><span class="mark sm">森</span> Mori</div><div class="md">${md("Done. The change list drops stale replies correctly. Two notes: the panel refreshes on every focus change, which is more often than it needs, and the empty state says \"No repo\" where the spec says \"Working tree clean\".")}</div></div>${needBlock(a)}`
+function agentChat(a, idx = 0){
+  const ch = a.chats[idx];
+  const c = idx > 0 && ch ? `<div class="msg-u">${esc(ch.t)}</div><div class="msg-a"><div class="who"><span class="mark sm">${a.ch}</span> ${a.name}</div><div class="md">${md(ch.last)}</div></div>`
+    : a.id==='mori' ? chatStatic('mori-home') + `<div class="msg-u">Review #53 when Codex marks it ready.</div><div class="msg-a"><div class="who"><span class="mark sm">森</span> Mori</div><div class="md">${md("Done. The change list drops stale replies correctly. Two notes: the panel refreshes on every focus change, which is more often than it needs, and the empty state says \"No repo\" where the spec says \"Working tree clean\".")}</div></div>${needBlock(a)}`
     : a.id==='kura' ? `<div class="msg-a"><div class="who"><span class="mark sm">蔵</span> Kura · scheduled run</div><div class="md">${md("Nightly audit, 27 Nov.\n\n- **kumiko**: clean.\n- **blackgrid**: clean.\n- **correlia**: 2 advisories, both in dev dependencies.")}</div></div>${toolCard('Run','mise run audit  (kaname)','run','2 of 5')}`
     : `<div class="msg-a"><div class="who"><span class="mark sm">飛</span> Tobi</div><div class="md">${md("Three new issues since 09:00. One looks like a duplicate.")}</div></div>${needBlock(a)}`;
-  return `<div class="chat"><div class="chat-scroll"><div class="chat-col">${c}</div></div><div class="composer"><div class="composer-in"><textarea placeholder="Ask ${a.name}…"></textarea><div class="cbar"><span>${a.runtime}</span><span class="grow"></span><button class="btn pri sm">Send</button></div></div></div></div>`;
+  return `<div class="chat"><div class="chat-scroll"><div class="chat-col">${c}</div></div><div class="composer"><div class="composer-in"><textarea data-draft="agent:${a.id}:${idx}" placeholder="Ask ${a.name}…"></textarea><div class="cbar"><span>${a.runtime}</span><span class="grow"></span><button class="btn pri sm">Send</button></div></div></div></div>`;
 }
 
 /* ---------- planning ---------- */
@@ -897,12 +910,18 @@ function timeline(P){
 }
 
 /* ---------- controller ---------- */
+const DRAFTS = {}; // composer text by pane, kept across repaints
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
   render:null,
   go(p){ Object.assign(this.state, p); this.paint(); },
-  paint(){ const keepT = STREAM.timer; document.getElementById('app').innerHTML = this.render(this.state); streamMount(); },
+  paint(){
+    const keep = () => document.querySelectorAll('textarea[data-draft]').forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
+    keep(); document.getElementById('app').innerHTML = this.render(this.state);
+    document.querySelectorAll('textarea[data-draft]').forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; });
+    streamMount();
+  },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co]; s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = 'n' + Date.now(); s.tabs.push({id, title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-kaname'}]}); s.active = id; this.paint(); },
@@ -911,13 +930,14 @@ const K = {
   tasks(p){ Object.assign(this.state.tasks, p); this.paint(); },
   select(co){
     const c = CHECKOUTS[co];
+    if (this.state.view === 'tasks' && this.state.mode === 'projects' && co !== this.state.co && c.project && c.project === CHECKOUTS[this.state.co]?.project){ this.go({co}); return; }
     if (c.asleep){ this.state.wakeStep = 0; this.go({co, view:'wake', mode:'projects'}); this.wakeRun(co); return; }
     this.go({co, view:'surface', mode:'projects'});
   },
   wakeRun(co){ const t = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
-  finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; SURF[co].tabs[0].status = 'Saved'; this.go({view:'surface'}); },
+  finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); },
   keepAwake(co){ CHECKOUTS[co].pinned = true; this.note('<b>Kept awake.</b> Mythspine will not sleep again until you unpin it.'); },
-  openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; this.select(co); },
+  openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); },
   startTask(p, title){
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
     if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
@@ -987,7 +1007,7 @@ function projectCard(co){
     ${live.length ? `<div class="ln" style="margin-top:8px;flex-direction:column;align-items:stretch;gap:4px">${live.map(t => `<div class="row" style="cursor:pointer" onclick="K.tab('${co}','${t.id}')">${t.status==='Waiting for approval'?'<span class="dot ask"></span>':'<span class="dot run"></span>'}<span>${esc(t.runtime)} · ${esc(t.title)}</span><span class="grow"></span><span class="${t.status==='Waiting for approval'?'warn':'muted'}" style="font-size:11.5px">${t.status}</span></div>`).join('')}</div>` : `<div class="ln muted">No agents working here</div>`}</div>`;
 }
 function centre(S){
-  if (S.mode === 'planning') return `<div class="center">${S.psec==='tasks' ? tasksView({}) : planView(S.plan, S.psec)}</div>`;
+  if (S.mode === 'planning') return `<div class="center">${S.psec==='tasks' ? tasksView({scope: PLANS[S.plan].repos}) : planView(S.plan, S.psec)}</div>`;
   if (S.mode === 'agents'){
     const tabs = `<div class="seg">${[['board','Board'],['perms','Permissions']].map(t=>`<button class="${S.agentTab===t[0]?'on':''}" onclick="K.go({agentTab:'${t[0]}'})">${t[1]}</button>`).join('')}</div>`;
     let body;

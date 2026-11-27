@@ -56,11 +56,11 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ### D4: Scratch replaces Personal
 
-- **Choice:** Terminals and notes outside any project live in Scratch, listed under "Outside projects". Scratch is a surface like a checkout, with no Git, no plan and no Tasks, and it follows the same sleep rules. First launch opens Scratch with the empty state and **New terminal**, so D41's "work without creating anything" still holds. Agent chats outside a project live in Agents mode.
+- **Choice:** Terminals and notes outside any project live in Scratch, listed under "Outside projects". Scratch is a surface like a checkout, with no Git, no plan and no Tasks, and it follows the same sleep rules. D41's "work without creating anything" still holds; what the first launch shows (the design pass opens Scratch with **New terminal**) is an open question. Agent chats outside a project live in Agents mode.
 - **Rejected:** A terminal and notes tab inside Agents mode, and opening the home folder as an ordinary project (the other two options in the design pass). The first mixes terminals into the agents' view; the second puts Git and Tasks on a folder that is not a repo.
 - **Reversal cost:** medium (the first-launch behaviour and the stored layout follow from it)
-- **Important:** yes (changes what users see; weak evidence: the design pass marks it as an open question, the dispatch brief lists it as decided)
-- **Chosen by:** agent (adopting the final mockup's proposal; flagged for the owner's confirmation)
+- **Important:** yes (changes what users see)
+- **Chosen by:** user (owner confirmation on Itsaplan item 106: "Yes, Scratch"). What the first launch shows is still open.
 
 ### D5: "Project" means a repo; the planning container is a "plan"
 
@@ -97,7 +97,8 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 ### D9: The screenshot rule is a roadmap rule, repeated in each UI entry and in an exit criterion
 
 - **Choice:** The roadmap states the owner's rule once, above the M2 changes. Each UI change entry ends with "UI evidence", and an M2 exit criterion checks that every UI change posted screenshots or a clip to its Itsaplan issue before it was called ready.
-- **Rejected:** Only a note in `AGENTS.md`, because the roadmap is what each change's proposal reads and quotes. Adding the rule to `AGENTS.md` is a separate owner choice, listed in the report.
+- **Also:** the owner asked for the rule in `AGENTS.md` too (Itsaplan item 106: "Yes, AGENTS.md too"), so every agent reads it.
+- **Rejected:** Only a note in `AGENTS.md`, because the roadmap is what each change's proposal reads and quotes.
 - **Reversal cost:** low
 - **Important:** no
 - **Chosen by:** user (the rule), agent (where it is written)
@@ -120,12 +121,12 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 | D1 | Order after change 5 | Streaming, theme tokens, surfaces | Theme with or after surfaces | low | no | agent |
 | D2 | Surfaces split | Three changes | One change | low | no | agent |
 | D3 | Mode switch in M2 | Projects and Agents (Needs you); no empty modes | All three segments now; no switch until M3 | low | yes | agent |
-| D4 | Work outside projects | Scratch under "Outside projects"; first launch opens it | Agents-mode tab; home folder as project | medium | yes | agent |
+| D4 | Work outside projects | Scratch under "Outside projects"; first-launch view open | Agents-mode tab; home folder as project | medium | yes | user |
 | D5 | Naming | Project = repo, checkout = folder or worktree, plan = planning container | Keep old words; rewrite all D-entries | medium | yes | user, agent |
 | D6 | M3 | Personal agents, then Planning mode; Next as a paragraph | Separate milestone, renumbering | low | yes | agent |
 | D7 | Tasks view | Last M2 change, GitHub via the PR connection | Move to M5 | low | no | user, agent |
 | D8 | jj and transcripts | Later lines | jj in M2 surfaces | low | no | user, agent |
-| D9 | Screenshot rule | Roadmap rule, per-entry line, exit criterion | Only `AGENTS.md` | low | no | user, agent |
+| D9 | Screenshot rule | Roadmap rule, per-entry line, exit criterion, and `AGENTS.md` | Only `AGENTS.md` | low | no | user, agent |
 | D10 | Parked specs | Reword three workbench-layout requirements; superseded note on discussion-authority | Rewrite discussion-authority now | low | no | agent |
 
 ## Assumptions

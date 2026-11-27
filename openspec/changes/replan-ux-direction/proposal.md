@@ -63,4 +63,4 @@ Source: setting
 - **Rejected:** Keeping personal agents as the last M2 change, because they are now several changes (agent records, the permissions matrix, triggers, the drawer) and M2 already grows to 14 changes.
 - **Reversal cost:** low
 - **Important:** yes (changes what users see)
-- **Chosen by:** agent
+- **Chosen by:** user (owner decision on Itsaplan item 106: "Yes, M3")
