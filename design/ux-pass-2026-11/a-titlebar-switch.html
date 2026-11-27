@@ -382,7 +382,7 @@ const CHECKOUTS = {
 };
 const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
 // A worktree sits beside its repo, in <repo>-<label>.
-const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-wt\\' + c.label : p.path; };
+const SCRATCH_PATH = 'C:\\Users\\you\\Kumiko\\scratch'; const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-wt\\' + c.label : p.path; };
 // A checkout's agents are working while one of its chats is starting, running or streaming; the row, header and sleep label all read this.
 const LIVE = ['Starting', 'Running', 'Streaming'];
 const working = co => (SURF[co]?.tabs || []).filter(t => LIVE.includes(t.status)).length;
@@ -738,7 +738,7 @@ test replay::stops_on_backpressure ... <span class="g">ok</span>
   'pwsh-kaname':`<span class="p">PS F:\\Dev\\kaname&gt;</span> `,
   'pwsh-myth':`<span class="m">Ended while asleep.</span> <button class="btn sm" data-restart="pwsh-myth" onclick="K.restartTerm('pwsh-myth')">Start shell</button>`,
   'wsl-myth':`<span class="m">Ended while asleep.</span> <button class="btn sm" data-restart="wsl-myth" onclick="K.restartTerm('wsl-myth')">Start shell</button>`,
-  'pwsh-home':`<span class="p">PS C:\\Users\\you&gt;</span> `,
+  'pwsh-home':`<span class="p">PS C:\\Users\\you&gt;</span> `, 'pwsh-scratch':`<span class="p">PS ${esc(SCRATCH_PATH)}&gt;</span> `,
 };
 const wslPath = p => '/mnt/' + p.replace(/^([A-Za-z]):\\/, (m, d) => d.toLowerCase() + '/').replace(/\\/g, '/');
 const termPane = id => `<div class="term">${TERM[id] ?? (id.startsWith('pwsh@') ? `<span class="p">PS ${esc(coPath(id.slice(5)))}&gt;</span> ` : id.startsWith('wsl@') ? `<span class="p">you@wsl:${esc(wslPath(coPath(id.slice(4))))}$</span> ` : '')}</div>`;
@@ -987,7 +987,7 @@ const K = {
     if (gone && live(gone) && !s.tabs.some(live)) CHECKOUTS[co].st.run = 0;
     this.paint(); if (fromStrip) focusCode(s.active ? `K.tab('${co}','${s.active}')` : `K.newTab('${co}')`); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
-  newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
+  newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-scratch' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ if (PERM[id]) return; PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
   answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0];
     if (r[2]?.close){ const [p, num] = r[2].close, is = ISSUES.find(x => x.p === p && x.n === num); if (is){ is.closed = true; is.state = 'Done'; } }
@@ -1132,7 +1132,7 @@ K.render = S => {
     <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', AGENTS.some(a=>a.needs.length)?' <span class="badge">'+AGENTS.reduce((n,a)=>n+a.needs.length,0)+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
     <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
   <div class="main ${r?'':'norp'}">${leftPane(S)}${centre(S)}${r}</div>
-  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(projOf(S.co)?.path || 'Personal')}</span><span>${ic('bolt','s')} 3 agents working</span><span>${ic('moon','s')} mythspine asleep · sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction A · title bar switch</span></div>`;
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || 'Personal')}</span><span>${ic('bolt','s')} 3 agents working</span><span>${ic('moon','s')} mythspine asleep · sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction A · title bar switch</span></div>`;
 };
 K.init();
 </script>

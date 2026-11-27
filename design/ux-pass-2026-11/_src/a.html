@@ -140,7 +140,7 @@ K.render = S => {
     <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', AGENTS.some(a=>a.needs.length)?' <span class="badge">'+AGENTS.reduce((n,a)=>n+a.needs.length,0)+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
     <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
   <div class="main ${r?'':'norp'}">${leftPane(S)}${centre(S)}${r}</div>
-  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(projOf(S.co)?.path || 'Personal')}</span><span>${ic('bolt','s')} 3 agents working</span><span>${ic('moon','s')} mythspine asleep · sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction A · title bar switch</span></div>`;
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || 'Personal')}</span><span>${ic('bolt','s')} 3 agents working</span><span>${ic('moon','s')} mythspine asleep · sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction A · title bar switch</span></div>`;
 };
 K.init();
 </script>

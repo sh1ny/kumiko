@@ -129,7 +129,8 @@ check('First launch opens Scratch, empty, with New terminal', () => {
   const ok = K.state.co === 'scratch' && SURF.scratch.tabs.length === 0 && !controls().some(row('kumiko'))
     && !/open question/i.test(html()) && controls().some(c => c.text.startsWith('New terminal'));
   click('New terminal', c => c.text.startsWith('New terminal'));
-  return ok && SURF.scratch.tabs.length === 1 && html().includes('PS C:');
+  const scratch = 'C:\\Users\\you\\Kumiko\\scratch', shown = html().replace(/&gt;/g, '>');
+  return ok && SURF.scratch.tabs.length === 1 && shown.includes(`PS ${scratch}>`) && !shown.includes('PS C:\\Users\\you>') && html().includes(`<div class="statusbar">`) && html().slice(html().indexOf('<div class="statusbar">')).includes(scratch);
 });
 check('First launch can show the sample projects', () => {
   click('Show the sample projects', c => c.text.startsWith('Show the sample projects'));
@@ -801,6 +802,18 @@ check("Planning lists a plan that is no project's default, and a deep link canno
   vm.runInContext("PLANS.extra = {name:'Extra plan', repos:['kumiko'], cycle:'No active cycle', ms:[{k:'M1',n:'One',st:'now',pct:0,when:'Now'}], changes:[]}; K.paint()", ctx);
   const listed = controls().some(c => c.tag === 'button' && c.code === "K.go({plan:'extra',psec:'overview'})");
   return noB && listed && vm.runInContext("PROJECTS.every(p => p.plan !== 'extra') && K.parse('#plan=extra').state.plan === 'extra' && K.parse('#plan=release').state.plan === undefined", ctx);
+});
+
+check("Each project row's menu button has a name and shows on keyboard focus", () => {
+  boot('#co=kumiko');
+  const menus = controls().filter(c => /^event\.stopPropagation\(\);openMenu\(event,'[^']+'\)$/.test(c.code));
+  const css = page.includes('.prow .more:focus-visible') && page.includes('.prow:focus-within .more');
+  return css && menus.length === vm.runInContext('PROJECTS.length', ctx) && menus.every(c => c.tag === 'button' && / menu$/.test(c.title));
+});
+check("Direction A's status bar names a worktree's own folder", () => {
+  boot('#co=kumiko-git', sibling('a-titlebar-switch.html'));
+  const i = html().indexOf('<div class="statusbar">'), bar = i < 0 ? '' : html().slice(i);
+  return bar.includes(vm.runInContext("coPath('kumiko-git')", ctx)) && vm.runInContext("CHECKOUTS['kumiko-git'].wt", ctx);
 });
 
 process.exit(failed ? 1 : 0);

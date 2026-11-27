@@ -309,7 +309,7 @@ button.ql,button.prow{width:calc(100% - 12px);text-align:left}
 .prow.add .nm{font-weight:400;font-size:12px}
 .prow.asleep svg.i{opacity:.55}
 .prow.asleep:hover svg.i{opacity:.85}
-.prow .more{opacity:0}.prow:hover .more{opacity:1}
+.prow .more{opacity:0}.prow:hover .more,.prow .more:focus-visible,.prow:focus-within .more{opacity:1}
 .fold{width:16px;height:16px;display:flex;align-items:center;justify-content:center;color:var(--text-muted);border-radius:3px;flex:none;padding:0}
 .fold:hover{background:var(--hover);color:var(--text-primary)}
 .repos{display:flex;gap:4px;flex-wrap:wrap;padding:0 8px 4px 34px}
@@ -441,7 +441,7 @@ const CHECKOUTS = {
 };
 const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
 // A worktree sits beside its repo, in <repo>-<label>.
-const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-wt\\' + c.label : p.path; };
+const SCRATCH_PATH = 'C:\\Users\\you\\Kumiko\\scratch'; const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-wt\\' + c.label : p.path; };
 // A checkout's agents are working while one of its chats is starting, running or streaming; the row, header and sleep label all read this.
 const LIVE = ['Starting', 'Running', 'Streaming'];
 const working = co => (SURF[co]?.tabs || []).filter(t => LIVE.includes(t.status)).length;
@@ -797,7 +797,7 @@ test replay::stops_on_backpressure ... <span class="g">ok</span>
   'pwsh-kaname':`<span class="p">PS F:\\Dev\\kaname&gt;</span> `,
   'pwsh-myth':`<span class="m">Ended while asleep.</span> <button class="btn sm" data-restart="pwsh-myth" onclick="K.restartTerm('pwsh-myth')">Start shell</button>`,
   'wsl-myth':`<span class="m">Ended while asleep.</span> <button class="btn sm" data-restart="wsl-myth" onclick="K.restartTerm('wsl-myth')">Start shell</button>`,
-  'pwsh-home':`<span class="p">PS C:\\Users\\you&gt;</span> `,
+  'pwsh-home':`<span class="p">PS C:\\Users\\you&gt;</span> `, 'pwsh-scratch':`<span class="p">PS ${esc(SCRATCH_PATH)}&gt;</span> `,
 };
 const wslPath = p => '/mnt/' + p.replace(/^([A-Za-z]):\\/, (m, d) => d.toLowerCase() + '/').replace(/\\/g, '/');
 const termPane = id => `<div class="term">${TERM[id] ?? (id.startsWith('pwsh@') ? `<span class="p">PS ${esc(coPath(id.slice(5)))}&gt;</span> ` : id.startsWith('wsl@') ? `<span class="p">you@wsl:${esc(wslPath(coPath(id.slice(4))))}$</span> ` : '')}</div>`;
@@ -1046,7 +1046,7 @@ const K = {
     if (gone && live(gone) && !s.tabs.some(live)) CHECKOUTS[co].st.run = 0;
     this.paint(); if (fromStrip) focusCode(s.active ? `K.tab('${co}','${s.active}')` : `K.newTab('${co}')`); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
-  newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
+  newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-scratch' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ if (PERM[id]) return; PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
   answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0];
     if (r[2]?.close){ const [p, num] = r[2].close, is = ISSUES.find(x => x.p === p && x.n === num); if (is){ is.closed = true; is.state = 'Done'; } }
@@ -1126,7 +1126,7 @@ PRS.push({n:9, p:'blackgrid-site', t:'Site scaffold and deploy preview', br:'fea
 // Personal entry dropped. Proposed home for terminals and notes outside any project: a plain Scratch folder.
 delete CHECKOUTS.personal;
 CHECKOUTS.scratch = {project:null, label:'Scratch', branch:null, wt:false, st:{run:0,need:0,dirty:0,ahead:0}, last:'1h'};
-SURF.scratch = {active:'t1', tabs:[{id:'t1', title:'scratch.md', kind:'doc', panes:[{k:'doc', id:'scratch'}]}, {id:'t2', title:'pwsh ~', kind:'term', panes:[{k:'term', id:'pwsh-home'}]}]};
+SURF.scratch = {active:'t1', tabs:[{id:'t1', title:'scratch.md', kind:'doc', panes:[{k:'doc', id:'scratch'}]}, {id:'t2', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-scratch'}]}]};
 // Before M4: the owner, schedules, other agents and GitHub mentions may ask an agent.
 AGENTS[0].who = [['You','always'],['GitHub @kumiko-mori mentions on kumiko, blackgrid','from collaborators only'],['Other agents','Kura, for audit follow-ups']];
 AGENTS[2].who = [['You','always'],['Schedules','every morning at 09:00'],['GitHub @kumiko-tobi mentions','from issue authors']];
@@ -1259,7 +1259,7 @@ function projectList(S){
   if (S.first) h += `<div class="empty" style="padding:10px 12px;text-align:left">No projects yet.<div class="row" style="margin-top:8px"><button class="btn sm" onclick="K.note('<b>Open folder.</b> Kumiko adds the folder as a project; a Git repository brings its worktrees.')">${ic('folder','s')} Open folder</button><button class="btn quiet sm" onclick="K.go({first:false, co:'kumiko-stream'})">Show the sample projects</button></div></div>`;
   for (const p of (S.first ? [] : PROJECTS)){
     const main = p.checkouts[0], wts = p.checkouts.slice(1), folded = S['collapse_' + p.id];
-    const more = `<button class="ibtn more" style="width:20px;height:20px" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button>`;
+    const more = `<button class="ibtn more" style="width:20px;height:20px" title="${esc(p.name)} menu" aria-label="${esc(p.name)} menu" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button>`;
     const lead = wts.length ? `<button class="fold" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({'collapse_${p.id}':${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
     const foldNote = wts.length && folded ? `<span class="mini" title="${wts.length} worktrees hidden">+${wts.length}${wts.some(w=>working(w))?' ●':''}</span>` : '';
     h += rowFor(S, main, '', lead, p.name, foldNote, more);
@@ -1391,7 +1391,7 @@ K.render = S => {
     <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', nNeed?' <span class="badge">'+nNeed+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
     <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
   <div class="main ${r?'':'norp'} ${surf?'strip':''} ${surf&&S.rpHidden?'rphid':''}">${leftPane(S)}${cover(centre(S))}${cover(r)}${peek(S)}</div>
-  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || 'C:\\Users\\you\\Kumiko\\scratch')}</span>${S.first ? '' : `<span title="Chats working in project checkouts">${ic('bolt','s')} ${nWork ? `${nWork} project chat${nWork > 1 ? 's' : ''} working` : 'No project chats working'}</span>`}<span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || SCRATCH_PATH)}</span>${S.first ? '' : `<span title="Chats working in project checkouts">${ic('bolt','s')} ${nWork ? `${nWork} project chat${nWork > 1 ? 's' : ''} working` : 'No project chats working'}</span>`}<span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
 };
 // First launch: with no deep link, Kumiko opens Scratch, empty, with New terminal (owner decision, 27 Nov).
 // A link whose fields are all rejected counts as no link.
