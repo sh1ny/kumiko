@@ -10,9 +10,9 @@ The change sets `skip_specs: true` and has no scenarios to map. Each task names 
 
 ## 1. Roadmap
 
-- [ ] 1.1 Verify A1: `git diff 312f55a origin/main -- openspec/roadmap.md` is empty, so change 5 has not edited the roadmap since this branch started.
-- [ ] 1.2 Rewrite the M2 section of `openspec/roadmap.md`: changes 1 to 5 unchanged; changes 6 to 14 in the order of design D1, D2, D3 and D7, each with its prerequisites and a "UI evidence" line for UI changes; the screenshot rule (D9); exit criteria that each name how they are checked. Verify by reading the section against design D1 to D3, D7 and D9.
-- [ ] 1.3 Rewrite Next (M3, personal agents and planning, D6) as a paragraph with the intended order and no `Split agreed` line, and Later with jj workspaces and the transcript journal (D8), plans in M4 (D5) and Needs you in M5. Verify that each link in the file resolves to a tracked path.
+- [x] 1.1 Verify A1: `git diff 312f55a origin/main -- openspec/roadmap.md` is empty, so change 5 has not edited the roadmap since this branch started.
+- [x] 1.2 Rewrite the M2 section of `openspec/roadmap.md`: changes 1 to 5 unchanged; changes 6 to 14 in the order of design D1, D2, D3 and D7, each with its prerequisites and a "UI evidence" line for UI changes; the screenshot rule (D9); exit criteria that each name how they are checked. Verify by reading the section against design D1 to D3, D7 and D9.
+- [x] 1.3 Rewrite Next (M3, personal agents and planning, D6) as a paragraph with the intended order and no `Split agreed` line, and Later with jj workspaces and the transcript journal (D8), plans in M4 (D5) and Needs you in M5. Verify that each link in the file resolves to a tracked path.
 
 ## 2. Strategy
 
