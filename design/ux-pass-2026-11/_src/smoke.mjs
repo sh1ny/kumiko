@@ -27,7 +27,7 @@ class FrozenDate extends Date { constructor(...a) { super(...(a.length ? a : [0]
 function boot(hash) {
   appHtml = ''; typed = {}; added = []; timers = []; later = []; listeners = {};
   const app = el();
-  Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; for (const k in typed) delete typed[k]; document.activeElement = null; } });
+  Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; for (const k in typed) delete typed[k]; document.activeElement = null; els.delete('stream-scroll'); } });
   const els = new Map([['app', app]]);
   const document = {
     getElementById: id => { if (id === 'stream-scroll' && !appHtml.includes('id="stream-scroll"')) return null;
@@ -127,15 +127,15 @@ check('A crafted fragment sets no unknown field and injects no markup', () => {
 boot('#co=kumiko-stream');
 check('Files shows the selected checkout', () => {
   click('blackgrid row', row('blackgrid')); click('Files tab', rpTab('files'));
-  return html().includes('deck_rail.ts') && !html().includes('main.dart');
+  return panel().includes('deck_rail.ts') && !panel().includes('main.dart');
 });
 check('Files shows a worktree its own tree, not its main checkout', () => {
   click('stream-batching row', row('kumiko-stream')); click('Files tab', rpTab('files'));
-  const wt = html().includes('session_feed.dart') && !html().includes('main.dart');
+  const wt = panel().includes('session_feed.dart') && !panel().includes('main.dart') && !panel().includes('README.md');
   click('kumiko row', row('kumiko')); click('Files tab', rpTab('files'));
-  const main = html().includes('main.dart') && !html().includes('session_feed.dart');
+  const main = panel().includes('main.dart') && !panel().includes('session_feed.dart');
   click('workspace-git-panel row', row('kumiko-git')); click('Files tab', rpTab('files'));
-  return wt && main && html().includes('change_list.dart') && !html().includes('session_feed.dart');
+  return wt && main && panel().includes('change_list.dart') && !panel().includes('session_feed.dart');
 });
 check('Sessions shows only that checkout', () => {
   click('blackgrid row', row('blackgrid')); click('Sessions tab', rpTab('sessions'));
@@ -376,19 +376,21 @@ check('The woken chat is a running idle session, and Sessions says where saved c
   click('Sessions tab', rpTab('sessions'));
   return s?.[2] === 'idle' && SURF.mythspine.tabs[0].status === 'Idle' && /keeps no copy of transcripts/.test(panel()) && !/saved on this PC/.test(html());
 });
-check('An ended terminal starts a new shell in its own folder', () => {
+check('An ended terminal offers Start shell, which starts one in its own folder', () => {
+  const words = /new shell when (you )?focus/i.test(page);
   click('pwsh tab', tabOf('mythspine', 't2'));
-  click('Start a new shell', c => c.text === 'Start a new shell' && c.code === "K.restartTerm('pwsh-myth')");
+  click('Start shell', c => c.text === 'Start shell' && c.code === "K.restartTerm('pwsh-myth')");
   const pwsh = SURF.mythspine.tabs[1].panes[0].id === 'pwsh@mythspine' && html().includes(`PS ${vm.runInContext("coPath('mythspine')", ctx).replace(/\\/g, '\\')}&gt;`) && !html().includes('Ended while asleep');
   click('wsl tab', tabOf('mythspine', 't3'));
-  click('Start a new shell', c => c.text === 'Start a new shell' && c.code === "K.restartTerm('wsl-myth')");
-  return pwsh && SURF.mythspine.tabs[2].panes[0].id === 'wsl@mythspine' && /you@wsl:\/mnt\//.test(html());
+  click('Start shell', c => c.text === 'Start shell' && c.code === "K.restartTerm('wsl-myth')");
+  return !words && pwsh && SURF.mythspine.tabs[2].panes[0].id === 'wsl@mythspine' && /you@wsl:\/mnt\//.test(html());
 });
 check("Only Kumiko's M2 page shows Kumiko's outcome, and only the current milestone lists changes", () => {
   boot('#mode=planning&plan=blackgrid&psec=milestone');
-  const other = !html().includes('Outcome: the author uses Kumiko') && !html().includes('Personal agents respect') && html().includes('Changes</h2>');
+  const other = !html().includes('Outcome: the author uses Kumiko') && !html().includes('Hidden surfaces sleep') && html().includes('Changes</h2>');
   boot('#mode=planning&plan=kumiko&psec=milestone&pms=M2');
-  const own = html().includes('Outcome: the author uses Kumiko') && html().includes('Personal agents respect');
+  const own = html().includes('Outcome: the author uses Kumiko') && html().includes('Hidden surfaces sleep') && !/personal/i.test(html().slice(html().indexOf('Exit criteria')))
+    && html().includes('M3 Personal agents and planning');
   boot('#mode=planning&plan=kumiko&psec=milestone&pms=M1');
   return other && own && !html().includes('Changes</h2>') && !html().includes('Outcome: the author uses Kumiko');
 });
@@ -397,6 +399,30 @@ check('First launch shows no sample tasks', () => {
   const none = K.state.view === 'tasks' && !html().includes('#51') && !controls().some(c => c.text.startsWith('Start') || c.text.startsWith('Resume'));
   click('PRs', c => c.code === "K.tasks({tab:'prs'})");
   return none && !html().includes('#51');
+});
+
+check('First launch shows no sample agents, requests or plans in any mode', () => {
+  boot(''); click('Agents mode', modeBtn('agents'));
+  const agents = !html().includes('Mori') && !permOffers().length && !controls().some(c => c.code === "K.openChat('kumiko','t1')") && !/class="badge"[^>]*>[1-9]/.test(html());
+  click('bell', c => c.title === 'Everything that needs you');
+  const bell = !html().includes('OMP wants to edit') && K.state.first === true;
+  click('Planning mode', modeBtn('planning'));
+  const plans = !html().includes('Blackgrid') && !html().includes('Cycle 14') && !controls().some(c => /psec:'cycle'/.test(c.code));
+  click('Show the sample projects', c => c.text.startsWith('Show the sample projects'));
+  return agents && bell && plans && K.state.first === false && html().includes('Blackgrid');
+});
+check('A Tasks link to a sleeping checkout stays on Tasks while it wakes', () => {
+  boot('#co=mythspine&view=tasks'); const open = K.state.view === 'tasks' && K.state.co === 'mythspine';
+  tick();
+  return open && !CHECKOUTS.mythspine.asleep && K.state.view === 'tasks';
+});
+check("A repaint keeps an unpinned reader's place in the streaming chat", () => {
+  boot('#co=kumiko-stream');
+  const before = ctx.document.getElementById('stream-scroll'); if (!before) throw new Error('no streaming chat');
+  vm.runInContext('STREAM.pinned = false', ctx); before.scrollTop = 120;
+  click('Files tab', rpTab('files'));
+  const after = ctx.document.getElementById('stream-scroll');
+  return after && after !== before && after.scrollTop === 120;
 });
 
 process.exit(failed ? 1 : 0);

@@ -159,7 +159,7 @@ K.wakeRun = function(co){
   const t = setInterval(() => {
     if (!CHECKOUTS[co].asleep){ clearInterval(t); delete WAKE[co]; return; }
     WAKE[co]++;
-    if (WAKE[co] >= 4){ clearInterval(t); delete WAKE[co]; this.finishWake(co); this.note(`<b>${esc(co)} is awake.</b> Layout and Git status are back, and its chats show their sessions, which kept running. Its 2 terminals ended during sleep; each starts a new shell when you focus it.`); return; }
+    if (WAKE[co] >= 4){ clearInterval(t); delete WAKE[co]; this.finishWake(co); this.note(`<b>${esc(co)} is awake.</b> Layout and Git status are back, and its chats show their sessions, which kept running. Its 2 terminals ended during sleep; each offers Start shell.`); return; }
     if (this.state.view === 'wake' && this.state.co === co) this.paint();
   }, 550);
 };
@@ -210,6 +210,9 @@ function statusInline(co){
   if (c.asleep) return `<span class="st-in">${ic('moon','s')}<span class="mini">${c.asleep}</span></span>`;
   return `<span class="st-in">${c.pinned?`<span title="Kept awake">${ic('pin','s muted')}</span>`:''}${s.run?'<span class="dot run" title="Agent working"></span>':''}${s.need?`<span class="badge" title="Needs you">${s.need}</span>`:''}${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${!s.run&&!s.need&&!s.dirty&&!s.ahead&&s.checks!=='err'?`<span class="mini">${c.last}</span>`:''}</span>`;
 }
+// Until the user shows the sample projects, no mode shows sample work: no agents, requests, plans or tasks.
+const needCount = S => S.first ? 0 : AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+const firstEmpty = what => `<div class="empty" style="padding:10px 12px;text-align:left">No ${what} yet.<div class="row" style="margin-top:8px"><button class="btn quiet sm" onclick="K.go({first:false})">Show the sample projects</button></div></div>`;
 function tasksScope(S){
   if (S.mode === 'planning') return PLANS[S.plan].repos;
   return CHECKOUTS[S.co].project ? [CHECKOUTS[S.co].project] : null;
@@ -218,13 +221,13 @@ function quickLinks(S){
   const T = TASKS_BY[S.mode]; const scope = tasksScope(S);
   const inScope = r => !r.closed && (T.all || !scope || scope.includes(r.p));
   const n = S.first ? 0 : PRS.filter(inScope).length + ISSUES.filter(inScope).length;
-  const nNeed = AGENTS.reduce((k,a)=>k+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+  const nNeed = needCount(S);
   const tasksOn = S.mode === 'planning' ? S.psec === 'tasks' : S.view === 'tasks';
   const tasksGo = S.mode === 'planning' ? `K.go({psec:'tasks'})` : `K.go({view:'tasks'})`;
   const markGo = a => S.mode === 'agents' ? `K.go({agent:'${a.id}',view:'surface'})` : `K.go({peek:${S.peek===a.id?'null':`'${a.id}'`}})`;
   return `<div class="lsearch search">${ic('search','s')}<input placeholder="${S.mode==='projects'?'Filter projects':S.mode==='agents'?'Filter agents and chats':'Filter plans'}"></div>
     <div class="ql ${tasksOn?'on':''}" onclick="${tasksGo}" title="GitHub issues and pull requests until local tasks exist">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto;white-space:nowrap">${T.all||!scope?'all projects':S.mode==='planning'?esc(PLANS[S.plan].name)+' plan':esc(scope[0])} · ${n}</span></div>
-    <div class="ql ${S.mode==='agents'&&!S.agent&&S.view!=='tasks'?'on':''}" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('agents')}<span>Agents</span><span class="qm">${AGENTS.map(a=>`<button class="qmark ${S.peek===a.id?'on':''}" title="${a.name}: ${esc(a.working)}. ${S.mode==='agents'?'Open its chat':'Open its chat over the project'}" onclick="event.stopPropagation();${markGo(a)}"><span class="mark sm">${a.ch}</span>${a.needs.length?'<span class="nd"></span>':''}</button>`).join('')}${nNeed?`<span class="badge" title="Needs you">${nNeed}</span>`:''}</span></div>`;
+    <div class="ql ${S.mode==='agents'&&!S.agent&&S.view!=='tasks'?'on':''}" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('agents')}<span>Agents</span><span class="qm">${(S.first ? [] : AGENTS).map(a=>`<button class="qmark ${S.peek===a.id?'on':''}" title="${a.name}: ${esc(a.working)}. ${S.mode==='agents'?'Open its chat':'Open its chat over the project'}" onclick="event.stopPropagation();${markGo(a)}"><span class="mark sm">${a.ch}</span>${a.needs.length?'<span class="nd"></span>':''}</button>`).join('')}${nNeed?`<span class="badge" title="Needs you">${nNeed}</span>`:''}</span></div>`;
 }
 function rowFor(S, co, cls, icon, name, extra='', tail=''){
   const c = CHECKOUTS[co];
@@ -261,13 +264,15 @@ function closeMenu(){ document.getElementById('menu')?.remove(); }
 function leftPane(S){
   let body = quickLinks(S);
   if (S.mode === 'projects') body += projectList(S);
-  if (S.mode === 'agents'){
-    const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+  if (S.mode === 'agents' && S.first) body += firstEmpty('personal agents');
+  else if (S.mode === 'agents'){
+    const nNeed = needCount(S);
     body += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn" title="New agent">${ic('plus','s')}</button></div>`
       + AGENTS.map(a => `<div class="prow ${S.agent===a.id&&S.view!=='tasks'?'on':''}" onclick="K.go({agent:'${a.id}',view:'surface'})"><span class="mark sm">${a.ch}${a.needs.length?'<span class="nd"></span>':''}</span><div style="min-width:0"><div class="nm">${a.name}</div><div class="mini" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.working)}</div></div>${a.needs.length?`<span class="badge" style="margin-left:auto">${a.needs.length}</span>`:''}</div>`).join('')
       + `<div class="sect">Chats</div>` + AGENTS.flatMap(a => a.chats.map((c, ci) => `<div class="prow ${S.agent===a.id&&(S.achat||0)===ci&&S.view!=='tasks'?'on':''}" onclick="K.go({agent:'${a.id}',achat:${ci},view:'surface'})" style="padding-left:12px">${ic('chat','s muted')}<span class="nm" style="font-weight:400">${a.name} · ${esc(c.t)}</span><span class="mini" style="margin-left:auto">${c.when}</span></div>`)).join('');
   }
-  if (S.mode === 'planning'){
+  if (S.mode === 'planning' && S.first) body += firstEmpty('plans');
+  else if (S.mode === 'planning'){
     const ids = ['kumiko','blackgrid','correlia','kaname','mythspine'];
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id], open = S.plan === id, now = P.ms.find(m=>m.st==='now');
@@ -323,6 +328,7 @@ function needsYou(S){
 }
 function centre(S){
   if (S.view === 'tasks' && S.mode !== 'planning') return `<div class="center">${tasksView({close:"K.go({view:'surface'})", scope: S.mode==='projects' ? tasksScope(S) : null, foot: START_FOOT})}</div>`;
+  if (S.first && S.mode !== 'projects') return `<div class="center"><div class="empty" style="padding:48px">${S.mode === 'agents' ? 'Nothing waits for you.' : 'No plans yet.'} Open a folder in Projects, or show the sample projects.</div></div>`;
   if (S.mode === 'agents'){
     if (!S.agent) return needsYou(S);
     const a = agent(S.agent);
@@ -348,7 +354,7 @@ function rightCol(S){
 }
 K.render = S => {
   S.tasks = TASKS_BY[S.mode];
-  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+  const nNeed = needCount(S);
   const r = rightCol(S);
   const surf = S.mode === 'projects' && S.view !== 'tasks' && S.co !== 'scratch';
   const modeBtn = (m, label, icon, extra='') => `<button class="${S.mode===m?'on':''}" onclick="K.go({mode:'${m}'})">${ic(icon,'s')}${label}${extra}</button>`;

@@ -440,7 +440,7 @@ const PLANS = {
     ms:[
       {k:'M1', n:'Local development loop', st:'done', pct:100, when:'Closed 8 Nov'},
       {k:'M2', n:'Daily-driver workbench', st:'now', pct:52, when:'Now'},
-      {k:'M3', n:'Local planning and documents', st:'next', pct:0, when:'Next'},
+      {k:'M3', n:'Personal agents and planning', st:'next', pct:0, when:'Next'},
       {k:'M4', n:'Team server and collaboration', st:'later', pct:0, when:'Later'},
       {k:'M5', n:'Integrations and attention', st:'later', pct:0, when:'Later'},
       {k:'M6', n:'Distribution and operations', st:'later', pct:0, when:'Later'},
@@ -455,7 +455,6 @@ const PLANS = {
       {n:'workspace-git-and-session-history', st:'In progress', tasks:[6,15], agent:'Codex', pr:'#53'},
       {n:'files-and-source-editor', st:'Proposed', tasks:[0,0], agent:'-', pr:'-'},
       {n:'quick-open-and-review-to-chat', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
-      {n:'personal-agents', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
     ]},
   blackgrid:{name:'Blackgrid', repos:['blackgrid'], cycle:'Cycle 6 · 24 Nov – 7 Dec',
     ms:[{k:'M1',n:'Levels and floors',st:'done',pct:100,when:'Closed 2 Nov'},{k:'M2',n:'Floor deck rail',st:'now',pct:80,when:'Now'},{k:'M3',n:'Public website',st:'next',pct:0,when:'Next'}],
@@ -707,8 +706,8 @@ test replay::pages_of_200 ... <span class="g">ok</span>
 test replay::stops_on_backpressure ... <span class="g">ok</span>
 <span class="m">test replay::resumes_after_restart ... running</span>`,
   'pwsh-kaname':`<span class="p">PS F:\\Dev\\kaname&gt;</span> `,
-  'pwsh-myth':`<span class="m">Ended while asleep.</span> <button class="btn sm" data-restart="pwsh-myth" onclick="K.restartTerm('pwsh-myth')">Start a new shell</button>`,
-  'wsl-myth':`<span class="m">Ended while asleep.</span> <button class="btn sm" data-restart="wsl-myth" onclick="K.restartTerm('wsl-myth')">Start a new shell</button>`,
+  'pwsh-myth':`<span class="m">Ended while asleep.</span> <button class="btn sm" data-restart="pwsh-myth" onclick="K.restartTerm('pwsh-myth')">Start shell</button>`,
+  'wsl-myth':`<span class="m">Ended while asleep.</span> <button class="btn sm" data-restart="wsl-myth" onclick="K.restartTerm('wsl-myth')">Start shell</button>`,
   'pwsh-home':`<span class="p">PS C:\\Users\\you&gt;</span> `,
 };
 const wslPath = p => '/mnt/' + p.replace(/^([A-Za-z]):\\/, (m, d) => d.toLowerCase() + '/').replace(/\\/g, '/');
@@ -747,7 +746,7 @@ function surfaceBody(co){
 /* ---------- wake ---------- */
 function wakeView(co){
   const s = SURF[co]; const c = CHECKOUTS[co];
-  const steps = [['Layout and 4 tabs','Restored from the saved layout'],['Chat "Board scroll bug"','Reattached to its session, which kept running'],['2 terminals','Ended during sleep. Each offers Start a new shell'],['Git status and checks','Refreshed: 1 changed file, 1 failing check on #120']];
+  const steps = [['Layout and 4 tabs','Restored from the saved layout'],['Chat "Board scroll bug"','Reattached to its session, which kept running'],['2 terminals','Ended during sleep. Each offers Start shell'],['Git status and checks','Refreshed: 1 changed file, 1 failing check on #120']];
   const n = WAKE[co] ?? (K.state.wakeStep || 0);
   return `<div class="tabstrip">${s.tabs.map(t => `<div class="tab ghost-tab">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span></div>`).join('')}</div>
   <div class="wake"><div class="wake-card">
@@ -885,7 +884,7 @@ function agentChat(a, idx = 0){
 const CLOSED = [{n:50,p:'kumiko',t:'OMP history restore and child activity',lab:['M2'],who:'Claude Code'},{n:49,p:'kumiko',t:'Composer keys: Enter sends',lab:['M2'],who:'Codex'},
   {n:141,p:'blackgrid',t:'Selector keeps focus after a drop',lab:['M1'],who:'Claude Code'},{n:84,p:'correlia',t:'Queue length metric',lab:['M1'],who:'Codex'}];
 // Outcome and exit criteria exist only for milestones the sample describes.
-const MS_DETAIL = {'kumiko:M2':{outcome:'the author uses Kumiko on Windows as the main place for agent work, source control, light editing and review.', passed:1, exit:['Codex and OMP stream replies, show tool activity, handle permissions and Stop','The Git panel follows the selected project','Files open in the lightweight editor; Save is explicit','Quick-open and review target the right checkout','Personal agents respect their permissions']}};
+const MS_DETAIL = {'kumiko:M2':{outcome:'the author uses Kumiko on Windows as the main place for agent work, source control, light editing and review.', passed:1, exit:['Codex and OMP stream replies, show tool activity, handle permissions and Stop','The Git panel follows the selected project','Files open in the lightweight editor; Save is explicit','Quick-open and review target the right checkout','Hidden surfaces sleep and wake without stopping work']}};
 function planView(pid, sec, opts={}){
   const P = PLANS[pid]; if (!P) return '<div class="empty">No plan</div>';
   const head = `<div class="plan-h"><div><div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.06em">${P.cross ? 'Plan across repositories' : 'Plan'}</div><h1>${esc(P.name)}</h1><div class="sub row">${P.repos.map(r => `<span class="chip">${ic('folder','s')}${r}</span>`).join('')}<span>${esc(P.cycle)}</span></div></div><span class="grow"></span>${opts.tabs||''}<button class="btn sm">${ic('plus','s')} New issue</button><button class="btn sm">${ic('plus','s')} New change</button></div>`;
@@ -931,9 +930,11 @@ const K = {
     const fields = () => document.querySelectorAll('[data-draft]');
     fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
     const focused = document.activeElement?.dataset?.draft;
+    const sc0 = document.getElementById('stream-scroll'), readAt = sc0 && !STREAM.pinned ? sc0.scrollTop : null;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused) t.focus(); });
     streamMount();
+    const sc1 = readAt != null && document.getElementById('stream-scroll'); if (sc1) sc1.scrollTop = readAt;
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
@@ -986,7 +987,7 @@ K.parse = function(hash){
 K.init = function(){
   const f = this.parse(location.hash);
   Object.assign(this.state, f.state); Object.assign(typeof TASKS_BY === 'object' ? TASKS_BY[this.state.mode] : this.state.tasks, f.tasks);
-  if (f.co) { this.state.co = f.co; if (CHECKOUTS[f.co].asleep && this.state.mode === 'projects'){ this.state.view = 'wake'; this.paint(); this.wakeRun(f.co); return; } }
+  if (f.co) { this.state.co = f.co; if (CHECKOUTS[f.co].asleep && this.state.mode === 'projects'){ if (this.state.view !== 'tasks') this.state.view = 'wake'; this.paint(); this.wakeRun(f.co); return; } }
   if (f.scroll) { this.paint(); setTimeout(() => { const sc = document.getElementById('stream-scroll'); if (!sc) return; STREAM.pinned = false; sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); }, 400); return; }
   this.paint();
 };
