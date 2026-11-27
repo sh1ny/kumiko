@@ -22,6 +22,8 @@ const el = () => ({ innerHTML: '', dataset: {}, style: {}, className: '', textCo
   classList: { toggle() {}, remove() {}, add() {} }, querySelector() { return el(); }, querySelectorAll: () => [],
   addEventListener() {}, dispatchEvent() {}, scrollTo() {}, appendChild() {}, remove() { this.removed = true; },
   insertAdjacentHTML(_, h) { this.innerHTML += h; }, getBoundingClientRect: () => ({ right: 0, top: 0, left: 0, bottom: 0 }) });
+// The page sees a clock that never advances, so nothing may depend on two calls returning different times.
+class FrozenDate extends Date { constructor(...a) { super(...(a.length ? a : [0])); } static now() { return 0; } }
 function boot(hash) {
   appHtml = ''; typed = {}; added = []; timers = []; later = []; listeners = {};
   const app = el();
@@ -32,11 +34,15 @@ function boot(hash) {
       if (!els.has(id)) els.set(id, el()); return els.get(id); },
     createElement: el, addEventListener: (type, f) => { (listeners[type] ||= []).push(f); },
     body: Object.assign(el(), { appendChild(n) { added.push(n); if (n.id) els.set(n.id, n); } }),
-    querySelectorAll: sel => !sel.startsWith('textarea[data-draft]') ? [] :
-      [...appHtml.matchAll(/<textarea data-draft="([^"]*)"/g)].map(m => ({ dataset: { draft: m[1] },
-        get value() { return typed[m[1]] ?? ''; }, set value(v) { typed[m[1]] = v; } })),
+    // Draft fields: a textarea starts empty, an input starts with its value attribute.
+    querySelectorAll: sel => !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
+      [...appHtml.matchAll(/<(textarea|input) data-draft="([^"]*)"(?: value="([^"]*)")?/g)]
+        .filter(m => sel === '[data-draft]' || m[1] === 'textarea').map(m => ({ dataset: { draft: decode(m[2]) },
+        get value() { return typed[decode(m[2])] ?? decode(m[3] || ''); }, set value(v) { typed[decode(m[2])] = v; },
+        focus() { document.activeElement = this; } })),
+    activeElement: null,
   };
-  ctx = vm.createContext({ document, location: { hash }, URLSearchParams, console, Math, Date, Number,
+  ctx = vm.createContext({ document, location: { hash }, URLSearchParams, console, Math, Date: FrozenDate, Number,
     setInterval: f => { timers.push(f); return timers.length; }, clearInterval: n => { timers[n - 1] = null; },
     setTimeout: f => { later.push(f); return later.length; }, clearTimeout() {}, Event: class {}, event: { stopPropagation() {}, preventDefault() {} },
     alert: () => { ctx.__alerted = true; } });
@@ -88,7 +94,9 @@ const agentsLink = c => c.cls.includes('ql') && c.text.startsWith('Agents');
 const modeBtn = m => c => c.code === `K.go({mode:'${m}'})`;
 const tabOf = (co, id) => c => c.code === `K.tab('${co}','${id}')`;
 const leaveTasks = () => { if (K.state.view === 'tasks') click('close Tasks', c => c.title.startsWith('Back to the project')); };
-const draftKeys = re => [...html().matchAll(/<textarea data-draft="([^"]*)"/g)].map(m => m[1]).filter(k => re.test(k));
+const draftKeys = re => [...html().matchAll(/<(?:textarea|input) data-draft="([^"]*)"/g)].map(m => decode(m[1])).filter(k => re.test(k));
+// The right panel's HTML only, so a title in the tab strip cannot satisfy a panel check.
+const panel = () => { const i = html().indexOf('<div class="rp">'); return i < 0 ? '' : html().slice(i); };
 
 // ---- First launch and deep links ----
 boot('');
@@ -131,7 +139,7 @@ check('Files shows a worktree its own tree, not its main checkout', () => {
 });
 check('Sessions shows only that checkout', () => {
   click('blackgrid row', row('blackgrid')); click('Sessions tab', rpTab('sessions'));
-  return html().includes('Floor deck rail') && !html().includes('PR #51');
+  return panel().includes('Floor selector at 1280 px') && !panel().includes('OMP history restore') && !panel().includes('Queue bounds');
 });
 check('Changes lists the selected checkout and its own diff', () => {
   click('correlia row', row('correlia')); click('Changes tab', rpTab('changes'));
@@ -151,7 +159,8 @@ check('Selecting a sibling worktree keeps Tasks open', () => {
   return K.state.view === 'tasks' && K.state.co === 'kumiko-stream';
 });
 check('A started item turns into Resume for its chat', () => {
-  click('Start on #51', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Record Windows qualification"));
+  click('Issues', c => c.code === "K.tasks({tab:'issues'})");
+  click('Start on #56', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Hidden project surfaces"));
   click('New worktree', c => c.text.startsWith('New worktree') && c.code.startsWith('startIn('));
   const co = K.state.co, tab = SURF[co].active;
   click('Tasks link', tasksLink);
@@ -290,6 +299,67 @@ check('Inherited names in a link are ignored', () => {
 check('A scroll link to a page without the streaming chat does nothing', () => {
   boot('#mode=planning&scroll=1'); flush();
   return K.state.mode === 'planning' && html().length > 0;
+});
+
+check('A link with only rejected fields opens like a bare launch', () => {
+  boot(''); const bare = html();
+  boot('#nonsense=1&co=nowhere&scroll=yes&mode=valueOf');
+  return html() === bare && K.state.co === 'scratch' && K.state.first === true;
+});
+check('Returning to Agents mode restores the selected chat; the bell and the link open Needs you', () => {
+  boot('#co=kumiko-stream'); click('Agents mode', modeBtn('agents'));
+  const first = !K.state.agent;
+  click('Weekly plan row', c => c.text.includes('Weekly plan') && c.code.includes("agent:'mori'"));
+  const sel = [K.state.agent, K.state.achat].join(':');
+  click('Projects mode', modeBtn('projects')); click('Agents mode', modeBtn('agents'));
+  const back = [K.state.agent, K.state.achat].join(':') === sel && K.state.agent === 'mori';
+  click('Projects mode', modeBtn('projects')); click('bell', c => c.title === 'Everything that needs you');
+  const bell = K.state.mode === 'agents' && !K.state.agent;
+  click('Weekly plan row', c => c.text.includes('Weekly plan') && c.code.includes("agent:'mori'"));
+  click('Planning mode', modeBtn('planning')); click('Agents link', agentsLink);
+  return first && back && bell && K.state.mode === 'agents' && !K.state.agent;
+});
+check('A linked right panel stays with its checkout', () => {
+  boot('#co=kumiko&rp=files'); click('blackgrid row', row('blackgrid')); click('kumiko row', row('kumiko'));
+  const files = K.state.rp === 'files';
+  boot('#co=kumiko&rpHidden=true'); click('blackgrid row', row('blackgrid')); click('kumiko row', row('kumiko'));
+  return files && K.state.rpHidden === true;
+});
+check('New worktree twice for one item makes two worktrees', () => {
+  boot('#co=kumiko'); const start = () => { click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
+    click('Start on #57', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Rename workspaces"));
+    click('New worktree', c => c.text.startsWith('New worktree') && c.code.startsWith('startIn(')); return K.state.co; };
+  const a = start();
+  click('close its chat', c => c.code === `event.stopPropagation();K.closeTab('${a}','${SURF[a].active}')`);
+  const b = start();
+  return a !== b && CHECKOUTS[a] && CHECKOUTS[b] && SURF[a].tabs.length === 0 && SURF[b].tabs.length === 1;
+});
+check('PR #51 resumes its waiting chat', () => {
+  boot('#co=kumiko&view=tasks&tab=prs');
+  click('Resume on #51', c => c.text.startsWith('Resume') && c.code === "K.openChat('kumiko','t1')");
+  return K.state.co === 'kumiko' && SURF.kumiko.active === 't1' && SURF.kumiko.tabs.filter(t => /PR #51|Windows qualification/.test(t.title)).length === 1;
+});
+check('Closing the chat behind a request retires it from Needs you', () => {
+  boot('#co=kumiko');
+  click('close Review PR #51 fix', c => c.code === "event.stopPropagation();K.closeTab('kumiko','t1')");
+  click('Agents link', agentsLink);
+  return !controls().some(c => c.code.startsWith("K.perm('review'") || c.code === "K.openChat('kumiko','t1')") && !CHECKOUTS.kumiko.st.need;
+});
+check('A wake that finishes behind Tasks keeps the typed query and its focus', () => {
+  boot('#co=kumiko'); CHECKOUTS.mythspine.asleep = '3 h'; click('mythspine row', row('mythspine'));
+  click('Tasks link', tasksLink);
+  const [q] = draftKeys(/^tasksq:/); if (!q) throw new Error('Tasks query has no draft key');
+  const field = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q);
+  field.value = 'is:pr board'; field.focus();
+  tick();
+  const after = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q);
+  return !CHECKOUTS.mythspine.asleep && K.state.view === 'tasks' && after?.value === 'is:pr board' && ctx.document.activeElement?.dataset.draft === q;
+});
+check('A new terminal shows its own checkout folder', () => {
+  boot('#co=kumiko'); click('New tab', c => c.code === "K.newTab('kumiko')");
+  const main = html().includes('PS F:\\Dev\\kumiko&gt;') && !html().includes('F:\\Dev\\kaname&gt;');
+  click('stream-batching row', row('kumiko-stream')); click('New tab', c => c.code === "K.newTab('kumiko-stream')");
+  return main && html().includes(`PS ${CHECKOUTS['kumiko-stream'].wt ? 'F:\\Dev\\kumiko-' + CHECKOUTS['kumiko-stream'].label : ''}&gt;`);
 });
 
 process.exit(failed ? 1 : 0);

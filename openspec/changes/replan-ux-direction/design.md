@@ -7,10 +7,10 @@ The planning documents (roadmap, strategy, direction record) trip no trigger: th
 | Trigger | Applies? | Evidence |
 |---|---|---|
 | T1 Components (new component, or 3+ with directed relationships) | Yes, mockups | `build.mjs` inlines `kit.css` and `kit.js` into each of five pages (`design/ux-pass-2026-11/_src/build.mjs:9-17`); `index.html` links into the others by fragment; `smoke.mjs` loads the built `final.html` (`design/ux-pass-2026-11/_src/smoke.mjs:14-16`). No component of the app is added. |
-| T2 State (persistent state, caches, 3+ state machine) | Yes, mockups | The view of a checkout moves between surface, tasks and wake (`design/ux-pass-2026-11/_src/final.html:137-148`), and a checkout is asleep, waking or awake (`design/ux-pass-2026-11/_src/final.html:151-160`). Nothing persists: a reload restores the sample data. |
-| T3 Concurrency (background work, workers/isolates, async, retries) | Yes, mockups | A 550 ms wake interval per checkout (`design/ux-pass-2026-11/_src/final.html:151-160`) and the 70 ms stream interval (`design/ux-pass-2026-11/_src/kit.js:349`) run while the user clicks. |
-| T4 Boundaries (data format, migration, shared interface, IPC, external) | Yes, mockups | The URL fragment is an input from outside the page: links in `index.html` and any pasted link set state through `K.init` (`design/ux-pass-2026-11/_src/kit.js:642-655`). No app format, protocol or built spec changes; `skip_specs: true`. |
-| T5 Volume (grows without a fixed bound) | Yes, mockups | Every click on New tab or Start adds a tab, and every rendered composer adds a draft entry (`design/ux-pass-2026-11/_src/kit.js:600-615`); nothing caps them within one page load. |
+| T2 State (persistent state, caches, 3+ state machine) | Yes, mockups | The view of a checkout moves between surface, tasks and wake (`design/ux-pass-2026-11/_src/final.html:138-153`), and a checkout is asleep, waking or awake (`design/ux-pass-2026-11/_src/final.html:157-166`). Nothing persists: a reload restores the sample data. |
+| T3 Concurrency (background work, workers/isolates, async, retries) | Yes, mockups | A 550 ms wake interval per checkout (`design/ux-pass-2026-11/_src/final.html:157-166`) and the 70 ms stream interval (`design/ux-pass-2026-11/_src/kit.js:351`) run while the user clicks. |
+| T4 Boundaries (data format, migration, shared interface, IPC, external) | Yes, mockups | The URL fragment is an input from outside the page: links in `index.html` and any pasted link set state through `K.init` (`design/ux-pass-2026-11/_src/kit.js:651-673`). No app format, protocol or built spec changes; `skip_specs: true`. |
+| T5 Volume (grows without a fixed bound) | Yes, mockups | Every click on New tab or Start adds a tab, and every rendered composer adds a draft entry (`design/ux-pass-2026-11/_src/kit.js:604-624`); nothing caps them within one page load. |
 | T6 Risk (security, money, data loss, unrecoverable user data) | Yes, mockups | Review 5's F1 showed a crafted link could run script in the page. The plan itself keeps D29's local-only boundary and states it again for transcripts (direction D65). |
 
 TIER: FULL
@@ -149,7 +149,8 @@ Every fact this change settles is written by its own tasks into the roadmap, the
 - ADR 0009 decision 2: a stored layout format changes only through a store migration with a schema version bump, in one transaction, and the store refuses a newer version, so older builds cannot overwrite it. Binds `project-surfaces` (direction D56).
 - ADR 0011 decision 7: its amendment to ADR 0009 decision 2 allowed discarding format 1 layouts once; the per-checkout migration converts instead, and every other part of decision 2 holds. Binds `project-surfaces`.
 - ADR 0012 decision 2: transcript data and priority control travel separately, and control never waits behind data. Binds `session-streaming` (direction D60).
-- ADR 0018 decision 1: OMP cards offer only OMP's one-shot choices and Kumiko never sends remembered approvals. Binds `mode-switch-and-needs-you`.
+- ADR 0018 decision 1: OMP cards offer only OMP's one-shot choices, and Kumiko never sends a remembered approval, from a visible control or in an outgoing reply. Binds `mode-switch-and-needs-you`.
+- ADR 0014 decision 7: the read-to-close race it accepts covers only a close the user asked for. Binds `surface-sleep`, which ends shells only through a host close that refuses without current prompt evidence (direction D58, owner decision).
 
 ## Diagrams (FULL)
 
@@ -210,11 +211,11 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 
 | State | Owner (sole writer) | Lifetime | Invalidation / rebuild | Authoritative copy |
 |---|---|---|---|---|
-| `K.state` (mode, checkout, view, panels) | `K.go`, and `K.init` once at load (`design/ux-pass-2026-11/_src/final.html:137-148`, `design/ux-pass-2026-11/_src/kit.js:645-655`) | page load | every `K.go` repaints | itself |
-| `CHECKOUTS[co].asleep` | sample data sets it; `finishWake`, `startTask` and `startIn` clear it (`design/ux-pass-2026-11/_src/kit.js:626`, `design/ux-pass-2026-11/_src/final.html:183`) | until woken | the wake interval stops on its next tick once cleared (`design/ux-pass-2026-11/_src/final.html:154`) | itself |
-| `WAKE[co]` (wake progress) | the wake interval for that checkout (`design/ux-pass-2026-11/_src/final.html:151-160`) | while waking | deleted when the wake ends or the checkout is woken another way | itself |
+| `K.state` (mode, checkout, view, panels) | `K.go`, and `K.init` once at load (`design/ux-pass-2026-11/_src/final.html:138-153`, `design/ux-pass-2026-11/_src/kit.js:655-673`) | page load | every `K.go` repaints | itself |
+| `CHECKOUTS[co].asleep` | sample data sets it; `finishWake`, `startTask` and `startIn` clear it (`design/ux-pass-2026-11/_src/kit.js:635`, `design/ux-pass-2026-11/_src/final.html:191`) | until woken | the wake interval stops on its next tick once cleared (`design/ux-pass-2026-11/_src/final.html:160`) | itself |
+| `WAKE[co]` (wake progress) | the wake interval for that checkout (`design/ux-pass-2026-11/_src/final.html:157-166`) | while waking | deleted when the wake ends or the checkout is woken another way | itself |
 | `SURF[co]` (tabs, active tab) | `K.tab`, `closeTab`, `newTab`, `openChat`, `startIn` | page load | none needed | itself |
-| `DRAFTS` (composer text by checkout, tab and pane) | `K.paint`, which saves before and restores after each repaint (`design/ux-pass-2026-11/_src/kit.js:607-612`) | page load | a draft key names its pane, so a new pane starts empty | the textarea while shown |
+| `DRAFTS` (composer text by checkout, tab and pane) | `K.paint`, which saves before and restores after each repaint (`design/ux-pass-2026-11/_src/kit.js:612-619`) | page load | a draft key names its pane, so a new pane starts empty | the textarea while shown |
 | `RPS`, `TASKS_BY` (right panel per checkout, Tasks scope per mode) | the `K.go` override and `K.tasks` (`design/ux-pass-2026-11/_src/final.html:132-133`) | page load | none needed | itself |
 
 ## Failure & Visibility (FULL)
@@ -233,13 +234,13 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 | Tabs from New tab and Start | None within a page load | Each repaint renders every tab of the shown checkout | none | 100 tabs make one long strip; a reload resets it |
 | `DRAFTS` | One entry per composer rendered | Entries are short strings | none | Negligible |
 | Wake intervals | One per sleeping checkout; the sample data has one, tests add two | Each ends after four steps | four steps of 550 ms | n/a |
-| Stream interval | One (`design/ux-pass-2026-11/_src/kit.js:349`) | Ends when the sample reply is done | sample length | n/a |
+| Stream interval | One (`design/ux-pass-2026-11/_src/kit.js:351`) | Ends when the sample reply is done | sample length | n/a |
 
 ## Flow & State Gaps (FULL)
 
-- **Out of order:** opening Tasks, another checkout or another mode while a checkout wakes leaves the wake running; coming back shows the wake bar again and does not restart it. Two checkouts wake at the same time, each with its own progress.
+- **Out of order:** a wake that finishes while another view shows repaints it and keeps typed text and focus. Opening Tasks, another checkout or another mode while a checkout wakes leaves the wake running; coming back shows the wake bar again and does not restart it. Two checkouts wake at the same time, each with its own progress.
 - **Partial completion:** closing every tab during a wake still finishes it. Start in a sleeping project wakes it at once.
-- **Stale actions:** Resume shows only while its chat tab exists; after the tab closes, the item offers Start again.
+- **Stale actions:** Resume shows only while its chat tab exists; after the tab closes, the item offers Start again. Closing the chat behind a permission request retires the request from Needs you, and its count.
 - **Restart mid-operation:** a reload drops every change and opens the first launch, or the deep link's view. The mockup does not model the stored layout; `project-surfaces` and `surface-sleep` design that.
 
 ## Mechanism Ledger (FULL)
@@ -249,6 +250,8 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 | Fragment whitelist in `K.init` | Yes | A shared link could run script in the page (review 5, F1) | none |
 | Own-key checks on every fragment lookup | Yes | An inherited name such as `constructor` passed the whitelist and broke the page (design review, round 2) | none |
 | Draft keys by checkout, tab and pane | Yes | A draft showed up in another started chat (review 5, F2) | none |
+| Tab ids from a page counter | Yes | Two tabs made in one clock tick shared an id and a draft (review 6, F11) | none |
+| The Tasks query kept as a draft with its focus | Yes | A background wake's repaint cleared what was typed (review 6, F12) | none |
 | One wake interval per checkout, progress per checkout | Yes | A second select restarted or mixed the wakes | none |
 | `smoke.mjs` clicking rendered controls | Yes | Calling handlers directly missed buttons that were not rendered (review 4, F12) | none |
 | `smoke.mjs` in `mise run check` | No (D11) | The mockups change only in this change's review rounds | A later change edits the mockups |

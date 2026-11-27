@@ -66,6 +66,8 @@ const CHECKOUTS = {
   'personal':      {project:null, label:'Personal', branch:null, wt:false, st:{run:0,need:0,dirty:0,ahead:0}, last:'1h'},
 };
 const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
+// A worktree sits beside its repo, in <repo>-<label>.
+const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-' + c.label : p.path; };
 const coTitle = co => { const c = CHECKOUTS[co]; return c.project ? (c.wt ? `${c.project} › ${c.label}` : c.project) : c.label; };
 
 const AGENTS = [
@@ -98,7 +100,7 @@ const agent = id => AGENTS.find(a => a.id === id);
 
 const PRS = [
   {n:53, p:'kumiko', t:'Workspace Git panel and session history', br:'feat/workspace-git-panel', by:'KintsugiBot', checks:['run','3 of 5 running'], merge:'Draft', up:'12 min', act:'Resume', co:'kumiko-git', tab:'t1', risk:'high'},
-  {n:51, p:'kumiko', t:'Record Windows qualification for OMP RPC', br:'omp-rpc-qualification', by:'KintsugiBot', checks:['err','1 failing'], merge:'Blocked', up:'41 min', act:'Start'},
+  {n:51, p:'kumiko', t:'Record Windows qualification for OMP RPC', br:'omp-rpc-qualification', by:'KintsugiBot', checks:['err','1 failing'], merge:'Blocked', up:'41 min', act:'Resume', co:'kumiko', tab:'t1'},
   {n:148,p:'blackgrid', t:'Floor deck rail', br:'feat/floor-deck-rail', by:'KintsugiBot', checks:['ok','6 of 6 passed'], merge:'Ready', up:'2 h', act:'Start'},
   {n:88, p:'correlia', t:'Bound pipeline queues and add dead-letter replay', br:'feat/dead-letter-replay', by:'KintsugiBot', checks:['ok','4 of 4 passed'], merge:'Ready', up:'54 min', act:'Resume', co:'correlia', tab:'t1'},
   {n:120,p:'mythspine', t:'Hosted Windows checks and owner releases', br:'add-ci-and-releases', by:'KintsugiBot', checks:['err','1 failing'], merge:'Draft', up:'2 d', act:'Start'},
@@ -395,7 +397,7 @@ test replay::stops_on_backpressure ... <span class="g">ok</span>
   'wsl-myth':`<span class="m">Ended while asleep. Press Enter to start a new shell here.</span>`,
   'pwsh-home':`<span class="p">PS C:\\Users\\you&gt;</span> `,
 };
-const termPane = id => `<div class="term">${TERM[id] || ''}</div>`;
+const termPane = id => `<div class="term">${TERM[id] ?? (id.startsWith('pwsh@') ? `<span class="p">PS ${esc(coPath(id.slice(5)))}&gt;</span> ` : '')}</div>`;
 const DOCS = {
   design:['design.md · stream-batching', "### Context\n\nEvery text delta calls `notifyListeners()` on the workbench controller, which rebuilds the sidebar, the strip and every tab body.\n\n### Decisions\n\n- One `SessionFeed` per session. Panes listen to their own feed.\n- A 48 ms batch on the desktop, driven by an injected clock.\n- Tool, permission and turn-end events flush the batch first.\n\n### Risks\n\n- Tests must not assert elapsed time (rule 1)."],
   roadmap:['roadmap.md', "### Now: M2 - Daily-driver workbench\n\n1. `codex-app-server-session`\n2. `omp-rpc-transport`\n3. `omp-rpc-permissions-and-tools`\n4. `omp-rpc-history-and-children`\n5. `omp-rpc-qualification`"],
@@ -430,7 +432,7 @@ function surfaceBody(co){
 /* ---------- wake ---------- */
 function wakeView(co){
   const s = SURF[co]; const c = CHECKOUTS[co];
-  const steps = [['Layout and 4 tabs','Restored from the saved layout'],['Chat "Board scroll bug"','History loaded from the local transcript'],['2 terminals','Ended during sleep. Each starts a new shell when you focus it'],['Git status and checks','Refreshed: 1 changed file, 1 failing check on #120']];
+  const steps = [['Layout and 4 tabs','Restored from the saved layout'],['Chat "Board scroll bug"','Reattached to its session, which kept running'],['2 terminals','Ended during sleep. Each starts a new shell when you focus it'],['Git status and checks','Refreshed: 1 changed file, 1 failing check on #120']];
   const n = WAKE[co] ?? (K.state.wakeStep || 0);
   return `<div class="tabstrip">${s.tabs.map(t => `<div class="tab ghost-tab">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span></div>`).join('')}</div>
   <div class="wake"><div class="wake-card">
@@ -524,11 +526,13 @@ function tasksView(o){
       <span class="grow"></span><span class="muted" style="font-size:11.5px">GitHub · synced 1 min ago</span><button class="ibtn">${ic('refresh','s')}</button>
     </div>
     <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>
-      <button class="btn sm">${ic('filter','s')} Filters</button><div class="search">${ic('search','s')}<input value="is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${scope?scope.map(r=>' repo:'+r).join(''):''}"></div></div>
+      <button class="btn sm">${ic('filter','s')} Filters</button><div class="search">${ic('search','s')}${queryInput(`is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${scope?scope.map(r=>' repo:'+r).join(''):''}`)}</div></div>
     <div class="tbl-wrap"><table class="tbl"><thead>${head}</thead><tbody>${body || `<tr><td colspan="7" class="empty">Nothing here for ${esc(scopeName)}.</td></tr>`}</tbody></table></div>
     <div class="muted" style="font-size:11.5px;padding:8px 2px 12px">${o.foot || 'Start opens a new worktree and an agent chat for the item. Resume returns to the chat that is already working on it.'}</div>
   </div>`;
 }
+// The query is a draft keyed by mode and by its default, so a repaint keeps typed text and a filter change resets it.
+const queryInput = q => `<input data-draft="tasksq:${K.state.mode}:${esc(q)}" value="${esc(q)}">`;
 function actBtn(r){
   const live = r.act === 'Resume' && r.co && SURF[r.co]?.tabs.some(t => t.id === r.tab);
   const closed = r.act === 'Resume' && !live ? ' title="Its chat was closed. Start opens a new one."' : '';
@@ -597,7 +601,8 @@ function timeline(P){
 }
 
 /* ---------- controller ---------- */
-const DRAFTS = {}; // composer text by pane, kept across repaints
+const DRAFTS = {}; // composer and query text by field, kept across repaints
+let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
 const WAKE = {}; // wake progress by checkout, for pages that wake several at once
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
@@ -605,14 +610,18 @@ const K = {
   render:null,
   go(p){ Object.assign(this.state, p); this.paint(); },
   paint(){
-    const keep = () => document.querySelectorAll('textarea[data-draft]').forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
-    keep(); document.getElementById('app').innerHTML = this.render(this.state);
-    document.querySelectorAll('textarea[data-draft]').forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; });
+    const fields = () => document.querySelectorAll('[data-draft]');
+    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
+    const focused = document.activeElement?.dataset?.draft;
+    document.getElementById('app').innerHTML = this.render(this.state);
+    fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused) t.focus(); });
     streamMount();
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
-  closeTab(co, id){ const s = SURF[co]; s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id; this.paint(); },
-  newTab(co){ const s = SURF[co]; const id = 'n' + Date.now(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh-kaname'}]}); s.active = id; this.paint(); },
+  closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
+    if (gone?.panes.some(p => p.k === 'chat' && p.id === 'review') && !PERM.review){ PERM.review = 'Cancelled: its chat closed'; CHECKOUTS.kumiko.st.need = 0; }
+    s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id; this.paint(); },
+  newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
   answer(aid, i, j){ const a = agent(aid); const n = a.needs[i]; if (!n) return; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0]; this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
   tasks(p){ Object.assign(this.state.tasks, p); this.paint(); },
@@ -629,7 +638,7 @@ const K = {
   startTask(p, title){
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
     if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
-    const id = 'n' + Date.now(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
+    const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
     this.go({co, view:'surface', mode:'projects'});
     this.note(`<b>Started.</b> A new chat tab opened in ${esc(p)}. In the product, Start also offers a fresh worktree.`);
   },
@@ -642,15 +651,24 @@ const agentId = v => v === 'null' ? null : AGENTS.some(a => a.id === v) ? v : un
 const FRAGMENT = {mode:oneOf(['projects','agents','planning']), view:oneOf(['surface','tasks']), rp:oneOf(['changes','files','sessions']), rpHidden:bool,
   agent:agentId, peek:agentId, agentTab:oneOf(['needs','perms']), plan:v => Object.hasOwn(PLANS, v) ? v : undefined,
   psec:oneOf(['overview','roadmap','milestone','changes','cycle','issues','tasks']), pms:v => /^M[0-9]{1,2}$/.test(v) ? v : undefined};
+// Reads a fragment without changing anything; `any` is false when it holds no accepted field.
+K.parse = function(hash){
+  const h = new URLSearchParams(hash.replace(/^#/, '')), state = {}, tasks = {};
+  for (const [k,v] of h){ const ok = Object.hasOwn(FRAGMENT, k) ? FRAGMENT[k] : (k.startsWith('collapse_') && PROJECTS.some(p => 'collapse_' + p.id === k) ? bool : null); const val = ok ? ok(v) : undefined; if (val !== undefined) state[k] = val; }
+  const ag = AGENTS.find(a => a.id === ('agent' in state ? state.agent : this.state.agent)), n = Number(h.get('achat'));
+  if (ag && h.has('achat') && Number.isInteger(n) && n >= 0 && n < ag.chats.length) state.achat = n;
+  if (['prs','issues'].includes(h.get('tab'))) tasks.tab = h.get('tab');
+  if (['1','true'].includes(h.get('all'))) tasks.all = true;
+  const co = h.has('co') && Object.hasOwn(CHECKOUTS, h.get('co')) ? h.get('co') : undefined;
+  const start = PROJECTS.some(p => p.id === h.get('start')) ? h.get('start') : undefined;
+  const scroll = h.get('scroll') === '1';
+  return {state, tasks, co, start, scroll, any: Object.keys(state).length > 0 || Object.keys(tasks).length > 0 || !!co || !!start || scroll};
+};
 K.init = function(){
-  const h = new URLSearchParams(location.hash.slice(1));
-  for (const [k,v] of h){ const ok = Object.hasOwn(FRAGMENT, k) ? FRAGMENT[k] : (k.startsWith('collapse_') && PROJECTS.some(p => 'collapse_' + p.id === k) ? bool : null); const val = ok ? ok(v) : undefined; if (val !== undefined) this.state[k] = val; }
-  const ag = AGENTS.find(a => a.id === this.state.agent), n = Number(h.get('achat'));
-  if (ag && h.has('achat') && Number.isInteger(n) && n >= 0 && n < ag.chats.length) this.state.achat = n;
-  if (['prs','issues'].includes(h.get('tab'))) this.state.tasks.tab = h.get('tab');
-  if (['1','true'].includes(h.get('all'))) this.state.tasks.all = true;
-  if (h.has('co') && Object.hasOwn(CHECKOUTS, h.get('co'))) { this.state.co = h.get('co'); if (CHECKOUTS[this.state.co].asleep && this.state.mode === 'projects'){ this.state.view = 'wake'; this.paint(); this.wakeRun(this.state.co); return; } }
-  if (h.get('scroll')) { this.paint(); setTimeout(() => { const sc = document.getElementById('stream-scroll'); if (!sc) return; STREAM.pinned = false; sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); }, 400); return; }
+  const f = this.parse(location.hash);
+  Object.assign(this.state, f.state); Object.assign(this.state.tasks, f.tasks);
+  if (f.co) { this.state.co = f.co; if (CHECKOUTS[f.co].asleep && this.state.mode === 'projects'){ this.state.view = 'wake'; this.paint(); this.wakeRun(f.co); return; } }
+  if (f.scroll) { this.paint(); setTimeout(() => { const sc = document.getElementById('stream-scroll'); if (!sc) return; STREAM.pinned = false; sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); }, 400); return; }
   this.paint();
 };
 document.addEventListener('keydown', e => {

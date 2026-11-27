@@ -115,7 +115,7 @@
 // Plans: one plan per code project; a plan may list several repos. Blackgrid's plan lists its site repo too.
 PROJECTS.splice(2, 0, {id:'blackgrid-site', name:'blackgrid-site', path:'F:\\Dev\\blackgrid-site', plan:'blackgrid', checkouts:['blackgrid-site']});
 CHECKOUTS['blackgrid-site'] = {project:'blackgrid-site', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok'}, last:'5d'};
-SURF['blackgrid-site'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh-kaname'}]}]};
+SURF['blackgrid-site'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh@blackgrid-site'}]}]};
 PLANS.blackgrid.repos.push('blackgrid-site');
 PLANS.blackgrid.changes.push({n:'blackgrid-site: landing-page', st:'Proposed', tasks:[0,5], agent:'-', pr:'-'});
 ISSUES.push({n:7, p:'blackgrid-site', t:'Landing page shows the floor deck rail', lab:['M3'], who:'-', state:'Todo', up:'1 d', act:'Start'});
@@ -131,13 +131,19 @@ AGENTS[2].who = [['You','always'],['Schedules','every morning at 09:00'],['GitHu
 // Tasks scope is remembered per mode; each checkout keeps its own right panel.
 const TASKS_BY = {projects:K.state.tasks, planning:{tab:'issues', all:false, state:'open', who:'everyone'}, agents:{tab:'prs', all:true, state:'open', who:'everyone'}};
 const RPS = {};
+const AGENT_SEL = {agent:null, achat:0}; // Agents mode's own selection, restored on return
 Object.assign(K.state, {agent:null, agentTab:'needs', peek:null});
 
 const baseGo = K.go;
 K.go = function(p){
   const S = this.state;
+  if (p.mode && p.mode !== S.mode){
+    if (S.mode === 'agents') Object.assign(AGENT_SEL, {agent:S.agent, achat:S.achat || 0});
+    if (p.view === undefined) p.view = 'surface';
+    if (p.mode === 'agents' && p.agent === undefined){ p.agent = AGENT_SEL.agent; p.achat = AGENT_SEL.achat; }
+    if (p.peek === undefined) p.peek = null;
+  }
   if (p.agent !== undefined && p.achat === undefined) p.achat = 0;
-  if (p.mode && p.mode !== S.mode){ if (p.view === undefined) p.view = 'surface'; if (p.mode === 'agents' && p.agent === undefined) p.agent = null; if (p.peek === undefined) p.peek = null; }
   const target = p.co || S.co; let wake = false;
   if (p.view === 'surface' && (p.mode || S.mode) === 'projects' && CHECKOUTS[target]?.asleep){ p.view = 'wake'; wake = true; }
   const co = p.co || S.co;
@@ -153,7 +159,7 @@ K.wakeRun = function(co){
   const t = setInterval(() => {
     if (!CHECKOUTS[co].asleep){ clearInterval(t); delete WAKE[co]; return; }
     WAKE[co]++;
-    if (WAKE[co] >= 4){ clearInterval(t); delete WAKE[co]; this.finishWake(co); this.note(`<b>${esc(co)} is awake.</b> Layout, chat history and Git status are back. Its 2 terminals ended during sleep; each starts a new shell when you focus it.`); return; }
+    if (WAKE[co] >= 4){ clearInterval(t); delete WAKE[co]; this.finishWake(co); this.note(`<b>${esc(co)} is awake.</b> Layout and Git status are back, and its chats show their sessions, which kept running. Its 2 terminals ended during sleep; each starts a new shell when you focus it.`); return; }
     if (this.state.view === 'wake' && this.state.co === co) this.paint();
   }, 550);
 };
@@ -177,11 +183,13 @@ function startIn(p, title, slug){
   closeDlg();
   const pr = PROJECTS.find(x => x.id === p); let co = pr.checkouts[0];
   if (slug){
-    co = p + '-' + slug;
-    if (!CHECKOUTS[co]){ TREES[co] = (TREES[pr.checkouts[0]] || []).slice(); CHECKOUTS[co] = {project:p, label:slug, branch:'feat/' + slug, wt:true, st:{run:1,need:0,dirty:0,ahead:0,checks:'none'}, last:'now'}; pr.checkouts.push(co); SURF[co] = {active:'t1', tabs:[]}; }
+    let n = 1; co = p + '-' + slug;
+    while (CHECKOUTS[co]) { n++; co = `${p}-${slug}-${n}`; }
+    if (n > 1) slug = `${slug}-${n}`;
+    { TREES[co] = (TREES[pr.checkouts[0]] || []).slice(); CHECKOUTS[co] = {project:p, label:slug, branch:'feat/' + slug, wt:true, st:{run:1,need:0,dirty:0,ahead:0,checks:'none'}, last:'now'}; pr.checkouts.push(co); SURF[co] = {active:'t1', tabs:[]}; }
   }
   delete CHECKOUTS[co].asleep;
-  const id = 'n' + Date.now(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
+  const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
   const item = PRS.concat(ISSUES).find(r => r.p === p && esc(r.t).replace(/'/g,'') === title);
   if (item){ item.act = 'Resume'; item.co = co; item.tab = id; }
   K.go({co, view:'surface', mode:'projects'});
@@ -284,7 +292,7 @@ function projectHead(co){
     <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt.">${ic('moon','s')} ${sleepText(co)}</span><button class="ibtn" title="${c.pinned?'Let it sleep':'Keep awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }
 function wakeBar(co){
-  const n = WAKE[co] || 0, steps = ['layout and 4 tabs', 'chat history', 'terminals (they start fresh shells)', 'Git status and checks'];
+  const n = WAKE[co] || 0, steps = ['layout and 4 tabs', 'chats (their sessions kept running)', 'terminals (they start fresh shells)', 'Git status and checks'];
   return `<div class="wbar"><span class="spin"></span><span>Waking ${esc(co)} · ${steps[Math.min(n, 3)]}</span><span class="grow"></span><span class="mini">${Math.min(n + 1, 4)} of 4</span><button class="btn quiet sm" onclick="K.keepAwake('${co}')">${ic('pin','s')} Keep awake</button><i style="width:${(n + 1) * 25}%"></i></div>`;
 }
 function peek(S){
@@ -353,10 +361,13 @@ K.render = S => {
   <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(projOf(S.co)?.path || 'C:\\Users\\you\\Kumiko\\scratch')}</span><span>${ic('bolt','s')} 3 agents working</span><span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
 };
 // First launch: with no deep link, Kumiko opens Scratch, empty, with New terminal (owner decision, 27 Nov).
-if (!location.hash.slice(1)){ Object.assign(K.state, {first:true, co:'scratch', view:'surface', mode:'projects', peek:null}); SURF.scratch = {active:null, tabs:[]}; }
+// A link whose fields are all rejected counts as no link.
+const LINK = K.parse(location.hash);
+if (!LINK.any){ Object.assign(K.state, {first:true, co:'scratch', view:'surface', mode:'projects', peek:null}); SURF.scratch = {active:null, tabs:[]}; }
 K.init();
-const hs = new URLSearchParams(location.hash.slice(1));
-if (PROJECTS.some(p => p.id === hs.get('start'))) K.startTask(hs.get('start'), 'Right panel follows the selected project');
+// A linked right panel belongs to the linked checkout, so leaving and coming back keeps it.
+if ('rp' in LINK.state || 'rpHidden' in LINK.state) RPS[K.state.co] = {rp:K.state.rp, rpHidden:!!K.state.rpHidden};
+if (LINK.start) K.startTask(LINK.start, 'Right panel follows the selected project');
 </script>
 </body>
 </html>
