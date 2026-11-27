@@ -69,7 +69,7 @@ K.state.agentTab = 'board';
 function needsItems(){
   const it = [];
   if (CHECKOUTS.kumiko.st.need) it.push({mark:ic('shield','s'), q:'OMP wants to edit terminal_close_test.dart in kumiko', btn:`<button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow</button>`, go:"K.select('kumiko')"});
-  AGENTS.forEach(a => a.needs.forEach((n,i) => it.push({mark:`<span class="mark sm">${a.ch}</span>`, q:n.q, btn:`<button class="btn pri sm" onclick="event.stopPropagation();K.answer('${a.id}',${i},0)">${esc(n.a[0])}</button>`, go:`K.go({mode:'agents',agent:'${a.id}'})`})));
+  AGENTS.forEach(a => a.needs.forEach(n => it.push({mark:`<span class="mark sm">${a.ch}</span>`, q:n.q, btn:`<button class="btn pri sm" onclick="event.stopPropagation();K.answer('${a.id}','${needId(a, n)}',0)">${esc(n.a[0])}</button>`, go:`K.go({mode:'agents',agent:'${a.id}'})`})));
   return it;
 }
 function leftPane(S){

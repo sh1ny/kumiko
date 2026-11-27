@@ -15,7 +15,10 @@ import vm from 'node:vm';
 
 const pagePath = process.argv[2] || join(dirname(fileURLToPath(import.meta.url)), '..', 'final.html');
 const page = readFileSync(pagePath, 'utf8');
-const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n;\n');
+const scriptOf = html => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n;\n');
+const script = scriptOf(page);
+// Directions B and C share the kit; a few checks boot them from the built pages beside the final one.
+const sibling = name => scriptOf(readFileSync(join(dirname(pagePath), name), 'utf8'));
 
 // One page load per boot(), with its own stub DOM, timers and fragment.
 // Replacing the app's HTML drops whatever was typed into its fields and the focus, as a browser does.
@@ -28,7 +31,7 @@ const el = () => ({ innerHTML: '', dataset: {}, style: {}, className: '', textCo
   insertAdjacentHTML(_, h) { this.innerHTML += h; }, getBoundingClientRect: () => ({ right: 0, top: 0, left: 0, bottom: 0 }) });
 // The page sees a clock that never advances, so nothing may depend on two calls returning different times.
 class FrozenDate extends Date { constructor(...a) { super(...(a.length ? a : [0])); } static now() { return 0; } }
-function boot(hash) {
+function boot(hash, src = script) {
   appHtml = ''; typed = {}; sels = {}; added = []; timers = []; later = []; listeners = {};
   const app = el();
   Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; gen++; for (const k in typed) delete typed[k]; for (const k in sels) delete sels[k]; document.activeElement = null; els.delete('stream-scroll'); } });
@@ -59,7 +62,7 @@ function boot(hash) {
     setInterval: f => { timers.push(f); return timers.length; }, clearInterval: n => { timers[n - 1] = null; },
     setTimeout: f => { later.push(f); return later.length; }, clearTimeout() {}, Event: class { constructor(type) { this.type = type; } }, event: { stopPropagation() {}, preventDefault() {}, currentTarget: el() },
     alert: () => { ctx.__alerted = true; } });
-  vm.runInContext(script + '\n;globalThis.__T = {K, SURF, CHECKOUTS, PERM, agent};', ctx);
+  vm.runInContext(src + '\n;globalThis.__T = {K, SURF, CHECKOUTS, PERM, agent};', ctx);
   ({ K, SURF, CHECKOUTS, PERM, agent } = ctx.__T);
 }
 const html = () => appHtml;
@@ -630,5 +633,12 @@ check('A wake that repaints behind the Start dialog still gives focus back to St
   const now = ctx.document.activeElement;
   return toast && replaced && now !== start && now?.isConnected && now.getAttribute('onclick') === code && ctx.document.getElementById('note').inert === false;
 });
+
+check('Directions B and C answer a request by its id', () => ['b-left-rail.html', 'c-pane-switch.html'].every(name => {
+  boot(name.startsWith('b') ? '#mode=agents&agent=null' : '#co=kumiko', sibling(name));
+  const answer = controls().find(c => /K\.answer\('(\w+)','\1-/.test(c.code)); if (!answer) throw new Error(`no rendered answer in ${name}`);
+  const id = answer.code.match(/K\.answer\('(\w+)'/)[1], before = agent(id).needs.length;
+  vm.runInContext(answer.code, ctx); return agent(id).needs.length === before - 1;
+}));
 
 process.exit(failed ? 1 : 0);
