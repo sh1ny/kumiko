@@ -815,7 +815,7 @@ function tabStrip(co, extraBefore=''){
   const s = SURF[co];
   return `<div class="tabstrip">${extraBefore}${s.tabs.map(t => {
     const st = t.status ? `<span class="st ${t.status==='Done'||t.status==='Saved'?'done':''}">${esc(t.status)}</span>` : '';
-    return `<div class="tab ${t.id===s.active?'on':''}"><button class="tab-go" onclick="K.tab('${co}','${t.id}')" title="${esc(t.title)}">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span>${t.split?ic(t.split==='row'?'splitr':'splitd','s muted'):''}${st}</button><button class="x" title="Close ${esc(t.title)}" onclick="event.stopPropagation();K.closeTab('${co}','${t.id}')">${ic('x','s')}</button></div>`;
+    return `<div class="tab ${t.id===s.active?'on':''}"><button class="tab-go" onclick="K.tab('${co}','${t.id}')" title="${esc(t.title)}"${t.id===s.active?' aria-current="true"':''}>${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span>${t.split?ic(t.split==='row'?'splitr':'splitd','s muted'):''}${st}</button><button class="x" title="Close ${esc(t.title)}" onclick="event.stopPropagation();K.closeTab('${co}','${t.id}')">${ic('x','s')}</button></div>`;
   }).join('')}<button class="add" title="New tab" onclick="K.newTab('${co}')">${ic('plus','s')}</button><span class="grow"></span></div>`;
 }
 function paneBody(p, key){ return p.k==='chat' ? chatPane(p.id, key) : p.k==='term' ? termPane(p.id) : p.k==='doc' ? docPane(p.id) : p.k==='tasks' ? tasksView(p.opts||{}) : ''; }
@@ -1018,7 +1018,7 @@ const WAKE = {}; // wake progress by checkout, for pages that wake several at on
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
   const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
-  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus(); };
+  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus(); }, focusCode = code => [...document.querySelectorAll('[onclick]')].find(n => n.getAttribute('onclick') === code)?.focus();
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
@@ -1039,12 +1039,12 @@ const K = {
     refocus(ae);
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
-  closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
+  closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id), fromStrip = /^(event\.stopPropagation\(\);)?K\.(tab|closeTab)\(/.test(document.activeElement?.getAttribute?.('onclick') || '');
     if (gone?.panes.some(p => p.k === 'chat' && p.id === 'review') && !PERM.review){ PERM.review = 'Cancelled: its chat closed'; CHECKOUTS.kumiko.st.need = 0; }
     s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id;
     const live = t => t.status === 'Starting' || t.status === 'Running' || t.status === 'Streaming';
     if (gone && live(gone) && !s.tabs.some(live)) CHECKOUTS[co].st.run = 0;
-    this.paint(); },
+    this.paint(); if (fromStrip) focusCode(s.active ? `K.tab('${co}','${s.active}')` : `K.newTab('${co}')`); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ if (PERM[id]) return; PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
@@ -1203,7 +1203,7 @@ function startIn(p, title, slug){
   const item = PRS.concat(ISSUES).find(r => r.p === p && esc(r.t).replace(/'/g,'') === title);
   if (item){ item.act = 'Resume'; item.co = co; item.tab = id; }
   K.go({co, view:'surface', mode:'projects'});
-  K.note(slug ? `<b>Worktree created.</b> ${esc(p)} › ${esc(slug)} has its own surface, right panel and chat.` : `<b>Started.</b> A new chat tab opened in ${esc(p)}.`);
+  K.note(slug ? `<b>Worktree created.</b> ${esc(p)} › ${esc(slug)} has its own surface, right panel and chat.` : `<b>Started.</b> A new chat tab opened in ${esc(p)}.`); focusCode(`K.tab('${co}','${id}')`);
 }
 
 /* ===== Final: layout ===== */
@@ -1243,7 +1243,7 @@ function quickLinks(S){
   const n = S.first ? 0 : PRS.filter(inScope).length + ISSUES.filter(inScope).length;
   const nNeed = needCount(S);
   const tasksOn = S.mode === 'planning' ? S.psec === 'tasks' : S.view === 'tasks';
-  const tasksGo = S.mode === 'planning' ? `K.go({psec:'tasks'})` : `K.go({view:'tasks'})`;
+  const tasksGo = S.mode === 'planning' ? `K.go({psec:'tasks',peek:null})` : `K.go({view:'tasks',peek:null})`;
   const markGo = a => S.mode === 'agents' ? `K.go({agent:'${a.id}',view:'surface'})` : `K.go({peek:${S.peek===a.id?'null':`'${a.id}'`}})`;
   return `<div class="lsearch search">${ic('search','s')}<input placeholder="${S.mode==='projects'?'Filter projects':S.mode==='agents'?'Filter agents and chats':'Filter plans'}"></div>
     <button class="ql ${tasksOn?'on':''}" onclick="${tasksGo}" title="GitHub issues and pull requests until local tasks exist">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto;white-space:nowrap">${T.all||!scope?'all projects':S.mode==='planning'?esc(PLANS[S.plan].name)+' plan':esc(scope[0])} · ${n}</span></button>
@@ -1293,8 +1293,8 @@ function leftPane(S){
   }
   if (S.mode === 'planning' && S.first) body += firstEmpty('plans');
   else if (S.mode === 'planning'){
-    // Every plan: each project's default plan in project order, then any other plan. Direction B's cross-repo plan stays out.
-    const ids = [...new Set([...PROJECTS.map(p => p.plan), ...Object.keys(PLANS)])].filter(id => PLANS[id] && !PLANS[id].cross);
+    // Every plan of the final page (finalPlans, below), which deep links read too.
+    const ids = finalPlans();
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id], open = S.plan === id, now = P.ms.find(m=>m.st==='now');
       const sub = (sec, label, icon, extra='', pms='') => `<button class="prow l2 ${open&&S.psec===sec&&(!pms||S.pms===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''}})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="st-in">${extra}</span></button>`;
@@ -1355,7 +1355,7 @@ function centre(S){
   if (S.mode === 'agents'){
     if (!S.agent) return needsYou(S);
     const a = agent(S.agent);
-    return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<button class="tab ${i===(S.achat||0)?'on':''}" onclick="K.go({achat:${i}})" title="${esc(a.name + ' · ' + c.t)}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</button>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a, S.achat||0)}</div></div></div>`;
+    return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<button class="tab ${i===(S.achat||0)?'on':''}"${i===(S.achat||0)?' aria-current="true"':''} onclick="K.go({achat:${i}})" title="${esc(a.name + ' · ' + c.t)}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</button>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a, S.achat||0)}</div></div></div>`;
   }
   if (S.mode === 'planning'){
     if (S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'})", closeTitle:'Back to the plan (Esc)', scope: S.first ? null : PLANS[S.plan].repos, foot: !S.first && PLANS[S.plan].repos.length > 1 ? 'This plan lists two repos, so its tasks come from both. Each issue stays in its own repo. ' + START_FOOT : START_FOOT})}</div>`;
@@ -1395,6 +1395,9 @@ K.render = S => {
 };
 // First launch: with no deep link, Kumiko opens Scratch, empty, with New terminal (owner decision, 27 Nov).
 // A link whose fields are all rejected counts as no link.
+// Every plan: each project's default plan in project order, then any other plan. Direction B's cross-repo plan stays out, of the Planning list and of deep links.
+function finalPlans(){ return [...new Set([...PROJECTS.map(p => p.plan), ...Object.keys(PLANS)])].filter(id => PLANS[id] && !PLANS[id].cross); }
+FRAGMENT.plan = v => finalPlans().includes(v) ? v : undefined;
 const LINK = K.parse(location.hash);
 if (!LINK.any){ Object.assign(K.state, {first:true, co:'scratch', view:'surface', mode:'projects', peek:null}); SURF.scratch = {active:null, tabs:[]}; }
 K.init();

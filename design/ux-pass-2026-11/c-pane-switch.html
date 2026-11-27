@@ -764,7 +764,7 @@ function tabStrip(co, extraBefore=''){
   const s = SURF[co];
   return `<div class="tabstrip">${extraBefore}${s.tabs.map(t => {
     const st = t.status ? `<span class="st ${t.status==='Done'||t.status==='Saved'?'done':''}">${esc(t.status)}</span>` : '';
-    return `<div class="tab ${t.id===s.active?'on':''}"><button class="tab-go" onclick="K.tab('${co}','${t.id}')" title="${esc(t.title)}">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span>${t.split?ic(t.split==='row'?'splitr':'splitd','s muted'):''}${st}</button><button class="x" title="Close ${esc(t.title)}" onclick="event.stopPropagation();K.closeTab('${co}','${t.id}')">${ic('x','s')}</button></div>`;
+    return `<div class="tab ${t.id===s.active?'on':''}"><button class="tab-go" onclick="K.tab('${co}','${t.id}')" title="${esc(t.title)}"${t.id===s.active?' aria-current="true"':''}>${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span>${t.split?ic(t.split==='row'?'splitr':'splitd','s muted'):''}${st}</button><button class="x" title="Close ${esc(t.title)}" onclick="event.stopPropagation();K.closeTab('${co}','${t.id}')">${ic('x','s')}</button></div>`;
   }).join('')}<button class="add" title="New tab" onclick="K.newTab('${co}')">${ic('plus','s')}</button><span class="grow"></span></div>`;
 }
 function paneBody(p, key){ return p.k==='chat' ? chatPane(p.id, key) : p.k==='term' ? termPane(p.id) : p.k==='doc' ? docPane(p.id) : p.k==='tasks' ? tasksView(p.opts||{}) : ''; }
@@ -967,7 +967,7 @@ const WAKE = {}; // wake progress by checkout, for pages that wake several at on
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
   const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
-  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus(); };
+  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus(); }, focusCode = code => [...document.querySelectorAll('[onclick]')].find(n => n.getAttribute('onclick') === code)?.focus();
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
@@ -988,12 +988,12 @@ const K = {
     refocus(ae);
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
-  closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id);
+  closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id), fromStrip = /^(event\.stopPropagation\(\);)?K\.(tab|closeTab)\(/.test(document.activeElement?.getAttribute?.('onclick') || '');
     if (gone?.panes.some(p => p.k === 'chat' && p.id === 'review') && !PERM.review){ PERM.review = 'Cancelled: its chat closed'; CHECKOUTS.kumiko.st.need = 0; }
     s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id;
     const live = t => t.status === 'Starting' || t.status === 'Running' || t.status === 'Streaming';
     if (gone && live(gone) && !s.tabs.some(live)) CHECKOUTS[co].st.run = 0;
-    this.paint(); },
+    this.paint(); if (fromStrip) focusCode(s.active ? `K.tab('${co}','${s.active}')` : `K.newTab('${co}')`); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ if (PERM[id]) return; PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },

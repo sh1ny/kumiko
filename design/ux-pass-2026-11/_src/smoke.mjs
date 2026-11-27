@@ -690,7 +690,9 @@ check('A folder project with no Git offers no worktree, and opens its own plan',
   const noMenu = menu.includes('Keep the project awake') && !menu.includes('New git worktree') && menu.includes("plan:'lattice-notes'") && menu.includes('Open plan');
   vm.runInContext("closeMenu(); K.startTask('lattice-notes', 'Tidy the notes')", ctx);
   const opts = controls().filter(c => c.code.startsWith("startIn('lattice-notes'"));
-  vm.runInContext("K.go({mode:'planning', plan:'lattice-notes', psec:'overview'})", ctx); const plan = K.state.plan === 'lattice-notes' && html().includes('Lattice notes') && controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'lattice-notes'"));
+  key('Escape'); click('lattice-notes menu', c => c.code === "event.stopPropagation();openMenu(event,'lattice-notes')");
+  click('Open plan', c => c.text === 'Open plan' && c.code.startsWith('closeMenu();'));
+  const plan = K.state.mode === 'planning' && K.state.plan === 'lattice-notes' && K.state.psec === 'overview' && html().includes('Lattice notes') && controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'lattice-notes'"));
   return noMenu && plan && opts.length === 1 && opts[0].code.endsWith("'')") && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
 });
 
@@ -766,6 +768,39 @@ check("Checkout tabs and their close controls are buttons, and so are an agent's
   const ok = tabs.length === SURF.mythspine.tabs.length && tabs.every(c => c.tag === 'button') && xs.length === tabs.length && xs.every(c => c.tag === 'button' && c.title.startsWith('Close '));
   boot('#mode=agents&agent=mori'); const chats = controls().filter(c => /^K\.go\(\{achat:/.test(c.code));
   return ok && chats.length > 1 && chats.every(c => c.tag === 'button');
+});
+
+check('Tasks opened from the left pane closes the agent drawer, so its table can be used', () => {
+  boot('#co=kumiko&peek=mori'); const drawer = K.state.peek === 'mori';
+  click('Tasks', tasksLink);
+  return drawer && K.state.view === 'tasks' && K.state.peek === null && controls().some(c => c.code === "K.go({view:'surface'})");
+});
+check('Start focuses the new chat tab, and closing a tab from its strip focuses the tab shown next or New tab', () => {
+  boot('#co=kumiko'); vm.runInContext("K.startTask('kumiko', 'Right panel follows the selected project')", ctx);
+  const start = controls().find(c => c.code.startsWith("startIn('kumiko'") && c.code.endsWith("'')")); vm.runInContext(start.code, ctx);
+  const co = K.state.co, id = SURF[co].active, onNew = doc.activeElement?.getAttribute?.('onclick') === `K.tab('${co}','${id}')`;
+  boot('#co=mythspine'); vm.runInContext("K.finishWake('mythspine')", ctx);
+  const ids = SURF.mythspine.tabs.map(t => t.id); let ok = true;
+  for (const t of ids){
+    const x = [...doc.querySelectorAll('[onclick]')].find(n => n.getAttribute('onclick') === `event.stopPropagation();K.closeTab('mythspine','${t}')`); x.focus(); vm.runInContext(x.getAttribute('onclick'), ctx);
+    const want = SURF.mythspine.active ? `K.tab('mythspine','${SURF.mythspine.active}')` : "K.newTab('mythspine')";
+    ok = ok && doc.activeElement?.getAttribute?.('onclick') === want;
+  }
+  return onNew && ok && SURF.mythspine.tabs.length === 0;
+});
+check('The active checkout tab and agent chat tab are marked for assistive technology', () => {
+  boot('#co=mythspine'); vm.runInContext("K.finishWake('mythspine')", ctx);
+  const s = SURF.mythspine, marked = [...html().matchAll(/onclick="K\.tab\('mythspine','([^']+)'\)"[^>]*aria-current="true"/g)].map(m => m[1]);
+  boot('#mode=agents&agent=mori&achat=1'); const chats = [...html().matchAll(/<button class="tab[^"]*"( aria-current="true")? onclick="K\.go\(\{achat:(\d+)\}\)"/g)].filter(m => m[1]).map(m => m[2]);
+  return marked.length === 1 && marked[0] === s.active && chats.length === 1 && chats[0] === '1';
+});
+check("Planning lists a plan that is no project's default, and a deep link cannot open Direction B's plan", () => {
+  boot('#mode=planning&plan=release&psec=overview');
+  const noB = K.state.plan !== 'release' && !html().includes(vm.runInContext("PLANS.release.name", ctx));
+  boot('#mode=planning&plan=kumiko&psec=overview');
+  vm.runInContext("PLANS.extra = {name:'Extra plan', repos:['kumiko'], cycle:'No active cycle', ms:[{k:'M1',n:'One',st:'now',pct:0,when:'Now'}], changes:[]}; K.paint()", ctx);
+  const listed = controls().some(c => c.tag === 'button' && c.code === "K.go({plan:'extra',psec:'overview'})");
+  return noB && listed && vm.runInContext("PROJECTS.every(p => p.plan !== 'extra') && K.parse('#plan=extra').state.plan === 'extra' && K.parse('#plan=release').state.plan === undefined", ctx);
 });
 
 process.exit(failed ? 1 : 0);

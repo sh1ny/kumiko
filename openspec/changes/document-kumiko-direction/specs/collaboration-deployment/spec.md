@@ -18,11 +18,11 @@ Kumiko SHALL support local solo storage, agents, files, and terminals without a 
 - **THEN** local work remains available without claiming that network-dependent providers or integrations are available.
 
 ### Requirement: First launch is ready for local work in Scratch
-On first desktop launch, Kumiko SHALL open Scratch, empty, with New terminal (D57), ready for a local terminal or an already configured agent, without requiring an account, project creation, setup wizard, or team connection. Create project and Connect to team server SHALL be available without blocking local use. Agent availability MUST reflect the runtime's own configuration and authentication requirements.
+On first desktop launch, Kumiko SHALL open Scratch, empty, with New terminal (D57), ready for a local terminal, without requiring an account, project creation, setup wizard, or team connection. A configured agent's session starts in a checkout, after the user opens or selects a folder. Create project and Connect to team server SHALL be available without blocking local use. Agent availability MUST reflect the runtime's own configuration and authentication requirements.
 
 #### Scenario: First launch with a configured agent
 - **WHEN** a user launches Kumiko for the first time with an available configured agent runtime
-- **THEN** Scratch opens with New terminal and configured-agent entry points, alongside Create project and Connect to team server, without requiring setup or team sign-in.
+- **THEN** Scratch opens with New terminal, alongside Create project and Connect to team server, without requiring setup or team sign-in, and the agent's sessions are available once the user opens or selects a folder, which needs no account, team connection or plan.
 
 #### Scenario: No agent is configured or authenticated
 - **WHEN** a user first launches Kumiko without a configured agent or its required authentication
