@@ -68,6 +68,10 @@ const CHECKOUTS = {
 const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
 // A worktree sits beside its repo, in <repo>-<label>.
 const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-wt\\' + c.label : p.path; };
+// A checkout's agents are working while one of its chats is starting, running or streaming; the row, header and sleep label all read this.
+const LIVE = ['Starting', 'Running', 'Streaming'];
+const working = co => (SURF[co]?.tabs || []).filter(t => LIVE.includes(t.status)).length;
+const streamTab = () => SURF['kumiko-stream']?.tabs.find(t => t.panes.some(p => p.id === 'stream'));
 const coTitle = co => { const c = CHECKOUTS[co]; return c.project ? (c.wt ? `${c.project} › ${c.label}` : c.project) : c.label; };
 
 // Each open request keeps one id for its lifetime, so an answer never lands on the request that moved into its place.
@@ -349,7 +353,8 @@ function streamPaint(){
   if (j){ j.classList.toggle('show', !STREAM.pinned); j.querySelector('.n').textContent = STREAM.unseen ? `${STREAM.unseen} new` : ''; }
 }
 function streamTick(){
-  if (STREAM.pos >= STREAM_TEXT.length){ STREAM.done = true; streamPaint(); clearInterval(STREAM.timer); STREAM.timer = null; return; }
+  if (STREAM.pos >= STREAM_TEXT.length){ STREAM.done = true; streamPaint(); clearInterval(STREAM.timer); STREAM.timer = null;
+    const t = streamTab(); if (t && t.status === 'Streaming'){ t.status = 'Idle'; K.paint(); } return; }
   const step = 3 + Math.floor(Math.random()*7);
   const before = STREAM_TEXT.slice(0, STREAM.pos).split('\n').length;
   STREAM.pos = Math.min(STREAM_TEXT.length, STREAM.pos + step);
@@ -373,7 +378,8 @@ function streamMount(){
   if (!STREAM.timer && !STREAM.done) STREAM.timer = setInterval(streamTick, 70);
 }
 function streamJump(){ STREAM.pinned = true; STREAM.jumping = true; STREAM.unseen = 0; const sc = document.getElementById('stream-scroll'); sc.scrollTo({top: sc.scrollHeight, behavior:'smooth'}); document.getElementById('jump').classList.remove('show'); }
-function streamRestart(){ STREAM.pos = 0; STREAM.done = false; STREAM.pinned = true; STREAM.unseen = 0; STREAM.settled = -2; const s = document.getElementById('stream-state'); if (s){ s.className='chip acc'; s.textContent='streaming'; } if (!STREAM.timer) STREAM.timer = setInterval(streamTick, 70); }
+function streamRestart(){ const t = streamTab(); if (t && t.status !== 'Streaming'){ t.status = 'Streaming'; K.paint(); }
+  STREAM.pos = 0; STREAM.done = false; STREAM.pinned = true; STREAM.unseen = 0; STREAM.settled = -2; const s = document.getElementById('stream-state'); if (s){ s.className='chip acc'; s.textContent='streaming'; } if (!STREAM.timer) STREAM.timer = setInterval(streamTick, 70); }
 
 function chatPane(id, key = id){
   const live = id === 'stream';
@@ -510,6 +516,7 @@ function rightPanel(co, tab, opts={}){
   const tabs = [['changes','git','Changes'],['files','files','Files'],['sessions','hist','Sessions']];
   let body = '';
   if (!c.project && tab !== 'sessions') body = `<div class="empty">Personal has no repository. Files and changes appear when you open a project.</div>`;
+  else if (c.git === false && tab === 'changes') body = `<div class="empty">This folder is not a Git repository, so it has no changes, branch or pull request.</div>`;
   else if (tab === 'changes'){
     const list = CHANGES[co] || []; const sel = Math.min(1, list.length - 1);
     body = `<div class="card"><div class="row">${ic('branch','s')}<span class="mono" style="color:var(--text-primary)">${esc(c.branch)}</span><span class="grow"></span>${c.st.ahead?`<span class="chip">↑${c.st.ahead}</span>`:''}</div>
@@ -530,7 +537,7 @@ function checksChip(c){ return c==='ok' ? `<span class="chip ok">${ic('check','s
 
 /* ---------- tasks view (issues and PRs, contextual) ---------- */
 function tasksView(o){
-  const T = K.state.tasks; const own = CHECKOUTS[K.state.co]?.project; const narrow = o.scope ? [].concat(o.scope) : own ? [own] : null; const scope = T.all ? null : narrow; const scopeName = scope ? scope.join(' + ') : 'All projects';
+  const T = K.state.tasks; const own = CHECKOUTS[K.state.co]?.git === false ? null : CHECKOUTS[K.state.co]?.project; const narrow = o.scope ? [].concat(o.scope) : own ? [own] : null; const scope = T.all ? null : narrow; const scopeName = scope ? scope.join(' + ') : 'All projects';
   const pr = T.tab === 'prs';
   let rows = K.state.first ? [] : (pr ? PRS : ISSUES).filter(r => !scope || scope.includes(r.p));
   if (T.state === 'open') rows = rows.filter(r => !r.closed); else if (T.state === 'closed') rows = rows.filter(r => r.closed);
@@ -666,7 +673,7 @@ const K = {
     this.paint(); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: co === 'scratch' ? 'pwsh ~' : 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-home' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
-  perm(id, v){ PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
+  perm(id, v){ if (PERM[id]) return; PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
   answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0]; this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
   tasks(p){ Object.assign(this.state.tasks, p); this.paint(); },
   select(co){

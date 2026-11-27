@@ -85,7 +85,7 @@ function controls() {
       while (depth && (t = re.exec(src))) depth += t[1] ? -1 : 1;
       const inner = src.slice(start, t ? t.index : start + 400);
       const attrs = m[2] + m[4];
-      out.push({ code: decode(m[3]), cls: (attrs.match(/class="([^"]*)"/) || [])[1] || '', fk: (attrs.match(/data-fk="([^"]*)"/) || [])[1] || '',
+      out.push({ tag, code: decode(m[3]), cls: (attrs.match(/class="([^"]*)"/) || [])[1] || '', fk: (attrs.match(/data-fk="([^"]*)"/) || [])[1] || '',
         title: decode((attrs.match(/title="([^"]*)"/) || [])[1] || ''),
         text: inner.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() });
     }
@@ -104,6 +104,9 @@ const check = (name, fn) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${why}`); if (!ok) failed++;
 };
 const row = co => c => c.code === `K.select('${co}')`;
+// The rendered row of a checkout, from its select button to the end of that button.
+const rowHtml = co => { const h = html(), i = h.indexOf(`onclick="K.select('${co}')"`); return i < 0 ? '' : h.slice(i, h.indexOf('</button>', i)); };
+const workingIn = co => vm.runInContext(`working('${co}')`, ctx), sleepLabel = co => vm.runInContext(`sleepText('${co}')`, ctx);
 const rpTab = id => c => new RegExp(`rp:'${id}'`).test(c.code) && !/rpHidden:true/.test(c.code);
 const tasksLink = c => c.cls.includes('ql') && c.text.startsWith('Tasks');
 const agentsLink = c => c.cls.includes('ql') && c.text.startsWith('Agents');
@@ -619,7 +622,9 @@ check('Starting in the main checkout shows an agent working', () => {
   boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
   click('Start on #57', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Rename workspaces"));
   click('Main checkout', c => c.code.startsWith("startIn('kumiko'") && c.code.endsWith("'')"));
-  return K.state.co === 'kumiko' && CHECKOUTS.kumiko.st.run >= 1 && html().includes('1 agent working');
+  const on = K.state.co === 'kumiko' && workingIn('kumiko') === 1 && html().includes('1 agent working') && rowHtml('kumiko').includes('dot run') && sleepLabel('kumiko') === 'Awake: agent working';
+  const tab = SURF.kumiko.tabs.at(-1).id; click('close the new chat', c => c.code === `event.stopPropagation();K.closeTab('kumiko','${tab}')`);
+  return on && workingIn('kumiko') === 0 && html().includes('No agents working') && !rowHtml('kumiko').includes('dot run') && sleepLabel('kumiko') !== 'Awake: agent working';
 });
 check('A wake that repaints behind the Start dialog still gives focus back to Start', () => {
   boot('#co=kumiko'); CHECKOUTS.mythspine.asleep = '3 h'; click('mythspine row', row('mythspine'));
@@ -640,5 +645,36 @@ check('Directions B and C answer a request by its id', () => ['b-left-rail.html'
   const id = answer.code.match(/K\.answer\('(\w+)'/)[1], before = agent(id).needs.length;
   vm.runInContext(answer.code, ctx); return agent(id).needs.length === before - 1;
 }));
+
+check('Answering the OMP permission shows work in the row, header and sleep label, and a stale answer changes nothing', () => {
+  boot('#co=kumiko'); const before = !rowHtml('kumiko').includes('dot run') && html().includes('No agents working');
+  click('Allow once', c => c.code === "K.perm('review','Allowed once')");
+  const after = rowHtml('kumiko').includes('dot run') && html().includes('1 agent working') && sleepLabel('kumiko') === 'Awake: agent working';
+  vm.runInContext("K.perm('review','Denied')", ctx);
+  return before && after && PERM.review === 'Allowed once';
+});
+check('A stream that finishes stops showing work, and a replay shows it again', () => {
+  boot('#co=kumiko-stream'); const streaming = workingIn('kumiko-stream') === 1 && rowHtml('kumiko-stream').includes('dot run');
+  vm.runInContext('STREAM.pos = STREAM_TEXT.length', ctx); tick(1);
+  const done = workingIn('kumiko-stream') === 0 && !rowHtml('kumiko-stream').includes('dot run') && html().includes('No agents working') && sleepLabel('kumiko-stream') !== 'Awake: agent working';
+  click('Replay', c => c.code === 'streamRestart()');
+  return streaming && done && workingIn('kumiko-stream') === 1 && rowHtml('kumiko-stream').includes('dot run');
+});
+check('A folder project with no Git opens Tasks for all projects, and its Changes tab says it is not a repository', () => {
+  boot('#co=lattice-notes'); if (K.state.co !== 'lattice-notes') throw new Error('no folder project');
+  const head = html().includes('no repository') && html().includes('not a Git repository');
+  const link = controls().find(tasksLink); if (!link?.text.includes('all projects')) return false;
+  click('Tasks link', tasksLink);
+  const all = K.state.view === 'tasks' && html().includes('All projects</span>') && !controls().some(c => c.text === 'Widen to all projects' || c.code.startsWith('K.tasks({all:'));
+  leaveTasks();
+  return head && all && K.state.co === 'lattice-notes' && K.state.view === 'surface';
+});
+check('The quick links and the project, agent and plan rows are buttons, so Tab reaches them', () => {
+  const ok = () => controls().filter(c => /^(prow|ql|go)\b/.test(c.cls) || c.code.startsWith('K.select(')).every(c => c.tag === 'button');
+  boot('#co=kumiko'); const projects = ok() && controls().some(c => c.tag === 'button' && c.code === "K.select('kumiko')") && controls().filter(tasksLink).every(c => c.tag === 'button') && controls().filter(agentsLink).every(c => c.tag === 'button');
+  click('Agents mode', modeBtn('agents')); const agents = ok() && controls().some(c => c.tag === 'button' && c.cls.startsWith('prow') && c.code.startsWith("K.go({agent:'tobi'"));
+  click('Planning mode', modeBtn('planning')); const plans = ok() && controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'blackgrid'"));
+  return projects && agents && plans;
+});
 
 process.exit(failed ? 1 : 0);

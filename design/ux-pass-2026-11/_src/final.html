@@ -25,6 +25,9 @@
 .left-scroll{flex:1;overflow-y:auto;padding-bottom:12px}
 .ql{display:flex;align-items:center;gap:9px;margin:0 6px;padding:6px 8px;border-radius:var(--radius-sm);color:var(--text-secondary);cursor:pointer}
 .ql:hover{background:var(--hover);color:var(--text-primary)}
+button.ql,button.prow{width:calc(100% - 12px);text-align:left}
+.ql .ql-go{display:flex;align-items:center;gap:9px;flex:1;min-width:0;text-align:left}
+.prow .go{display:flex;align-items:center;gap:7px;flex:1;min-width:0;text-align:left}
 .ql.on{background:var(--surface-selected);color:var(--text-primary)}
 .ql .qm{display:flex;gap:3px;align-items:center;margin-left:auto}
 .qmark{border-radius:50%;padding:0;line-height:0;position:relative}
@@ -118,6 +121,10 @@ CHECKOUTS['blackgrid-site'] = {project:'blackgrid-site', label:'main', branch:'m
 SURF['blackgrid-site'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh@blackgrid-site'}]}]};
 PLANS.blackgrid.repos.push('blackgrid-site');
 PLANS.blackgrid.changes.push({n:'blackgrid-site: landing-page', ms:'M3', st:'Proposed', tasks:[0,5], agent:'-', pr:'-'});
+// A folder with no repository is a project with one checkout and no Git; its Tasks link opens all projects (D56).
+PROJECTS.push({id:'lattice-notes', name:'lattice-notes', path:'F:\\Notes\\lattice', checkouts:['lattice-notes']});
+CHECKOUTS['lattice-notes'] = {project:'lattice-notes', label:'main', branch:null, git:false, wt:false, st:{run:0,need:0,dirty:0,ahead:0}, last:'2d'};
+SURF['lattice-notes'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh@lattice-notes'}]}]};
 ISSUES.push({n:7, p:'blackgrid-site', t:'Landing page shows the floor deck rail', lab:['M3'], who:'-', state:'Todo', up:'1 d', act:'Start'});
 PRS.push({n:9, p:'blackgrid-site', t:'Site scaffold and deploy preview', br:'feat/site-scaffold', by:'KintsugiBot', checks:['ok','3 of 3 passed'], merge:'Ready', up:'1 d', act:'Start'});
 // Personal entry dropped. Proposed home for terminals and notes outside any project: a plain Scratch folder.
@@ -194,7 +201,7 @@ function startIn(p, title, slug){
     if (n > 1) slug = `${slug}-${n}`;
     { TREES[co] = (TREES[pr.checkouts[0]] || []).slice(); CHECKOUTS[co] = {project:p, label:slug, branch:'feat/' + slug, wt:true, st:{run:1,need:0,dirty:0,ahead:0,checks:'none'}, last:'now'}; pr.checkouts.push(co); SURF[co] = {active:'t1', tabs:[]}; }
   }
-  delete CHECKOUTS[co].asleep; CHECKOUTS[co].st.run = Math.max(CHECKOUTS[co].st.run || 0, 1);
+  delete CHECKOUTS[co].asleep;
   const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
   const item = PRS.concat(ISSUES).find(r => r.p === p && esc(r.t).replace(/'/g,'') === title);
   if (item){ item.act = 'Resume'; item.co = co; item.tab = id; }
@@ -212,21 +219,21 @@ const pinName = co => CHECKOUTS[co].project || coTitle(co);
 function sleepText(co){
   const c = CHECKOUTS[co], s = c.st;
   if (pinned(co)) return 'Kept awake';
-  if (s.run) return 'Awake: agent working';
+  if (working(co)) return 'Awake: agent working';
   if (s.need) return 'Awake: permission waits';
   return 'Sleeps after 30 min hidden';
 }
 function statusInline(co){
   const c = CHECKOUTS[co], s = c.st;
   if (c.asleep) return `<span class="st-in">${ic('moon','s')}<span class="mini">${c.asleep}</span></span>`;
-  return `<span class="st-in">${pinned(co)?`<span title="Kept awake">${ic('pin','s muted')}</span>`:''}${s.run?'<span class="dot run" title="Agent working"></span>':''}${s.need?`<span class="badge" title="Needs you">${s.need}</span>`:''}${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${!s.run&&!s.need&&!s.dirty&&!s.ahead&&s.checks!=='err'?`<span class="mini">${c.last}</span>`:''}</span>`;
+  return `<span class="st-in">${pinned(co)?`<span title="Kept awake">${ic('pin','s muted')}</span>`:''}${working(co)?'<span class="dot run" title="Agent working"></span>':''}${s.need?`<span class="badge" title="Needs you">${s.need}</span>`:''}${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${!working(co)&&!s.need&&!s.dirty&&!s.ahead&&s.checks!=='err'?`<span class="mini">${c.last}</span>`:''}</span>`;
 }
 // Until the user shows the sample projects, no mode shows sample work: no agents, requests, plans or tasks.
 const needCount = S => S.first ? 0 : AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
 const firstEmpty = what => `<div class="empty" style="padding:10px 12px;text-align:left">No ${what} yet.<div class="row" style="margin-top:8px"><button class="btn quiet sm" onclick="K.go({first:false})">Show the sample projects</button></div></div>`;
 function tasksScope(S){
   if (S.mode === 'planning') return S.first ? null : PLANS[S.plan].repos;
-  return CHECKOUTS[S.co].project ? [CHECKOUTS[S.co].project] : null;
+  const c = CHECKOUTS[S.co]; return c.project && c.git !== false ? [c.project] : null;
 }
 function quickLinks(S){
   const T = TASKS_BY[S.mode]; const scope = tasksScope(S);
@@ -237,13 +244,13 @@ function quickLinks(S){
   const tasksGo = S.mode === 'planning' ? `K.go({psec:'tasks'})` : `K.go({view:'tasks'})`;
   const markGo = a => S.mode === 'agents' ? `K.go({agent:'${a.id}',view:'surface'})` : `K.go({peek:${S.peek===a.id?'null':`'${a.id}'`}})`;
   return `<div class="lsearch search">${ic('search','s')}<input placeholder="${S.mode==='projects'?'Filter projects':S.mode==='agents'?'Filter agents and chats':'Filter plans'}"></div>
-    <div class="ql ${tasksOn?'on':''}" onclick="${tasksGo}" title="GitHub issues and pull requests until local tasks exist">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto;white-space:nowrap">${T.all||!scope?'all projects':S.mode==='planning'?esc(PLANS[S.plan].name)+' plan':esc(scope[0])} · ${n}</span></div>
-    <div class="ql ${S.mode==='agents'&&!S.agent&&S.view!=='tasks'?'on':''}" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('agents')}<span>Agents</span><span class="qm">${(S.first ? [] : AGENTS).map(a=>`<button class="qmark ${S.peek===a.id?'on':''}" title="${a.name}: ${esc(a.working)}. ${S.mode==='agents'?'Open its chat':'Open its chat over the project'}" onclick="event.stopPropagation();${markGo(a)}"><span class="mark sm">${a.ch}</span>${a.needs.length?'<span class="nd"></span>':''}</button>`).join('')}${nNeed?`<span class="badge" title="Needs you">${nNeed}</span>`:''}</span></div>`;
+    <button class="ql ${tasksOn?'on':''}" onclick="${tasksGo}" title="GitHub issues and pull requests until local tasks exist">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto;white-space:nowrap">${T.all||!scope?'all projects':S.mode==='planning'?esc(PLANS[S.plan].name)+' plan':esc(scope[0])} · ${n}</span></button>
+    <div class="ql ${S.mode==='agents'&&!S.agent&&S.view!=='tasks'?'on':''}"><button class="ql-go" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('agents')}<span>Agents</span></button><span class="qm">${(S.first ? [] : AGENTS).map(a=>`<button class="qmark ${S.peek===a.id?'on':''}" title="${a.name}: ${esc(a.working)}. ${S.mode==='agents'?'Open its chat':'Open its chat over the project'}" onclick="event.stopPropagation();${markGo(a)}"><span class="mark sm">${a.ch}</span>${a.needs.length?'<span class="nd"></span>':''}</button>`).join('')}${nNeed?`<span class="badge" title="Needs you">${nNeed}</span>`:''}</span></div>`;
 }
 function rowFor(S, co, cls, icon, name, extra='', tail=''){
   const c = CHECKOUTS[co];
   const tip = c.asleep ? `Asleep ${c.asleep} · ${SURF[co].tabs.length} tabs saved · click to wake` : coTitle(co);
-  return `<div class="prow ${cls} ${S.co===co&&S.mode==='projects'&&S.view!=='tasks'?'on':''} ${c.asleep?'asleep':''}" onclick="K.select('${co}')" title="${esc(tip)}">${icon}<span class="nm">${esc(name)}</span>${extra}${statusInline(co)}${tail}</div>`;
+  return `<div class="prow ${cls} ${S.co===co&&S.mode==='projects'&&S.view!=='tasks'?'on':''} ${c.asleep?'asleep':''}">${icon}<button class="go" onclick="K.select('${co}')" title="${esc(tip)}"><span class="nm">${esc(name)}</span>${extra}${statusInline(co)}</button>${tail}</div>`;
 }
 function projectList(S){
   let h = `<div class="sect">Projects<span class="grow"></span><button class="ibtn" title="Add project">${ic('plus','s')}</button></div>`;
@@ -252,11 +259,11 @@ function projectList(S){
     const main = p.checkouts[0], wts = p.checkouts.slice(1), folded = S['collapse_' + p.id];
     const more = `<button class="ibtn more" style="width:20px;height:20px" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button>`;
     const lead = wts.length ? `<button class="fold" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({'collapse_${p.id}':${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
-    const foldNote = wts.length && folded ? `<span class="mini" title="${wts.length} worktrees hidden">+${wts.length}${wts.some(w=>CHECKOUTS[w].st.run)?' ●':''}</span>` : '';
+    const foldNote = wts.length && folded ? `<span class="mini" title="${wts.length} worktrees hidden">+${wts.length}${wts.some(w=>working(w))?' ●':''}</span>` : '';
     h += rowFor(S, main, '', lead, p.name, foldNote, more);
     if (wts.length && !folded){
       for (const co of wts) h += rowFor(S, co, 'wt', ic('branch','s muted'), CHECKOUTS[co].label);
-      h += `<div class="prow wt add" onclick="K.note('<b>New worktree.</b> Kumiko asks for a branch name, creates the worktree beside the repo and opens an empty surface for it. jj workspaces come later, as their own rows.')">${ic('plus','s muted')}<span class="nm" style="font-family:var(--font-body)">New worktree</span></div>`;
+      h += `<button class="prow wt add" onclick="K.note('<b>New worktree.</b> Kumiko asks for a branch name, creates the worktree beside the repo and opens an empty surface for it. jj workspaces come later, as their own rows.')">${ic('plus','s muted')}<span class="nm" style="font-family:var(--font-body)">New worktree</span></button>`;
     }
   }
   h += `<div class="sect">Outside projects</div>`;
@@ -279,17 +286,17 @@ function leftPane(S){
   else if (S.mode === 'agents'){
     const nNeed = needCount(S);
     body += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn" title="New agent">${ic('plus','s')}</button></div>`
-      + AGENTS.map(a => `<div class="prow ${S.agent===a.id&&S.view!=='tasks'?'on':''}" onclick="K.go({agent:'${a.id}',view:'surface'})"><span class="mark sm">${a.ch}${a.needs.length?'<span class="nd"></span>':''}</span><div style="min-width:0"><div class="nm">${a.name}</div><div class="mini" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.working)}</div></div>${a.needs.length?`<span class="badge" style="margin-left:auto">${a.needs.length}</span>`:''}</div>`).join('')
-      + `<div class="sect">Chats</div>` + AGENTS.flatMap(a => a.chats.map((c, ci) => `<div class="prow ${S.agent===a.id&&(S.achat||0)===ci&&S.view!=='tasks'?'on':''}" onclick="K.go({agent:'${a.id}',achat:${ci},view:'surface'})" style="padding-left:12px">${ic('chat','s muted')}<span class="nm" style="font-weight:400">${a.name} · ${esc(c.t)}</span><span class="mini" style="margin-left:auto">${c.when}</span></div>`)).join('');
+      + AGENTS.map(a => `<button class="prow ${S.agent===a.id&&S.view!=='tasks'?'on':''}" onclick="K.go({agent:'${a.id}',view:'surface'})"><span class="mark sm">${a.ch}${a.needs.length?'<span class="nd"></span>':''}</span><span style="min-width:0;display:block"><span class="nm" style="display:block">${a.name}</span><span class="mini" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.working)}</span></span>${a.needs.length?`<span class="badge" style="margin-left:auto">${a.needs.length}</span>`:''}</button>`).join('')
+      + `<div class="sect">Chats</div>` + AGENTS.flatMap(a => a.chats.map((c, ci) => `<button class="prow ${S.agent===a.id&&(S.achat||0)===ci&&S.view!=='tasks'?'on':''}" onclick="K.go({agent:'${a.id}',achat:${ci},view:'surface'})" style="padding-left:12px">${ic('chat','s muted')}<span class="nm" style="font-weight:400">${a.name} · ${esc(c.t)}</span><span class="mini" style="margin-left:auto">${c.when}</span></button>`)).join('');
   }
   if (S.mode === 'planning' && S.first) body += firstEmpty('plans');
   else if (S.mode === 'planning'){
     const ids = ['kumiko','blackgrid','correlia','kaname','mythspine'];
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id], open = S.plan === id, now = P.ms.find(m=>m.st==='now');
-      const sub = (sec, label, icon, extra='', pms='') => `<div class="prow l2 ${open&&S.psec===sec&&(!pms||S.pms===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''}})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="st-in">${extra}</span></div>`;
+      const sub = (sec, label, icon, extra='', pms='') => `<button class="prow l2 ${open&&S.psec===sec&&(!pms||S.pms===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''}})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="st-in">${extra}</span></button>`;
       const nT = PRS.filter(p=>P.repos.includes(p.p)).length + ISSUES.filter(i=>P.repos.includes(i.p)).length;
-      return `<div class="prow ${open&&S.psec==='overview'?'on':''}" onclick="K.go({plan:'${id}',psec:'overview'})">${ic(open?'chevd':'chev','s muted')}<span class="nm">${P.name}</span><span class="st-in">${P.repos.length>1?`<span class="mini">${P.repos.length} repos</span>`:''}<span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></div>`
+      return `<button class="prow ${open&&S.psec==='overview'?'on':''}" onclick="K.go({plan:'${id}',psec:'overview'})">${ic(open?'chevd':'chev','s muted')}<span class="nm">${P.name}</span><span class="st-in">${P.repos.length>1?`<span class="mini">${P.repos.length} repos</span>`:''}<span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></button>`
         + (open ? (P.repos.length > 1 ? `<div class="repos">${P.repos.map(r=>`<span class="chip">${ic('folder','s')}${r}</span>`).join('')}</div>` : '')
           + sub('roadmap','Roadmap','flag') + sub('tasks','Tasks','tasks',`<span class="mini">${nT}</span>`) + sub('cycle', P.cycle.split(' · ')[0], 'cycle') + sub('changes','Changes','layers',`<span class="mini">${P.changes.length}</span>`)
           + P.ms.map(m => sub('milestone', `${m.k} ${esc(m.n)}`, m.st==='done'?'check':'flag', `<span class="bar ${m.st==='done'?'ok':''}" style="width:34px"><i style="width:${m.pct}%"></i></span>`, m.k)).join('') : '');
@@ -300,7 +307,8 @@ function leftPane(S){
 function projectHead(co){
   const c = CHECKOUTS[co], s = c.st;
   if (!c.project) return `<div class="phead"><span class="ttl">Scratch</span><span class="sep"></span><span class="mono muted">C:\\Users\\you\\Kumiko\\scratch</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted row" title="Never sleeps while a terminal is busy; idle shells end">${ic('moon','s')} Sleeps after 30 min hidden</span></div>`;
-  const runN = SURF[co].tabs.filter(t => t.status==='Starting'||t.status==='Running'||t.status==='Streaming').length || s.run;
+  if (c.git === false) return `<div class="phead"><span class="ttl">${esc(c.project)}</span><span class="sep"></span><span class="mono muted">${esc(projOf(co).path)}</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted">${esc(sleepText(co))}</span></div>`;
+  const runN = working(co);
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip" title="Commits to push">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
     ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}

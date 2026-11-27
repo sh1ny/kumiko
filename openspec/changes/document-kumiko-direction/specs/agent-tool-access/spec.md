@@ -163,10 +163,10 @@ Authenticated API and agent-tool writes to document bodies, note bodies, and pro
 - **THEN** the save is denied without changing content, disclosing newly inaccessible current text, or automatically retrying if access later returns.
 
 ### Requirement: Tool operations respect the session role
-Kumiko MUST enforce role-appropriate operations and local/shared privacy boundaries through its tools. A discussion session MUST NOT gain command execution, code modification, or Git mutation through indirect paths. Team-facing tools MUST NOT expose private coding history, terminals, local working-copy content, or personal layouts, including to project administrators.
+Kumiko MUST enforce role-appropriate operations and local/shared privacy boundaries through its tools. A personal agent MUST perform an action only under that action's permission; for an action the host cannot enforce, every path MUST be disabled or the configuration MUST NOT run (D62). D54's read-only discussion role is historical. Team-facing tools MUST NOT expose private coding history, terminals, local working-copy content, or personal layouts, including to project administrators.
 
-#### Scenario: Discussion session reads authorized context
-- **WHEN** an owner's discussion session requests content the owner can access
+#### Scenario: Personal agent reads authorized context
+- **WHEN** an owner's personal agent requests content the owner can access
 - **THEN** role-appropriate reads can return content within the applicable local/shared boundary without exposing private coding work to a shared conversation or granting execution authority.
 
 #### Scenario: Administrator queries another person's local work
@@ -174,12 +174,12 @@ Kumiko MUST enforce role-appropriate operations and local/shared privacy boundar
 - **THEN** the tool neither returns nor uploads that private material, regardless of the administrator's project access.
 
 #### Scenario: Personal agent follows its per-action permissions
-- **WHEN** a personal agent (D62, which supersedes D54's read-only discussion role described above) requests an action
+- **WHEN** a personal agent requests an action the host can enforce
 - **THEN** the host applies that action's permission, and the privacy clauses above still hold.
 
-#### Scenario: Discussion session invokes a mutation path
-- **WHEN** a discussion session requests a code, execution, or Git write through Kumiko tools or an indirect tool path
-- **THEN** the prohibited operation is denied rather than delegated or executed under another role.
+#### Scenario: Personal agent reaches an action the host cannot enforce
+- **WHEN** a personal agent requests a code, execution, or Git write that the host cannot enforce, through Kumiko tools or an indirect tool path
+- **THEN** that path is disabled and the operation is denied rather than delegated or executed under another role, and a configuration that cannot disable the path does not run.
 
 ### Requirement: Automatic connection uses supported native mechanisms
 Kumiko SHALL set up its tool connection for Kumiko-launched agents using the known runtime, adapter, and version: qualified session injection when supported, otherwise additive stable repository registration in that runtime's supported native format. It MUST NOT assume universal discovery of a file named `.mcp.json` or treat host-owned tools as proof of MCP registration.

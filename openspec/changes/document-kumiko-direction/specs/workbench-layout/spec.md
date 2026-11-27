@@ -108,7 +108,7 @@ Kumiko SHALL stack task properties above content in a narrow pane rather than sq
 - **THEN** the central creation view offers its title, description, and applicable properties without empty cycle, milestone, estimate, or other disabled sections.
 
 ### Requirement: Contextual tools preserve their project and workspace scopes
-Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL default to the selected project, or in Planning mode to the plan's projects, or from Scratch to all projects; the user MAY widen it to all projects, and each mode SHALL keep its last chosen scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
+Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL default to the selected project, or in Planning mode to the plan's projects, or to all projects when the selection has no repository; the user MAY widen it to all projects, and each mode SHALL keep its last chosen scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
 
 #### Scenario: Select another checkout
 - **WHEN** a user selects a different checkout and opens Changes, Files or branch PRs
@@ -484,6 +484,10 @@ Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and
 #### Scenario: Tasks from Scratch shows all projects
 - **WHEN** the user opens Tasks while Scratch is selected
 - **THEN** Tasks lists every project's issues and pull requests, offers no narrower scope or widening control, and closes back to Scratch.
+
+#### Scenario: Tasks from a folder project without Git shows all projects
+- **WHEN** the user opens Tasks while a project whose folder has no repository is selected
+- **THEN** Tasks lists every project's issues and pull requests, offers no narrower scope or widening control, and closes back to that project; its Changes tab says the folder is not a repository.
 
 ### Requirement: Personal working layouts stay on the user's PC
 Kumiko MUST keep personal tabs, split arrangements, selected tools, and project or Personal working-set restoration state on the user's PC. These records MUST NOT be uploaded, synchronized, indexed, or exposed through the team server, including to administrators.
