@@ -156,6 +156,7 @@ K.go = function(p){
   }
   if (p.agent !== undefined && p.achat === undefined) p.achat = 0;
   const target = p.co || S.co; let wake = false;
+  if (p.co && CHECKOUTS[p.co]?.wt && CHECKOUTS[p.co].project && S['collapse_' + CHECKOUTS[p.co].project] && p['collapse_' + CHECKOUTS[p.co].project] === undefined) p['collapse_' + CHECKOUTS[p.co].project] = false;
   if (p.view === 'surface' && (p.mode || S.mode) === 'projects' && CHECKOUTS[target]?.asleep){ p.view = 'wake'; wake = true; }
   const co = p.co || S.co;
   if ('rp' in p || 'rpHidden' in p) RPS[co] = {rp: p.rp ?? (RPS[co]?.rp || S.rp), rpHidden: p.rpHidden ?? (RPS[co]?.rpHidden || false)};
@@ -362,7 +363,7 @@ function centre(S){
   if (S.mode === 'agents'){
     if (!S.agent) return needsYou(S);
     const a = agent(S.agent);
-    return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<div class="tab ${i===(S.achat||0)?'on':''}" onclick="K.go({achat:${i}})" title="${esc(a.name + ' · ' + c.t)}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</div>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a, S.achat||0)}</div></div></div>`;
+    return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<button class="tab ${i===(S.achat||0)?'on':''}" onclick="K.go({achat:${i}})" title="${esc(a.name + ' · ' + c.t)}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</button>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a, S.achat||0)}</div></div></div>`;
   }
   if (S.mode === 'planning'){
     if (S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'})", closeTitle:'Back to the plan (Esc)', scope: S.first ? null : PLANS[S.plan].repos, foot: !S.first && PLANS[S.plan].repos.length > 1 ? 'This plan lists two repos, so its tasks come from both. Each issue stays in its own repo. ' + START_FOOT : START_FOOT})}</div>`;

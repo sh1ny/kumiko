@@ -753,4 +753,19 @@ check("Planning lists every project's default plan, and Blackgrid's plan still l
   return own && lists && want.every(id => rows.includes(id)) && !rows.includes('release') && rows.length === new Set(rows).size;
 });
 
+check('Start in a new worktree of a folded project unfolds it and shows the new row as selected', () => {
+  boot('#co=kumiko'); click('Hide worktrees', c => c.code === "event.stopPropagation();K.go({'collapse_kumiko':true})");
+  const folded = !rowHtml('kumiko-git');
+  vm.runInContext("startIn('kumiko', 'Right panel follows the selected project', 'right-panel')", ctx);
+  const co = K.state.co, h = html(), i = h.indexOf(`onclick="K.select('${co}')"`), row = i < 0 ? '' : h.slice(h.lastIndexOf('<div class="prow', i), i);
+  return folded && co.startsWith('kumiko-right-panel') && !K.state.collapse_kumiko && row.includes(' on ') && controls().some(c => c.code === "event.stopPropagation();K.go({'collapse_kumiko':true})");
+});
+check("Checkout tabs and their close controls are buttons, and so are an agent's chat tabs", () => {
+  boot('#co=mythspine'); vm.runInContext("K.finishWake('mythspine')", ctx);
+  const tabs = controls().filter(c => /^K\.tab\('mythspine',/.test(c.code)), xs = controls().filter(c => c.code.startsWith("event.stopPropagation();K.closeTab('mythspine',"));
+  const ok = tabs.length === SURF.mythspine.tabs.length && tabs.every(c => c.tag === 'button') && xs.length === tabs.length && xs.every(c => c.tag === 'button' && c.title.startsWith('Close '));
+  boot('#mode=agents&agent=mori'); const chats = controls().filter(c => /^K\.go\(\{achat:/.test(c.code));
+  return ok && chats.length > 1 && chats.every(c => c.tag === 'button');
+});
+
 process.exit(failed ? 1 : 0);

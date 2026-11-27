@@ -110,8 +110,9 @@ kbd{font:11px var(--font-mono);color:var(--text-muted);border:1px solid var(--bo
 .tab.on{background:var(--surface-base);color:var(--text-primary)}
 .tab.on::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--accent)}
 .tab .t{overflow:hidden;text-overflow:ellipsis}
+.tab .tab-go{display:flex;align-items:center;gap:7px;min-width:0;height:100%;color:inherit;text-align:left}
 .tab .x{opacity:0;width:18px;height:18px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center}
-.tab:hover .x,.tab.on .x{opacity:.7}.tab .x:hover{background:var(--surface-selected);opacity:1}
+.tab:hover .x,.tab.on .x,.tab .x:focus-visible,.tab:focus-within .x{opacity:.7}.tab .x:hover{background:var(--surface-selected);opacity:1}
 .tab .st{font-size:10.5px;padding:0 6px;height:17px;border-radius:999px;display:inline-flex;align-items:center;background:var(--accent-soft);color:var(--accent)}
 .tab .st.done{background:var(--ok-soft);color:var(--status-ok)}
 .tabstrip .add{padding:0 10px;color:var(--text-muted);display:flex;align-items:center}

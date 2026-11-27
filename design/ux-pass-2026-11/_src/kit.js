@@ -441,7 +441,7 @@ function tabStrip(co, extraBefore=''){
   const s = SURF[co];
   return `<div class="tabstrip">${extraBefore}${s.tabs.map(t => {
     const st = t.status ? `<span class="st ${t.status==='Done'||t.status==='Saved'?'done':''}">${esc(t.status)}</span>` : '';
-    return `<div class="tab ${t.id===s.active?'on':''}" onclick="K.tab('${co}','${t.id}')" title="${esc(t.title)}">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span>${t.split?ic(t.split==='row'?'splitr':'splitd','s muted'):''}${st}<span class="x" onclick="event.stopPropagation();K.closeTab('${co}','${t.id}')">${ic('x','s')}</span></div>`;
+    return `<div class="tab ${t.id===s.active?'on':''}"><button class="tab-go" onclick="K.tab('${co}','${t.id}')" title="${esc(t.title)}">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span>${t.split?ic(t.split==='row'?'splitr':'splitd','s muted'):''}${st}</button><button class="x" title="Close ${esc(t.title)}" onclick="event.stopPropagation();K.closeTab('${co}','${t.id}')">${ic('x','s')}</button></div>`;
   }).join('')}<button class="add" title="New tab" onclick="K.newTab('${co}')">${ic('plus','s')}</button><span class="grow"></span></div>`;
 }
 function paneBody(p, key){ return p.k==='chat' ? chatPane(p.id, key) : p.k==='term' ? termPane(p.id) : p.k==='doc' ? docPane(p.id) : p.k==='tasks' ? tasksView(p.opts||{}) : ''; }
