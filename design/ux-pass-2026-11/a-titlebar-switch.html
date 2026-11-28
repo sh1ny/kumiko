@@ -385,7 +385,8 @@ const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
 const SCRATCH_PATH = 'C:\\Users\\you\\Kumiko\\scratch'; const coPath = co => { const c = CHECKOUTS[co], p = projOf(co); return !p ? '' : c.wt ? p.path + '-wt\\' + c.label : p.path; };
 // A checkout's agents are working while one of its chats is starting, running or streaming; the row, header and sleep label all read this.
 const LIVE = ['Starting', 'Running', 'Streaming'];
-const working = co => (SURF[co]?.tabs || []).filter(t => LIVE.includes(t.status)).length;
+const chatsOf = t => t.panes.filter(p => p.k === 'chat'), sessStatus = (t, p) => p.status ?? t.status, working = co => (SURF[co]?.tabs || []).flatMap(t => chatsOf(t).map(p => sessStatus(t, p))).filter(s => LIVE.includes(s)).length,
+  setSess = (t, sess, v) => { const cs = chatsOf(t); cs.forEach(p => p.status ??= t.status); const p = cs.find(q => (q.sess || q.id) === sess); if (p) p.status = v; const ss = cs.map(q => q.status); t.status = ss.find(s => /wait/i.test(s)) || ss.find(s => LIVE.includes(s)) || ss[0]; };
 const streamTab = () => SURF['kumiko-stream']?.tabs.find(t => t.panes.some(p => p.id === 'stream'));
 const coTitle = co => { const c = CHECKOUTS[co]; return c.project ? (c.wt ? `${c.project} › ${c.label}` : c.project) : c.label; };
 
@@ -769,7 +770,7 @@ function surfaceBody(co){
   if (t.panes.length === 1) return `<div class="panes"><div class="pane focus">${paneBody(t.panes[0], `${co}:${t.id}:0`)}</div></div>`;
   const [a, b] = t.panes;
   const flexA = t.split === 'row' ? 'style="flex:1.5"' : 'style="flex:1.6"';
-  return `<div class="panes ${t.split==='col'?'col':''}"><div class="pane focus" ${flexA}>${paneHead(a,t)}${paneBody(a, `${co}:${t.id}:0`)}</div><div class="grip"></div><div class="pane">${paneHead(b,t)}${paneBody(b, `${co}:${t.id}:1`)}</div></div>`;
+  return `<div class="panes ${t.split==='col'?'col':''}"><div class="pane ${t.fp === 1 ? '' : 'focus'}" ${flexA}>${paneHead(a,t)}${paneBody(a, `${co}:${t.id}:0`)}</div><div class="grip"></div><div class="pane ${t.fp === 1 ? 'focus' : ''}">${paneHead(b,t)}${paneBody(b, `${co}:${t.id}:1`)}</div></div>`;
 }
 
 /* ---------- wake ---------- */
@@ -822,7 +823,7 @@ const SAVED = {
   'mythspine':[['Board scroll repro','Codex','1d']],
 };
 function sessionsOf(co){
-  const live = (SURF[co]?.tabs || []).filter(t => t.kind === 'chat').map(t => [t.title, t.runtime || 'Claude Code', /wait/i.test(t.status||'') ? 'waiting' : /run|stream|start/i.test(t.status||'') ? 'live' : /idle/i.test(t.status||'') ? 'idle' : 'saved', 'now']);
+  const live = (SURF[co]?.tabs || []).filter(t => t.kind === 'chat').flatMap(t => chatsOf(t).map((p, i, a) => [a.length > 1 ? `${t.title} (${i + 1})` : t.title, t.runtime || 'Claude Code', /wait/i.test(sessStatus(t, p)||'') ? 'waiting' : /run|stream|start/i.test(sessStatus(t, p)||'') ? 'live' : /idle/i.test(sessStatus(t, p)||'') ? 'idle' : 'saved', 'now']));
   return live.concat((SAVED[co] || []).map(s => [s[0], s[1], 'saved', s[2]]));
 }
 function rightPanel(co, tab, opts={}){
@@ -987,7 +988,7 @@ const K = {
     this.paint(); if (fromStrip) focusCode(s.active ? `K.tab('${co}','${s.active}')` : `K.newTab('${co}')`, true); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-scratch' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
-  withdrawReq(id, status){ if (PERM[id]) return; PERM[id] = 'Withdrawn by the runtime'; const r = REQS.find(x => x.id === id), t = r && reqTab(r); if (t && status && !openReqs().some(x => x.co === r.co && reqTab(x) === t)) t.status = status; this.paint(); }, perm(id, v){ if (PERM[id]) return; PERM[id] = v; const r = REQS.find(x => x.id === id); if (r){ const t = reqTab(r); if (t && !openReqs().some(x => x.co === r.co && reqTab(x) === t)) t.status = 'Running'; } this.paint(); },
+  withdrawReq(id, status){ if (PERM[id]) return; PERM[id] = 'Withdrawn by the runtime'; const r = REQS.find(x => x.id === id), t = r && reqTab(r); if (t && status && !openReqs().some(x => x.co === r.co && x.sess === r.sess)) setSess(t, r.sess, status); this.paint(); }, perm(id, v){ if (PERM[id]) return; PERM[id] = v; const r = REQS.find(x => x.id === id); if (r){ const t = reqTab(r); if (t && !openReqs().some(x => x.co === r.co && x.sess === r.sess)) setSess(t, r.sess, 'Running'); } this.paint(); },
   answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0];
     if (r[2]?.close){ const [p, num] = r[2].close, is = ISSUES.find(x => x.p === p && x.n === num); if (is){ is.closed = true; is.state = 'Done'; } }
     this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
@@ -1001,7 +1002,7 @@ const K = {
   modeTo(m){ const asleep = m === 'projects' && CHECKOUTS[this.state.co]?.asleep, was = this.state.view; this.go({mode:m, view: asleep ? 'wake' : 'surface'}); if (asleep && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(this.state.co); },  wakeRun(co){ clearInterval(this.wakeT); const t = this.wakeT = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); },
   keepAwake(co){ const k = CHECKOUTS[co].project || co, on = !CHECKOUTS[co].pinned; Object.entries(CHECKOUTS).forEach(([id, c]) => { if ((c.project || id) === k) c.pinned = on; }); this.paint(); this.note(on ? `<b>Kept awake.</b> ${esc(k)} and its worktrees will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(k)} and its worktrees sleep again after 30 minutes out of view.`); },
-  openReq(id){ const r = REQS.find(x => x.id === id), t = r && reqTab(r); if (t) this.openChat(r.co, t.id); }, openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`, true); },
+  openReq(id){ const r = REQS.find(x => x.id === id), t = r && reqTab(r); if (!t) return; const i = Math.max(0, t.panes.findIndex(p => p.k === 'chat' && (p.sess || p.id) === r.sess)); t.fp = i; this.openChat(r.co, t.id); [...document.querySelectorAll('[data-draft]')].find(n => n.dataset.draft === `chat:${r.co}:${t.id}:${i}`)?.focus({preventScroll:true}); }, openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`, true); },
   startTask(p, title, ref){ const it = ref && PRS.concat(ISSUES).find(r => itemRef(r) === ref); if (it) title = it.t;
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
     if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
@@ -1108,7 +1109,7 @@ function leftPane(S){
 }
 function centre(S){
   if (S.mode === 'agents'){
-    if (!S.agent) return `<div class="center"><div class="agents-over"><div class="plan-h"><div><h1 class="display" style="font-size:26px;margin:0">Personal agents</h1><div class="sub">They act for you, inside the permissions you set. ${AGENTS.reduce((n,a)=>n+a.needs.length,0)} questions wait for you${CHECKOUTS.kumiko.st.need?', and one coding-agent request':''}.</div></div></div>${CHECKOUTS.kumiko.st.need?`<div class="need" style="margin:0 0 16px"><div class="q">OMP wants to edit terminal_close_test.dart in kumiko</div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow</button><button class="btn sm" onclick="K.openChat('kumiko','t1')">Open chat</button></div></div>`:''}
+    if (!S.agent) return `<div class="center"><div class="agents-over"><div class="plan-h"><div><h1 class="display" style="font-size:26px;margin:0">Personal agents</h1><div class="sub">They act for you, inside the permissions you set. ${AGENTS.reduce((n,a)=>n+a.needs.length,0)} questions wait for you${CHECKOUTS.kumiko.st.need?', and one coding-agent request':''}.</div></div></div>${openReqs().map(r => `<div class="need" style="margin:0 0 16px"><div class="q">${esc(r.what)}</div><div class="row"><button class="btn pri sm" onclick="K.perm('${r.id}','Allowed once')">Allow</button><button class="btn sm" onclick="K.openReq('${r.id}')">Open chat</button></div></div>`).join('')}
       <div class="agrid">${AGENTS.map(a => `<div class="acard" onclick="K.go({agent:'${a.id}'})"><div class="row" style="gap:10px"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${a.runtime}</div></div><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:10px">${esc(a.working)}</div>${needBlock(a)}<div class="row" style="margin-top:10px;flex-wrap:wrap">${a.may.filter(m=>m[1]==='al').slice(0,3).map(m=>`<span class="chip ok">${esc(m[0])}</span>`).join('')}<span class="chip">${a.who.length} kinds of caller</span></div></div>`).join('')}</div></div></div>`;
     return `<div class="center">${`<div class="tabstrip">${agent(S.agent).chats.map((c,i)=>`<div class="tab ${i===0?'on':''}">${ic('chat','s')}<span class="t">${agent(S.agent).name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</div>`).join('')}<button class="add">${ic('plus','s')}</button></div>`}<div class="panes"><div class="pane focus">${agentChat(agent(S.agent))}</div></div></div>`;
   }

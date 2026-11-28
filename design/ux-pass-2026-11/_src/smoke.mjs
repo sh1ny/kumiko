@@ -1002,7 +1002,7 @@ check("Escape closes Direction B's crew drawer in Agents and Projects, and focus
 check("Direction B's Open chat on the OMP request opens the requesting chat, not the Tasks tab", () => {
   boot('#co=kumiko', sibling('b-left-rail.html')); click('pinned Tasks card', c => c.code === 'openTasksTab()');
   click('Agents', c => c.code.startsWith("K.go({mode:'agents'")); if (K.state.agent !== null) return false;
-  click('Open chat', c => c.text.trim() === 'Open chat' && c.code.includes("'kumiko'"));
+  click('Open chat', c => c.text.trim() === 'Open chat' && c.code === "K.openReq('review')");
   return K.state.mode === 'projects' && K.state.co === 'kumiko' && SURF.kumiko.active === 't1';
 });
 check("Direction B's drawer close button is named and gives focus back to the crew button", () => {
@@ -1117,7 +1117,7 @@ check("Kumiko's cycle board lists closed issues, not merged pull requests", () =
 check("Direction A's bell opens an overview that shows every request it counts", () => {
   boot('#co=kumiko', sibling('a-titlebar-switch.html')); click('bell', c => c.code === "K.go({mode:'agents',agent:null})" && c.title === 'Everything that needs you');
   const h = html(), allow = controls().find(c => c.code === "K.perm('review','Allowed once')"); if (!allow) return false;
-  vm.runInContext(allow.code, ctx); return h.includes('OMP wants to edit terminal_close_test.dart') && CHECKOUTS.kumiko.st.need === 0;
+  vm.runInContext(allow.code, ctx); return h.includes('OMP wants to edit a file in kumiko') && CHECKOUTS.kumiko.st.need === 0;
 });
 check("The sample Kumiko plan lists M2's changes in the roadmap's order", () => {
   boot('#mode=planning&plan=kumiko&psec=changes'); const h = html();
@@ -1421,12 +1421,24 @@ check('The final project menu offers no manual sleep', () => {
 check("Two chats in one split tab each show only their own session's request, and Open chat follows a moved chat", () => {
   boot('#co=kumiko'); const count = s => html().split(s).length - 1;
   vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); t1.split = 'row'; t1.panes.push({k:'chat', id:'new', sess:'side'}); REQS.push({id:'side1', co:'kumiko', sess:'side', min:2, what:'OMP wants to edit a file in kumiko', chat:'Review PR #51 fix', file:'README.md'}); K.paint(); }", ctx);
-  const split = count('id="perm-review"') === 1 && count('id="perm-side1"') === 1;
+  const panes = () => html().split(/<div class="pane(?=[ "])/).slice(1), own = (i, mine, other) => panes()[i]?.includes(`id="perm-${mine}"`) && !panes()[i].includes(`id="perm-${other}"`);
+  const split = count('id="perm-review"') === 1 && count('id="perm-side1"') === 1 && own(0, 'review', 'side1') && own(1, 'side1', 'review');
+  vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); click('Open chat for the second pane', c => c.code === "K.openReq('side1')");
+  const focused = SURF.kumiko.active === 't1' && /^ focus/.test(panes()[1] || '') && !/^ focus/.test(panes()[0] || '') && ctx.document.activeElement?.dataset?.draft === 'chat:kumiko:t1:1';
+  const st = () => [vm.runInContext('working("kumiko")', ctx), SURF.kumiko.tabs.find(t => t.id === 't1').status, vm.runInContext("sessionsOf('kumiko').map(s => s[2]).join()", ctx)].join('|');
+  vm.runInContext("K.perm('side1','Allowed once')", ctx); const perSession = st().startsWith('1|Waiting for approval|waiting,live');
+  vm.runInContext("K.withdrawReq('review', 'Idle')", ctx); const resumed = st().startsWith('1|Running|idle,live');
+  vm.runInContext("REQS.push({id:'side3', co:'kumiko', sess:'side', min:1, what:'OMP wants to edit a file in kumiko', chat:'Review PR #51 fix', file:'README.md'}); K.paint()", ctx);
   vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); const p = t1.panes.pop(); delete t1.split; SURF.kumiko.tabs.push({id:'t9', title:'Side chat', kind:'chat', runtime:'OMP', status:'Waiting for approval', panes:[p]}); K.go({mode:'agents', agent:null, agentTab:'needs'}); }", ctx);
-  click('Open chat for the moved request', c => c.code === "K.openReq('side1')");
-  const moved = K.state.mode === 'projects' && SURF.kumiko.active === 't9' && count('id="perm-side1"') === 1 && !html().includes('id="perm-review"');
-  click('Allow once in the moved chat', c => c.code === "K.perm('side1','Allowed once')");
-  return split && moved && SURF.kumiko.tabs.find(t => t.id === 't9').status === 'Running' && SURF.kumiko.tabs.find(t => t.id === 't1').status === 'Waiting for approval';
+  click('Open chat for the moved request', c => c.code === "K.openReq('side3')");
+  const moved = K.state.mode === 'projects' && SURF.kumiko.active === 't9' && count('id="perm-side3"') === 1 && !html().includes('id="perm-review"');
+  click('Allow once in the moved chat', c => c.code === "K.perm('side3','Allowed once')");
+  return split && focused && perSession && resumed && moved && SURF.kumiko.tabs.find(t => t.id === 't9').panes[0].status === 'Running';
+});
+for (const [f, open] of [['a-titlebar-switch.html', "K.go({mode:'agents', agent:null})"], ['b-left-rail.html', "K.go({mode:'agents', agent:null, agentTab:'needs'})"], ['c-pane-switch.html', '']]) check(`Direction ${f[0].toUpperCase()} opens the asking chat from a recorded request, not the checkout's active tab`, () => {
+  boot('#co=kumiko', sibling(f)); vm.runInContext("SURF.kumiko.tabs.push({id:'t8', title:'Docs', kind:'doc', panes:[{k:'doc', id:'roadmap'}]}); SURF.kumiko.active = 't8'; REQS.push({id:'extra', co:'kumiko', sess:'review', min:3, what:'OMP wants to run a test in kumiko', chat:'Review PR #51 fix', file:'dart test'}); K.paint()", ctx); if (open) vm.runInContext(open, ctx);
+  const listed = html().includes('OMP wants to run a test in kumiko'); click('Open chat for the recorded request', c => c.code === "K.openReq('extra')");
+  return listed && K.state.co === 'kumiko' && SURF.kumiko.active === 't1';
 });
 
 process.exit(failed ? 1 : 0);
