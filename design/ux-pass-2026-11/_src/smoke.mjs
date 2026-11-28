@@ -846,11 +846,11 @@ check('Start from All projects gives Resume to the item in its own repository wh
   return r('blackgrid').act === 'Resume' && r('blackgrid').co === 'blackgrid' && r('kumiko').act === 'Start' && !r('kumiko').co;
 });
 check('New worktree for a title with no ASCII letters or digits still creates a worktree', () => {
-  boot('#co=kumiko'); vm.runInContext("K.startTask('kumiko', '\u30bf\u30b9\u30af', 'kumiko:issue:55')", ctx);
+  boot('#co=kumiko'); vm.runInContext("K.startTask('kumiko', '\u30bf\u30b9\u30af', 'kumiko:issue:955')", ctx);
   const wt = controls().find(c => c.text.startsWith('New worktree') && c.code.startsWith("startIn('kumiko'"));
   if (!wt || wt.code.endsWith("'')")) return false;
   vm.runInContext(wt.code, ctx);
-  return K.state.co === 'kumiko-issue-55' && CHECKOUTS['kumiko-issue-55']?.wt === true && CHECKOUTS['kumiko-issue-55'].branch === 'feat/issue-55';
+  return K.state.co === 'kumiko-issue-955' && CHECKOUTS['kumiko-issue-955']?.wt === true && CHECKOUTS['kumiko-issue-955'].branch === 'feat/issue-955';
 });
 check("A checkout shows a pull request only for its own branch", () => {
   boot('#co=kumiko&rp=changes'); click('kumiko-git row', row('kumiko-git')); const wt = panel();
@@ -1207,6 +1207,28 @@ check('Hiding the right panel from its icon strip moves focus to the Panel butto
   boot('#co=kumiko'); const hide = controls().find(c => c.fk === 'rstrip-changes'); if (!hide) throw new Error('no Changes icon');
   vm.runInContext(hide.code, ctx); tick(50);
   return K.state.rpHidden === true && hide.code.startsWith('K.go({rpHidden:true})') && ctx.document.activeElement?.getAttribute?.('onclick') === 'K.go({rpHidden:false})';
+});
+check("Start in a Git project keeps a title's apostrophe through the checkout chooser", () => {
+  boot('#mode=planning&plan=kumiko&psec=tasks');
+  vm.runInContext(`LOCAL_TASKS.push({n:'L3', p:'kumiko', t:"Check Kura's audit", local:true, plan:'kumiko'}); ISSUES.push({n:99, p:'kumiko', t:"Fix Tobi's triage", lab:[], who:'-', state:'Todo', up:'1 h', act:'Start'}); K.go({psec:'overview'}); K.go({psec:'tasks'})`, ctx);
+  click('Start on L3', c => c.code === "startLocal('local:kumiko:L3')");
+  click('Main checkout', c => c.code === "startIn('kumiko',null,'')"); const s = SURF.kumiko, a = s.tabs.find(t => t.id === s.active);
+  vm.runInContext("K.go({mode:'planning', plan:'kumiko', psec:'tasks'})", ctx);
+  click('Start on #99', c => c.code === "K.startTask('kumiko','Fix Tobis triage','kumiko:issue:99')");
+  const dlgTitle = added.some(n => n.id === 'dlg' && !n.removed && n.innerHTML.includes("Start: Fix Tobi&#39;s triage") || n.id === 'dlg' && !n.removed && n.innerHTML.includes("Start: Fix Tobi's triage"));
+  click('New worktree', c => c.code.startsWith("startIn('kumiko',null,'") && !c.code.endsWith("'')"));
+  const co = K.state.co, b = SURF[co].tabs.find(t => t.id === SURF[co].active);
+  return a?.title === "Check Kura's audit" && dlgTitle && b?.title === "Fix Tobi's triage" && co !== 'kumiko';
+});
+check('Scroll offsets are remembered per checkout and per panel tab', () => {
+  const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
+  boot('#co=kumiko&rp=changes'); find('tabstrip').scrollLeft = 160; const body = () => find('rp-body');
+  if (!body()) throw new Error('no right panel body'); body().scrollTop = 90;
+  vm.runInContext("K.go({rp:'files'})", ctx); const filesFresh = body() && body().scrollTop !== 90;
+  vm.runInContext("K.go({rp:'changes'})", ctx); const changesBack = body().scrollTop === 90;
+  vm.runInContext("K.go({co:'blackgrid'})", ctx); const otherStrip = find('tabstrip').scrollLeft !== 160;
+  vm.runInContext("K.go({co:'kumiko'})", ctx); const stripBack = find('tabstrip').scrollLeft === 160;
+  return filesFresh && changesBack && otherStrip && stripBack;
 });
 
 process.exit(failed ? 1 : 0);

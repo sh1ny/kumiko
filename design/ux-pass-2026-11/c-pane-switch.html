@@ -962,7 +962,7 @@ function timeline(P){
 /* ---------- controller ---------- */
 const DRAFTS = {}; // composer and query text by field, kept across repaints
 let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
-const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; scrollKeys = (at, a) => a.map((n, i) => (/\b(tabstrip|left-scroll|rp-body|rp-plain)\b/.test(n.className) ? '' : at + '|') + n.className + ':' + a.slice(0, i).filter(m => m.className === n.className).length); // wake progress by checkout, for pages that wake several at once; scroll containers kept across a repaint of the same view
+const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; SCROLL_MEM = new Map(), scrollKeys = (S, at, a) => a.map((n, i) => { const c = n.className, k = c + ':' + a.slice(0, i).filter(m => m.className === c).length; return (/\btabstrip\b/.test(c) ? [S.co] : /\b(rp-body|rp-plain)\b/.test(c) ? [S.co, S.rp] : /\bleft-scroll\b/.test(c) ? [S.mode] : [S.mode, S.view, S.psec, S.plan, S.co, S.agent, S.achat, S.agentTab, at]).join('|') + '|' + k; }); // wake progress by checkout, for pages that wake several at once; scroll offsets remembered by view, checkout and panel tab
 // A control's identity across a repaint: its data-fk, otherwise its handler and text.
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
@@ -975,7 +975,7 @@ const K = {
   go(p){ const co = p.co ?? this.state.co, v = p.view ?? this.state.view, gate = (v === 'surface' || (v === 'tasks' && this.noTasksView)) && (p.mode ?? this.state.mode) === 'projects' && CHECKOUTS[co]?.asleep, was = this.state.view; if (gate) p = {...p, view:'wake'}; Object.assign(this.state, p); this.paint(); if (gate && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(co); },
   paint(){
     const fields = () => document.querySelectorAll('[data-draft]');
-    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; }); const S0 = this.state, vk = [S0.mode, S0.view, S0.psec, S0.plan, S0.co, S0.agent, S0.achat, S0.agentTab].join('|'), sl = [...document.querySelectorAll(SCROLLERS)], kept = new Map(vk === this.vk ? scrollKeys(this.at, sl).map((k, i) => [k, [sl[i].scrollTop, sl[i].scrollLeft]]) : []); this.vk = vk; this.at = SURF[S0.co]?.active;
+    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; }); const sl = [...document.querySelectorAll(SCROLLERS)]; if (this.ps) scrollKeys(this.ps, this.at, sl).forEach((k, i) => SCROLL_MEM.set(k, [sl[i].scrollTop, sl[i].scrollLeft]));
     const focused = document.activeElement?.dataset?.draft;
     const a0 = document.activeElement;
     const caret = focused && a0.selectionStart != null ? [a0.selectionStart, a0.selectionEnd, a0.selectionDirection] : null;
@@ -983,7 +983,7 @@ const K = {
     const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned && !STREAM.jumping ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus(); if (caret) t.setSelectionRange(...caret); } });
-    streamMount(); const nl = [...document.querySelectorAll(SCROLLERS)]; scrollKeys(this.at, nl).forEach((k, i) => { if (kept.has(k) && nl[i].id !== 'stream-scroll') [nl[i].scrollTop, nl[i].scrollLeft] = kept.get(k); });
+    streamMount(); this.ps = {...this.state}; this.at = SURF[this.state.co]?.active; const nl = [...document.querySelectorAll(SCROLLERS)]; scrollKeys(this.ps, this.at, nl).forEach((k, i) => { if (SCROLL_MEM.has(k) && nl[i].id !== 'stream-scroll') [nl[i].scrollTop, nl[i].scrollLeft] = SCROLL_MEM.get(k); });
     const sc1 = (!STREAM.pinned || STREAM.jumping) && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; if (STREAM.jumping) sc1.scrollTo({top: sc1.scrollHeight, behavior:'smooth'}); }
     refocus(ae);
   },

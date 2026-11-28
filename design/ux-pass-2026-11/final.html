@@ -1013,7 +1013,7 @@ function timeline(P){
 /* ---------- controller ---------- */
 const DRAFTS = {}; // composer and query text by field, kept across repaints
 let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
-const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; scrollKeys = (at, a) => a.map((n, i) => (/\b(tabstrip|left-scroll|rp-body|rp-plain)\b/.test(n.className) ? '' : at + '|') + n.className + ':' + a.slice(0, i).filter(m => m.className === n.className).length); // wake progress by checkout, for pages that wake several at once; scroll containers kept across a repaint of the same view
+const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; SCROLL_MEM = new Map(), scrollKeys = (S, at, a) => a.map((n, i) => { const c = n.className, k = c + ':' + a.slice(0, i).filter(m => m.className === c).length; return (/\btabstrip\b/.test(c) ? [S.co] : /\b(rp-body|rp-plain)\b/.test(c) ? [S.co, S.rp] : /\bleft-scroll\b/.test(c) ? [S.mode] : [S.mode, S.view, S.psec, S.plan, S.co, S.agent, S.achat, S.agentTab, at]).join('|') + '|' + k; }); // wake progress by checkout, for pages that wake several at once; scroll offsets remembered by view, checkout and panel tab
 // A control's identity across a repaint: its data-fk, otherwise its handler and text.
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
@@ -1026,7 +1026,7 @@ const K = {
   go(p){ const co = p.co ?? this.state.co, v = p.view ?? this.state.view, gate = (v === 'surface' || (v === 'tasks' && this.noTasksView)) && (p.mode ?? this.state.mode) === 'projects' && CHECKOUTS[co]?.asleep, was = this.state.view; if (gate) p = {...p, view:'wake'}; Object.assign(this.state, p); this.paint(); if (gate && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(co); },
   paint(){
     const fields = () => document.querySelectorAll('[data-draft]');
-    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; }); const S0 = this.state, vk = [S0.mode, S0.view, S0.psec, S0.plan, S0.co, S0.agent, S0.achat, S0.agentTab].join('|'), sl = [...document.querySelectorAll(SCROLLERS)], kept = new Map(vk === this.vk ? scrollKeys(this.at, sl).map((k, i) => [k, [sl[i].scrollTop, sl[i].scrollLeft]]) : []); this.vk = vk; this.at = SURF[S0.co]?.active;
+    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; }); const sl = [...document.querySelectorAll(SCROLLERS)]; if (this.ps) scrollKeys(this.ps, this.at, sl).forEach((k, i) => SCROLL_MEM.set(k, [sl[i].scrollTop, sl[i].scrollLeft]));
     const focused = document.activeElement?.dataset?.draft;
     const a0 = document.activeElement;
     const caret = focused && a0.selectionStart != null ? [a0.selectionStart, a0.selectionEnd, a0.selectionDirection] : null;
@@ -1034,7 +1034,7 @@ const K = {
     const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned && !STREAM.jumping ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus(); if (caret) t.setSelectionRange(...caret); } });
-    streamMount(); const nl = [...document.querySelectorAll(SCROLLERS)]; scrollKeys(this.at, nl).forEach((k, i) => { if (kept.has(k) && nl[i].id !== 'stream-scroll') [nl[i].scrollTop, nl[i].scrollLeft] = kept.get(k); });
+    streamMount(); this.ps = {...this.state}; this.at = SURF[this.state.co]?.active; const nl = [...document.querySelectorAll(SCROLLERS)]; scrollKeys(this.ps, this.at, nl).forEach((k, i) => { if (SCROLL_MEM.has(k) && nl[i].id !== 'stream-scroll') [nl[i].scrollTop, nl[i].scrollLeft] = SCROLL_MEM.get(k); });
     const sc1 = (!STREAM.pinned || STREAM.jumping) && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; if (STREAM.jumping) sc1.scrollTo({top: sc1.scrollHeight, behavior:'smooth'}); }
     refocus(ae);
   },
@@ -1173,24 +1173,24 @@ K.keepAwake = function(co){
 };
 // Start asks each time whether to make a new worktree.
 K.startTask = function(p, title, ref){
-  closeDlg();
+  closeDlg(); const it = ref && PRS.concat(ISSUES, LOCAL_TASKS).find(r => (r.local ? `local:${r.plan}:${r.n}` : itemRef(r)) === ref); if (it) title = it.t;
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '') || (ref ? ref.split(':').slice(1).join('-') : 'task');
-  dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener); dlgItem = ref || null; if (CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false){ dlgOpener = dlgKey = null; startIn(p, title, ''); dlgItem = null; return; }
+  dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener); dlgItem = ref || null; dlgTitle = title; if (CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false){ dlgOpener = dlgKey = null; startIn(p, title, ''); dlgItem = null; return; }
   const d = document.createElement('div'); d.className = 'dlg-wrap'; d.id = 'dlg'; d.onclick = e => { if (e.target === d) closeDlg(); };
   d.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h3 id="dlg-t">Start: ${esc(title)}</h3><div class="muted">Kumiko opens an agent chat for this item in ${esc(p)}. Where should it work?</div>
-    ${CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false ? '' : `<button class="opt" onclick="startIn('${p}','${esc(title).replace(/'/g,'')}','${slug}')">${ic('branch')}<span><b>New worktree</b><span class="mono muted" style="font-size:11.5px">feat/${slug}</span></span></button>`}
-    <button class="opt" onclick="startIn('${p}','${esc(title).replace(/'/g,'')}','')">${ic('folder')}<span><b>Main checkout</b><span class="muted" style="font-size:11.5px">${CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false ? 'Work' : `Work on ${esc(CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].branch)}`} in ${esc(p)}</span></span></button>
+    ${CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false ? '' : `<button class="opt" onclick="startIn('${p}',null,'${slug}')">${ic('branch')}<span><b>New worktree</b><span class="mono muted" style="font-size:11.5px">feat/${slug}</span></span></button>`}
+    <button class="opt" onclick="startIn('${p}',null,'')">${ic('folder')}<span><b>Main checkout</b><span class="muted" style="font-size:11.5px">${CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false ? 'Work' : `Work on ${esc(CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].branch)}`} in ${esc(p)}</span></span></button>
     <div class="row" style="margin-top:12px"><span class="muted" style="font-size:11.5px">Asked every time.</span><span class="grow"></span><button class="btn sm" onclick="closeDlg()">Cancel</button></div></div>`;
   document.body.appendChild(d);
   document.getElementById('app').inert = true; const nt = document.getElementById('note'); if (nt) nt.inert = true; d.querySelector('.opt')?.focus();
 };
 // The Start dialog's opener, so closing the dialog gives focus back to it.
 // If a repaint replaced the opener while the dialog was open, focus goes to the control that took its place.
-let dlgOpener = null, dlgKey = null, dlgItem = null;
+let dlgOpener = null, dlgKey = null, dlgItem = null, dlgTitle = null;
 function closeDlg(){ const d = document.getElementById('dlg'); if (!d) return; d.remove(); document.getElementById('app').inert = false; const nt = document.getElementById('note'); if (nt) nt.inert = false;
-  const o = dlgOpener, k = dlgKey; dlgOpener = dlgKey = dlgItem = null; if (o && o.isConnected !== false) o.focus?.(); else refocus(k); }
+  const o = dlgOpener, k = dlgKey; dlgOpener = dlgKey = dlgItem = dlgTitle = null; if (o && o.isConnected !== false) o.focus?.(); else refocus(k); }
 function startIn(p, title, slug){
-  const ref = dlgItem; closeDlg();
+  const ref = dlgItem; title = title ?? dlgTitle; closeDlg();
   const pr = PROJECTS.find(x => x.id === p); let co = pr.checkouts[0];
   if (slug){
     let n = 1; co = p + '-' + slug;
