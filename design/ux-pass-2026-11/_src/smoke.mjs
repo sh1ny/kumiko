@@ -1520,8 +1520,9 @@ check("Direction C's conversation rows open the conversation they name", () => {
 });
 check("Direction C's Needs you row for an agent's question opens the conversation holding it, and its conversation rows are buttons", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html')); const buttons = html().includes(`<button class="prow l2 on" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left" onclick="K.go({mode:'agents', agent:'mori', achat:1})">`);
-  click("Mori's question in Needs you", c => c.code === "K.go({mode:'agents',agent:'mori',achat:0})");
-  return buttons && K.state.achat === 0 && html().includes('data-draft="agent:mori:0"') && html().includes(`<button class="q" style="background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;flex:1;min-width:0" onclick="K.go({mode:'agents',agent:'mori',achat:0})">`);
+  const q = vm.runInContext("needsItems().find(x => x.go.startsWith(\"K.openNeed('mori'\"))?.go", ctx); if (!q) throw new Error("no question from Mori");
+  click("Mori's question in Needs you", c => c.code === q);
+  return buttons && K.state.achat === 0 && html().includes('data-draft="agent:mori:0"') && html().includes(`<button class="q" style="background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;flex:1;min-width:0" onclick="${q}">`);
 });
 check('Reopening the right panel in Final puts focus on the restored panel icon', () => {
   boot('#co=kumiko'); const hide = controls().find(c => c.fk === 'rstrip-changes'); if (!hide) throw new Error('no Changes icon'); vm.runInContext(hide.code, ctx);
@@ -1535,11 +1536,15 @@ check("Scratch's Files panel hands focus to its replacement when hidden from the
   return hidden && !K.state.rpHidden && attr().startsWith('K.go({rpHidden:true});');
 });
 check("Direction C's Needs you expander is a button that reveals the next question and moves focus to it", () => {
-  boot('#co=blackgrid', sibling('c-pane-switch.html')); const third = vm.runInContext('needsItems()[2]?.go', ctx); if (!third) throw new Error('fewer than three items');
+  boot('#co=blackgrid', sibling('c-pane-switch.html'));
+  vm.runInContext("{ const m = AGENTS.find(a => a.id === 'mori'); if (m.needs.length) K.answer('mori', needId(m, m.needs[0]), 0); K.paint(); }", ctx);
+  const items = vm.runInContext('needsItems().map(x => x.go)', ctx), third = items[2]; if (!third) throw new Error('fewer than three items');
+  if (new Set(items).size !== items.length) throw new Error('two questions share a handler');
   const more = controls().find(c => c.code.startsWith('K.go({inboxOpen:true})')); if (!more) throw new Error('no expander');
   const button = /<button class="it"[^>]*onclick="K\.go\(\{inboxOpen:true\}\)/.test(html()) || html().includes('<button class="it" style="justify-content:center');
   vm.runInContext(more.code, ctx);
-  return button && K.state.inboxOpen && ctx.document.activeElement?.getAttribute?.('onclick') === third;
+  const heading = html().includes(`<button class="h" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer" onclick="K.go({mode:'agents',agent:null,agentTab:'board'})">`);
+  return button && heading && K.state.inboxOpen && ctx.document.activeElement?.getAttribute?.('onclick') === third;
 });
 check("Direction C opens the personal-agent chat the link names", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
