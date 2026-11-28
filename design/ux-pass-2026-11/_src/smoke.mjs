@@ -494,9 +494,10 @@ check('Any scroll up by the reader pauses following, and Jump\'s smooth scroll d
   scrollTo(sc, 690); const paused = !vm.runInContext('STREAM.pinned', ctx);
   scrollTo(sc, 200); click('Jump to latest', c => c.code.startsWith('streamJump('));
   const asked = ctx.document.getElementById('stream-scroll').scrolledTo >= sc.scrollHeight - sc.clientHeight;
+  const focused = ctx.document.activeElement === ctx.document.getElementById('stream-scroll');
   scrollTo(sc, 450); const midway = vm.runInContext('STREAM.pinned', ctx);
   scrollTo(sc, 700); const landed = vm.runInContext('STREAM.pinned && !STREAM.jumping', ctx);
-  return following && paused && asked && midway && landed;
+  return following && paused && asked && midway && landed && focused;
 });
 check('An open tool card stays open after a repaint, so a restored offset is the same text', () => {
   boot('#co=kumiko-stream');
@@ -1338,6 +1339,15 @@ check("An agent chat keeps its offset across a change of inbox tab", () => {
   const find = c => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes(c));
   boot('#mode=agents'); vm.runInContext("K.go({agent:'mori', view:'surface'})", ctx); const chat = find('chat-scroll'); if (!chat) throw new Error('no agent chat'); chat.scrollTop = 90;
   vm.runInContext("K.go({agent:null, agentTab:'perms'}); K.go({agent:'mori'})", ctx); return find('chat-scroll')?.scrollTop === 90;
+});
+check('Roadmap milestone cards are buttons', () => {
+  boot('#mode=planning&plan=kumiko&psec=roadmap');
+  return /<button class="ms[^"]*" style="[^"]*" onclick="K\.go\(\{psec:'milestone'/.test(html()) && !/<div class="ms[^>]*onclick/.test(html());
+});
+check('Answering a permission card in the chat moves focus to its answered line', () => {
+  boot('#co=kumiko');
+  click('Allow once', c => c.text === 'Allow once' && c.code.startsWith("K.perm('review'"));
+  return PERM.review && ctx.document.activeElement?.dataset?.fk === 'perm-review';
 });
 check("Returning to the roadmap from a milestone keeps the roadmap's offset", () => {
   boot('#mode=planning&plan=kumiko&psec=roadmap'); const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx));

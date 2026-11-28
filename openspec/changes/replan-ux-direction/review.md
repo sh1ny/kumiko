@@ -2,20 +2,18 @@
 
 ## Metadata
 
-- Round: 66
-- Prior round: Round 65, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `0867562`. Static review. The 205 smoke checks and browser results were reported, not rerun.
+- Round: 67
+- Prior round: Round 66, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `59c7839`. Static review. The 205 passing smoke checks and browser results were reported, not rerun.
 
 ## Findings
 
-**Round 65 follow-up**
+**Round 66 follow-up**
 
-- **Resolved. A desktop-side launch failure no longer settles a sent launch.** D58, the M2 exit criterion and change 9 all require an explicit host outcome for the launch ID. A lost reply or closed connection does not settle it. An action still behind the gate at host loss returns disconnected without starting a session. `openspec/changes/document-kumiko-direction/design.md:675`; `openspec/roadmap.md:22,40`.
-- **Deferred to change 9. Outcome retention, lost pre-spawn refusals and launches unanswered on a live connection.** D58 distinguishes *not created* from *confirmed gone* and keeps a sent launch without an explicit outcome *Unknown*, with the surface awake and no second launch offered. An explicit *not created* reply still settles the launch. Change 9 owns retention and reporting after reply loss, user confirmation or host restart, and handling a launch that never gets an answer. `openspec/changes/document-kumiko-direction/design.md:671,675–677`; `openspec/roadmap.md:40`.
-- **Resolved. A held launch does not keep an otherwise idle view loaded.** An idle settlement still unloads the view. The held action runs after wake, or reports the applicable failure without starting a session. `openspec/changes/document-kumiko-direction/design.md:674–675,678`; `openspec/roadmap.md:22,40`.
-- **Resolved. Needs you focus.** Final focuses its heading after an answer, including the last answer, and restores it when Mythspine finishes waking in the background. Direction C returns focus to its heading while requests remain and to the Agents link when the list empties. `design/ux-pass-2026-11/_src/final.html:358–362`; `design/ux-pass-2026-11/_src/kit.js:644–666,688`; `design/ux-pass-2026-11/_src/smoke.mjs:1548–1574`.
-- **Resolved. Final's right-panel focus at both widths.** The smoke check asserts that reopening selects the panel's own Hide button ahead of the strip icon in Kumiko and Scratch. The recorded 1200 px browser walk covers both and confirms that reopening focuses the visible strip control. `design/ux-pass-2026-11/_src/final.html:74–88,379–390`; `design/ux-pass-2026-11/_src/smoke.mjs:1527–1536`; `openspec/changes/replan-ux-direction/tasks.md:10`.
-- **Resolved. Final's crew cards are keyboard-operable.** They are native buttons, and the smoke check opens Mori's chat through his card. The browser walk records focus and activation. `design/ux-pass-2026-11/_src/final.html:361`; `design/ux-pass-2026-11/_src/smoke.mjs:1575–1580`; `openspec/changes/replan-ux-direction/tasks.md:10`.
+- **Resolved. The M2 exit criterion now follows D58’s launch rule.** A launch settles on an explicit host outcome for its launch ID: its unit’s result, *not created*, or *confirmed gone*. A unit result of *cleanup unresolved* settles the launch but keeps the surface awake. `openspec/roadmap.md:22,40`; `openspec/changes/document-kumiko-direction/design.md:675`.
+- **Resolved. Start shell preserves keyboard focus.** `restartTerm` focuses the restarted terminal’s tab after repaint. The smoke check asserts this for both Mythspine terminals, and the recorded browser walk confirms the focus move. `design/ux-pass-2026-11/_src/kit.js:674`; `design/ux-pass-2026-11/_src/smoke.mjs:410–418`; `openspec/changes/replan-ux-direction/tasks.md:10`.
+- **Resolved. The parked proposal distinguishes the two ways to start work.** Work requested in an existing chat defaults to that chat’s checkout. **Start** on a Tasks item follows the execution-workspaces spec’s checkout rule. `openspec/changes/document-kumiko-direction/proposal.md:36`; `openspec/changes/document-kumiko-direction/specs/execution-workspaces/spec.md:9–19`.
+- **Still deferred to change 9 by owner decision.** Retaining and reporting launch outcomes after reply loss or host restart, including pre-spawn refusals, and handling launches that never receive an answer remain with `surface-sleep`. A desktop-side failure still does not settle a sent launch. `openspec/changes/document-kumiko-direction/design.md:671,675`; `openspec/roadmap.md:40`.
 
 ### Critical (blocking)
 
@@ -23,16 +21,16 @@ None.
 
 ### Moderate
 
-- **Change 9. The M2 exit criterion omits two explicit launch outcomes.** Its list names IDs, *not created* and *confirmed gone*. D58 also allows an explicit *ended* or *cleanup unresolved* result to settle the launch. In the latter case, cleanup still keeps the surface awake, but the launch no longer waits for an outcome. Refer the exit criterion to D58's outcome rule rather than restating a narrower list. `openspec/roadmap.md:22,40`; `openspec/changes/document-kumiko-direction/design.md:675`.
-- **Final loses keyboard focus after Start shell.** [INFERENCE] On a woken Mythspine terminal, activating **Start shell** replaces the focused button with a prompt. `K.paint` tries to restore the old handler, which is gone, and `restartTerm` sets no replacement focus. Move focus to the restarted terminal or its selected tab and extend the existing restart check to cover focus. `design/ux-pass-2026-11/_src/kit.js:424–429,644–666,674`; `design/ux-pass-2026-11/_src/smoke.mjs:410–418`.
+- **Change 9. D58’s host-loss paragraph promises Ended for a result that may be unresolved.** It first says a pane becomes ended only once the host reports its own unit gone. It then says that when the host reports a previously missing result, the pane shows as ended and offers **Start shell**. D58 also allows the host to report *cleanup unresolved*, which must not make the pane look ended. Qualify the second sentence so that only a result confirming stop or removal exposes **Start shell**. No change to reconciliation mechanics is needed in this review. `openspec/changes/document-kumiko-direction/design.md:674–678`; `openspec/roadmap.md:22`.
+- **Jump to latest drops keyboard focus.** [INFERENCE] `streamJump()` starts the scroll and immediately hides the button through `display:none`, without moving focus to the transcript or another visible control. The existing checks cover the scroll and follow state, not focus. Move focus to the transcript without interrupting the scroll, and check the keyboard path. `design/ux-pass-2026-11/_src/kit.js:380,388–389`; `design/ux-pass-2026-11/_src/kit.css:153–154`; `design/ux-pass-2026-11/_src/smoke.mjs:491–499`.
 
 ### Suggestions
 
-- Qualify “Start in the current checkout” in the parked proposal as work requested in an existing chat. The execution spec already distinguishes that default from **Start** on a Tasks item. No change to the Git chooser or the M3 folder decision. `openspec/changes/document-kumiko-direction/proposal.md:36`; `openspec/changes/document-kumiko-direction/specs/execution-workspaces/spec.md:9–19`.
+- Use native buttons for the Planning roadmap’s milestone cards. The sidebar already offers keyboard access to the same milestone details, but the cards themselves are click-only. `design/ux-pass-2026-11/_src/kit.js:608`; `design/ux-pass-2026-11/_src/final.html:314–319`.
 
 ## Verdict
 
-Align the M2 exit criterion with D58's explicit-outcome rule and preserve focus after Start shell. Leave host bookkeeping to change 9. The change 11 Git indicators and M3 folder Start decisions remain settled.
+Clarify which late host result permits **Start shell**, and preserve keyboard focus after **Jump to latest**. Leave host bookkeeping to change 9. The change 11 Git indicators and M3 folder Start decisions remain settled.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a
