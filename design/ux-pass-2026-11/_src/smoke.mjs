@@ -1007,8 +1007,10 @@ check("Direction A's project menus are named, show on keyboard focus, take focus
   const named = menus.length === vm.runInContext('PROJECTS.length', ctx) && menus.every(c => c.tag === 'button' && / menu$/.test(c.title));
   const open = () => { click('first project menu', c => c.code === menus[0].code); return added.find(n => n.id === 'menu' && !n.removed); };
   const m1 = open(); const focused = ctx.document.activeElement?.sel === 'button:not([disabled])'; key('Escape'); const esc = !!m1?.removed;
-  const m2 = open(); key('Tab'); flush();
-  return css && named && !!m1 && focused && esc && !!m2?.removed;
+  const m2 = open(), inside = ctx.document.activeElement; if (!m2 || !inside) return false; m2.contains = n => n === inside;
+  key('Tab'); flush(); const kept = !m2.removed;
+  const outside = { sel: 'outside' }; ctx.document.activeElement = outside; key('Tab'); flush();
+  return css && named && !!m1 && focused && esc && kept && !!m2.removed && ctx.document.activeElement === outside;
 });
 check("Direction A's status bar names a worktree's own folder", () => {
   boot('#co=kumiko-git', sibling('a-titlebar-switch.html'));
@@ -1061,9 +1063,10 @@ check("A checkout shows a pull request only for its own branch", () => {
 check('Tab out of the project menu closes it', () => {
   boot('#co=kumiko&view=tasks');
   click('kumiko menu', c => c.code === "event.stopPropagation();openMenu(event,'kumiko')");
-  const m = added.find(n => n.id === 'menu' && !n.removed); if (!m) return false;
-  key('Tab'); flush();
-  return !!m.removed && K.state.view === 'tasks';
+  const m = added.find(n => n.id === 'menu' && !n.removed), inside = ctx.document.activeElement; if (!m || !inside) return false; m.contains = n => n === inside;
+  key('Tab'); flush(); const kept = !m.removed;
+  const outside = { sel: 'outside' }; ctx.document.activeElement = outside; key('Tab'); flush();
+  return kept && !!m.removed && ctx.document.activeElement === outside && K.state.view === 'tasks';
 });
 check('The project menu closes when focus leaves it, and the next Escape closes Tasks', () => {
   boot('#co=kumiko&view=tasks');
@@ -1578,7 +1581,26 @@ check('A background wake keeps the left-pane filter text and focus', () => {
 check('The permission card advertises no keyboard shortcut', () => { boot('#co=kumiko'); return html().includes("K.perm('review','Allowed once')") && !/Allow once <kbd>|Deny <kbd>/.test(html()); });
 check("Direction B's OMP request offers Deny as well as Allow once", () => {
   boot('#mode=agents', sibling('b-left-rail.html')); vm.runInContext('K.go({agent:null})', ctx);
-  const cs = controls(); return cs.some(c => c.code === "K.perm('review','Allowed once')") && cs.some(c => c.code === "K.perm('review','Denied')");
+  const cs = controls(); return cs.some(c => c.code.startsWith("K.perm('review','Allowed once')")) && cs.some(c => c.code.startsWith("K.perm('review','Denied')"));
+});
+check("Direction B's Needs you inbox keeps focus on its heading after Allow or Deny", () => {
+  boot('#mode=agents', sibling('b-left-rail.html')); vm.runInContext('K.go({agent:null})', ctx);
+  click('Allow once', c => c.code.startsWith("K.perm('review','Allowed once')"));
+  return ctx.document.activeElement?.sel === '[data-fk=b-inbox-h]' && html().includes('data-fk="b-inbox-h" tabindex="-1"');
+});
+check("Direction B's plan rows close an open crew drawer", () => {
+  boot('#mode=planning', sibling('b-left-rail.html')); const rows = controls().filter(c => /^K\.go\(\{plan:'[^']+'/.test(c.code));
+  return rows.length > 0 && rows.every(c => c.code.includes('peek:null'));
+});
+check('A widened Planning Tasks view and its plan row count the same records', () => {
+  boot('#mode=planning&plan=blackgrid'); vm.runInContext("K.go({psec:'tasks'}); K.tasks({all:true})", ctx); const nums = c => (c.text.match(/(\d+)\s*$/) || [])[1];
+  const ql = controls().find(c => c.text.startsWith('Tasks') && c.text.includes('all projects')), row = controls().find(c => c.code === "K.go({plan:'blackgrid',psec:'tasks',peek:null})");
+  return !!ql && !!row && nums(ql) === nums(row);
+});
+check('Each Run card shows output from its own command', () => {
+  boot('#co=kumiko'); const card = a => vm.runInContext(`toolCard('Run', ${JSON.stringify(a)}, 'done', '')`, ctx);
+  const chat = card('mise exec -- flutter test test/chat'), git = card('mise exec -- flutter test test/git');
+  return chat.includes('All tests passed!') && !chat.includes('change_list_test') && git.includes('change_list_test') && !card('cargo test -p pipeline').includes('change_list_test');
 });
 check('A second Start of the same item previews the suffixed branch it creates', () => {
   boot('#co=kumiko-stream&view=tasks&tab=issues'); const go = () => { vm.runInContext("K.go({view:'tasks'}); K.tasks({tab:'issues'})", ctx);

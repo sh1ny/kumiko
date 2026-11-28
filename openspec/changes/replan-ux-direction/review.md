@@ -2,18 +2,18 @@
 
 ## Metadata
 
-- Round: 90
-- Prior round: Round 89, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `8e281b0`. Static review. The reported 234 smoke checks and browser checks were not rerun.
+- Round: 91
+- Prior round: Round 90, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `48ddfa2`. Static review. The reported 235 smoke checks and browser checks were not rerun.
 
 ## Findings
 
-**Round 89 follow-up**
+**Round 90 follow-up**
 
-- **Resolved. Sessions history is scoped to the original checkout or folder row.** The parked requirement excludes projectless chats from Sessions and places their history in Agents mode with M3. `openspec/changes/document-kumiko-direction/specs/agent-sessions/spec.md:72-81`; `openspec/roadmap.md:42,49`.
-- **Resolved. Direction B's agent and conversation rows close the drawer.** Both handlers clear `peek`. The smoke check covers selecting another agent with the drawer open. `design/ux-pass-2026-11/_src/b.html:111`; `design/ux-pass-2026-11/_src/smoke.mjs:461-466`.
-- **Resolved. D58's host-loss outcomes agree with the roadmap.** A pane stays *Unknown* without its own result. An explicit unresolved-cleanup result changes the pane's status without offering *Start shell*; a confirmed stop offers it. How the host retains and reports outcomes remains **deferred to change 9 by owner decision**. `openspec/changes/document-kumiko-direction/design.md:671,675-676`; `openspec/roadmap.md:22,40`.
-- **Resolved. The index distinguishes retained layouts from interaction fixes.** It no longer describes the first-pass directions as unchanged. `design/ux-pass-2026-11/_src/index.html:77,133`.
+- **Resolved. Draft destinations are explicit.** D39 and the parked requirement and scenario name the checkout or folder row for a coding chat, or the personal agent and conversation in Agents mode for a chat outside a project. The recipient and explicit Send remain required. `openspec/changes/document-kumiko-direction/design.md:464-466`; `openspec/changes/document-kumiko-direction/specs/agent-sessions/spec.md:106-114`.
+- **Resolved. Direction B's Needs you row closes the drawer.** The handler clears `peek` as well as `agent`, so the drawer no longer makes the inbox inert. The smoke check covers this path. `design/ux-pass-2026-11/_src/b.html:110-111,134,168`; `design/ux-pass-2026-11/_src/smoke.mjs:468-478`.
+- **Resolved. The artifact descriptions match the change.** The proposal names all eight amended specs, including `agent-sessions`. The failure table says a missing include marker makes the build name the template and exit before writing that page, as `build.mjs` does. `openspec/changes/replan-ux-direction/proposal.md:34-36`; `openspec/changes/replan-ux-direction/design.md:232`; `design/ux-pass-2026-11/_src/build.mjs:11-17`.
+- **D58 remains consistent with the roadmap; host bookkeeping is deferred to change 9 by owner decision.** An unanswered launch keeps the surface awake, and a shell without its own result stays *Unknown*. An explicit unresolved-cleanup result does not offer *Start shell*; a confirmed stop does. `openspec/changes/document-kumiko-direction/design.md:671,675-676`; `openspec/roadmap.md:22,40`.
 
 ### Critical (blocking)
 
@@ -21,16 +21,16 @@ None.
 
 ### Moderate
 
-- **The parked draft-attachment requirement still puts a projectless chat in Personal.** D39 and *Ask agent prepares a destination-bound draft* require the composer to identify a project/workspace or Personal context. D56 tells readers to substitute Scratch for projectless Personal work, but D57 excludes chats from Scratch. Name the checkout or folder row for a coding chat and the personal agent and conversation in Agents mode for a projectless chat. Keep the explicit recipient and Send requirements. `openspec/changes/document-kumiko-direction/design.md:464-465,654,665`; `openspec/changes/document-kumiko-direction/specs/agent-sessions/spec.md:106-111`.
-- **Direction B's Needs you row still opens the inbox behind the drawer.** [INFERENCE] In Agents mode, select a chat, open a crew drawer, then select **Needs you** in the left pane. The handler clears `agent` but leaves `peek` set, so the inbox renders inert and its answer buttons are unreachable until the drawer closes. Clear `peek` on that row too. `design/ux-pass-2026-11/_src/b.html:110-111,134-136,148-153,168`; `design/ux-pass-2026-11/_src/kit.js:652`.
+- **The legacy wording still mislabels notifications for projectless agent chats.** D17, D37 and the parked workbench spec identify notification sources by project or Personal context. D56 tells readers to substitute Scratch for projectless Personal work, but D57 puts projectless agent chats in Agents mode. Qualify D56's substitution and identify a projectless agent notification by its agent and conversation, not Scratch. `openspec/changes/document-kumiko-direction/design.md:210,443,654,665`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:51-56`.
+- **Direction B leaves a newly selected plan behind the crew drawer.** [INFERENCE] In Planning, open a crew drawer and select another plan in the left pane. The row changes `plan` without clearing `peek`, so the new plan's controls remain inert until the drawer closes. Clear `peek` on plan selection, as the final mockup does. `design/ux-pass-2026-11/_src/b.html:90,115,134,168`; `design/ux-pass-2026-11/_src/final.html:313-321`.
 
 ### Suggestions
 
-- **Update the change's own artifact descriptions.** The proposal's impact list omits the amended `agent-sessions` spec. The design's failure table still says a missing kit marker leaves a page without the kit, but `build.mjs` now reports the template and marker and exits before writing that page. `openspec/changes/replan-ux-direction/proposal.md:34-36`; `openspec/changes/replan-ux-direction/design.md:232`; `design/ux-pass-2026-11/_src/build.mjs:11-17`.
+- **Name the M5 inbox correctly in task 1.3.** Needs you arrives in M2 change 10. M5 adds Needs attention and notifications. `openspec/changes/replan-ux-direction/tasks.md:16`; `openspec/roadmap.md:41,55`.
 
 ## Verdict
 
-Correct the projectless draft destination and make Direction B's Needs you inbox usable on selection. Neither fix changes the scope of change 9, change 11's Git indicators, or M3 folder Start.
+Correct the notification context and make Direction B's plan selection usable with the drawer open. Neither correction changes the scope of change 9, change 11's Git indicators, or M3 folder Start.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a
