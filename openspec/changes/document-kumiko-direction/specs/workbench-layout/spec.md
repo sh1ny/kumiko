@@ -491,9 +491,14 @@ Each checkout (a project's main folder or one of its git worktrees) and each fol
 - **AND** the folder row shares the root's Git state and Changes, and no worktree row is added
 
 #### Scenario: A saved subfolder whose root was never opened
-- **WHEN** the saved workspaces before migration, or a folder picked with Open folder, include a folder inside a repository whose root was never opened
-- **THEN** that root comes in as the project's main checkout with an empty surface, and the folder becomes its folder row with its own tabs, panes and session targets
-- **AND** opening the root later selects that main checkout rather than adding a second one, and the folder row keeps its panes and session targets
+- **WHEN** the saved workspaces before migration, or a folder picked with Open folder, include a folder inside a repository's main folder that was never opened
+- **THEN** that main folder comes in as the project's main checkout with an empty surface, and the folder becomes its folder row with its own tabs, panes and session targets
+- **AND** opening the main folder later selects that main checkout rather than adding a second one, and the folder row keeps its panes and session targets
+
+#### Scenario: A saved subfolder of a linked worktree that was never opened
+- **WHEN** the saved workspaces before migration, or a folder picked with Open folder, include a folder inside a linked worktree whose repository was never opened
+- **THEN** the repository's main folder comes in as the project's main checkout and the worktree as its child row, both with empty surfaces, and the folder becomes a folder row under the worktree with its own tabs, panes and session targets
+- **AND** opening the worktree later selects that worktree row rather than promoting it or adding a second one, and the folder row keeps its panes and session targets
 
 #### Scenario: A tab mixing a root and its saved subfolder splits by surface
 - **WHEN** one saved tab before migration holds a pane bound to a repository root and a pane bound to a saved folder inside it that becomes a folder row

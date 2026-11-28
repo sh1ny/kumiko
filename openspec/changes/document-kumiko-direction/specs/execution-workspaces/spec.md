@@ -15,7 +15,7 @@ Work a user asks for in a coding chat bound to a checkout SHALL run in that chec
 
 #### Scenario: Begin work in a folder row
 - **WHEN** a user asks an agent in a coding chat bound to a folder row to undertake work without requesting a separate workspace
-- **THEN** the work runs in the folder row's saved folder, and Git operations use the containing checkout (D56).
+- **THEN** the work runs in the folder row's saved folder, and Kumiko's Changes panel and Git tools use the containing checkout (D56).
 
 #### Scenario: A personal-agent chat has no checkout default
 - **WHEN** a user asks a personal agent in its chat to undertake work in a project

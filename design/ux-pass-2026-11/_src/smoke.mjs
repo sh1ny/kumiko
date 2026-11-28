@@ -896,6 +896,16 @@ check("Each project row's menu button has a name and shows on keyboard focus", (
   const css = page.includes('.prow .more:focus-visible') && page.includes('.prow:focus-within .more');
   return css && menus.length === vm.runInContext('PROJECTS.length', ctx) && menus.every(c => c.tag === 'button' && / menu$/.test(c.title));
 });
+check("Direction A's project menus are named, show on keyboard focus, take focus when opened, and close on Escape or Tab", () => {
+  boot('#co=kumiko', sibling('a-titlebar-switch.html'));
+  const src = readFileSync(join(dirname(pagePath), 'a-titlebar-switch.html'), 'utf8'), css = src.includes('.prow .more:focus-visible') && src.includes('.prow:focus-within .more');
+  const menus = controls().filter(c => /^event\.stopPropagation\(\);openMenu\(event,'[^']+'\)$/.test(c.code));
+  const named = menus.length === vm.runInContext('PROJECTS.length', ctx) && menus.every(c => c.tag === 'button' && / menu$/.test(c.title));
+  const open = () => { click('first project menu', c => c.code === menus[0].code); return added.find(n => n.id === 'menu' && !n.removed); };
+  const m1 = open(); const focused = ctx.document.activeElement?.sel === 'button:not([disabled])'; key('Escape'); const esc = !!m1?.removed;
+  const m2 = open(); key('Tab'); flush();
+  return css && named && !!m1 && focused && esc && !!m2?.removed;
+});
 check("Direction A's status bar names a worktree's own folder", () => {
   boot('#co=kumiko-git', sibling('a-titlebar-switch.html'));
   const i = html().indexOf('<div class="statusbar">'), bar = i < 0 ? '' : html().slice(i);

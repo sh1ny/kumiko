@@ -39,7 +39,7 @@ button.prow{width:calc(100% - 12px);background:none;border:0;color:inherit;font:
 .prow.wt .nm{font-weight:400;font-family:var(--font-mono);font-size:11.5px}
 .prow.asleep{opacity:.55}
 .prow.asleep:hover{opacity:.85}
-.prow .more{opacity:0}.prow:hover .more{opacity:1}
+.prow .more{opacity:0}.prow:hover .more,.prow .more:focus-visible,.prow:focus-within .more{opacity:1}
 .mini{font:10.5px var(--font-mono);color:var(--text-muted)}
 .st-in{display:flex;gap:6px;align-items:center;margin-left:auto}
 .center{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative}
@@ -81,7 +81,7 @@ function projectList(S){
     if (!multi){
       h += `<div class="prow ${S.co===main&&S.view!=='tasks'?'on':''} ${CHECKOUTS[main].asleep?'asleep':''}">${ic('folder','s muted')}<button class="go" onclick="K.select('${main}')" title="${CHECKOUTS[main].asleep?'Asleep: click to wake':''}"><span class="nm">${p.name}</span>${statusInline(main)}</button><button class="ibtn more" style="width:20px;height:20px" title="${p.name} menu" aria-label="${p.name} menu" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button></div>`;
     } else {
-      h += `<div class="prow" style="cursor:default">${ic('folder','s muted')}<span class="nm">${p.name}</span><span class="st-in"><span class="mini">${p.checkouts.length} checkouts</span></span><button class="ibtn more" style="width:20px;height:20px" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button></div>`;
+      h += `<div class="prow" style="cursor:default">${ic('folder','s muted')}<span class="nm">${p.name}</span><span class="st-in"><span class="mini">${p.checkouts.length} checkouts</span></span><button class="ibtn more" style="width:20px;height:20px" title="${p.name} menu" aria-label="${p.name} menu" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button></div>`;
       for (const co of p.checkouts){
         const c = CHECKOUTS[co];
         h += `<button class="prow wt ${S.co===co&&S.view!=='tasks'?'on':''}" onclick="K.select('${co}')">${ic(c.wt?'branch':'git','s muted')}<span class="nm">${c.label}</span>${statusInline(co)}</button>`;
@@ -94,9 +94,14 @@ function openMenu(e, pid){
   closeMenu(); const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu';
   const r = e.currentTarget.getBoundingClientRect(); m.style.left = (r.right + 6) + 'px'; m.style.top = r.top + 'px';
   m.innerHTML = `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button><button onclick="closeMenu()">${ic('moon','s')} Put to sleep now</button><button onclick="closeMenu()">${ic('pin','s')} Keep awake</button><button onclick="closeMenu();K.go({mode:'planning',plan:'${pid}',psec:'overview'})">${ic('plan','s')} Open plan</button>`;
-  document.body.appendChild(m); setTimeout(() => document.addEventListener('click', closeMenu, {once:true}), 0);
+  menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
+  document.body.appendChild(m); m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
 }
-function closeMenu(){ document.getElementById('menu')?.remove(); }
+// As in Final: the menu takes focus when it opens, Tab or a click elsewhere closes it, and closing from inside or with Escape returns focus to the menu button.
+let menuOpener = null, menuKey = null, menuOpen = false;
+document.addEventListener('keydown', e => { if (e.key === 'Tab' && menuOpen) setTimeout(() => { const m = document.getElementById('menu'); if (m && !m.contains?.(document.activeElement)) closeMenu(); }, 0); });
+function closeMenu(back){ if (!menuOpen) return false; menuOpen = false; const m = document.getElementById('menu'); const inside = !!m?.contains?.(document.activeElement); m?.remove();
+  if (back || inside){ if (menuOpener?.isConnected) menuOpener.focus(); else refocus(menuKey); } return true; }
 
 function leftPane(S){
   let body = quickLinks(S);
