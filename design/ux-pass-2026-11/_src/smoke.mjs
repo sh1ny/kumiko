@@ -1501,5 +1501,19 @@ for (const f of ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.ht
   let listed = true; if (f[0] === 'c'){ vm.runInContext("K.go({mode:'projects', co:'blackgrid', inboxOpen:true})", ctx); listed = [1,2,3,4,5,6,7,8,9].every(i => html().includes('run step ' + i + ' in')) && !html().includes('run step 0 in'); }
   return Number.isFinite(start) && added === start + 10 && answered === start + 9 && listed;
 });
+check('Text fields show a focus ring on their container, since the fields drop their own outline', () => {
+  const css = readFileSync(new URL('./kit.css', import.meta.url), 'utf8');
+  return /\.composer-in:focus-within[^{]*\{[^}]*outline:2px solid/.test(css) && /\.search:focus-within[^{]*\{[^}]*outline:2px solid/.test(css);
+});
+check("Direction C's Hide panel hides the right panel and its Panel button brings it back", () => {
+  boot('#co=kumiko', sibling('c-pane-switch.html')); const shown = html().includes('class="pcard"');
+  click('Hide panel', c => c.code.includes('rpHidden:true')); const hidden = !html().includes('class="pcard"') && html().includes('norp');
+  click('Panel', c => c.code === 'K.go({rpHidden:false})');
+  return shown && hidden && html().includes('class="pcard"');
+});
+check("Direction C opens the personal-agent chat the link names", () => {
+  boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
+  return html().includes('<span class="muted">Weekly plan</span>') && html().includes('data-draft="agent:mori:1"');
+});
 
 process.exit(failed ? 1 : 0);

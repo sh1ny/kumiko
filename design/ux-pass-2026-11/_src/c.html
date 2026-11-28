@@ -128,15 +128,15 @@ function centre(S){
     return `<div class="center"><div class="agents-c"><div class="plan-h"><div><h1>Personal agents</h1><div class="sub">Pick an agent to open its chat on the right.</div></div><span class="grow"></span>${tabs}<button class="btn sm">${ic('plus','s')} New agent</button></div>${body}</div></div>`;
   }
   if (S.view === 'wake') return `<div class="center">${wakeView(S.co)}</div>`;
-  return `<div class="center">${tabStrip(S.co)}${surfaceBody(S.co)}</div>`;
+  return `<div class="center">${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden && CHECKOUTS[S.co].project ? `<button class="btn sm" style="position:absolute;right:8px;top:8px;z-index:3" onclick="K.go({rpHidden:false})">${ic('panel','s')} Panel</button>` : ''}</div>`;
 }
 function rightCol(S){
   if (S.mode === 'agents'){
     if (!S.agent) return '';
     const a = agent(S.agent);
-    return `<div class="right"><div class="rhead"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="muted">${a.chats[0].t}</span><span class="grow"></span><button class="ibtn" onclick="K.go({agent:null})">${ic('x','s')}</button></div>${agentChat(a)}</div>`;
+    return `<div class="right"><div class="rhead"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="muted">${esc((a.chats[S.achat] || a.chats[0]).t)}</span><span class="grow"></span><button class="ibtn" onclick="K.go({agent:null})">${ic('x','s')}</button></div>${agentChat(a, a.chats[S.achat] ? S.achat : 0)}</div>`;
   }
-  if (S.mode !== 'projects' || S.view === 'wake' || !CHECKOUTS[S.co].project) return '';
+  if (S.mode !== 'projects' || S.view === 'wake' || !CHECKOUTS[S.co].project || S.rpHidden) return '';
   return `<div class="right">${projectCard(S.co)}${rightPanel(S.co, S.rp)}</div>`;
 }
 K.noTasksView = true; K.render = S => {
