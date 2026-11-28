@@ -112,7 +112,7 @@ Kumiko SHALL stack task properties above content in a narrow pane rather than sq
 - **THEN** the central creation view offers its title, description, and applicable properties without empty cycle, milestone, estimate, or other disabled sections.
 
 ### Requirement: Contextual tools preserve their project and workspace scopes
-Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL default to the selected project, in Planning to the selected plan, and to all projects in Agents mode and from Scratch or a folder project in Projects mode; each mode SHALL keep its widened or default scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
+Changes and branch PRs SHALL follow the selected checkout (a folder row's containing checkout) and its repository and host; Files SHALL follow the selected row. Tasks SHALL default to the selected project, in Planning to the selected plan, and to all projects in Agents mode and from Scratch or a folder project in Projects mode; each mode SHALL keep its widened or default scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
 
 #### Scenario: Select another checkout
 - **WHEN** a user selects a different checkout and opens Changes, Files or branch PRs
@@ -456,7 +456,7 @@ Kumiko SHALL focus an already-open item rather than create another view of the s
 - **THEN** Kumiko focuses the existing session view without launching another agent or terminal process.
 
 ### Requirement: Selecting a checkout shows its own surface
-Each checkout (a project's main folder, one of its git worktrees, or a folder row for a saved folder inside a checkout) SHALL have its own surface: tab strip, active tab, split trees and right panel. A folder row is never a second worktree row (D56). Selecting a checkout SHALL show its surface as the user left it. Selection MUST NOT stop processes, silently retarget existing terminals or chats, or launch duplicate work. Source: D57.
+Each checkout (a project's main folder or one of its git worktrees) and each folder row (a saved folder inside a checkout) SHALL have its own surface: tab strip, active tab, split trees and right panel. A folder row is never a second worktree row (D56). Selecting a checkout SHALL show its surface as the user left it. Selection MUST NOT stop processes, silently retarget existing terminals or chats, or launch duplicate work. Source: D57.
 
 #### Scenario: Return to a checkout's work
 - **WHEN** a user selects a checkout previously used with multiple tabs and splits, after working in another project
@@ -477,7 +477,7 @@ Each checkout (a project's main folder, one of its git worktrees, or a folder ro
 - **THEN** the original sessions keep their checkouts and processes, they are not shown in the other checkout's tab strip, and selecting the other checkout does not duplicate them.
 
 ### Requirement: The right panel follows the selected checkout
-The right panel (Changes, Files, Sessions) SHALL show the selected checkout, which is the checkout whose surface is in view. A worktree's panel MUST NOT show its parent's main checkout. When a folder row is selected, Changes SHALL show the containing checkout's Git state, Files SHALL show the row's saved folder, and Sessions SHALL show the folder row's own session bindings. Source: D5 as amended by D57, D56.
+The right panel (Changes, Files, Sessions) SHALL show the selected row, the checkout or folder row whose surface is in view. A worktree's panel MUST NOT show its parent's main checkout. When a folder row is selected, Changes SHALL show the containing checkout's Git state, Files SHALL show the row's saved folder, and Sessions SHALL show the folder row's own session bindings. Source: D5 as amended by D57, D56.
 
 #### Scenario: Select a worktree
 - **WHEN** a user selects a git worktree row under a project

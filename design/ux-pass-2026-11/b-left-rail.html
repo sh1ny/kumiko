@@ -293,6 +293,7 @@ h2.h{font-family:var(--font-display);font-size:17px;margin:var(--space-6) 0 var(
 .lhead{display:flex;align-items:center;gap:6px;height:40px;padding:0 8px 0 14px;font-family:var(--font-display);font-weight:700;font-size:15px;border-bottom:1px solid var(--border-subtle)}
 .left-scroll{flex:1;overflow-y:auto;padding:6px 0 12px}
 .prow{display:flex;align-items:center;gap:8px;margin:0 6px;padding:5px 8px;border-radius:var(--radius-sm);cursor:pointer;position:relative}
+button.prow{width:calc(100% - 12px);background:none;border:0;color:inherit;font:inherit;text-align:left}
 .prow:hover{background:var(--hover)}
 .prow.on{background:var(--surface-selected)}
 .prow .nm{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1099,7 +1100,7 @@ function leftPane(S){
   if (S.mode === 'agents'){
     const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
     let h = `<div class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null})">${ic('bell','s muted')}<span class="nm">Needs you</span><span class="r"><span class="badge">${nNeed}</span></span></div><div class="sect">Personal agents</div>`;
-    h += AGENTS.map(a => `<button class="prow ${S.agent===a.id?'on':''}" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left" onclick="K.go({agent:'${a.id}', achat:0})"><span class="mark sm">${a.ch}</span><div style="min-width:0"><div class="nm">${a.name} <span class="muted" style="font-weight:400">· ${a.role}</span></div><div class="mini" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.working)}</div></div></button>` + (S.agent===a.id ? a.chats.map((c, i) => `<button class="prow wt ${(S.achat||0)===i?'on':''}" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left" onclick="K.go({achat:${i}})">${ic('chat','s muted')}<span class="nm" style="font-family:var(--font-body)">${esc(c.t)}</span><span class="r mini">${c.when}</span></button>`).join('') : '')).join('');
+    h += AGENTS.map(a => `<button class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}', achat:0})"><span class="mark sm">${a.ch}</span><div style="min-width:0"><div class="nm">${a.name} <span class="muted" style="font-weight:400">· ${a.role}</span></div><div class="mini" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.working)}</div></div></button>` + (S.agent===a.id ? a.chats.map((c, i) => `<button class="prow wt ${(S.achat||0)===i?'on':''}" onclick="K.go({agent:'${a.id}', achat:${i}})">${ic('chat','s muted')}<span class="nm" style="font-family:var(--font-body)">${esc(c.t)}</span><span class="r mini">${c.when}</span></button>`).join('') : '')).join('');
     return `<div class="left"><div class="lhead">Agents</div><div class="left-scroll">${h}</div></div>`;
   }
   const own = ['kumiko','blackgrid','correlia','kaname','mythspine'];
@@ -1127,7 +1128,7 @@ function peek(S){
   if (!S.peek) return '';
   const a = agent(S.peek);
   return `<div class="scrim" style="left:calc(60px + var(--pane-left))" onclick="K.go({peek:null})"></div><div class="drawer" style="left:calc(60px + var(--pane-left))">
-    <div class="peek-h"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${esc(a.working)}</div></div><span class="grow"></span><button class="btn sm" onclick="K.go({mode:'agents',agent:'${a.id}',achat:0,peek:null})">Open in Agents ${ic('ext','s')}</button><button class="ibtn" title="Close ${a.name}'s chat" aria-label="Close ${a.name}'s chat" onclick="K.go({peek:null});refocus({fk:'mark-${a.id}'})">${ic('x')}</button></div>
+    <div class="peek-h"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${esc(a.working)}</div></div><span class="grow"></span><button class="btn sm" onclick="K.go({mode:'agents',agent:'${a.id}',achat:0,peek:null});focusCode(&quot;K.go({achat:0})&quot;)">Open in Agents ${ic('ext','s')}</button><button class="ibtn" title="Close ${a.name}'s chat" aria-label="Close ${a.name}'s chat" onclick="K.go({peek:null});refocus({fk:'mark-${a.id}'})">${ic('x')}</button></div>
     ${agentChat(a, 0, 'peek')}</div>`;
 }
 function centre(S){
