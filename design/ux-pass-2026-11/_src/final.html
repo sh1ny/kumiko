@@ -328,7 +328,7 @@ function projectHead(co){
   const runN = working(co);
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip" title="Commits to push">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
-    ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
+    ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:s.checks&&s.checks!=='none'?`<span class="sep"></span>${checksChip(s.checks)}`:''}
     <span class="sep"></span>${runN?`<span class="row"><span class="dot run"></span>${runN} agent${runN>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}
     <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt.">${ic('moon','s')} ${sleepText(co)}</span><button class="ibtn" title="${pinned(co)?'Let the project sleep':'Keep the project awake'}" style="${pinned(co)?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }
@@ -340,7 +340,7 @@ function peek(S){
   if (!S.peek || S.mode === 'agents') return '';
   const a = agent(S.peek);
   return `<div class="scrim" style="left:var(--pane-left)" onclick="K.go({peek:null})"></div><div class="drawer">
-    <div class="peek-h"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${esc(a.working)}</div></div><span class="grow"></span><button class="btn sm" onclick="K.go({mode:'agents',agent:'${a.id}',peek:null})">Open in Agents ${ic('ext','s')}</button><button class="ibtn" onclick="K.go({peek:null})">${ic('x')}</button></div>
+    <div class="peek-h"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${esc(a.working)}</div></div><span class="grow"></span><button class="btn sm" onclick="K.go({mode:'agents',agent:'${a.id}',peek:null})">Open in Agents ${ic('ext','s')}</button><button class="ibtn" title="Close ${a.name}'s chat" aria-label="Close ${a.name}'s chat" onclick="K.go({peek:null});focusCode(&quot;event.stopPropagation();K.go({peek:'${a.id}'})&quot;)">${ic('x')}</button></div>
     ${agentChat(a)}</div>`;
 }
 function needsYou(S){

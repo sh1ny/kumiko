@@ -520,7 +520,7 @@ function rightPanel(co, tab, opts={}){
   else if (tab === 'changes'){
     const list = CHANGES[co] || []; const sel = Math.min(1, list.length - 1);
     body = `<div class="card"><div class="row">${ic('branch','s')}<span class="mono" style="color:var(--text-primary)">${esc(c.branch)}</span><span class="grow"></span>${c.st.ahead?`<span class="chip">↑${c.st.ahead}</span>`:''}</div>
-      <div class="row" style="margin-top:6px;font-size:12px">${c.st.pr ? `${ic('pr','s')}<span>#${c.st.pr}</span>${checksChip(c.st.checks)}` : `<span class="muted">No pull request</span><span class="grow"></span><button class="btn sm">Open PR</button>`}</div></div>
+      <div class="row" style="margin-top:6px;font-size:12px">${c.st.pr ? `${ic('pr','s')}<span>#${c.st.pr}</span>${checksChip(c.st.checks)}` : `${c.st.checks && c.st.checks !== 'none' ? checksChip(c.st.checks) : ''}<span class="muted">No pull request</span><span class="grow"></span><button class="btn sm">Open PR</button>`}</div></div>
       <div class="sect" style="padding-left:2px">Changes <span class="badge dim">${list.length}</span></div>
       ${list.length ? `<div class="flist">${list.map((f,i) => `<div class="frow ${i===sel?'on':''}"><span class="fst ${f[0]==='A'?'ok':'warn'}">${f[0]}</span><span class="fn">${esc(f[1].split('/').pop())}</span><span class="muted mono" style="font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="grow">${esc(f[1].split('/').slice(-3,-1).join('/'))}</span><span class="grow"></span><span class="ok mono" style="font-size:10.5px">+${f[2]}</span><span class="err mono" style="font-size:10.5px">−${f[3]}</span></div>`).join('')}</div>
       ${diffFor(co, list[sel])}
@@ -649,7 +649,7 @@ const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
   render:null,
-  go(p){ Object.assign(this.state, p); this.paint(); },
+  go(p){ const co = p.co ?? this.state.co, gate = p.view === 'surface' && (p.mode ?? this.state.mode) === 'projects' && CHECKOUTS[co]?.asleep, was = this.state.view; if (gate) p = {...p, view:'wake'}; Object.assign(this.state, p); this.paint(); if (gate && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(co); },
   paint(){
     const fields = () => document.querySelectorAll('[data-draft]');
     fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
@@ -684,7 +684,7 @@ const K = {
     if (c.asleep){ this.state.wakeStep = 0; this.go({co, view:'wake', mode:'projects'}); this.wakeRun(co); return; }
     this.go({co, view:'surface', mode:'projects'});
   },
-  modeTo(m){ const asleep = m === 'projects' && CHECKOUTS[this.state.co]?.asleep, was = this.state.view; this.go({mode:m, view: asleep ? 'wake' : 'surface'}); if (asleep && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(this.state.co); },  wakeRun(co){ const t = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
+  modeTo(m){ const asleep = m === 'projects' && CHECKOUTS[this.state.co]?.asleep, was = this.state.view; this.go({mode:m, view: asleep ? 'wake' : 'surface'}); if (asleep && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(this.state.co); },  wakeRun(co){ clearInterval(this.wakeT); const t = this.wakeT = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); },
   keepAwake(co){ CHECKOUTS[co].pinned = true; this.note('<b>Kept awake.</b> Mythspine will not sleep again until you unpin it.'); },
   openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`); },

@@ -932,5 +932,26 @@ check("An agent mark keeps keyboard focus when it opens and closes the drawer", 
   vm.runInContext('K.go({peek:null})', ctx); const shut = ctx.document.activeElement;
   return opened && K.state.peek === null && shut?.getAttribute?.('onclick') === "event.stopPropagation();K.go({peek:'mori'})";
 });
+check('A branch with a failing check and no pull request shows the check in the header and the Changes panel', () => {
+  boot('#co=mythspine&rp=changes'); vm.runInContext("K.finishWake('mythspine')", ctx);
+  const head = html().slice(0, html().indexOf('class="tabstrip"'));
+  return K.state.view !== 'wake' && panel().includes('No pull request') && panel().includes('1 failing') && head.includes('1 failing');
+});
+check('Tasks during a wake returns to the wake in directions A and B', () => {
+  boot('#co=mythspine', sibling('a-titlebar-switch.html'));
+  click('Tasks', c => c.code.includes("view:'tasks'")); const tasks = K.state.view === 'tasks';
+  click('Close Tasks', c => c.code === "K.go({view:'surface'})");
+  const a = tasks && K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm('));
+  boot('#co=mythspine', sibling('b-left-rail.html')); vm.runInContext("K.go({view:'surface', mode:'projects'})", ctx);
+  const b = K.state.view === 'wake' && CHECKOUTS.mythspine.asleep;
+  tick(8); return a && b;
+});
+check("The drawer's close button is named and gives focus back to the agent's mark", () => {
+  boot('#co=kumiko&peek=mori');
+  const all = ctx.document.querySelectorAll('[onclick]'), x = all.find(n => n.getAttribute('onclick').startsWith('K.go({peek:null});focusCode(')) || all.filter(n => n.getAttribute('onclick') === 'K.go({peek:null})').pop(); if (!x) throw new Error('no close button');
+  const named = /aria-label="Close Mori's chat"/.test(html());
+  x.focus(); vm.runInContext(x.getAttribute('onclick'), ctx);
+  return named && K.state.peek === null && ctx.document.activeElement?.getAttribute?.('onclick') === "event.stopPropagation();K.go({peek:'mori'})";
+});
 
 process.exit(failed ? 1 : 0);
