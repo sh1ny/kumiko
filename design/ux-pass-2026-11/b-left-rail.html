@@ -389,10 +389,10 @@ const CHECKOUTS = {
   'kumiko':        {project:'kumiko', label:'main', branch:'main', wt:false, st:{run:0,need:1,dirty:0,ahead:0,checks:'ok'}, last:'4m'},
   'kumiko-git':    {project:'kumiko', label:'workspace-git-panel', branch:'feat/workspace-git-panel', wt:true, st:{run:1,need:0,dirty:5,ahead:4,checks:'run',pr:53}, last:'now'},
   'kumiko-stream': {project:'kumiko', label:'stream-batching', branch:'fix/stream-batching', wt:true, st:{run:1,need:0,dirty:7,ahead:2,checks:'none'}, last:'now'},
-  'blackgrid':     {project:'blackgrid', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok',pr:148}, last:'38m'},
+  'blackgrid':     {project:'blackgrid', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok'}, last:'38m'},
   'correlia':      {project:'correlia', label:'main', branch:'feat/dead-letter-replay', wt:false, st:{run:1,need:0,dirty:3,ahead:1,checks:'ok',pr:88}, last:'2m'},
   'kaname':        {project:'kaname', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:0,ahead:0,checks:'ok'}, last:'1d', idle:true},
-  'mythspine':     {project:'mythspine', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:1,ahead:0,checks:'err',pr:120}, last:'3h', asleep:'3 h'},
+  'mythspine':     {project:'mythspine', label:'main', branch:'main', wt:false, st:{run:0,need:0,dirty:1,ahead:0,checks:'err'}, last:'3h', asleep:'3 h'},
   'personal':      {project:null, label:'Personal', branch:null, wt:false, st:{run:0,need:0,dirty:0,ahead:0}, last:'1h'},
 };
 const projOf = co => PROJECTS.find(p => p.id === CHECKOUTS[co].project);
@@ -893,7 +893,7 @@ function tasksView(o){
 }
 // The query is a draft keyed by mode and by its default, so a repaint keeps typed text and a filter change resets it.
 const queryInput = q => `<input data-draft="tasksq:${K.state.mode}:${esc(q)}" value="${esc(q)}">`;
-const itemRef = r => (PRS.includes(r) ? 'pr:' : 'issue:') + r.n; function actBtn(r){
+const itemRef = r => r.p + ':' + (PRS.includes(r) ? 'pr:' : 'issue:') + r.n; function actBtn(r){
   const live = r.act === 'Resume' && r.co && SURF[r.co]?.tabs.some(t => t.id === r.tab);
   const closed = r.act === 'Resume' && !live ? ' title="Its chat was closed. Start opens a new one."' : '';
   return live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm"${closed} onclick="K.startTask('${r.p}','${esc(r.t).replace(/'/g,'')}','${itemRef(r)}')">Start ${ic('chev','s')}</button>`;

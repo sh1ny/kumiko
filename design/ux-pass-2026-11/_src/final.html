@@ -182,7 +182,7 @@ K.keepAwake = function(co){
 // Start asks each time whether to make a new worktree.
 K.startTask = function(p, title, ref){
   closeDlg();
-  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '');
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '') || (ref ? ref.split(':').slice(1).join('-') : 'task');
   dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener); dlgItem = ref || null;
   const d = document.createElement('div'); d.className = 'dlg-wrap'; d.id = 'dlg'; d.onclick = e => { if (e.target === d) closeDlg(); };
   d.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h3 id="dlg-t">Start: ${esc(title)}</h3><div class="muted">Kumiko opens an agent chat for this item in ${esc(p)}. Where should it work?</div>
@@ -285,11 +285,13 @@ function openMenu(e, pid){
   const r = e.currentTarget.getBoundingClientRect(); m.style.left = (r.right + 6) + 'px'; m.style.top = r.top + 'px';
   const pr = PROJECTS.find(x => x.id === pid), co = pr.checkouts[0], git = CHECKOUTS[co].git !== false;
   m.innerHTML = `${git ? `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button>` : ''}<button onclick="closeMenu()">${ic('moon','s')} Put to sleep now</button><button onclick="closeMenu();K.keepAwake('${co}')">${ic('pin','s')} ${pinned(co)?'Let the project sleep':'Keep the project awake'}</button>${PLANS[pr.plan] ? `<button onclick="closeMenu();K.go({mode:'planning',plan:'${pr.plan}',psec:'overview'});focusCode(&quot;K.go({plan:'${pr.plan}',psec:'overview'})&quot;)">${ic('plan','s')} Open plan</button>` : ''}`;
-  menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true;
+  menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
   document.body.appendChild(m); m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
 }
 // Closing the menu from the keyboard, or from one of its items, returns focus to the menu button, or to the one that replaced it.
 let menuOpener = null, menuKey = null, menuOpen = false;
+// Tab or Shift+Tab out of the menu closes it and leaves focus where it went.
+document.addEventListener('keydown', e => { if (e.key === 'Tab' && menuOpen) setTimeout(() => { const m = document.getElementById('menu'); if (m && !m.contains?.(document.activeElement)) closeMenu(); }, 0); });
 function closeMenu(back){ if (!menuOpen) return false; menuOpen = false; const m = document.getElementById('menu'); const inside = !!m?.contains?.(document.activeElement); m?.remove();
   if (back || inside){ if (menuOpener?.isConnected) menuOpener.focus(); else refocus(menuKey); } return true; }
 
@@ -385,7 +387,7 @@ function rightCol(S){
   if (S.mode === 'planning' || S.view === 'tasks') return '';
   if (S.co === 'scratch') return `<div class="right">${scratchPanel(S)}</div>`;
   const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" data-fk="rstrip-${id}" title="${t}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
-  return `<div class="right">${S.rpHidden ? '' : rightPanel(S.co, S.rp)}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
+  return `<div class="right">${S.rpHidden ? '' : S.view === 'wake' ? rightPanel(S.co, S.rp).replace(/^<div /, '<div inert ') : rightPanel(S.co, S.rp)}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
 }
 K.render = S => {
   S.tasks = TASKS_BY[S.mode];

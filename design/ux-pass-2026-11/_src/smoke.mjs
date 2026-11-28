@@ -819,7 +819,7 @@ check("Direction A's status bar names a worktree's own folder", () => {
 check('Start on one of two items with the same title gives Resume to that item only', () => {
   boot('#co=kumiko&view=tasks&tab=issues');
   vm.runInContext("ISSUES.push({n:999, p:'kumiko', t:'Right panel follows the selected project', lab:['M2'], who:'-', state:'Todo', up:'now', act:'Start'}); K.paint()", ctx);
-  click('Start on #999', c => c.text.startsWith('Start') && c.code.endsWith(",'issue:999')"));
+  click('Start on #999', c => c.text.startsWith('Start') && c.code.endsWith(",'kumiko:issue:999')"));
   click('Main checkout', c => c.code.startsWith("startIn('kumiko'") && c.code.endsWith("'')"));
   const r = n => vm.runInContext(`ISSUES.find(i => i.n === ${n})`, ctx);
   return r(999).act === 'Resume' && r(999).co === 'kumiko' && r(55).act === 'Start' && !r(55).co;
@@ -834,6 +834,47 @@ check('Escape closes the project menu before Tasks', () => {
   const open = added.some(n => n.id === 'menu' && !n.removed); key('Escape');
   const shut = !added.some(n => n.id === 'menu' && !n.removed) && K.state.view === 'tasks'; key('Escape');
   return open && shut && K.state.view === 'surface';
+});
+
+check('Start from All projects gives Resume to the item in its own repository when numbers collide', () => {
+  boot('#co=kumiko&view=tasks&tab=issues&all=1');
+  vm.runInContext("ISSUES.push({n:55, p:'blackgrid', t:'Blackgrid issue fifty-five', lab:['M1'], who:'-', state:'Todo', up:'now', act:'Start'}); K.paint()", ctx);
+  click('Start on blackgrid #55', c => c.text.startsWith('Start') && c.code.endsWith(",'blackgrid:issue:55')"));
+  click('Main checkout', c => c.code.startsWith("startIn('blackgrid'") && c.code.endsWith("'')"));
+  const r = p => vm.runInContext(`ISSUES.find(i => i.n === 55 && i.p === '${p}')`, ctx);
+  return r('blackgrid').act === 'Resume' && r('blackgrid').co === 'blackgrid' && r('kumiko').act === 'Start' && !r('kumiko').co;
+});
+check('New worktree for a title with no ASCII letters or digits still creates a worktree', () => {
+  boot('#co=kumiko'); vm.runInContext("K.startTask('kumiko', '\u30bf\u30b9\u30af', 'kumiko:issue:55')", ctx);
+  const wt = controls().find(c => c.text.startsWith('New worktree') && c.code.startsWith("startIn('kumiko'"));
+  if (!wt || wt.code.endsWith("'')")) return false;
+  vm.runInContext(wt.code, ctx);
+  return K.state.co === 'kumiko-issue-55' && CHECKOUTS['kumiko-issue-55']?.wt === true && CHECKOUTS['kumiko-issue-55'].branch === 'feat/issue-55';
+});
+check("A checkout shows a pull request only for its own branch", () => {
+  boot('#co=kumiko');
+  return vm.runInContext("Object.values(CHECKOUTS).filter(c => c.st.pr).every(c => PRS.some(r => r.n === c.st.pr && r.p === c.project && r.br === c.branch))", ctx)
+    && vm.runInContext("Object.values(CHECKOUTS).filter(c => c.st.pr).length", ctx) >= 2;
+});
+check('Tab out of the project menu closes it', () => {
+  boot('#co=kumiko&view=tasks');
+  click('kumiko menu', c => c.code === "event.stopPropagation();openMenu(event,'kumiko')");
+  const m = added.find(n => n.id === 'menu' && !n.removed); if (!m) return false;
+  key('Tab'); flush();
+  return !!m.removed && K.state.view === 'tasks';
+});
+check('The project menu closes when focus leaves it, and the next Escape closes Tasks', () => {
+  boot('#co=kumiko&view=tasks');
+  click('kumiko menu', c => c.code === "event.stopPropagation();openMenu(event,'kumiko')");
+  const m = added.find(n => n.id === 'menu' && !n.removed); if (!m) return false;
+  m.dispatchEvent({ type: 'focusout', relatedTarget: null });
+  const shut = !!m.removed && K.state.view === 'tasks'; key('Escape');
+  return shut && K.state.view === 'surface';
+});
+check("A waking checkout's right panel is inert until the wake finishes", () => {
+  boot('#co=mythspine'); const waking = K.state.view === 'wake' && html().includes('<div inert class="rp">');
+  vm.runInContext("K.finishWake('mythspine')", ctx);
+  return waking && K.state.view !== 'wake' && html().includes('<div class="rp">') && !html().includes('<div inert class="rp">');
 });
 
 process.exit(failed ? 1 : 0);

@@ -8,7 +8,7 @@ Kumiko is a Flutter desktop environment for agentic software development on Wind
 
 ## Users
 
-- **Solo developer working with coding agents.** Opens Kumiko, works in a local checkout with a real agent and a real terminal immediately, with no account, server or plan. A terminal opens in Scratch, outside any project, before any folder is opened. Needs a reliable daily-driver workbench and close/reopen behaviour that tells the truth.
+- **Solo developer working with coding agents.** Opens Kumiko, works in a local checkout with a real agent and a real terminal immediately, with no account, server or plan. Scratch opens empty with **New terminal**, so the user can start a terminal there, outside any project, before opening any folder. Needs a reliable daily-driver workbench and close/reopen behaviour that tells the truth.
 - **Small team or company self-hosting coordination.** Shares plans, tasks, milestones, documents and human chat through an optional self-hosted team server with company sign-in. Needs private development (transcripts, terminals, working copies) to stay on each member's PC.
 
 ## Boundaries
