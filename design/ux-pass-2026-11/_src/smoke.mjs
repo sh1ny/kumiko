@@ -1349,7 +1349,7 @@ check('Opening a milestone focuses its detail, and Roadmap returns focus to that
   click('M1 card', c => c.code.startsWith("K.go({psec:'milestone',pms:'M1'})"));
   const opened = K.state.psec === 'milestone' && ctx.document.activeElement?.dataset?.fk === 'ms-detail';
   click('Roadmap', c => c.text.trim() === 'Roadmap' && c.code.startsWith("K.go({psec:'roadmap'})"));
-  return opened && K.state.psec === 'roadmap' && ctx.document.activeElement?.getAttribute?.('onclick')?.startsWith("K.go({psec:'milestone',pms:'M1'})");
+  return opened && K.state.psec === 'roadmap' && ctx.document.activeElement?.getAttribute?.('onclick')?.startsWith("K.go({psec:'milestone',pms:'M1'})") && ctx.document.revealed === ctx.document.activeElement;
 });
 check('Answering a permission card in the chat moves focus to its answered line', () => {
   boot('#co=kumiko');
@@ -1595,9 +1595,13 @@ check("Final's Needs you heading keeps focus when a checkout finishes waking in 
 });
 check("Final's crew cards are buttons that open the agent's chat", () => {
   boot('#co=kumiko'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
-  const card = html().includes(`<button class="acard" style="display:block;width:100%;text-align:left;font:inherit;color:inherit" onclick="K.go({agent:'mori',view:'surface'})">`) && !html().includes('<div class="acard"');
-  click("Mori's crew card", c => c.code === "K.go({agent:'mori',view:'surface'})");
-  return card && K.state.agent === 'mori' && K.state.mode === 'agents';
+  const card = html().includes(`<button class="acard" style="display:block;width:100%;text-align:left;font:inherit;color:inherit" onclick="K.go({agent:'mori',view:'surface'});focusCode(&quot;K.go({achat:0})&quot;)">`) && !html().includes('<div class="acard"');
+  click("Mori's crew card", c => c.code === `K.go({agent:'mori',view:'surface'});focusCode("K.go({achat:0})")`);
+  const cardFocus = ctx.document.activeElement?.getAttribute?.('onclick') === 'K.go({achat:0})';
+  vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
+  const q = ctx.document.querySelectorAll('[onclick]').find(c => c.textContent.trim().startsWith('Open chat') && /^K\.go\(\{agent:'\w+'\}\)/.test(c.getAttribute('onclick')));
+  if (!q) throw new Error('no Open chat on a personal-agent question'); vm.runInContext(q.getAttribute('onclick'), ctx);
+  return card && cardFocus && K.state.mode === 'agents' && ctx.document.activeElement?.getAttribute?.('onclick') === 'K.go({achat:0})';
 });
 check("Direction C opens the personal-agent chat the link names", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
