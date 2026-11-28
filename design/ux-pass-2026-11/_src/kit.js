@@ -673,7 +673,7 @@ const K = {
     this.paint(); if (fromStrip) focusCode(s.active ? `K.tab('${co}','${s.active}')` : `K.newTab('${co}')`, true); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-scratch' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
-  withdrawReq(id){ if (!PERM[id]){ PERM[id] = 'Withdrawn by the runtime'; this.paint(); } }, perm(id, v){ if (PERM[id]) return; PERM[id] = v; const r = REQS.find(x => x.id === id); if (r){ const t = SURF[r.co].tabs.find(x => x.id === r.tab); if (t) t.status = 'Running'; } this.paint(); },
+  withdrawReq(id, status){ if (PERM[id]) return; PERM[id] = 'Withdrawn by the runtime'; const r = REQS.find(x => x.id === id), t = r && SURF[r.co]?.tabs.find(x => x.id === r.tab); if (t && status && !openReqs().some(x => x.co === r.co && x.tab === r.tab)) t.status = status; this.paint(); }, perm(id, v){ if (PERM[id]) return; PERM[id] = v; const r = REQS.find(x => x.id === id); if (r){ const t = SURF[r.co].tabs.find(x => x.id === r.tab); if (t) t.status = 'Running'; } this.paint(); },
   answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0];
     if (r[2]?.close){ const [p, num] = r[2].close, is = ISSUES.find(x => x.p === p && x.n === num); if (is){ is.closed = true; is.state = 'Done'; } }
     this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
@@ -703,11 +703,11 @@ const bool = v => v === 'true' ? true : v === 'false' ? false : undefined;
 const agentId = v => v === 'null' ? null : AGENTS.some(a => a.id === v) ? v : undefined;
 const FRAGMENT = {mode:oneOf(['projects','agents','planning']), view:oneOf(['surface','tasks']), rp:oneOf(['changes','files','sessions']), rpHidden:bool,
   agent:agentId, peek:agentId, agentTab:oneOf(['needs','perms']), plan:v => Object.hasOwn(PLANS, v) ? v : undefined,
-  psec:oneOf(['overview','roadmap','milestone','changes','cycle','issues','tasks']), pms:v => /^M[0-9]{1,2}$/.test(v) ? v : undefined};
+  psec:oneOf(['overview','roadmap','milestone','changes','cycle','issues','tasks']), pms:v => /^[A-Z][0-9]{1,2}$/.test(v) ? v : undefined};
 // Reads a fragment without changing anything; `any` is false when it holds no accepted field.
 K.parse = function(hash){
   const h = new URLSearchParams(hash.replace(/^#/, '')), state = {}, tasks = {};
-  for (const [k,v] of h){ const ok = Object.hasOwn(FRAGMENT, k) ? FRAGMENT[k] : (k.startsWith('collapse_') && PROJECTS.some(p => 'collapse_' + p.id === k) ? bool : null); const val = ok ? ok(v) : undefined; if (val !== undefined) state[k] = val; }
+  for (const [k,v] of h){ const ok = Object.hasOwn(FRAGMENT, k) ? FRAGMENT[k] : (k.startsWith('collapse_') && PROJECTS.some(p => 'collapse_' + p.id === k) ? bool : null); const val = ok ? ok(v) : undefined; if (val !== undefined) state[k] = val; } if (state.pms && !PLANS[state.plan ?? this.state.plan]?.ms.some(m => m.k === state.pms)) delete state.pms;
   const ag = AGENTS.find(a => a.id === ('agent' in state ? state.agent : this.state.agent)), n = Number(h.get('achat'));
   if (ag && h.has('achat') && Number.isInteger(n) && n >= 0 && n < ag.chats.length) state.achat = n;
   if (['prs','issues'].includes(h.get('tab'))) tasks.tab = h.get('tab');
