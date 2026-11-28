@@ -1090,5 +1090,19 @@ check("Start in a folder project comes with M3's local tasks: the plan's local t
   const resume = controls().some(c => c.code === `K.openChat('lattice-notes','${tab.id}')`);
   return m2 && local && direct && resume && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
 });
+check("Widening a plan's Tasks widens its local tasks too, and narrowing hides them again", () => {
+  boot('#mode=planning&plan=blackgrid&psec=tasks'); const narrow = !html().includes('Index the lattice notes');
+  click('Widen to all projects', c => c.code === 'K.tasks({all:true})'); const wide = html().includes('Index the lattice notes');
+  click('Narrow back', c => c.code === 'K.tasks({all:false})');
+  return narrow && wide && !html().includes('Index the lattice notes');
+});
+check("Scratch's Files column stacks its header above the list inside the panel wrapper", () => {
+  boot('#co=scratch'); const h = html(), i = h.indexOf('<div class="right">'), r = h.slice(i, h.indexOf('class="rstrip"', i));
+  return /^<div class="right"><div class="rp"><div class="rp-tabs">[\s\S]*<div class="rp-body"><div class="rp-plain">/.test(r);
+});
+check('The Start shortcut opens the Git Start dialog and ignores a folder project', () => {
+  boot('#start=lattice-notes'); const folder = !SURF['lattice-notes'].tabs.some(t => t.kind === 'chat') && !added.some(n => n.id === 'dlg' && !n.removed);
+  boot('#start=kumiko'); return folder && added.some(n => n.id === 'dlg' && !n.removed);
+});
 
 process.exit(failed ? 1 : 0);
