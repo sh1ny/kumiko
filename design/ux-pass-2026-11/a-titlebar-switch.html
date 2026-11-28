@@ -1023,7 +1023,7 @@ const agentId = v => v === 'null' ? null : AGENTS.some(a => a.id === v) ? v : un
 const FRAGMENT = {mode:oneOf(['projects','agents','planning']), view:oneOf(['surface','tasks']), rp:oneOf(['changes','files','sessions']), rpHidden:bool,
   agent:agentId, peek:agentId, agentTab:oneOf(['needs','perms']), plan:v => Object.hasOwn(PLANS, v) ? v : undefined,
   psec:oneOf(['overview','roadmap','milestone','changes','cycle','issues','tasks']), pms:v => /^[A-Z][0-9]{1,2}$/.test(v) ? v : undefined};
-// Reads a fragment without changing anything; `any` is false when it holds no accepted field.
+// Reads a fragment without changing anything; `any` is false when it holds no accepted field, `dest` when it names nothing that renders.
 K.parse = function(hash){
   const h = new URLSearchParams(hash.replace(/^#/, '')), state = {}, tasks = {};
   for (const [k,v] of h){ const ok = Object.hasOwn(FRAGMENT, k) ? FRAGMENT[k] : (k.startsWith('collapse_') && PROJECTS.some(p => 'collapse_' + p.id === k) ? bool : null); const val = ok ? ok(v) : undefined; if (val !== undefined) state[k] = val; } if (state.pms && !PLANS[state.plan ?? this.state.plan]?.ms.some(m => m.k === state.pms)) delete state.pms;
@@ -1034,7 +1034,7 @@ K.parse = function(hash){
   const co = h.has('co') && Object.hasOwn(CHECKOUTS, h.get('co')) ? h.get('co') : undefined;
   const start = PROJECTS.some(p => p.id === h.get('start') && CHECKOUTS[p.checkouts[0]]?.git !== false) ? h.get('start') : undefined;
   const scroll = h.get('scroll') === '1';
-  return {state, tasks, co, start, scroll, any: Object.keys(state).length > 0 || Object.keys(tasks).length > 0 || !!co || !!start || scroll, dest: Object.keys(state).some(k => k !== 'rpHidden' && k !== 'rp' && !k.startsWith('collapse_')) || !!co || !!start};
+  return {state, tasks, co, start, scroll, any: Object.keys(state).length > 0 || Object.keys(tasks).length > 0 || !!co || !!start || scroll, dest: !!co || !!start || (!!state.mode && state.mode !== 'projects') || state.view === 'tasks' || !!state.peek}; // Agents and Planning fields name a destination only with their mode
 };
 K.init = function(){
   const f = this.parse(location.hash);

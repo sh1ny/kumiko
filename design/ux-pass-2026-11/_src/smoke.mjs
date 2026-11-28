@@ -408,13 +408,18 @@ check('The Tasks query applies on Enter, and a repaint before then keeps the dra
 });
 check('A link that sets only options still opens Scratch on first launch', () => {
   const scratch = h => { boot(h); return K.state.first === true && K.state.co === 'scratch'; };
-  const opts = ['#rpHidden=true', '#all=1', '#tab=issues', '#scroll=1'].every(scratch);
+  const opts = ['#rpHidden=true', '#all=1', '#tab=issues', '#scroll=1', '#peek=null', '#agentTab=perms', '#agent=mori&achat=1', '#plan=blackgrid', '#psec=roadmap', '#mode=projects'].every(scratch);
+  boot('#mode=agents&agentTab=perms'); const perms = !K.state.first && K.state.mode === 'agents' && K.state.agentTab === 'perms' && html().includes('from collaborators only');
+  boot('#mode=planning&plan=blackgrid'); const plan = !K.state.first && K.state.mode === 'planning' && K.state.plan === 'blackgrid';
+  boot('#peek=mori'); const peek = !K.state.first && K.state.peek === 'mori';
   boot('#view=tasks&tab=issues&all=1'); const tasks = !K.state.first && K.state.view === 'tasks' && K.state.tasks.tab === 'issues' && K.state.tasks.all === true;
-  boot('#co=kumiko&rpHidden=true'); return opts && tasks && !K.state.first && K.state.co === 'kumiko';
+  boot('#co=kumiko&rpHidden=true'); return opts && perms && plan && peek && tasks && !K.state.first && K.state.co === 'kumiko';
 });
 check("The index's Jump to latest link opens the streaming chat scrolled away from the latest text", () => {
   const link = decode(readFileSync(join(dirname(pagePath), 'index.html'), 'utf8').match(/href="final\.html(#[^"]*)">Jump to latest/)?.[1] || ''); if (!link) throw new Error('no Jump to latest link');
-  boot(link); return !K.state.first && K.state.co === 'kumiko-stream' && /Jump to latest/.test(html());
+  boot(link); const sc = () => ctx.document.getElementById('stream-scroll'), opened = !K.state.first && K.state.co === 'kumiko-stream' && !!sc();
+  if (!opened) return false; sc().scrollTop = sc().scrollHeight; flush();
+  return sc().scrollTop === 0 && vm.runInContext('STREAM.pinned', ctx) === false;
 });
 check("Final's Panel button ends the project header line instead of covering the tab strip", () => {
   boot('#co=kumiko&rpHidden=true'); const h = html(), head = h.indexOf('<div class="phead"'), strip = h.indexOf('<div class="tabstrip"'), btn = h.indexOf('class="btn sm showrp"');
