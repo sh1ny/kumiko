@@ -455,9 +455,14 @@ Each checkout (a project's main folder, one of its git worktrees, or a folder ro
 - **THEN** Kumiko shows that checkout's tabs, split arrangement, active tab and right panel tab as they were left.
 
 #### Scenario: A saved subfolder survives migration as a folder row
-- **WHEN** the saved workspaces before migration include a repository root and a folder inside it, each with its own tabs and session targets
+- **WHEN** the saved workspaces before migration include a repository root and a folder inside it whose repository check resolves to that root, each with its own tabs and session targets
 - **THEN** after migration the root is the project's main checkout and the folder is a folder row listed under it, named by its path relative to the root, each with its own tabs, panes and session targets
 - **AND** the folder row shares the root's Git state and Changes, and no worktree row is added
+
+#### Scenario: A saved nested repository stays its own project
+- **WHEN** the saved workspaces before migration include a repository root and a submodule or other nested repository inside it, each with its own tabs and session targets
+- **THEN** after migration the nested repository is a separate project with its own main checkout, Git state and Changes, each keeping its own tabs, panes and session targets
+- **AND** no folder row is added under the containing root, and neither project's rows show or act on the other's repository
 
 #### Scenario: Switch away from running work
 - **WHEN** a user selects another checkout while the current one has running terminals or chats

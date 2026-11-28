@@ -927,12 +927,12 @@ function tasksView(o){
       <div class="seg">${segF('tab','issues', o.local ? 'Issues and local tasks' : 'Issues')}${segF('tab','prs','Pull requests')}</div>
       ${narrow ? `<button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
       ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true})">Widen to all projects</button>`}` : `<span class="muted row" style="font-size:12px">${ic('folder','s')} All projects</span>`}
-      <span class="grow"></span><span class="muted" style="font-size:11.5px">${o.local ? 'GitHub synced 1 min ago · local tasks from plans' : 'GitHub · synced 1 min ago'}</span><button class="ibtn">${ic('refresh','s')}</button>
+      <span class="grow"></span>${gh && !gh.length ? '<span class="muted" style="font-size:11.5px">Local tasks from plans</span>' : `<span class="muted" style="font-size:11.5px">${o.local ? 'GitHub synced 1 min ago · local tasks from plans' : 'GitHub · synced 1 min ago'}</span><button class="ibtn" title="Refresh from GitHub">${ic('refresh','s')}</button>`}
     </div>
     <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>
       <button class="btn sm">${ic('filter','s')} Filters</button>${gh && !gh.length ? '<span class="muted" style="font-size:12px">No GitHub repository in scope</span>' : `<div class="search">${o.local ? '<span class="mini">GitHub</span>' : ''}${ic('search','s')}${queryInput(`is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${gh?gh.map(r=>' repo:'+r).join(''):''}`)}</div>`}</div>
     <div class="tbl-wrap"><table class="tbl"><thead>${head}</thead><tbody>${body || `<tr><td colspan="7" class="empty">Nothing here for ${esc(scopeName)}.</td></tr>`}</tbody></table></div>
-    <div class="muted" style="font-size:11.5px;padding:8px 2px 12px">${o.foot || 'Start opens a new worktree and an agent chat for the item. Resume returns to the chat that is already working on it.'}</div>
+    <div class="muted" style="font-size:11.5px;padding:8px 2px 12px">${(typeof o.foot === 'function' ? o.foot(scope) : o.foot) || 'Start opens a new worktree and an agent chat for the item. Resume returns to the chat that is already working on it.'}</div>
   </div>`;
 }
 // The query is a draft keyed by mode and by its default, so a repaint keeps typed text and a filter change resets it.
@@ -1004,7 +1004,7 @@ function planView(pid, sec, opts={}){
 function timeline(P){
   const weeks = ['Nov 3','Nov 10','Nov 17','Nov 24','Dec 1','Dec 8','Dec 15','Dec 22','Dec 29','Jan 5','Jan 12','Jan 19'];
   const bars = P.changes.slice(-7).map((c,i) => ({c, s:Math.min(i+2,9), w: c.st==='Archived'?2:c.st.startsWith('In')?3:2}));
-  return `<div class="card" style="padding:0;overflow:auto"><div style="display:grid;grid-template-columns:260px repeat(${weeks.length},minmax(60px,1fr));min-width:960px">
+  return `<div class="card tl-scroll" style="padding:0;overflow:auto"><div style="display:grid;grid-template-columns:260px repeat(${weeks.length},minmax(60px,1fr));min-width:960px">
     <div style="padding:8px 12px;border-bottom:1px solid var(--border-subtle)" class="muted">Change</div>${weeks.map((w,i) => `<div class="muted" style="padding:8px 6px;border-bottom:1px solid var(--border-subtle);border-left:1px solid var(--border-subtle);font-size:11px;${i===3?'color:var(--accent)':''}">${w}</div>`).join('')}
     ${bars.map(b => `<div class="mono" style="padding:7px 12px;font-size:11.5px;border-bottom:1px solid var(--border-subtle);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.c.n)}</div><div style="grid-column:span ${weeks.length};position:relative;border-bottom:1px solid var(--border-subtle)"><div style="position:absolute;top:6px;bottom:6px;left:${b.s/weeks.length*100}%;width:${b.w/weeks.length*100}%;border-radius:4px;background:${b.c.st==='Archived'?'var(--ok-soft)':b.c.st.startsWith('In')?'var(--accent-soft)':'var(--surface-selected)'};border:1px solid ${b.c.st.startsWith('In')?'var(--accent)':'var(--border-strong)'}"></div></div>`).join('')}
   </div></div>`;
@@ -1013,7 +1013,7 @@ function timeline(P){
 /* ---------- controller ---------- */
 const DRAFTS = {}; // composer and query text by field, kept across repaints
 let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
-const WAKE = {}, SCROLLERS = '.plan,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; // wake progress by checkout, for pages that wake several at once; scroll containers kept across a repaint of the same view
+const WAKE = {}, SCROLLERS = '.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; scrollKeys = (at, a) => a.map((n, i) => (/\b(left-scroll|rp-body|rp-plain)\b/.test(n.className) ? '' : at + '|') + n.className + ':' + a.slice(0, i).filter(m => m.className === n.className).length); // wake progress by checkout, for pages that wake several at once; scroll containers kept across a repaint of the same view
 // A control's identity across a repaint: its data-fk, otherwise its handler and text.
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
@@ -1026,7 +1026,7 @@ const K = {
   go(p){ const co = p.co ?? this.state.co, v = p.view ?? this.state.view, gate = (v === 'surface' || (v === 'tasks' && this.noTasksView)) && (p.mode ?? this.state.mode) === 'projects' && CHECKOUTS[co]?.asleep, was = this.state.view; if (gate) p = {...p, view:'wake'}; Object.assign(this.state, p); this.paint(); if (gate && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(co); },
   paint(){
     const fields = () => document.querySelectorAll('[data-draft]');
-    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; }); const S0 = this.state, vk = [S0.mode, S0.view, S0.psec, S0.plan, S0.co, S0.agent, S0.achat, S0.agentTab].join('|'), kept = vk === this.vk ? [...document.querySelectorAll(SCROLLERS)].map(n => [n.scrollTop, n.scrollLeft]) : []; this.vk = vk;
+    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; }); const S0 = this.state, vk = [S0.mode, S0.view, S0.psec, S0.plan, S0.co, S0.agent, S0.achat, S0.agentTab].join('|'), sl = [...document.querySelectorAll(SCROLLERS)], kept = new Map(vk === this.vk ? scrollKeys(this.at, sl).map((k, i) => [k, [sl[i].scrollTop, sl[i].scrollLeft]]) : []); this.vk = vk; this.at = SURF[S0.co]?.active;
     const focused = document.activeElement?.dataset?.draft;
     const a0 = document.activeElement;
     const caret = focused && a0.selectionStart != null ? [a0.selectionStart, a0.selectionEnd, a0.selectionDirection] : null;
@@ -1034,7 +1034,7 @@ const K = {
     const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned && !STREAM.jumping ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus(); if (caret) t.setSelectionRange(...caret); } });
-    streamMount(); [...document.querySelectorAll(SCROLLERS)].forEach((n, i) => { if (kept[i] && n.id !== 'stream-scroll') [n.scrollTop, n.scrollLeft] = kept[i]; });
+    streamMount(); const nl = [...document.querySelectorAll(SCROLLERS)]; scrollKeys(this.at, nl).forEach((k, i) => { if (kept.has(k) && nl[i].id !== 'stream-scroll') [nl[i].scrollTop, nl[i].scrollLeft] = kept.get(k); });
     const sc1 = (!STREAM.pinned || STREAM.jumping) && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; if (STREAM.jumping) sc1.scrollTo({top: sc1.scrollHeight, behavior:'smooth'}); }
     refocus(ae);
   },
@@ -1117,7 +1117,7 @@ PLANS.blackgrid.repos.push('blackgrid-site');
 PLANS.blackgrid.changes.push({n:'blackgrid-site: landing-page', ms:'M3', st:'Proposed', tasks:[0,5], agent:'-', pr:'-'});
 // A folder with no repository is a project with one checkout and no Git; its Tasks link opens all projects (D56).
 // Like every project it gets a plan by default (D64; owner decision, 28 Nov).
-PLANS['lattice-notes'] = {name:'Lattice notes', repos:['lattice-notes'], cycle:'No active cycle', ms:[{k:'M1',n:'Notes index',st:'now',pct:10,when:'Now'}], changes:[]}; const LOCAL_TASKS = [{n:'L1', p:'lattice-notes', t:'Index the lattice notes', local:true, plan:'lattice-notes'}]; const localRows = (scope, plan) => LOCAL_TASKS.filter(r => !scope || (plan ? r.plan === plan : scope.includes(r.p))).map(r => { const live = r.act === 'Resume' && SURF[r.co]?.tabs.some(t => t.id === r.tab); return `<tr><td class="num">${ic('check','s')} ${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span class="chip ghost">local task · M3</span></div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td><span class="chip">Todo</span></td><td class="muted">-</td><td class="muted">1 d</td><td>${live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm" onclick="K.startTask('${r.p}','${esc(r.t)}','${r.p}:local:${r.n}')">Start ${ic('chev','s')}</button>`}</td></tr>`; }).join('');
+PLANS['lattice-notes'] = {name:'Lattice notes', repos:['lattice-notes'], cycle:'No active cycle', ms:[{k:'M1',n:'Notes index',st:'now',pct:10,when:'Now'}], changes:[]}; const LOCAL_TASKS = [{n:'L1', p:'lattice-notes', t:'Index the lattice notes', local:true, plan:'lattice-notes'}]; const localRows = (scope, plan) => LOCAL_TASKS.filter(r => !scope || (plan ? r.plan === plan : scope.includes(r.p))).map(r => { const live = r.act === 'Resume' && SURF[r.co]?.tabs.some(t => t.id === r.tab); return `<tr><td class="num">${ic('check','s')} ${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span class="chip ghost">local task · M3</span></div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td><span class="chip">Todo</span></td><td class="muted">-</td><td class="muted">1 d</td><td>${live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm" onclick="K.startTask('${r.p}','${esc(r.t)}','local:${r.plan}:${r.n}')">Start ${ic('chev','s')}</button>`}</td></tr>`; }).join('');
 PROJECTS.push({id:'lattice-notes', name:'lattice-notes', path:'F:\\Notes\\lattice', plan:'lattice-notes', checkouts:['lattice-notes']});
 CHECKOUTS['lattice-notes'] = {project:'lattice-notes', label:'main', branch:null, git:false, wt:false, st:{run:0,need:0,dirty:0,ahead:0}, last:'2d'};
 SURF['lattice-notes'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh@lattice-notes'}]}]};
@@ -1200,7 +1200,7 @@ function startIn(p, title, slug){
   }
   delete CHECKOUTS[co].asleep;
   const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
-  const item = PRS.concat(ISSUES, LOCAL_TASKS).find(r => ref ? (r.local ? `${r.p}:local:${r.n}` : itemRef(r)) === ref : r.p === p && esc(r.t).replace(/'/g,'') === title);
+  const item = PRS.concat(ISSUES, LOCAL_TASKS).find(r => ref ? (r.local ? `local:${r.plan}:${r.n}` : itemRef(r)) === ref : r.p === p && esc(r.t).replace(/'/g,'') === title);
   if (item){ item.act = 'Resume'; item.co = co; item.tab = id; }
   K.go({co, view:'surface', mode:'projects'});
   K.note(slug ? `<b>Worktree created.</b> ${esc(p)} › ${esc(slug)} has its own surface, right panel and chat.` : `<b>Started.</b> A new chat tab opened in ${esc(p)}.`); focusCode(`K.tab('${co}','${id}')`);
@@ -1364,7 +1364,7 @@ function centre(S){
     return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<button class="tab ${i===(S.achat||0)?'on':''}"${i===(S.achat||0)?' aria-current="true"':''} onclick="K.go({achat:${i}})" title="${esc(a.name + ' · ' + c.t)}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</button>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a, S.achat||0)}</div></div></div>`;
   }
   if (S.mode === 'planning'){
-    if (S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'});focusCode(&quot;K.go({psec:'tasks',peek:null})&quot;)", closeTitle:'Back to the plan (Esc)', scope: S.first ? null : PLANS[S.plan].repos, local: S.first ? null : sc => localRows(sc, S.plan), foot: !S.first && PLANS[S.plan].repos.length > 1 ? 'This plan lists two repos, so its tasks come from both. Each issue stays in its own repo. ' + START_FOOT : START_FOOT})}</div>`;
+    if (S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'});focusCode(&quot;K.go({psec:'tasks',peek:null})&quot;)", closeTitle:'Back to the plan (Esc)', scope: S.first ? null : PLANS[S.plan].repos, local: S.first ? null : sc => localRows(sc, S.plan), foot: sc => sc && sc.length > 1 ? 'This plan lists two repos, so its GitHub issues and pull requests come from both, each staying in its own repo; its local tasks are the ones the plan owns. ' + START_FOOT : START_FOOT})}</div>`;
     return `<div class="center">${planView(S.plan, S.psec)}</div>`;
   }
   if (S.view === 'wake') return `<div class="center">${projectHead(S.co)}${wakeBar(S.co)}${tabStrip(S.co)}<div class="waking" inert>${surfaceBody(S.co)}</div></div>`;

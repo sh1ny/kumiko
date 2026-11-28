@@ -36,7 +36,7 @@ function boot(hash, src = script) {
   const app = el();
   Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; gen++; for (const k in typed) delete typed[k]; for (const k in sels) delete sels[k]; document.activeElement = null; els.delete('stream-scroll'); } });
   const els = new Map([['app', app]]); const scrolled = new Map();
-  const scrollers = sel => { const cls = sel.split(',').map(s => s.slice(1)); return [...appHtml.matchAll(/class="([^"]*)"/g)].filter(m => m[1].split(' ').some(c => cls.includes(c))).map((m, i) => { const k = gen + ':' + i; if (!scrolled.has(k)) scrolled.set(k, Object.assign(el(), { cls: m[1] })); return scrolled.get(k); }); };
+  const scrollers = sel => { const cls = sel.split(',').map(s => s.slice(1)); return [...appHtml.matchAll(/class="([^"]*)"/g)].filter(m => m[1].split(' ').some(c => cls.includes(c))).map((m, i) => { const k = gen + ':' + i; if (!scrolled.has(k)) scrolled.set(k, Object.assign(el(), { cls: m[1], className: m[1] })); return scrolled.get(k); }); };
   const document = {
     getElementById: id => { if (id === 'stream-scroll' && !appHtml.includes('id="stream-scroll"')) return null;
       if (id === 'dlg') return added.find(n => n.id === 'dlg' && !n.removed) || null;
@@ -1086,7 +1086,7 @@ check("Start in a folder project comes with M3's local tasks: the plan's local t
   boot('#co=kumiko&view=tasks&tab=issues'); const narrow = !html().includes('Index the lattice notes'); click('Widen to all projects', c => c.code === 'K.tasks({all:true})'); const m2 = every && narrow && html().includes('Index the lattice notes');
   boot('#mode=planning&plan=lattice-notes'); const counted = /Tasks<\/span><span class="st-in"><span class="mini">1</.test(html());
   boot('#mode=planning&plan=lattice-notes&psec=tasks'); const local = html().includes('local task · M3');
-  click('Start on the local task', c => c.code === "K.startTask('lattice-notes','Index the lattice notes','lattice-notes:local:L1')");
+  click('Start on the local task', c => c.code === "K.startTask('lattice-notes','Index the lattice notes','local:lattice-notes:L1')");
   const s = SURF['lattice-notes'], tab = s.tabs.find(t => t.id === s.active);
   const direct = !added.some(n => n.id === 'dlg' && !n.removed) && K.state.mode === 'projects' && K.state.co === 'lattice-notes' && tab?.kind === 'chat' && tab.title === 'Index the lattice notes';
   vm.runInContext("K.go({mode:'planning', plan:'lattice-notes', psec:'tasks'})", ctx);
@@ -1127,7 +1127,7 @@ check("M3 Tasks labels local tasks, and GitHub's sync and query cover only GitHu
   boot('#mode=planning&plan=lattice-notes&psec=tasks'); const m3 = html();
   boot('#mode=planning&plan=kumiko&psec=tasks'); const git = html();
   boot('#co=kumiko&view=tasks', sibling('a-titlebar-switch.html')); const m2 = html();
-  return m3.includes('Issues and local tasks') && m3.includes('local tasks from plans') && m3.includes('No GitHub repository in scope') && !m3.includes('repo:lattice-notes')
+  return m3.includes('Issues and local tasks') && m3.includes('No GitHub repository in scope') && !m3.includes('repo:lattice-notes') && !m3.includes('GitHub synced') && !m3.includes('Refresh from GitHub') && m3.includes('Local tasks from plans')
     && git.includes('repo:kumiko') && m2.includes('GitHub · synced 1 min ago') && !m2.includes('local tasks') && m2.includes('>Issues<');
 });
 check('A background repaint keeps the scroll position of the view in front, and a new view starts at the top', () => {
@@ -1165,6 +1165,25 @@ check('A Git project with no worktrees still shows New worktree, and a folder pr
   boot('#co=kumiko'); const h = html();
   const rowsAfter = id => { const i = h.indexOf(`K.select('${id}')`); const j = h.indexOf("K.select('", i + 10); return h.slice(i, j < 0 ? undefined : j); };
   return vm.runInContext("PROJECTS.find(p => p.id === 'blackgrid-site').checkouts.length", ctx) === 1 && rowsAfter('blackgrid-site').includes('New worktree</span>') && !rowsAfter('lattice-notes').includes('New worktree</span>');
+});
+check("Two plans' local tasks with the same number start and resume separately", () => {
+  boot('#mode=planning&plan=lattice-notes&psec=tasks');
+  vm.runInContext("PLANS['notes-review'] = {name:'Notes review', repos:['lattice-notes'], cycle:'No active cycle', ms:[{k:'M1',n:'Review',st:'now',pct:0,when:'Now'}], changes:[]}; LOCAL_TASKS.push({n:'L1', p:'lattice-notes', t:'Draft the review notes', local:true, plan:'notes-review'}); K.go({plan:'notes-review', psec:'tasks'}); K.tasks({all:true})", ctx);
+  click("Start on the second plan's L1", c => c.code === "K.startTask('lattice-notes','Draft the review notes','local:notes-review:L1')");
+  const tab = SURF['lattice-notes'].active; vm.runInContext("K.go({mode:'planning', plan:'notes-review', psec:'tasks'})", ctx);
+  const cs = controls();
+  return cs.some(c => c.code === "K.startTask('lattice-notes','Index the lattice notes','local:lattice-notes:L1')") && cs.some(c => c.code === `K.openChat('lattice-notes','${tab}')`) && cs.filter(c => c.code.startsWith("K.openChat('lattice-notes'")).length === 1;
+});
+check("Repaints match scroll offsets by container: the roadmap timeline keeps its offset, and a tab switch does not hand one tab's offset to another", () => {
+  const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
+  boot('#co=mythspine'); vm.runInContext("K.go({mode:'planning', plan:'kumiko', psec:'roadmap'})", ctx);
+  const tl = find('tl-scroll'); if (!tl) throw new Error('no timeline scroller'); tl.scrollLeft = 220; vm.runInContext("K.finishWake('mythspine')", ctx); const road = find('tl-scroll').scrollLeft === 220;
+  boot('#co=kumiko-stream'); const s = SURF['kumiko-stream'], first = s.active, other = s.tabs.find(t => t.id !== first);
+  const panel = () => find('rp-body') || find('rp-plain'), centre = () => list().filter(n => !/left-scroll|rp-body|rp-plain/.test(n.cls));
+  centre().forEach(n => { n.scrollTop = 400; }); if (panel()) panel().scrollTop = 30;
+  vm.runInContext(`K.tab('kumiko-stream','${other.id}')`, ctx);
+  const fresh = centre().every(n => n.scrollTop !== 400), keptPanel = !panel() || panel().scrollTop === 30;
+  return road && fresh && keptPanel;
 });
 
 process.exit(failed ? 1 : 0);
