@@ -685,6 +685,20 @@ check("A repaint in Direction B keeps focus on the drawer's tool header, not its
   h.focus(); vm.runInContext('K.paint()', ctx); const a = ctx.document.activeElement;
   return a?.getAttribute?.('onclick')?.startsWith('toolToggle(') && !a.closest('[inert]');
 });
+check("Directions A and B open the conversation a chat row or tab names", () => {
+  const on = i => html().includes(`<button class="tab on" aria-current="true" onclick="K.go({achat:${i}})">`);
+  boot('#co=kumiko', sibling('a-titlebar-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'kura'})", ctx);
+  click("Mori's Weekly plan row", c => c.code === "K.go({agent:'mori', achat:1})"); const a = K.state.agent === 'mori' && on(1) && html().includes('Moved M2 change 7');
+  click('Home tab', c => c.code === 'K.go({achat:0})'); const aTab = on(0);
+  boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'mori'})", ctx);
+  click('Weekly plan tab', c => c.code === 'K.go({achat:1})'); const b = on(1);
+  click("Kura's row", c => c.code === "K.go({agent:'kura', achat:0})");
+  return a && aTab && b && K.state.agent === 'kura' && on(0);
+});
+check("Direction C's agent rows and board cards open the chat from a button", () => {
+  boot('#co=kumiko', sibling('c-pane-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'mori'})", ctx);
+  return controls().filter(c => c.code === "K.go({agent:'kura', achat:0})").every(c => c.tag === 'button') && controls().some(c => c.tag === 'button' && c.text === 'Open chat' && c.code === "K.go({agent:'kura', achat:0})");
+});
 check("Direction C opens another agent at its first chat, not the previous agent's chat index", () => {
   boot('#co=kumiko', sibling('c-pane-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'mori', achat:1})", ctx);
   click("Kura's card", c => c.code === "K.go({agent:'kura', achat:0})");
