@@ -218,6 +218,7 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 | `WAKE[co]` (wake progress) | the wake interval for that checkout (`design/ux-pass-2026-11/_src/final.html:169-178`) | while waking | deleted when the wake ends or the checkout is woken another way | itself |
 | `SURF[co]` (tabs, active tab) | `K.tab`, `closeTab`, `newTab`, `openChat`, `startIn` | page load | none needed | itself |
 | `DRAFTS` (composer text by checkout, tab and pane) | `K.paint`, which saves before and restores after each repaint (`design/ux-pass-2026-11/_src/kit.js:653-666`) | page load | a draft key names its pane, so a new pane starts empty | the textarea while shown |
+| `SCROLL_MEM` (scroll offsets) | `K.paint`, which saves the offsets of the view it replaces and restores those of the view it draws (`design/ux-pass-2026-11/_src/kit.js:642,655,663`) | page load | none needed: a key names what its container shows (the tab strip and right panel by checkout, agent or plan and panel tab; the left pane by mode; the centre by its view), so a view never reads another's offset | the scroll containers in the page |
 | `RPS`, `TASKS_BY` (right panel per checkout, Tasks scope per mode) | the `K.go` override and `K.tasks` (`design/ux-pass-2026-11/_src/final.html:143-144`) | page load | none needed | itself |
 
 ## Failure & Visibility (FULL)

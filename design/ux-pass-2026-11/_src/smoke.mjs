@@ -26,7 +26,7 @@ let gen = 0, doc, ctx, K, SURF, CHECKOUTS, PERM, agent, appHtml, typed, sels, ad
 const el = () => ({ innerHTML: '', dataset: {}, style: {}, className: '', textContent: '', scrollHeight: 1000, clientHeight: 300, on: {}, top: 0,
   get scrollTop() { return this.top; }, set scrollTop(v) { this.top = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight)); },
   classList: { toggle() {}, remove() {}, add() {} }, querySelector(sel) { return Object.assign(el(), { sel }); }, querySelectorAll: () => [],
-  focus() { doc.activeElement = this; },
+  focus(o) { doc.activeElement = this; doc.focusOpts = o; },
   addEventListener(type, f) { (this.on[type] ||= []).push(f); }, dispatchEvent(e) { (this.on[e.type] || []).forEach(f => f(e)); }, scrollTo(o) { this.scrolledTo = o?.top; }, appendChild() {}, remove() { this.removed = true; },
   insertAdjacentHTML(_, h) { this.innerHTML += h; }, getBoundingClientRect: () => ({ right: 0, top: 0, left: 0, bottom: 0 }) });
 // The page sees a clock that never advances, so nothing may depend on two calls returning different times.
@@ -49,13 +49,13 @@ function boot(hash, src = script) {
     querySelector: sel => { const m = sel.match(/^\[data-tool="([^"]+)"\]$/); if (!m || !appHtml.includes(`data-tool="${m[1]}"`)) return null;
       return { classList: { toggle(c, on) { appHtml = appHtml.replace(new RegExp(`class="tool(?: ${c})?" data-tool="${m[1]}"`), `class="tool${on ? ' ' + c : ''}" data-tool="${m[1]}"`); } } }; },
     querySelectorAll: sel => /^\.[\w-]+(,\.[\w-]+)*$/.test(sel) ? scrollers(sel) : sel === '[onclick]' ? controls().map(c => ({ g: gen, get isConnected() { return gen === this.g; }, getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
-        focus() { document.activeElement = this; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
+        focus(o) { document.activeElement = this; document.focusOpts = o; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
       [...appHtml.matchAll(/<(textarea|input) data-draft="([^"]*)"(?: value="([^"]*)")?/g)]
         .filter(m => sel === '[data-draft]' || m[1] === 'textarea').map(m => ({ dataset: { draft: decode(m[2]) },
         get value() { return typed[decode(m[2])] ?? decode(m[3] || ''); }, set value(v) { typed[decode(m[2])] = v; },
         get selectionStart() { return sels[decode(m[2])]?.[0] ?? null; }, get selectionEnd() { return sels[decode(m[2])]?.[1] ?? null; },
         get selectionDirection() { return sels[decode(m[2])]?.[2] ?? 'none'; }, setSelectionRange(a, b, d = 'none') { sels[decode(m[2])] = [a, b, d]; },
-        focus() { document.activeElement = this; } })),
+        focus(o) { document.activeElement = this; document.focusOpts = o; } })),
     activeElement: null,
   };
   doc = document;
@@ -187,7 +187,7 @@ check('Selecting a sibling worktree keeps Tasks open', () => {
 });
 check('A started item turns into Resume for its chat', () => {
   click('Issues', c => c.code === "K.tasks({tab:'issues'})");
-  click('Start on #56', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Hidden project surfaces"));
+  click('Start on #56', c => c.text.startsWith('Start') && c.code === "K.startTask('kumiko','','kumiko:issue:56')");
   click('New worktree', c => c.text.startsWith('New worktree') && c.code.startsWith('startIn('));
   const co = K.state.co, tab = SURF[co].active;
   click('Tasks link', tasksLink);
@@ -354,7 +354,7 @@ check('A linked right panel stays with its checkout', () => {
 });
 check('New worktree twice for one item makes two worktrees', () => {
   boot('#co=kumiko'); const start = () => { click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
-    click('Start on #57', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Rename workspaces"));
+    click('Start on #57', c => c.text.startsWith('Start') && c.code === "K.startTask('kumiko','','kumiko:issue:57')");
     click('New worktree', c => c.text.startsWith('New worktree') && c.code.startsWith('startIn(')); return K.state.co; };
   const a = start();
   click('close its chat', c => c.code === `event.stopPropagation();K.closeTab('${a}','${SURF[a].active}')`);
@@ -479,7 +479,7 @@ check("Switching tabs away from the streaming chat and back keeps an unpinned re
 });
 check('Escape closes the Start dialog first and keeps Tasks open', () => {
   boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
-  click('Start on #57', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Rename workspaces"));
+  click('Start on #57', c => c.text.startsWith('Start') && c.code === "K.startTask('kumiko','','kumiko:issue:57')");
   const open = !!ctx.document.getElementById('dlg');
   key('Escape');
   return open && !ctx.document.getElementById('dlg') && K.state.view === 'tasks';
@@ -583,7 +583,7 @@ check('Answering a request clears it from its plan only', () => {
 });
 check('Closing a just-started worktree chat clears the working state', () => {
   boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
-  click('Start on #57', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Rename workspaces"));
+  click('Start on #57', c => c.text.startsWith('Start') && c.code === "K.startTask('kumiko','','kumiko:issue:57')");
   click('New worktree', c => c.code.startsWith("startIn('kumiko'") && !c.code.endsWith("'')"));
   const co = K.state.co, tab = SURF[co].tabs[0]?.id; if (!CHECKOUTS[co].wt || !tab) throw new Error('no new worktree chat');
   click('close the new chat', c => c.code === `event.stopPropagation();K.closeTab('${co}','${tab}')`);
@@ -604,7 +604,7 @@ check('A change with no milestone is on no milestone page', () => {
 });
 check('The Start dialog takes focus, makes the page inert and gives focus back on Escape', () => {
   boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
-  const start = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').includes("K.startTask('kumiko','Rename workspaces"));
+  const start = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick') === "K.startTask('kumiko','','kumiko:issue:57')");
   if (!start) throw new Error('no Start on #57'); start.focus(); vm.runInContext(start.getAttribute('onclick'), ctx);
   const app = ctx.document.getElementById('app');
   const modal = app.inert === true && ctx.document.activeElement?.sel === '.opt' && /role="dialog" aria-modal="true"/.test(ctx.document.getElementById('dlg')?.innerHTML || '');
@@ -629,7 +629,7 @@ check('Answering a request never moves focus to another request, and a retired a
 });
 check('Starting in the main checkout shows an agent working', () => {
   boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
-  click('Start on #57', c => c.text.startsWith('Start') && c.code.includes("K.startTask('kumiko','Rename workspaces"));
+  click('Start on #57', c => c.text.startsWith('Start') && c.code === "K.startTask('kumiko','','kumiko:issue:57')");
   click('Main checkout', c => c.code.startsWith("startIn('kumiko'") && c.code.endsWith("'')"));
   const on = K.state.co === 'kumiko' && workingIn('kumiko') === 1 && html().includes('1 agent working') && rowHtml('kumiko').includes('dot run') && sleepLabel('kumiko') === 'Awake: agent working';
   const tab = SURF.kumiko.tabs.at(-1).id; click('close the new chat', c => c.code === `event.stopPropagation();K.closeTab('kumiko','${tab}')`);
@@ -638,7 +638,7 @@ check('Starting in the main checkout shows an agent working', () => {
 check('A wake that repaints behind the Start dialog still gives focus back to Start', () => {
   boot('#co=kumiko'); CHECKOUTS.mythspine.asleep = '3 h'; click('mythspine row', row('mythspine'));
   click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
-  const find = () => ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').includes("K.startTask('mythspine','Board view"));
+  const find = () => ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick') === "K.startTask('mythspine','','mythspine:issue:131')");
   const start = find(); if (!start) throw new Error('no Start on #131'); const code = start.getAttribute('onclick');
   start.focus(); vm.runInContext(code, ctx);
   K.note('<b>Woke.</b>'); const toast = ctx.document.getElementById('note').inert === true;
@@ -1214,7 +1214,7 @@ check("Start in a Git project keeps a title's apostrophe through the checkout ch
   click('Start on L3', c => c.code === "startLocal('local:kumiko:L3')");
   click('Main checkout', c => c.code === "startIn('kumiko',null,'')"); const s = SURF.kumiko, a = s.tabs.find(t => t.id === s.active);
   vm.runInContext("K.go({mode:'planning', plan:'kumiko', psec:'tasks'})", ctx);
-  click('Start on #99', c => c.code === "K.startTask('kumiko','Fix Tobis triage','kumiko:issue:99')");
+  click('Start on #99', c => c.code === "K.startTask('kumiko','','kumiko:issue:99')");
   const dlgTitle = added.some(n => n.id === 'dlg' && !n.removed && n.innerHTML.includes("Start: Fix Tobi&#39;s triage") || n.id === 'dlg' && !n.removed && n.innerHTML.includes("Start: Fix Tobi's triage"));
   click('New worktree', c => c.code.startsWith("startIn('kumiko',null,'") && !c.code.endsWith("'')"));
   const co = K.state.co, b = SURF[co].tabs.find(t => t.id === SURF[co].active);
@@ -1229,6 +1229,27 @@ check('Scroll offsets are remembered per checkout and per panel tab', () => {
   vm.runInContext("K.go({co:'blackgrid'})", ctx); const otherStrip = find('tabstrip').scrollLeft !== 160;
   vm.runInContext("K.go({co:'kumiko'})", ctx); const stripBack = find('tabstrip').scrollLeft === 160;
   return filesFresh && changesBack && otherStrip && stripBack;
+});
+check("Agents mode and agent profiles keep their own scroll offsets, apart from the checkout's", () => {
+  const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
+  boot('#co=kumiko'); find('tabstrip').scrollLeft = 160;
+  vm.runInContext("K.go({mode:'agents', agent:'mori', view:'surface'})", ctx); const agentStrip = find('tabstrip'); if (!agentStrip) throw new Error('no agent tab strip');
+  const fresh = agentStrip.scrollLeft !== 160; agentStrip.scrollLeft = 0;
+  vm.runInContext("K.go({mode:'projects'})", ctx); const back = find('tabstrip').scrollLeft === 160;
+  vm.runInContext("K.go({mode:'agents', agent:'mori', view:'surface'})", ctx); const prof = () => find('rp-plain') || find('rp-body');
+  if (!prof()) throw new Error('no agent profile panel'); prof().scrollTop = 80;
+  vm.runInContext("K.go({agent:'kura'})", ctx); const other = prof().scrollTop !== 80;
+  vm.runInContext("K.go({agent:'mori'})", ctx); const again = prof().scrollTop === 80;
+  return fresh && back && other && again;
+});
+check('A repaint restores focus without scrolling, and GitHub Start rows pass only the item key', () => {
+  boot('#co=kumiko');
+  const t = controls().find(c => c.code.startsWith("K.tab('kumiko'")); if (!t) throw new Error('no tab');
+  const node = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick') === t.code); node.focus();
+  ctx.document.focusOpts = null; vm.runInContext("K.finishWake('mythspine')", ctx); const kept = ctx.document.activeElement?.getAttribute?.('onclick') === t.code && ctx.document.focusOpts?.preventScroll === true;
+  if (!kept) throw new Error('focus after wake: ' + JSON.stringify([ctx.document.activeElement?.getAttribute?.('onclick'), ctx.document.focusOpts]));
+  boot('#co=kumiko-stream&view=tasks&tab=issues'); const rows = controls().filter(c => c.code.startsWith('K.startTask('));
+  return kept && rows.length > 0 && rows.every(c => /^K\.startTask\('[\w-]+','','[\w-]+:(issue|pr):\d+'\)$/.test(c.code));
 });
 
 process.exit(failed ? 1 : 0);
