@@ -376,7 +376,7 @@ function centre(S){
     return `<div class="center">${planView(S.plan, S.psec)}</div>`;
   }
   if (S.view === 'wake') return `<div class="center">${projectHead(S.co)}${wakeBar(S.co)}${tabStrip(S.co)}<div class="waking" inert>${surfaceBody(S.co)}</div></div>`;
-  return `<div class="center">${projectHead(S.co)}${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden?`<button class="btn sm showrp" onclick="K.go({rpHidden:false})">${ic('panel','s')} Panel</button>`:''}</div>`;
+  return `<div class="center">${projectHead(S.co)}${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden?`<button class="btn sm showrp" onclick="K.go({rpHidden:false});focusCode('K.go({rpHidden:true});focusCode(&quot;K.go({rpHidden:false})&quot;)');if (!document.activeElement?.getAttribute?.('onclick')?.startsWith('K.go({rpHidden:true})')) focusCode(\`K.go({rp:'\${K.state.rp}'})\`)">${ic('panel','s')} Panel</button>`:''}</div>`;
 }
 function scratchPanel(S){
   return `<div class="rp"><div class="rp-tabs"><button class="on">${ic('files','s')}Files</button><span class="grow"></span><button class="ibtn" title="Hide panel" onclick="K.go({rpHidden:true})">${ic('panel','s')}</button></div><div class="rp-body"><div class="rp-plain"><div class="tree">${(S.first ? [] : ['scratch.md','todo-lattice.md','ultrawide-notes.md']).map(f=>`<div style="padding-left:6px">${ic('doc','s muted')}<span>${f}</span></div>`).join('') || '<div class="muted" style="padding-left:6px">No notes yet</div>'}</div>

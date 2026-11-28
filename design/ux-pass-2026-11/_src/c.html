@@ -69,7 +69,7 @@ K.state.agentTab = 'board';
 function needsItems(){
   const it = [];
   openReqs().forEach(r => it.push({mark:ic('shield','s'), q:r.what, btn:`<button class="btn pri sm" onclick="event.stopPropagation();K.perm('${r.id}','Allowed once')">Allow</button>`, go:`K.openReq('${r.id}')`}));
-  AGENTS.forEach(a => a.needs.forEach(n => it.push({mark:`<span class="mark sm">${a.ch}</span>`, q:n.q, btn:`<button class="btn pri sm" onclick="event.stopPropagation();K.answer('${a.id}','${needId(a, n)}',0)">${esc(n.a[0])}</button>`, go:`K.go({mode:'agents',agent:'${a.id}'})`})));
+  AGENTS.forEach(a => a.needs.forEach(n => it.push({mark:`<span class="mark sm">${a.ch}</span>`, q:n.q, btn:`<button class="btn pri sm" onclick="event.stopPropagation();K.answer('${a.id}','${needId(a, n)}',0)">${esc(n.a[0])}</button>`, go:`K.go({mode:'agents',agent:'${a.id}',achat:0})`})));
   return it;
 }
 function leftPane(S){
@@ -90,7 +90,7 @@ function leftPane(S){
     h += `<div class="asleep-group"><div class="sect" style="padding:6px 2px 4px">${ic('moon','s')} Asleep<span class="grow"></span><span style="text-transform:none;letter-spacing:0;font-weight:400">wakes on click</span></div>${asleep.map(p => `<div class="prow" style="margin:0;opacity:.7" onclick="K.select('${p.checkouts[0]}')">${ic('folder','s muted')}<span class="nm">${p.name}</span><span class="r"><span class="mini">${CHECKOUTS[p.checkouts[0]].asleep} · ${SURF[p.checkouts[0]].tabs.length} tabs</span></span></div>`).join('') || '<div class="mini" style="padding:4px 8px">None</div>'}</div>`;
   }
   if (S.mode === 'agents'){
-    h += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>` + AGENTS.map(a => `<div class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}'})"><span class="mark sm">${a.ch}</span><span class="nm">${a.name}</span><span class="r">${a.needs.length?`<span class="badge">${a.needs.length}</span>`:a.state==='run'?'<span class="dot run"></span>':''}</span></div>${a.chats.map((c,i)=>`<div class="prow l2 ${S.mode==='agents'&&S.agent===a.id&&(S.achat||0)===i?'on':''}" onclick="K.go({mode:'agents', agent:'${a.id}', achat:${i}})">${ic('chat','s muted')}<span class="nm">${esc(c.t)}</span><span class="r mini">${c.when}</span></div>`).join('')}`).join('');
+    h += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>` + AGENTS.map(a => `<div class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}'})"><span class="mark sm">${a.ch}</span><span class="nm">${a.name}</span><span class="r">${a.needs.length?`<span class="badge">${a.needs.length}</span>`:a.state==='run'?'<span class="dot run"></span>':''}</span></div>${a.chats.map((c,i)=>`<button class="prow l2 ${S.mode==='agents'&&S.agent===a.id&&(S.achat||0)===i?'on':''}" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left" onclick="K.go({mode:'agents', agent:'${a.id}', achat:${i}})">${ic('chat','s muted')}<span class="nm">${esc(c.t)}</span><span class="r mini">${c.when}</span></button>`).join('')}`).join('');
   }
   if (S.mode === 'planning'){
     h += `<div class="sect">Plans</div>` + ['kumiko','blackgrid','correlia','kaname','mythspine'].map(id => {

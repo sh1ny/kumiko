@@ -1209,7 +1209,7 @@ check("A repaint keeps the tab strip's offset, and switching drawers does not ha
 check('Hiding the right panel from its icon strip moves focus to the Panel button that reopens it', () => {
   boot('#co=kumiko'); const hide = controls().find(c => c.fk === 'rstrip-changes'); if (!hide) throw new Error('no Changes icon');
   vm.runInContext(hide.code, ctx); tick(50);
-  return K.state.rpHidden === true && hide.code.startsWith('K.go({rpHidden:true})') && ctx.document.activeElement?.getAttribute?.('onclick') === 'K.go({rpHidden:false})';
+  return K.state.rpHidden === true && hide.code.startsWith('K.go({rpHidden:true})') && ctx.document.activeElement?.getAttribute?.('onclick')?.startsWith('K.go({rpHidden:false})');
 });
 check("Start in a Git project keeps a title's apostrophe through the checkout chooser", () => {
   boot('#mode=planning&plan=kumiko&psec=tasks');
@@ -1517,6 +1517,16 @@ check("Direction C's conversation rows open the conversation they name", () => {
   click("Mori's Weekly plan row", c => c.code === "K.go({mode:'agents', agent:'mori', achat:1})"); const weekly = html().includes('<span class="muted">Weekly plan</span>') && html().includes('data-draft="agent:mori:1"');
   click("Mori's Home row", c => c.code === "K.go({mode:'agents', agent:'mori', achat:0})");
   return weekly && html().includes('<span class="muted">Home</span>') && html().includes('data-draft="agent:mori:0"');
+});
+check("Direction C's Needs you row for an agent's question opens the conversation holding it, and its conversation rows are buttons", () => {
+  boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html')); const buttons = html().includes(`<button class="prow l2 on" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left" onclick="K.go({mode:'agents', agent:'mori', achat:1})">`);
+  click("Mori's question in Needs you", c => c.code === "K.go({mode:'agents',agent:'mori',achat:0})");
+  return buttons && K.state.achat === 0 && html().includes('data-draft="agent:mori:0"');
+});
+check('Reopening the right panel in Final puts focus on the restored panel icon', () => {
+  boot('#co=kumiko'); const hide = controls().find(c => c.fk === 'rstrip-changes'); if (!hide) throw new Error('no Changes icon'); vm.runInContext(hide.code, ctx);
+  click('Panel', c => c.code.startsWith('K.go({rpHidden:false})') && c.text.includes('Panel'));
+  return !K.state.rpHidden && ctx.document.activeElement?.getAttribute?.('onclick') === 'K.go({rpHidden:true});focusCode("K.go({rpHidden:false})")' && hide.code === ctx.document.activeElement.getAttribute('onclick');
 });
 check("Direction C opens the personal-agent chat the link names", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
