@@ -689,12 +689,11 @@ check('A folder project with no Git offers no worktree, and opens its own plan',
   click('lattice-notes menu', c => c.code === "event.stopPropagation();openMenu(event,'lattice-notes')");
   const menu = added.find(n => n.id === 'menu' && !n.removed)?.innerHTML || '';
   const noMenu = menu.includes('Keep the project awake') && !menu.includes('New git worktree') && menu.includes("plan:'lattice-notes'") && menu.includes('Open plan');
-  vm.runInContext("closeMenu(); K.startTask('lattice-notes', 'Tidy the notes')", ctx);
-  const direct = !added.some(n => n.id === 'dlg' && !n.removed) && SURF['lattice-notes'].tabs.some(t => t.kind === 'chat' && t.title === 'Tidy the notes' && SURF['lattice-notes'].active === t.id);
+  vm.runInContext("closeMenu()", ctx);
   click('lattice-notes menu', c => c.code === "event.stopPropagation();openMenu(event,'lattice-notes')");
   click('Open plan', c => c.text === 'Open plan' && c.code.startsWith('closeMenu();'));
   const plan = /^K\.go\(\{plan:'lattice-notes',psec:'overview'[,}]/.test(doc.activeElement?.getAttribute?.('onclick') || '') && K.state.mode === 'planning' && K.state.plan === 'lattice-notes' && K.state.psec === 'overview' && html().includes('Lattice notes') && controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'lattice-notes'"));
-  return noMenu && plan && direct && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
+  return noMenu && plan && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
 });
 
 check('The open drawer makes the covered checkout inert and leaves the left pane and the drawer reachable', () => {
@@ -1080,6 +1079,16 @@ check("Scratch's Files column hides and reopens", () => {
   click('Show Files', c => c.code === 'K.go({rpHidden:false})'); const again = html().includes('todo-lattice.md');
   boot('#co=scratch&rpHidden=true'); const linked = !html().includes('todo-lattice.md');
   return shown && hidden && again && linked;
+});
+check("Start in a folder project comes with M3's local tasks: the plan's local task opens the chat in the folder without asking", () => {
+  boot('#co=lattice-notes&view=tasks&tab=issues'); const m2 = !controls().some(c => c.code.startsWith("K.startTask('lattice-notes'"));
+  boot('#mode=planning&plan=lattice-notes&psec=tasks'); const local = html().includes('local task · M3');
+  click('Start on the local task', c => c.code === "K.startTask('lattice-notes','Index the lattice notes','lattice-notes:local:L1')");
+  const s = SURF['lattice-notes'], tab = s.tabs.find(t => t.id === s.active);
+  const direct = !added.some(n => n.id === 'dlg' && !n.removed) && K.state.mode === 'projects' && K.state.co === 'lattice-notes' && tab?.kind === 'chat' && tab.title === 'Index the lattice notes';
+  vm.runInContext("K.go({mode:'planning', plan:'lattice-notes', psec:'tasks'})", ctx);
+  const resume = controls().some(c => c.code === `K.openChat('lattice-notes','${tab.id}')`);
+  return m2 && local && direct && resume && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
 });
 
 process.exit(failed ? 1 : 0);

@@ -80,7 +80,7 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ### D7: The Tasks view is the last M2 change
 
-- **Choice:** `tasks-view` comes after quick-open. It lists GitHub issues and PRs for the selected project, can be widened to all projects, and opens over the project. In a Git project, Start asks each time whether to create a new worktree or use the main checkout, then opens a chat there; in a folder with no repository it opens the chat in the folder. It reads GitHub through the same connection the Git panel uses for branch PRs (roadmap change 11 names that lookup), and the change's own design chooses that connection. From Scratch, from a folder project with no repository and in Agents mode it lists all projects (owner decisions).
+- **Choice:** `tasks-view` comes after quick-open. It lists GitHub issues and PRs for the selected project, can be widened to all projects, and opens over the project. In a Git project, Start asks each time whether to create a new worktree or use the main checkout, then opens a chat there. Start in a folder with no repository comes with M3's local tasks, because a folder has no GitHub items (owner decision, 2026-11-28, Itsaplan item 106). It reads GitHub through the same connection the Git panel uses for branch PRs (roadmap change 11 names that lookup), and the change's own design chooses that connection. From Scratch, from a folder project with no repository and in Agents mode it lists all projects (owner decisions).
 - **Rejected:** Moving it to M5 with the GitHub/GHES integration, because the owner wants Tasks in the frame now, as Orca has, and D5 already brings GitHub PR reads into M2.
 - **Reversal cost:** low
 - **Important:** no
