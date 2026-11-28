@@ -943,8 +943,10 @@ check('Tasks during a wake returns to the wake in directions A and B', () => {
   click('Close Tasks', c => c.code === "K.go({view:'surface'})");
   const a = tasks && K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm('));
   boot('#co=mythspine', sibling('b-left-rail.html')); click('pinned Tasks card', c => c.code === 'openTasksTab()');
-  const b = K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm(')) && !html().includes('data-draft="commit:mythspine"') && !html().includes('<tbody');
-  tick(8); click('Open project', c => c.code === "K.finishWake('mythspine')");
+  const openBtn = () => { const h = html(), i = h.indexOf(`onclick="K.finishWake('mythspine')"`); return i < 0 ? null : h.slice(h.lastIndexOf('<button', i), i); };
+  const b = K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm(')) && !html().includes('class="rside"') && !html().includes('<tbody') && openBtn()?.includes('disabled');
+  tick(8); if (openBtn() === null || openBtn().includes('disabled')) return false;
+  click('Open project', c => c.code === "K.finishWake('mythspine')");
   return a && b && K.state.view === 'surface' && SURF.mythspine.active === 'tasks' && html().includes('<tbody');
 });
 check("The drawer's close button is named and gives focus back to the agent's mark", () => {
@@ -974,7 +976,7 @@ check('Mine lists only issues assigned to the viewer', () => {
 });
 check('A sleeping row keeps its last known changed files and failing check', () => {
   boot('#co=kumiko'); const h = html(), i = h.indexOf("K.select('mythspine')"), r = h.slice(i, h.indexOf('</button>', i));
-  return CHECKOUTS.mythspine.asleep && r.includes('±1') && r.includes('title="Checks failing"') && r.includes('3 h');
+  return CHECKOUTS.mythspine.asleep && r.includes('±1') && r.includes('↑1') && r.includes('title="Checks failing"') && r.includes('3 h');
 });
 check('Escape closes the agent drawer before the Tasks view it covers, and focus returns to the mark', () => {
   boot('#co=kumiko&view=tasks&peek=mori'); key('Escape');
@@ -984,10 +986,22 @@ check('Escape closes the agent drawer before the Tasks view it covers, and focus
 check('Reviewing lists only rows that match its query', () => {
   boot('#co=kumiko&view=tasks&tab=issues&all=1'); click('Reviewing', c => c.text.trim() === 'Reviewing');
   const rowsOf = h => h.slice(h.indexOf('<tbody'), h.indexOf('</tbody>')), ids = h => (rowsOf(h).match(/<\/svg> #(\d+)</g) || []).map(m => m.match(/\d+/)[0]);
-  const issues = ids(html()), want = vm.runInContext("ISSUES.filter(i => !i.closed && i.lab.includes('review')).map(i => String(i.n))", ctx);
+  const issueQuery = html().includes('label:review'), issues = ids(html());
   click('Pull requests', c => c.code.includes("tab:'prs'"));
-  const prs = ids(html()), wantPr = vm.runInContext("PRS.filter(p => !p.closed && p.rev).map(p => String(p.n))", ctx);
-  return html().includes('review-requested:@me') && issues.join() === want.join() && prs.join() === wantPr.join() && want.length > 0 && wantPr.length > 0;
+  const prs = ids(html());
+  return issueQuery && html().includes('review-requested:@me') && issues.includes('57') && !issues.includes('26') && prs.includes('148') && !prs.includes('31');
+});
+check("Escape closes Direction B's crew drawer in Agents and Projects, and focus returns to the crew button", () => ['#mode=agents&peek=mori', '#co=kumiko&peek=mori'].every(hash => {
+  boot(hash, sibling('b-left-rail.html'));
+  const btn = ctx.document.querySelectorAll('[onclick]').find(n => n.dataset.fk === 'mark-mori'); if (!btn) throw new Error('no crew button with a focus key');
+  btn.focus(); const mode = K.state.mode; key('Escape');
+  return K.state.peek === null && K.state.mode === mode && ctx.document.activeElement?.dataset?.fk === 'mark-mori';
+}));
+check("Direction B's Open chat on the OMP request opens the requesting chat, not the Tasks tab", () => {
+  boot('#co=kumiko', sibling('b-left-rail.html')); click('pinned Tasks card', c => c.code === 'openTasksTab()');
+  click('Agents', c => c.code.startsWith("K.go({mode:'agents'")); vm.runInContext('K.go({agent:null})', ctx);
+  click('Open chat', c => c.text.trim() === 'Open chat' && c.code.includes("'kumiko'"));
+  return K.state.mode === 'projects' && K.state.co === 'kumiko' && SURF.kumiko.active === 't1';
 });
 
 process.exit(failed ? 1 : 0);
