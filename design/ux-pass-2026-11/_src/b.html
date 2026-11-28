@@ -126,7 +126,7 @@ function projectHead(co){
   const runN = working(co);
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip">↑${s.ahead} to push</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
-    ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
+    ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:s.checks&&s.checks!=='none'?`<span class="sep"></span>${checksChip(s.checks)}`:''}
     <span class="sep"></span>${runN?`<span class="row"><span class="dot run"></span>${runN} agent${runN>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}
     <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes">${ic('moon','s')} ${c.pinned?'Kept awake':'Sleeps after 30 min hidden'}</span><button class="ibtn" title="${c.pinned?'Let the project sleep':'Keep the project awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }

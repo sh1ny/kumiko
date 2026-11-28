@@ -48,7 +48,7 @@ button.prow{width:calc(100% - 12px);background:none;border:0;color:inherit;font:
 .agents-over{padding:var(--space-6) var(--space-7);overflow:auto;flex:1}
 .agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
 .rp-plain{flex:1;overflow:auto;padding:16px}
-.showrp{position:absolute;right:8px;top:4px;z-index:3}
+.tsrow{display:flex;align-items:center;flex:none;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle)}.tsrow>.tabstrip{flex:1;min-width:0;border-bottom:0}.showrp{flex:none;margin:0 8px}
 .plansub{margin:0 6px 4px 30px;border-left:1px solid var(--border-subtle);padding-left:4px}
 .plansub .ql{margin:0;padding:4px 8px;font-size:12.5px}
 </style>
@@ -94,7 +94,7 @@ function projectList(S){
 function openMenu(e, pid){
   closeMenu(); const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu';
   const r = e.currentTarget.getBoundingClientRect(); m.style.left = (r.right + 6) + 'px'; m.style.top = r.top + 'px'; const co = PROJECTS.find(x => x.id === pid).checkouts[0];
-  m.innerHTML = `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button><button onclick="closeMenu();K.keepAwake('${co}')">${ic('pin','s')} ${CHECKOUTS[co].pinned?'Let the project sleep':'Keep the project awake'}</button><button onclick="closeMenu();K.go({mode:'planning',plan:'${pid}',psec:'overview'})">${ic('plan','s')} Open plan</button>`;
+  m.innerHTML = `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button><button onclick="closeMenu();K.keepAwake('${co}')">${ic('pin','s')} ${CHECKOUTS[co].pinned?'Let the project sleep':'Keep the project awake'}</button><button onclick="closeMenu();K.go({mode:'planning',plan:'${pid}',psec:'overview'});focusCode(&quot;K.go({plan:'${pid}',psec:'overview'})&quot;)">${ic('plan','s')} Open plan</button>`;
   menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
   document.body.appendChild(m); const mh = m.getBoundingClientRect?.().height || 0, vh = globalThis.innerHeight || 0; if (vh && r.top + mh > vh - 8) m.style.top = Math.max(8, vh - mh - 8) + 'px'; m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
 }
@@ -133,7 +133,7 @@ function centre(S){
   if (S.mode === 'planning') return `<div class="center">${planView(S.plan, S.psec)}</div>`;
   if (S.view === 'tasks') return `<div class="center">${tasksView({close:"K.go({view:'surface'});tasksBack(&quot;K.go({view:'tasks', mode:'projects'})&quot;)"})}</div>`;
   if (S.view === 'wake') return `<div class="center">${wakeView(S.co)}</div>`;
-  return `<div class="center">${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden?`<button class="btn sm showrp" onclick="K.go({rpHidden:false})">${ic('panel','s')} Panel</button>`:''}</div>`;
+  return `<div class="center">${S.rpHidden?`<div class="tsrow">${tabStrip(S.co)}<button class="btn sm showrp" onclick="K.go({rpHidden:false})">${ic('panel','s')} Panel</button></div>`:tabStrip(S.co)}${surfaceBody(S.co)}</div>`; // Panel sits beside the scrolling strip, never over New tab
 }
 function rightCol(S){
   if (S.mode === 'agents') return S.agent ? `<div class="right"><div class="rp-plain">${agentProfile(agent(S.agent))}</div></div>` : '';

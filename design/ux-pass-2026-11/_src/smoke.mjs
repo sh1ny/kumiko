@@ -1019,6 +1019,24 @@ check("Direction A's project menu keeps the project awake and lets it sleep agai
   vm.runInContext("closeMenu();K.keepAwake('kumiko')", ctx); const on = pin(), m2 = menu();
   return on && m2.includes('Let the project sleep');
 });
+check("Direction A's Open plan puts keyboard focus on the plan's row", () => {
+  boot('#co=kumiko', sibling('a-titlebar-switch.html')); click('kumiko menu', c => c.code === "event.stopPropagation();openMenu(event,'kumiko')");
+  const m = added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || '', code = decode(m.split('<button').find(b => b.includes('Open plan'))?.match(/onclick="([^"]*)"/)?.[1] || '');
+  if (!code) return false; vm.runInContext(code, ctx);
+  return K.state.mode === 'planning' && K.state.plan === 'kumiko' && ctx.document.activeElement?.getAttribute?.('onclick') === "K.go({plan:'kumiko',psec:'overview'})";
+});
+check("Direction A's Panel button sits beside the tab strip, not over New tab", () => {
+  boot('#co=kumiko', sibling('a-titlebar-switch.html')); vm.runInContext('K.go({rpHidden:true})', ctx); const src = readFileSync(join(dirname(pagePath), 'a-titlebar-switch.html'), 'utf8');
+  return !/\.showrp\{[^}]*position:absolute/.test(src) && /<div class="tsrow"><div class="tabstrip"[^]*?title="New tab"[^]*?<\/div><button class="btn sm showrp"/.test(html());
+});
+check("Direction B's project header shows a branch's failing check without a pull request", () => {
+  boot('#co=mythspine', sibling('b-left-rail.html')); vm.runInContext("K.finishWake('mythspine')", ctx); const h = html(), i = h.indexOf('<div class="phead">');
+  return i >= 0 && h.slice(i, h.indexOf('</div>', i)).includes('1 failing');
+});
+check("Direction C's Tasks link in Planning opens the selected plan's tasks", () => {
+  boot('#co=kumiko', sibling('c-pane-switch.html')); vm.runInContext("K.go({mode:'planning', plan:'blackgrid', psec:'overview'})", ctx);
+  const t = controls().find(c => c.text.startsWith('Tasks') && c.code.includes("psec:'tasks'")); return !!t && t.code.includes("plan:'blackgrid'");
+});
 check("Direction A's status bar names a worktree's own folder", () => {
   boot('#co=kumiko-git', sibling('a-titlebar-switch.html'));
   const i = html().indexOf('<div class="statusbar">'), bar = i < 0 ? '' : html().slice(i);
@@ -1602,14 +1620,17 @@ check("Direction B's Needs you inbox keeps focus on its heading after Allow, Den
 check("Direction B's plan rows close an open crew drawer", () => {
   boot('#mode=planning', sibling('b-left-rail.html')); const rows = controls().filter(c => /^K\.go\(\{plan:'[^']+'/.test(c.code));
   const other = rows.find(c => !c.code.startsWith(`K.go({plan:'${K.state.plan}'`)); if (!other) return false;
-  vm.runInContext("K.go({peek:'mori'})", ctx); const opened = K.state.peek === 'mori'; click('another plan row', c => c.code === other.code);
-  return opened && K.state.peek == null && K.state.plan !== null && other.code.includes(`plan:'${K.state.plan}'`);
+  click('a crew mark', c => /^K\.go\(\{peek:'[^']+'\}\)$/.test(c.code)); const opened = !!K.state.peek && html().includes('<div inert');
+  click('another plan row', c => c.code === other.code); const plan = K.state.plan;
+  return opened && K.state.peek == null && other.code.includes(`plan:'${plan}'`) && !html().includes('<div inert') && html().includes(`<button class="prow on" onclick="K.go({plan:'${plan}', peek:null})">`);
 });
 check('A widened Planning Tasks view and its plan row count the same records', () => {
   boot('#mode=planning&plan=blackgrid'); vm.runInContext("K.go({psec:'tasks'}); K.tasks({all:true})", ctx); const nums = c => (c.text.match(/(\d+)\s*$/) || [])[1];
   const ql = controls().find(c => c.text.startsWith('Tasks') && c.text.includes('all projects')), row = controls().find(c => c.code === "K.go({plan:'blackgrid',psec:'tasks',peek:null})");
   const shown = tab => { vm.runInContext(`K.tasks({tab:'${tab}'})`, ctx); return html().split('class="ttl"').length - 1; };
-  return !!ql && !!row && nums(ql) === nums(row) && String(shown('issues') + shown('prs')) === nums(row);
+  const records = (tab, list) => { vm.runInContext(`K.tasks({tab:'${tab}'})`, ctx); const h = html(), rs = vm.runInContext(`${list}.map(r => ({t: esc(r.t), closed: !!r.closed, out: !PLANS.blackgrid.repos.includes(r.p)}))`, ctx);
+    return rs.some(r => !r.closed && r.out) && rs.every(r => h.includes(`class="ttl">${r.t}<`) === !r.closed); };
+  return !!ql && !!row && nums(ql) === nums(row) && String(shown('issues') + shown('prs')) === nums(row) && records('issues', 'ISSUES') && records('prs', 'PRS');
 });
 check('Each Run card shows output from its own command', () => {
   boot('#co=kumiko'); const card = a => vm.runInContext(`toolCard('Run', ${JSON.stringify(a)}, 'done', '')`, ctx);
