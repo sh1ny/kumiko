@@ -26,7 +26,7 @@ let gen = 0, doc, ctx, K, SURF, CHECKOUTS, PERM, agent, appHtml, typed, sels, ad
 const el = () => ({ innerHTML: '', dataset: {}, style: {}, className: '', textContent: '', scrollHeight: 1000, clientHeight: 300, on: {}, top: 0,
   get scrollTop() { return this.top; }, set scrollTop(v) { this.top = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight)); },
   classList: { toggle() {}, remove() {}, add() {} }, querySelector(sel) { return Object.assign(el(), { sel }); }, querySelectorAll: () => [],
-  focus(o) { doc.activeElement = this; doc.focusOpts = o; },
+  focus(o) { doc.activeElement = this; doc.focusOpts = o; }, scrollIntoView() { doc.revealed = this; },
   addEventListener(type, f) { (this.on[type] ||= []).push(f); }, dispatchEvent(e) { (this.on[e.type] || []).forEach(f => f(e)); }, scrollTo(o) { this.scrolledTo = o?.top; }, appendChild() {}, remove() { this.removed = true; },
   insertAdjacentHTML(_, h) { this.innerHTML += h; }, getBoundingClientRect: () => ({ right: 0, top: 0, left: 0, bottom: 0 }) });
 // The page sees a clock that never advances, so nothing may depend on two calls returning different times.
@@ -49,13 +49,13 @@ function boot(hash, src = script) {
     querySelector: sel => { const m = sel.match(/^\[data-tool="([^"]+)"\]$/); if (!m || !appHtml.includes(`data-tool="${m[1]}"`)) return null;
       return { classList: { toggle(c, on) { appHtml = appHtml.replace(new RegExp(`class="tool(?: ${c})?" data-tool="${m[1]}"`), `class="tool${on ? ' ' + c : ''}" data-tool="${m[1]}"`); } } }; },
     querySelectorAll: sel => /^\.[\w-]+(,\.[\w-]+)*$/.test(sel) ? scrollers(sel) : sel === '[onclick]' ? controls().map(c => ({ g: gen, get isConnected() { return gen === this.g; }, getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
-        focus(o) { document.activeElement = this; document.focusOpts = o; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
+        focus(o) { document.activeElement = this; document.focusOpts = o; }, scrollIntoView() { document.revealed = this; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
       [...appHtml.matchAll(/<(textarea|input) data-draft="([^"]*)"(?: value="([^"]*)")?/g)]
         .filter(m => sel === '[data-draft]' || m[1] === 'textarea').map(m => ({ dataset: { draft: decode(m[2]) },
         get value() { return typed[decode(m[2])] ?? decode(m[3] || ''); }, set value(v) { typed[decode(m[2])] = v; },
         get selectionStart() { return sels[decode(m[2])]?.[0] ?? null; }, get selectionEnd() { return sels[decode(m[2])]?.[1] ?? null; },
         get selectionDirection() { return sels[decode(m[2])]?.[2] ?? 'none'; }, setSelectionRange(a, b, d = 'none') { sels[decode(m[2])] = [a, b, d]; },
-        focus(o) { document.activeElement = this; document.focusOpts = o; } })),
+        focus(o) { document.activeElement = this; document.focusOpts = o; }, scrollIntoView() { document.revealed = this; } })),
     activeElement: null,
   };
   doc = document;
@@ -1250,6 +1250,33 @@ check('A repaint restores focus without scrolling, and GitHub Start rows pass on
   if (!kept) throw new Error('focus after wake: ' + JSON.stringify([ctx.document.activeElement?.getAttribute?.('onclick'), ctx.document.focusOpts]));
   boot('#co=kumiko-stream&view=tasks&tab=issues'); const rows = controls().filter(c => c.code.startsWith('K.startTask('));
   return kept && rows.length > 0 && rows.every(c => /^K\.startTask\('[\w-]+','','[\w-]+:(issue|pr):\d+'\)$/.test(c.code));
+});
+check('GitHub Start in directions A, B and C gives the chat the item title', () => ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].every(f => {
+  if (f.startsWith('b-')) { boot('#co=kumiko', sibling(f)); click('pinned Tasks card', c => c.code === 'openTasksTab()'); vm.runInContext("K.tasks({tab:'issues'})", ctx); } else boot(f.startsWith('c-') ? '#mode=planning&plan=kumiko&psec=tasks' : '#co=kumiko-stream&view=tasks&tab=issues', sibling(f)); vm.runInContext("K.tasks({tab:'issues'})", ctx); const s = controls().find(c => /^K\.startTask\('kumiko','','kumiko:issue:\d+'\)$/.test(c.code)); if (!s) throw new Error('no Start in ' + f);
+  const n = +s.code.match(/issue:(\d+)/)[1], title = vm.runInContext(`ISSUES.find(i => i.p === 'kumiko' && i.n === ${n}).t`, ctx);
+  vm.runInContext(s.code, ctx); const co = K.state.co, tab = SURF[co].tabs.find(t => t.id === SURF[co].active); return tab?.title === title;
+}));
+check('Start reveals its new tab, and Resume reveals the chat it returns to', () => {
+  boot('#co=kumiko-stream&view=tasks&tab=issues'); ctx.document.revealed = null;
+  click('Start on #57', c => c.code === "K.startTask('kumiko','','kumiko:issue:57')"); click('Main checkout', c => c.code === "startIn('kumiko',null,'')");
+  const id = SURF.kumiko.active, started = ctx.document.revealed?.getAttribute?.('onclick') === `K.tab('kumiko','${id}')`;
+  vm.runInContext("K.go({view:'tasks'})", ctx); ctx.document.revealed = null;
+  const r = controls().find(c => c.code === `K.openChat('kumiko','${id}')`); if (!r) throw new Error('no Resume');
+  vm.runInContext(r.code, ctx); return started && ctx.document.revealed?.getAttribute?.('onclick') === `K.tab('kumiko','${id}')`;
+});
+check('Agent profiles keep their offset across a panel-tab switch in Projects, and Tasks result sets keep their own', () => {
+  const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
+  boot('#co=kumiko&rp=changes'); vm.runInContext("K.go({mode:'agents', agent:'mori', view:'surface'})", ctx);
+  const prof = () => find('rp-plain') || find('rp-body'); prof().scrollTop = 80;
+  vm.runInContext("K.go({mode:'projects'}); K.go({rp:'files'}); K.go({mode:'agents', agent:'mori', view:'surface'})", ctx); const kept = prof().scrollTop === 80;
+  vm.runInContext("K.go({mode:'projects', view:'tasks'}); K.tasks({tab:'issues'})", ctx); find('tbl-wrap').scrollTop = 120;
+  vm.runInContext("K.tasks({tab:'prs'})", ctx); const prsFresh = find('tbl-wrap').scrollTop !== 120;
+  vm.runInContext("K.tasks({tab:'issues'})", ctx); const issuesBack = find('tbl-wrap').scrollTop === 120;
+  return kept && prsFresh && issuesBack;
+});
+check('Needs you lists requests newest first', () => {
+  boot('#mode=agents'); const h = html(), ages = [...h.matchAll(/(\d+)m ago<\/div>/g)].map(m => +m[1]);
+  return ages.length >= 3 && ages.includes(9) && ages.every((x, i) => i === 0 || x >= ages[i - 1]);
 });
 
 process.exit(failed ? 1 : 0);

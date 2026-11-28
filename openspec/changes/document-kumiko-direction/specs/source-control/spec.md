@@ -7,14 +7,14 @@ Expose workspace-aware source control and revision-aware local review feedback t
 ## ADDED Requirements
 
 ### Requirement: SCM panel focus does not retarget agent sessions
-Kumiko SHALL provide a dedicated right-side SCM panel for the focused workspace's backend and branch or change. Agent SCM tools MUST retain their session's explicitly selected, authorized workspace and backend; navigation MUST NOT rebind them. UI and agent tools MUST use the same integration backend for the same workspace. Initial support SHALL be Git; deferred jj and GitButler operations MUST NOT be exposed as supported or silently treated as ordinary Git.
+Kumiko SHALL provide a dedicated right-side SCM panel for the selected checkout's backend and branch or change. Agent SCM tools MUST retain their session's explicitly selected, authorized workspace and backend; navigation MUST NOT rebind them. UI and agent tools MUST use the same integration backend for the same checkout. Initial support SHALL be Git; deferred jj and GitButler operations MUST NOT be exposed as supported or silently treated as ordinary Git.
 
-#### Scenario: Switch active Git workspace
-- **WHEN** a user switches to another Git workspace
-- **THEN** the right-side panel displays that workspace's SCM backend and active branch without rebinding existing agent sessions.
+#### Scenario: Select another Git checkout
+- **WHEN** a user selects another Git checkout
+- **THEN** the right-side panel displays that checkout's SCM backend and active branch without rebinding existing agent sessions.
 
 #### Scenario: Agent continues in another workspace
-- **WHEN** a coding agent continues in its selected, authorized Git workspace A while its owner focuses workspace B
+- **WHEN** a coding agent continues in its selected, authorized Git checkout A while its owner selects checkout B
 - **THEN** the SCM panel displays B, while that agent's SCM operations still target A's backend and checkout rather than B.
 
 #### Scenario: Deferred backend is encountered

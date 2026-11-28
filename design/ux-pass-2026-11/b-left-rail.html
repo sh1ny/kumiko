@@ -969,12 +969,12 @@ function timeline(P){
 /* ---------- controller ---------- */
 const DRAFTS = {}; // composer and query text by field, kept across repaints
 let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
-const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; SCROLL_MEM = new Map(), scrollKeys = (S, at, a) => a.map((n, i) => { const c = n.className, k = c + ':' + a.slice(0, i).filter(m => m.className === c).length; const own = S.mode === 'agents' ? ['agents', S.agent] : S.mode === 'planning' ? ['planning', S.plan] : ['projects', S.co]; return (/\btabstrip\b/.test(c) ? own : /\b(rp-body|rp-plain)\b/.test(c) ? own.concat(S.rp) : /\bleft-scroll\b/.test(c) ? [S.mode] : S.mode === 'agents' ? own.concat(S.view, S.achat, S.agentTab) : S.mode === 'planning' ? own.concat(S.psec, S.pms) : own.concat(S.view, at)).join('|') + '|' + k; }); // wake progress by checkout, for pages that wake several at once; scroll offsets remembered by what each view shows (SCROLL_MEM, design.md State & Ownership)
+const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; SCROLL_MEM = new Map(), scrollKeys = (S, at, a) => a.map((n, i) => { const c = n.className, k = c + ':' + a.slice(0, i).filter(m => m.className === c).length; const own = S.mode === 'agents' ? ['agents', S.agent] : S.mode === 'planning' ? ['planning', S.plan] : ['projects', S.co]; return (/\btabstrip\b/.test(c) ? own : /\b(rp-body|rp-plain)\b/.test(c) ? (S.mode === 'agents' ? own : own.concat(S.rp)) : /\btbl-wrap\b/.test(c) ? own.concat(S.view, S.psec, S.tasks && [S.tasks.tab, S.tasks.all, S.tasks.state, S.tasks.who].join(',')) : /\bleft-scroll\b/.test(c) ? [S.mode] : S.mode === 'agents' ? own.concat(S.view, S.achat, S.agentTab) : S.mode === 'planning' ? own.concat(S.psec, S.pms) : own.concat(S.view, at)).join('|') + '|' + k; }); // wake progress by checkout, for pages that wake several at once; scroll offsets remembered by what each view shows (SCROLL_MEM, design.md State & Ownership)
 // A control's identity across a repaint: its data-fk, otherwise its handler and text.
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
   const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
-  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus({preventScroll:true}); }, focusCode = code => [...document.querySelectorAll('[onclick]')].find(n => n.getAttribute('onclick') === code)?.focus({preventScroll:true});
+  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus({preventScroll:true}); }, focusCode = (code, reveal) => { const n = [...document.querySelectorAll('[onclick]')].find(n => n.getAttribute('onclick') === code); n?.focus({preventScroll:true}); if (reveal) n?.scrollIntoView?.({block:'nearest', inline:'nearest'}); };
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
@@ -990,7 +990,7 @@ const K = {
     const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned && !STREAM.jumping ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus({preventScroll:true}); if (caret) t.setSelectionRange(...caret); } });
-    streamMount(); this.ps = {...this.state}; this.at = SURF[this.state.co]?.active; const nl = [...document.querySelectorAll(SCROLLERS)]; scrollKeys(this.ps, this.at, nl).forEach((k, i) => { if (SCROLL_MEM.has(k) && nl[i].id !== 'stream-scroll') [nl[i].scrollTop, nl[i].scrollLeft] = SCROLL_MEM.get(k); });
+    streamMount(); this.ps = {...this.state, tasks: this.state.tasks && {...this.state.tasks}}; this.at = SURF[this.state.co]?.active; const nl = [...document.querySelectorAll(SCROLLERS)]; scrollKeys(this.ps, this.at, nl).forEach((k, i) => { if (SCROLL_MEM.has(k) && nl[i].id !== 'stream-scroll') [nl[i].scrollTop, nl[i].scrollLeft] = SCROLL_MEM.get(k); });
     const sc1 = (!STREAM.pinned || STREAM.jumping) && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; if (STREAM.jumping) sc1.scrollTo({top: sc1.scrollHeight, behavior:'smooth'}); }
     refocus(ae);
   },
@@ -1017,8 +1017,8 @@ const K = {
   modeTo(m){ const asleep = m === 'projects' && CHECKOUTS[this.state.co]?.asleep, was = this.state.view; this.go({mode:m, view: asleep ? 'wake' : 'surface'}); if (asleep && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(this.state.co); },  wakeRun(co){ clearInterval(this.wakeT); const t = this.wakeT = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); },
   keepAwake(co){ const k = CHECKOUTS[co].project || co, on = !CHECKOUTS[co].pinned; Object.entries(CHECKOUTS).forEach(([id, c]) => { if ((c.project || id) === k) c.pinned = on; }); this.paint(); this.note(on ? `<b>Kept awake.</b> ${esc(k)} and its worktrees will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(k)} and its worktrees sleep again after 30 minutes out of view.`); },
-  openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`); },
-  startTask(p, title){
+  openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`, true); },
+  startTask(p, title, ref){ const it = ref && PRS.concat(ISSUES).find(r => itemRef(r) === ref); if (it) title = it.t;
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
     if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
     const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
