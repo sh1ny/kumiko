@@ -1534,6 +1534,13 @@ check("Scratch's Files panel hands focus to its replacement when hidden from the
   click('Panel', c => c.code.startsWith('K.go({rpHidden:false})') && c.text.includes('Panel'));
   return hidden && !K.state.rpHidden && attr().startsWith('K.go({rpHidden:true});');
 });
+check("Direction C's Needs you expander is a button that reveals the next question and moves focus to it", () => {
+  boot('#co=blackgrid', sibling('c-pane-switch.html')); const third = vm.runInContext('needsItems()[2]?.go', ctx); if (!third) throw new Error('fewer than three items');
+  const more = controls().find(c => c.code.startsWith('K.go({inboxOpen:true})')); if (!more) throw new Error('no expander');
+  const button = /<button class="it"[^>]*onclick="K\.go\(\{inboxOpen:true\}\)/.test(html()) || html().includes('<button class="it" style="justify-content:center');
+  vm.runInContext(more.code, ctx);
+  return button && K.state.inboxOpen && ctx.document.activeElement?.getAttribute?.('onclick') === third;
+});
 check("Direction C opens the personal-agent chat the link names", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
   return html().includes('<span class="muted">Weekly plan</span>') && html().includes('data-draft="agent:mori:1"');

@@ -2,19 +2,18 @@
 
 ## Metadata
 
-- Round: 59
-- Prior round: Round 58, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `75d86af`. Static review. The 199 passing smoke checks and browser focus check were reported, not rerun.
+- Round: 60
+- Prior round: Round 59, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `c42c831`. Static review. The 200 passing smoke checks and the browser focus check at 2125 px were reported, not rerun.
 
 ## Findings
 
-**Round 58 follow-up**
+**Round 59 follow-up**
 
-- **Resolved for failed or lost open replies.** D58 gives each launch a desktop-assigned ID and includes it in cleanup and reconciliation results. The planned test gives two launches in one checkout different outcomes and checks that each pane receives its own result. The crash window before the host records that ID is a separate finding below. `openspec/changes/document-kumiko-direction/design.md:675–677`; `openspec/roadmap.md:40`.
-- **Resolved for settlement after the deadline.** The deadline is final for the view, whether the surface was reopened, pinned while hidden or left hidden. Late answers still settle the named shells. D58 and change 9 require a test that pins the hidden surface after the deadline and then delivers an idle settlement. `openspec/changes/document-kumiko-direction/design.md:677`; `openspec/roadmap.md:40`.
-- **Resolved for Direction C's question route.** Clicking the question sets `achat:0` explicitly. The smoke case starts with Mori's Weekly plan open and checks that the click opens the Home composer. `design/ux-pass-2026-11/_src/c.html:69–80`; `design/ux-pass-2026-11/_src/kit.js:589–596`; `design/ux-pass-2026-11/_src/smoke.mjs:1521–1525`.
-- **Resolved in the M2 exit criterion.** It now covers a turn that starts and finishes between the desktop's last check and host admission, and points to D58 and change 9. `openspec/roadmap.md:22,40`.
-- **Resolved for Direction C's conversation rows.** They are native buttons with their own conversation indexes. The smoke cases check the markup and click destinations, not browser keyboard activation. `design/ux-pass-2026-11/_src/c.html:93`; `design/ux-pass-2026-11/_src/smoke.mjs:1515–1525`.
+- **Resolved in the design: launch ID durability.** D58 requires the host to write the launch ID into the durable pending row before spawning. The planned crash test checks that reconciliation returns the ID to the pane that never received its open reply. Roadmap change 9 carries both requirements. `openspec/changes/document-kumiko-direction/design.md:675–677`; `openspec/roadmap.md:40`.
+- **Resolved in the design: pin after admission.** The admitted shells still close, but an idle settlement cannot unload the view while it is pinned. The planned test pins the hidden checkout after admission and delivers settlement before the deadline. `openspec/changes/document-kumiko-direction/design.md:674,677`; `openspec/roadmap.md:40`.
+- **Resolved in the mockup: Final’s Scratch panel focus.** Hide moves focus to **Panel**. Reopen finds the visible Hide control instead of the CSS-hidden strip control at desktop width. The reported browser check covers Scratch and a Git project at 2125 px. `design/ux-pass-2026-11/_src/final.html:75–88,379–390`; `design/ux-pass-2026-11/_src/kit.js:644–647`; `openspec/changes/replan-ux-direction/tasks.md:10`.
+- **Resolved in the mockup: Direction C’s question control.** The question and inline answer are separate native buttons. The smoke check opens Mori’s Home chat from Weekly plan by activating the question handler. `design/ux-pass-2026-11/_src/c.html:69–80`; `design/ux-pass-2026-11/_src/smoke.mjs:1521–1525`.
 
 ### Critical (blocking)
 
@@ -22,17 +21,16 @@ None.
 
 ### Moderate
 
-- **D58 leaves a crash window before the launch ID is durable.** It puts the launch ID on the containment unit "as soon as it spawns one." ADR 0001 already requires a durable pending row before spawning, and the host has a fault test that kills it after spawn but before the next ledger write. [INFERENCE] If the host first records the launch ID after spawn, reconciliation can find the unit by containment ID but cannot match it to the pane that never received its open reply. Put the launch ID in the pre-spawn pending row and extend the crash test to verify the reconciled result carries that ID. `openspec/changes/document-kumiko-direction/design.md:675–677`; `docs/adr/0001-desktop-and-child-execution-host.md:23–34`; `packages/host/lib/src/unit_manager.dart:194–206,231–241`; `packages/host/test/it/ledger_test.dart:129–146`.
-- **D58 does not preserve a pin set after admission but before an on-time settlement.** The rule says the pin stops sleep. The commit-point rule says a withdrawal that loses to admission changes nothing, and the view unload rule does not recheck the pin. The new deadline test covers only a late answer. [INFERENCE] A user can pin a hidden project while its admitted shells are closing and still get an asleep row when the idle settlement arrives on time. Keep the admitted shell close, but leave the view loaded while pinned. Test the pin after admission and release settlement before the deadline. `openspec/changes/document-kumiko-direction/design.md:672,674–678`; `openspec/roadmap.md:22,40`.
-- **Final loses keyboard focus when hiding or reopening Scratch's Files panel at desktop width.** Scratch's Hide panel button removes itself without moving focus to **Panel**. On reopen, the icon strip is hidden at 1440 px and up, and Scratch's Files tab has no handler matching the fallback lookup. [INFERENCE] Neither action leaves focus on the visible replacement. The Scratch smoke test checks markup and invokes the hidden strip's handler rather than using **Panel**. Give Scratch explicit focus targets and check both directions at wide and narrow widths in a browser. `design/ux-pass-2026-11/_src/final.html:75–88,379–390`; `design/ux-pass-2026-11/_src/smoke.mjs:1080–1087,1526–1530`.
+- **D58 does not say whether a pending selection counts as visible at settlement.** The new rule permits unload only while the checkout is hidden. The commit-point rule displays *Going to sleep* while a selection waits, and the existing test expects an idle settlement to unload a checkout selected during termination. [INFERENCE] An implementation that treats the selected row as visible will skip the unload and wake that the test expects. State whether the placeholder counts as visibility and use that definition in D58 and both roadmap descriptions. Keep the admitted shell close and the pin exception unchanged. `openspec/changes/document-kumiko-direction/design.md:674–675,678`; `openspec/roadmap.md:22,40`.
+- **Direction C’s third and later Needs you items are not reachable through the inbox by keyboard.** The compact list renders only two items, and its `N more` expander is a clickable `div`. The smoke check for additional requests sets `inboxOpen` directly, so it misses that barrier. Make the expander a button and check that keyboard activation exposes the next question and its answer. `design/ux-pass-2026-11/_src/c.html:69–80`; `design/ux-pass-2026-11/_src/smoke.mjs:1496–1503`.
 
 ### Suggestions
 
-- Make Direction C's Needs you question text a button separate from the inline answer. The conversation list is now keyboard reachable, but the question's new route still sits on a clickable `div`, so Tab reaches the answer without reaching the action that opens the asking conversation. `design/ux-pass-2026-11/_src/c.html:69–80,93`.
+- Check Final’s current focus handoff in a browser below 1440 px as well. The stub has no layout or `offsetParent` behavior, and the Scratch column check invokes a strip control that the browser hides with the panel. Use the visible strip control to hide, then **Panel** to reopen, and assert focus in both directions. `design/ux-pass-2026-11/_src/smoke.mjs:55–56,1083–1087,1526–1537`; `design/ux-pass-2026-11/_src/final.html:79–88`.
 
 ## Verdict
 
-Revise D58 to preserve launch identity across a host crash and honor a pin before the view unloads. Fix Final's Scratch panel focus. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
+Clarify which view state controls D58 settlement when a selection is pending, and make Direction C’s inbox expander keyboard reachable. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a
