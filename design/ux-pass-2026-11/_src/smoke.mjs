@@ -18,7 +18,10 @@ const page = readFileSync(pagePath, 'utf8');
 const scriptOf = html => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n;\n');
 const script = scriptOf(page);
 // Directions B and C share the kit; a few checks boot them from the built pages beside the final one.
-const sibling = name => scriptOf(readFileSync(join(dirname(pagePath), name), 'utf8'));
+// Directions A, B and C are frozen (owner decision, 2026-11-29, Itsaplan item 106): a check that boots one is skipped, not run.
+const FROZEN = ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'];
+class Frozen extends Error {}
+const sibling = name => { if (FROZEN.includes(name)) throw new Frozen(name); return scriptOf(readFileSync(join(dirname(pagePath), name), 'utf8')); };
 
 // One page load per boot(), with its own stub DOM, timers and fragment.
 // Replacing the app's HTML drops whatever was typed into its fields and the focus, as a browser does.
@@ -107,10 +110,10 @@ function click(desc, pred) {
   if (!hit) throw new Error(`no reachable control: ${desc}`);
   vm.runInContext(hit.code, ctx);
 }
-let failed = 0;
+let failed = 0, skipped = 0;
 const check = (name, fn) => {
   let ok = false, why = '';
-  try { ok = !!fn(); } catch (e) { why = ` (${e.message})`; }
+  try { ok = !!fn(); } catch (e) { if (e instanceof Frozen) { skipped++; console.log(`skip ${name} (frozen: ${e.message})`); return; } why = ` (${e.message})`; }
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${why}`); if (!ok) failed++;
 };
 const row = co => c => c.code === `K.select('${co}')`;
@@ -421,16 +424,11 @@ check('A link field for another mode does not change that mode, and the scroll o
   boot('#co=kumiko&scroll=1'); click('stream-batching row', row('kumiko-stream')); flush();
   return kept && needs && vm.runInContext('STREAM.pinned', ctx) === true;
 });
-check("Direction A's milestone link names and opens each plan's own milestone, and Agents Tasks closes back to Agents", () => {
-  boot('#mode=planning&plan=kaname', sibling('a-titlebar-switch.html')); const ms = vm.runInContext("(PLANS.kaname.ms.find(m => m.st === 'now') || PLANS.kaname.ms[0]).k", ctx);
-  const link = controls().find(c => c.text === `Milestone ${ms}`); if (!link) throw new Error('no Milestone ' + ms + ' link');
-  click('milestone link', c => c === link || c.code === link.code); const a = K.state.psec === 'milestone' && K.state.pms === ms && !controls().some(c => c.text === 'Milestone M2');
+check('Agents Tasks closes back to Agents by button and Escape', () => {
   boot('#mode=agents&view=tasks'); const titled = /title="Back to Agents \(Esc\)"/.test(html());
   click('Back to Agents', c => c.title === 'Back to Agents (Esc)'); const byButton = K.state.mode === 'agents' && K.state.view === 'surface' && !html().includes('class="tasks-bar"');
   boot('#mode=agents&view=tasks'); key('Escape'); const byEsc = K.state.mode === 'agents' && K.state.view === 'surface' && !html().includes('class="tasks-bar"') && ctx.document.activeElement?.dataset?.fk === 'tasks-link';
-  boot('#co=kumiko', sibling('a-titlebar-switch.html')); click('A Tasks link', c => c.code === "K.go({view:'tasks', mode:'projects'})"); key('Escape');
-  const aBack = K.state.view === 'surface' && ctx.document.activeElement?.dataset?.fk === 'tasks-link';
-  return a && titled && byButton && byEsc && aBack;
+  return titled && byButton && byEsc;
 });
 check("Search titles matches typed words literally, colons included, and a plan's Tasks row counts open records as the quick link does", () => {
   boot('#co=kumiko&view=tasks&tab=issues'); vm.runInContext("K.tasks({state:'closed'})", ctx);
@@ -444,15 +442,11 @@ check("Search titles matches typed words literally, colons included, and a plan'
 check("The scroll option leaves a chat behind an agent drawer alone", () => {
   boot('#co=kumiko-stream&peek=mori&scroll=1'); flush(); return vm.runInContext('STREAM.pinned', ctx) === true;
 });
-check('Opening Tasks or starting a chat from under an agent drawer closes the drawer, and A closes Tasks back to its link', () => {
-  boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({peek:'mori'})", ctx); click('pinned Tasks card', c => c.code === 'openTasksTab()');
-  const b = !K.state.peek && SURF.kumiko.active === 'tasks' && html().includes('<table');
+check('Starting a chat from under an agent drawer closes the drawer', () => {
   boot('#start=kumiko&peek=mori'); click('Main checkout', c => c.text.startsWith('Main checkout') && c.code.startsWith('startIn('));
   const f = !K.state.peek && K.state.co === 'kumiko' && SURF.kumiko.tabs.some(t => t.id === SURF.kumiko.active && t.kind === 'chat');
-  boot('#co=kumiko', sibling('a-titlebar-switch.html')); click('A Tasks link', c => c.code === "K.go({view:'tasks', mode:'projects'})");
-  click('A close Tasks', c => c.code.startsWith("K.go({view:'surface'});tasksBack(")); const a = K.state.view === 'surface' && ctx.document.activeElement?.dataset?.fk === 'tasks-link';
   boot('#co=kumiko-stream&scroll=1'); vm.runInContext("K.go({peek:'mori'})", ctx); flush(); const late = vm.runInContext('STREAM.pinned', ctx) === true;
-  return b && f && a && late;
+  return f && late;
 });
 check("Final's status bar shows a checkout path only in Projects", () => {
   const path = () => { const bar = html().slice(html().indexOf('<div class="statusbar">')); const co = vm.runInContext('coPath(K.state.co) || SCRATCH_PATH', ctx); return bar.slice(0, bar.indexOf('</div>')).includes(co); };
@@ -465,16 +459,14 @@ check("Direction B's left pane opens an agent's chat with any drawer closed, and
   const own = label('#co=kumiko'), wide = label('#co=kumiko&all=1'), scratch = label('#co=personal');
   return b && /kumiko · \d+$/.test(own) && /all projects · \d+$/.test(wide) && /all projects · \d+$/.test(scratch);
 });
-check("The Tasks scope control keeps keyboard focus when it or Widen changes the scope, and Direction B's Needs you row closes a drawer", () => {
+check('The Tasks scope control keeps keyboard focus when it or Widen changes the scope', () => {
   boot('#co=kumiko&view=tasks'); const els = () => ctx.document.querySelectorAll('[onclick]'), scope = () => els().find(n => n.dataset?.fk === 'tasks-scope');
   const press = n => { n.focus(); vm.runInContext(n.getAttribute('onclick'), ctx); }, on = () => ctx.document.activeElement?.dataset?.fk === 'tasks-scope';
   if (!scope()) throw new Error('no Tasks scope control'); press(scope()); const wide = K.state.tasks.all === true && on();
   press(scope()); const narrow = K.state.tasks.all === false && on();
   const widen = els().find(n => (n.getAttribute('onclick') || '').startsWith('K.tasks({all:true})') && n.dataset?.fk !== 'tasks-scope'); if (!widen) throw new Error('no Widen button');
   press(widen); const widened = K.state.tasks.all === true && on();
-  boot('#mode=agents&agent=mori', sibling('b-left-rail.html')); vm.runInContext("K.go({peek:'kura'})", ctx); click('Needs you row', c => c.code.startsWith('K.go({agent:null') && c.text.startsWith('Needs you'));
-  const b = !K.state.agent && !K.state.peek && controls().some(c => c.code.startsWith("K.perm(") || c.code.startsWith('K.answer('));
-  return wide && narrow && widened && b;
+  return wide && narrow && widened;
 });
 check("The index's Jump to latest link opens the streaming chat scrolled away from the latest text", () => {
   const link = decode(readFileSync(join(dirname(pagePath), 'index.html'), 'utf8').match(/href="final\.html(#[^"]*)">Jump to latest/)?.[1] || ''); if (!link) throw new Error('no Jump to latest link');
@@ -1129,9 +1121,7 @@ check('Wake messages count the tabs and terminals that are left, and name no oth
   boot('#co=mythspine'); const bar0 = html();
   for (const t of SURF.mythspine.tabs.slice()) vm.runInContext(`K.closeTab('mythspine','${t.id}')`, ctx);
   K.go({}); const bar1 = html(); tick(6); const note = vm.runInContext("document.getElementById('note').innerHTML", ctx);
-  const views = ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].map(f => { boot('#co=mythspine', sibling(f)); vm.runInContext('WAKE.mythspine = 4; K.state.view = "wake"', ctx); return vm.runInContext("wakeView('mythspine')", ctx); });
-  return bar0.includes('layout and 4 tabs') && bar1.includes('layout and 0 tabs') && !note.includes('terminal') && note.includes('is awake')
-    && views.every(v => !v.includes('#120') && v.includes('1 failing check on main') && v.includes('4 tabs'));
+  return bar0.includes('layout and 4 tabs') && bar1.includes('layout and 0 tabs') && !note.includes('terminal') && note.includes('is awake') && !bar0.includes('#120');
 });
 check("A waking checkout's saved terminal offers Start shell only once the wake finishes", () => {
   boot('#co=mythspine'); click('pwsh tab', c => c.code === "K.tab('mythspine','t2')");
@@ -1144,10 +1134,7 @@ check('A shell opened during a wake is not counted as one that ended during slee
   for (const id of ['t2', 't3']) vm.runInContext(`K.closeTab('mythspine','${id}')`, ctx);
   click('New tab', c => c.code === "K.newTab('mythspine')"); tick(6);
   const note = vm.runInContext("document.getElementById('note').innerHTML", ctx);
-  boot('#co=mythspine', sibling('a-titlebar-switch.html'));
-  vm.runInContext("K.closeTab('mythspine','t2'); K.closeTab('mythspine','t3'); K.newTab('mythspine'); WAKE.mythspine = 4; K.state.view = 'wake'", ctx);
-  const view = vm.runInContext("wakeView('mythspine')", ctx);
-  return note.includes('is awake') && !note.includes('ended during sleep') && view.includes('None ended during sleep') && !view.includes('Each offers');
+  return note.includes('is awake') && !note.includes('ended during sleep');
 });
 check("A plan's section rows close the agent drawer", () => {
   boot('#mode=planning&plan=kumiko&psec=overview&peek=mori'); const drawer = K.state.peek === 'mori';
@@ -1370,12 +1357,11 @@ check("The sample Kumiko plan lists M2's changes in the roadmap's order", () => 
   const at = names.map(n => h.indexOf(`<span class="cn">${n}</span>`));
   return at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])) && !h.includes('<span class="cn">stream-batching</span>') && !h.includes('workspace-git-and-session-history');
 });
-check("M3 Tasks labels local tasks, and GitHub's sync and query cover only GitHub records; M2's directions stay GitHub-only", () => {
+check("M3 Tasks labels local tasks, and GitHub's sync and query cover only GitHub records", () => {
   boot('#mode=planning&plan=lattice-notes&psec=tasks'); const m3 = html();
   boot('#mode=planning&plan=kumiko&psec=tasks'); const git = html();
-  boot('#co=kumiko&view=tasks', sibling('a-titlebar-switch.html')); const m2 = html();
   return m3.includes('Issues and local tasks') && m3.includes('No GitHub repository in scope') && !m3.includes('repo:lattice-notes') && !m3.includes('GitHub synced') && !m3.includes('Refresh from GitHub') && m3.includes('Local tasks from plans')
-    && git.includes('repo:kumiko') && m2.includes('GitHub · synced 1 min ago') && !m2.includes('local tasks') && m2.includes('>Issues<');
+    && git.includes('repo:kumiko');
 });
 check('A background repaint keeps the scroll position of the view in front, and a new view starts at the top', () => {
   boot('#co=mythspine'); vm.runInContext("K.go({mode:'planning', plan:'kumiko', psec:'cycle'})", ctx);
@@ -1538,9 +1524,7 @@ check('Needs you lists requests newest first', () => {
   boot('#mode=agents'); const asks = html().split('<div class="item">').slice(1).filter(s => /\d+m ago<\/div>/.test(s)).map(s => (s.match(/font-weight:500">([^<]*)/) || [])[1] || '');
   const want = ['OMP wants to edit a file in kumiko', 'Label the 3 new mythspine issues', 'I finished the review of #53', 'blackgrid #212 looks like a duplicate'];
   const inOrder = a => a.length === want.length && want.every((w, i) => a[i].startsWith(w)), final = inOrder(asks);
-  boot('#mode=agents', sibling('b-left-rail.html')); vm.runInContext('K.go({agent:null})', ctx); const b = html().split('<div class="item">').slice(1).filter(s => /\d+m ago<\/div>/.test(s)).map(s => (s.match(/font-weight:500">([^<]*)/) || [])[1] || '');
-  const card = vm.runInContext("needBlock(AGENTS.find(a => a.id === 'tobi'))", ctx);
-  return final && inOrder(b) && card.includes('12m ago') && card.includes('31m ago');
+  return final;
 });
 check('The Projects Tasks table keeps its offset across a visit to another Planning section', () => {
   const tbl = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes('tbl-wrap'));
@@ -1688,8 +1672,8 @@ check('A runtime withdrawing the OMP request clears the waiting state its chat s
   vm.runInContext("K.withdrawReq('second', 'Idle')", ctx);
   return waiting && stillWaiting && t1().status === 'Idle' && !html().includes('Waiting for approval') && CHECKOUTS.kumiko.st.need === 0;
 });
-check('The final page takes no link to the retired Personal surface; Direction A still does', () => {
-  boot('#co=personal'); const fin = K.state.co === 'scratch' && controls().some(c => c.text.includes('New terminal')) && !SURF.scratch.tabs.length; boot('#co=personal', sibling('a-titlebar-switch.html')); return fin && K.state.co === 'personal';
+check('The final page takes no link to the retired Personal surface', () => {
+  boot('#co=personal'); return K.state.co === 'scratch' && controls().some(c => c.text.includes('New terminal')) && !SURF.scratch.tabs.length;
 });
 check("Direction B links to the Release ops plan's second milestone, R2", () => {
   boot('#mode=planning&plan=release&psec=milestone&pms=R2', sibling('b-left-rail.html')); const r2 = K.state.pms === 'R2' && html().includes('Shared release notes') && !html().includes('Signed Windows builds');
@@ -1903,4 +1887,5 @@ check("Direction C opens the personal-agent chat the link names", () => {
   return html().includes('<span class="muted">Weekly plan</span>') && html().includes('data-draft="agent:mori:1"');
 });
 
+console.log(`${skipped} skipped: they boot directions A, B or C, which are frozen (D12)`);
 process.exit(failed ? 1 : 0);
