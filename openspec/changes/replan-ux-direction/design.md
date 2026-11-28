@@ -284,6 +284,11 @@ Review findings that D12 puts out of scope for this change. They describe the mo
   - Collapsing and reopening the left sidebar on its own, without switching modes or changing the work in view (D28, kept by D59; roadmap change 8).
   - A question from a coding chat answered in place from Needs you, including from a folded worktree, with the answer routed to that session (D3; roadmap change 10).
   - An Unavailable state in the permissions matrix for an action the runtime cannot enforce, shown apart from Never, which the owner forbids (D62).
+- Closing tabs and keeping chat history are decided by D7 and the built `workbench-layout` close rule, not by the mockup. Design review 97 and pre-ship reviews 100 and 101 found the mockup wrong in four cases, which the owner put in these notes (2026-11-29, Itsaplan item 106: "Yes, then stop at a clean round"). `final.html` was already fixed for each in rounds 108 and 109, so change 8 can compare against it:
+  - A chat paused for approval counts as a working agent, so closing its tab asks first, and Cancel keeps both the tab and its request.
+  - One confirmation names every view in the tab that warns: the working agent and each terminal running a program. A shell at its prompt and an ended terminal close without asking.
+  - Every chat a closed tab held stays in Sessions, idle or stopped, and a chat resumed from Sessions returns to its place.
+  - Resume reopens the same saved conversation and session through its own runtime, never a fresh task.
 
 ## Risks / Trade-offs
 
