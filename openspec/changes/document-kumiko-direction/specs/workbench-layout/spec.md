@@ -108,7 +108,7 @@ Kumiko SHALL stack task properties above content in a narrow pane rather than sq
 - **THEN** the central creation view offers its title, description, and applicable properties without empty cycle, milestone, estimate, or other disabled sections.
 
 ### Requirement: Contextual tools preserve their project and workspace scopes
-Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL default to the selected project; in Projects mode with no repository (Scratch or a folder project) and in Agents mode, to all projects; in Planning, to GitHub records from the plan's projects and to the local tasks the plan owns; the user MAY widen it, and each mode SHALL keep its scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
+Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL default to the selected project, in Planning to the selected plan, and to all projects in Agents mode and from Scratch or a folder project in Projects mode; each mode SHALL keep its widened or default scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
 
 #### Scenario: Select another checkout
 - **WHEN** a user selects a different checkout and opens Changes, Files or branch PRs
@@ -121,6 +121,10 @@ Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch P
 #### Scenario: A plan lists several projects
 - **WHEN** a user who has not widened Planning Tasks opens it with a plan selected that lists two projects
 - **THEN** Tasks shows the items of both listed projects and none from projects the plan does not list.
+
+#### Scenario: Two plans list the same project
+- **WHEN** two plans list the same project and a user opens one plan's Tasks without widening it
+- **THEN** Tasks shows GitHub records from that project and only the local tasks this plan owns, not the other plan's local tasks.
 
 #### Scenario: A widened scope is remembered per mode
 - **WHEN** a user widens Planning Tasks to all projects, leaves it, and opens it again
