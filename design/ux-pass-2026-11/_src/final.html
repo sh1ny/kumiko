@@ -286,7 +286,7 @@ function openMenu(e, pid){
   const pr = PROJECTS.find(x => x.id === pid), co = pr.checkouts[0], git = CHECKOUTS[co].git !== false;
   m.innerHTML = `${git ? `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button>` : ''}<button onclick="closeMenu();K.keepAwake('${co}')">${ic('pin','s')} ${pinned(co)?'Let the project sleep':'Keep the project awake'}</button>${PLANS[pr.plan] ? `<button onclick="closeMenu();K.go({mode:'planning',plan:'${pr.plan}',psec:'overview'});focusCode(&quot;K.go({plan:'${pr.plan}',psec:'overview',peek:null})&quot;)">${ic('plan','s')} Open plan</button>` : ''}`;
   menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
-  document.body.appendChild(m); m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
+  document.body.appendChild(m); const mh = m.getBoundingClientRect?.().height || 0, vh = globalThis.innerHeight || 0; if (vh && r.top + mh > vh - 8) m.style.top = Math.max(8, vh - mh - 8) + 'px'; m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
 }
 // Closing the menu from the keyboard, or from one of its items, returns focus to the menu button, or to the one that replaced it.
 let menuOpener = null, menuKey = null, menuOpen = false;
@@ -350,7 +350,7 @@ function needsYou(S){
     const acts = [...new Set(AGENTS.flatMap(a => a.may.map(m => m[0])))];
     const cell = (a, act) => { const m = a.may.find(x => x[0] === act); const v = m ? m[1] : 'no'; return `<td><span class="chip ${v==='al'?'ok':v==='as'?'acc':'err'}">${v==='al'?'Allow':v==='as'?'Ask':'Never'}</span></td>`; };
     body = `<div class="matrix"><table><thead><tr><th>Action</th>${AGENTS.map(a=>`<th><span class="row"><span class="mark sm">${a.ch}</span>${a.name}</span></th>`).join('')}</tr></thead><tbody>${acts.map(act => `<tr><td>${esc(act)}</td>${AGENTS.map(a=>cell(a,act)).join('')}</tr>`).join('')}
-      <tr><td class="muted">Who can ask it</td>${AGENTS.map(a=>`<td class="muted" style="white-space:normal">${a.who.map(w=>esc(w[0])).join(', ')}</td>`).join('')}</tr>
+      <tr><td class="muted">Who can ask it</td>${AGENTS.map(a=>`<td class="muted" style="white-space:normal">${a.who.map(w=>esc(w[0])+(w[1]&&w[1]!=='always'?` (${esc(w[1])})`:'')).join(', ')}</td>`).join('')}</tr>
       <tr><td class="muted">Projects it can reach</td>${AGENTS.map(a=>`<td class="muted" style="white-space:normal">${a.scope.join(', ')}</td>`).join('')}</tr></tbody></table></div>
       <div class="muted" style="margin-top:8px;font-size:12px;max-width:1100px">The host enforces these. A runtime that cannot enforce one shows it as unavailable. Until the team server (M4), only you, schedules, other agents and GitHub mentions can ask an agent.</div>`;
   } else {

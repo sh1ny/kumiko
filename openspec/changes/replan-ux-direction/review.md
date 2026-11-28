@@ -2,19 +2,18 @@
 
 ## Metadata
 
-- Round: 81
-- Prior round: Round 80, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `a3e525a`. Static review. The reported 220 smoke checks and browser checks were not rerun.
+- Round: 82
+- Prior round: Round 81, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `fb6f119`. Static review. The reported 221 smoke checks and browser checks were not rerun.
 
 ## Findings
 
-**Round 80 follow-up**
+**Round 81 follow-up**
 
-- **Resolved for the main checkout.** Migration and Open folder now add a previously unopened main checkout with an empty surface, preserve the subfolder's own panes and session targets, and select the existing checkout when its root is opened later. The linked-worktree case is a new finding below. `openspec/changes/document-kumiko-direction/design.md:651`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:493–496`; `openspec/roadmap.md:39`.
-- **Resolved.** Direction A's Tasks and Agents quick links and Planning subrows are buttons, as is Direction B's pinned Tasks entry. A's cards keep their answer buttons separate from **Open chat**. The smoke check inspects the rendered controls and rejects nested buttons. `design/ux-pass-2026-11/_src/a.html:69–73,112–116,123–124`; `design/ux-pass-2026-11/_src/b.html:95–99`; `design/ux-pass-2026-11/_src/smoke.mjs:715–725`.
-- **Resolved in the working-directory requirement.** The containing checkout applies to Kumiko's Changes panel and Git tools. A terminal profile overrides the shell's starting folder without changing where coding chats start. `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:455–464`.
-- **Resolved.** The empty-state and no-hover scenarios are back under the launcher requirement, before the working-directory requirement. `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:439–456`.
-- **Deferred to change 9 by owner decision.** D58 and roadmap change 9 agree that a sent launch with no explicit host outcome remains *Unknown*, keeps its surface awake, and offers no second launch. Change 9 owns how the host retains and reports the outcome. `openspec/changes/document-kumiko-direction/design.md:671,675`; `openspec/roadmap.md:40`.
+- **Resolved: linked-worktree classification.** When the repository has not been opened, migration and Open folder add the main checkout and linked worktree as separate rows with empty surfaces. The subfolder keeps its own surface and session targets under the worktree. Opening the worktree root later selects the existing row. The case where the main checkout is already open is a separate finding below. `openspec/changes/document-kumiko-direction/design.md:651`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:498–501`; `openspec/roadmap.md:39`.
+- **Resolved: Direction A's project menu keyboard access.** The triggers are named and visible on keyboard focus. Opening the menu focuses its first enabled item, leaving it by Tab or clicking elsewhere closes it, and Escape returns focus to the trigger. The smoke suite now includes Direction A. `design/ux-pass-2026-11/_src/a.html:42,82–84,93–104`; `design/ux-pass-2026-11/_src/kit.js:728–730`; `design/ux-pass-2026-11/_src/smoke.mjs:899–908`.
+- **Resolved: folder-row Git scope and terminal profiles.** D56 and the direction specs limit the containing-checkout rule to Kumiko's Changes panel and Git tools. A terminal profile can change where a shell starts without changing where a coding chat starts. `openspec/changes/document-kumiko-direction/design.md:654`; `openspec/changes/document-kumiko-direction/specs/execution-workspaces/spec.md:16–18`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:455–464`.
+- **Deferred to change 9 by owner decision: launch bookkeeping.** D58 and the roadmap agree on the launch rule: without an explicit host outcome for the launch ID, the pane stays *Unknown*, the surface stays awake, and no second launch is offered. Change 9 owns how the host retains and reports that outcome. `openspec/changes/document-kumiko-direction/design.md:667,675`; `openspec/roadmap.md:40`.
 
 ### Critical (blocking)
 
@@ -22,16 +21,16 @@ None.
 
 ### Moderate
 
-- **A subfolder opened before its linked worktree can make that worktree the main checkout.** D56 defines a checkout as either the main folder or a linked worktree, but the new rule makes any previously unopened containing checkout root the project's main checkout. If the user first picks `docs` inside a linked worktree, the rule either promotes the worktree or puts `docs` under the wrong checkout. Specify that Kumiko adds or reuses the actual main checkout and linked worktree, puts the folder row under that worktree, and selects the worktree when its root is opened later. Cover both migration and Open folder. `openspec/changes/document-kumiko-direction/design.md:649–651`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:493–496`; `openspec/roadmap.md:39`.
-- **Direction A's project menu still depends on hover for discovery.** Its menu button stays transparent even on keyboard focus, and the multi-checkout row's icon-only trigger has no accessible name. Activation appends the menu at the end of the document without moving focus into it. Use the final mockup's named, focus-visible trigger and focus transfer. Its existing menu checks boot only the final page, so they do not cover A. `design/ux-pass-2026-11/_src/a.html:42,82–84,93–99`; `design/ux-pass-2026-11/_src/final.html:270,283–296`; `design/ux-pass-2026-11/_src/smoke.mjs:893–898`.
+- **The linked-worktree rule does not say to reuse an already-open main checkout.** D56 says the main checkout "comes in too" when the containing worktree has never been opened. The scenario only covers a repository that has never been opened. If the main checkout already has tabs and the user first opens a subfolder of an unopened worktree, the plan needs to say that Kumiko reuses the main row and leaves its surface untouched. Add that case for migration and Open folder. Only newly added parent rows should start empty. `openspec/changes/document-kumiko-direction/design.md:650–651`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:498–501`; `openspec/roadmap.md:39`.
+- **Project menus can extend below the window in Direction A and Final.** Both pages place the menu's top at the trigger's top, with no check for the menu's height or the space below it. A trigger near the bottom of the scrollable project list can put actions such as **Open plan** past the edge of the window, where the page provides no scrollbar. Keep the popup inside the viewport and check the lowest visible trigger in a short browser window. `design/ux-pass-2026-11/_src/a.html:25,93–98`; `design/ux-pass-2026-11/_src/final.html:25,283–289`; `design/ux-pass-2026-11/_src/kit.css:44,253–256`.
 
 ### Suggestions
 
-- Carry the Git wording into D56 and the execution-workspaces scenario. Both still say broadly that "Git operations use the containing checkout," and D56 puts the profile exception after both chats and terminals. Match the narrower rule in `workbench-layout` so readers do not infer that Kumiko redirects shell commands or that a terminal profile can move a chat. `openspec/changes/document-kumiko-direction/design.md:654`; `openspec/changes/document-kumiko-direction/specs/execution-workspaces/spec.md:16–18`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:455–464`.
+- **Name the folder-row target for Open in.** Change 13 specifies the saved subfolder for file search, but leaves directory-level **Open in** to the older "active workspace" wording. Say whether it hands the external application the saved subfolder or the containing checkout root. The selected-file case already has an explicit target. `openspec/roadmap.md:26,44`; `openspec/changes/document-kumiko-direction/design.md:232,654`; `openspec/changes/document-kumiko-direction/specs/workspace-editing/spec.md:53–58`.
 
 ## Verdict
 
-Fix the checkout classification when a subfolder is opened before its linked worktree, and make Direction A's project menu usable by keyboard.
+Specify reuse of an existing main checkout when opening a linked worktree's subfolder first, and keep both mockup project menus inside the window.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

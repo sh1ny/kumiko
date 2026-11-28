@@ -778,7 +778,7 @@ function surfaceBody(co){
 }
 
 /* ---------- wake ---------- */
-const nOf = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, wakeCounts = co => { const tabs = SURF[co].tabs, panes = tabs.flatMap(t => t.panes); return {tabs: tabs.length, terms: panes.filter(p => p.k === 'term' && /Ended while asleep/.test(TERM[p.id] || '')).length, chat: tabs.find(t => t.kind === 'chat')}; }; function wakeView(co){
+const nOf = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, wakeCounts = co => { const tabs = SURF[co].tabs, panes = tabs.flatMap(t => t.panes); return {tabs: tabs.length, terms: panes.filter(p => p.k === 'term' && /Ended while asleep/.test(TERM[p.id] || '')).length, chat: tabs.find(t => chatsOf(t).length)}; }; function wakeView(co){
   const s = SURF[co]; const c = CHECKOUTS[co];
   const w = wakeCounts(co), steps = [[`Layout and ${nOf(w.tabs, 'tab')}`,'Restored from the saved layout'],[w.chat ? `Chat "${esc(w.chat.title)}"` : 'Chats',w.chat ? 'Reattached to its session, which kept running' : 'None open'],[nOf(w.terms, 'terminal'), w.terms ? `Ended during sleep. ${w.terms === 1 ? 'It offers' : 'Each offers'} Start shell` : 'None ended during sleep'],['Git status and checks',`Refreshed: ${nOf(c.st.dirty, 'changed file')}${c.st.checks === 'err' ? `, 1 failing check on ${c.st.pr ? '#' + c.st.pr : esc(c.branch)}` : ''}`]];
   const n = WAKE[co] ?? (K.state.wakeStep || 0);
@@ -827,7 +827,7 @@ const SAVED = {
   'mythspine':[['Board scroll repro','Codex','1d']],
 };
 function sessionsOf(co){
-  const live = (SURF[co]?.tabs || []).filter(t => t.kind === 'chat').flatMap(t => chatsOf(t).map((p, i, a) => [a.length > 1 ? `${t.title} (${i + 1})` : t.title, t.runtime || 'Claude Code', /wait/i.test(sessStatus(t, p)||'') ? 'waiting' : /run|stream|start/i.test(sessStatus(t, p)||'') ? 'live' : /idle/i.test(sessStatus(t, p)||'') ? 'idle' : 'saved', 'now']));
+  const live = (SURF[co]?.tabs || []).filter(t => chatsOf(t).length).flatMap(t => chatsOf(t).map((p, i, a) => [a.length > 1 ? `${t.title} (${i + 1})` : t.title, t.runtime || 'Claude Code', /wait/i.test(sessStatus(t, p)||'') ? 'waiting' : /run|stream|start/i.test(sessStatus(t, p)||'') ? 'live' : /idle/i.test(sessStatus(t, p)||'') ? 'idle' : 'saved', 'now']));
   return live.concat((SAVED[co] || []).map(s => [s[0], s[1], 'saved', s[2]]));
 }
 function rightPanel(co, tab, opts={}){
@@ -864,7 +864,7 @@ function tasksView(o){
   else if (T.who === 'review') rows = rows.filter(r => pr ? r.rev : r.lab.includes('review'));
   const head = pr ? '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>Checks</th><th>Merge</th><th>Updated</th><th></th></tr>'
                   : '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>State</th><th>Agent</th><th>Updated</th><th></th></tr>';
-  const loc = !pr && o.local && T.state !== 'closed' && T.who === 'everyone' ? o.local(scope) : '', gh = K.state.first ? [] : scope && scope.filter(r => CHECKOUTS[PROJECTS.find(p => p.id === r)?.checkouts[0]]?.git !== false); const body = loc + rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
+  const loc = !pr && o.local && T.state !== 'closed' && T.who === 'everyone' ? o.local(scope) : '', gh = K.state.first ? [] : scope && scope.filter(r => CHECKOUTS[PROJECTS.find(p => p.id === r)?.checkouts[0]]?.git !== false), gq = `is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${gh?gh.map(r=>' repo:'+r).join(''):''}`; const words = (DRAFTS[`tasksq:${K.state.mode}:${gq}`] ?? gq).split(/\s+/).filter(w => w && !w.includes(':')).map(w => w.toLowerCase()); rows = rows.filter(r => words.every(w => r.t.toLowerCase().includes(w))); const body = loc + rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
     : `<tr><td class="num">${ic('issue','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx">${r.lab.map(l => `<span class="chip ghost">${esc(l)}</span>`).join('')}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td><span class="chip ${r.state==='In progress'?'acc':r.state==='Review'?'ok':''}">${r.state}</span></td><td class="muted">${esc(r.who)}</td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`).join('');
   const segF = (k, v, l) => `<button class="${T[k]===v?'on':''}" onclick="K.tasks({${k}:'${v}'})">${l}</button>`;
   return `<div class="tasks">
@@ -875,13 +875,13 @@ function tasksView(o){
       <span class="grow"></span>${gh && !gh.length ? `<span class="muted" style="font-size:11.5px">${o.local ? 'Local tasks from plans' : 'No GitHub repositories yet'}</span>` : `<span class="muted" style="font-size:11.5px">${o.local ? 'GitHub synced 1 min ago · local tasks from plans' : 'GitHub · synced 1 min ago'}</span><button class="ibtn" title="Refresh from GitHub">${ic('refresh','s')}</button>`}
     </div>
     <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>
-      <button class="btn sm">${ic('filter','s')} Filters</button>${gh && !gh.length ? '<span class="muted" style="font-size:12px">No GitHub repository in scope</span>' : `<div class="search">${o.local ? '<span class="mini">GitHub</span>' : ''}${ic('search','s')}${queryInput(`is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${gh?gh.map(r=>' repo:'+r).join(''):''}`)}</div>`}</div>
+      <button class="btn sm">${ic('filter','s')} Filters</button>${gh && !gh.length ? '<span class="muted" style="font-size:12px">No GitHub repository in scope</span>' : `<div class="search">${o.local ? '<span class="mini">GitHub</span>' : ''}${ic('search','s')}${queryInput(gq)}</div>`}</div>
     <div class="tbl-wrap"><table class="tbl"><thead>${head}</thead><tbody>${body || `<tr><td colspan="7" class="empty">Nothing here for ${esc(scopeName)}.</td></tr>`}</tbody></table></div>
     <div class="muted" style="font-size:11.5px;padding:8px 2px 12px">${(typeof o.foot === 'function' ? o.foot(scope) : o.foot) || 'Start opens an agent chat for the item in the project\'s main checkout; the product also offers a new worktree, as the final design shows. Resume returns to the chat that is already working on it.'}</div>
   </div>`;
 }
 // The query is a draft keyed by mode and by its default, so a repaint keeps typed text and a filter change resets it.
-const queryInput = q => `<input data-draft="tasksq:${K.state.mode}:${esc(q)}" value="${esc(q)}">`;
+const queryInput = q => `<input data-draft="tasksq:${K.state.mode}:${esc(q)}" value="${esc(q)}" title="Enter applies the query; words without a colon match titles" onkeydown="if (event.key === 'Enter') K.paint()">`;
 const itemRef = r => r.p + ':' + (PRS.includes(r) ? 'pr:' : 'issue:') + r.n; function actBtn(r){
   const lt = r.act === 'Resume' && r.co && sessTab(r.co, r.sess), live = !!lt;
   const closed = r.act === 'Resume' && !live ? ' title="Its chat was closed. Start opens a new one."' : '';
@@ -1088,7 +1088,7 @@ function openMenu(e, pid){
   const r = e.currentTarget.getBoundingClientRect(); m.style.left = (r.right + 6) + 'px'; m.style.top = r.top + 'px';
   m.innerHTML = `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button><button onclick="closeMenu()">${ic('moon','s')} Put to sleep now</button><button onclick="closeMenu()">${ic('pin','s')} Keep awake</button><button onclick="closeMenu();K.go({mode:'planning',plan:'${pid}',psec:'overview'})">${ic('plan','s')} Open plan</button>`;
   menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
-  document.body.appendChild(m); m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
+  document.body.appendChild(m); const mh = m.getBoundingClientRect?.().height || 0, vh = globalThis.innerHeight || 0; if (vh && r.top + mh > vh - 8) m.style.top = Math.max(8, vh - mh - 8) + 'px'; m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
 }
 // As in Final: the menu takes focus when it opens, Tab or a click elsewhere closes it, and closing from inside or with Escape returns focus to the menu button.
 let menuOpener = null, menuKey = null, menuOpen = false;

@@ -95,7 +95,7 @@ function openMenu(e, pid){
   const r = e.currentTarget.getBoundingClientRect(); m.style.left = (r.right + 6) + 'px'; m.style.top = r.top + 'px';
   m.innerHTML = `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button><button onclick="closeMenu()">${ic('moon','s')} Put to sleep now</button><button onclick="closeMenu()">${ic('pin','s')} Keep awake</button><button onclick="closeMenu();K.go({mode:'planning',plan:'${pid}',psec:'overview'})">${ic('plan','s')} Open plan</button>`;
   menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
-  document.body.appendChild(m); m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
+  document.body.appendChild(m); const mh = m.getBoundingClientRect?.().height || 0, vh = globalThis.innerHeight || 0; if (vh && r.top + mh > vh - 8) m.style.top = Math.max(8, vh - mh - 8) + 'px'; m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
 }
 // As in Final: the menu takes focus when it opens, Tab or a click elsewhere closes it, and closing from inside or with Escape returns focus to the menu button.
 let menuOpener = null, menuKey = null, menuOpen = false;

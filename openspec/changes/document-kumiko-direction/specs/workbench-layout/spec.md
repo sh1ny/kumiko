@@ -529,11 +529,19 @@ The right panel (Changes, Files, Sessions) SHALL show the selected row, the chec
 - **THEN** its surface and right panel show the checkout as unavailable rather than switching to another checkout's data.
 
 ### Requirement: Work outside projects lives in Scratch
-Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Starting such work MUST NOT require a project, repository or team account. Scratch has no Git, plan or project Tasks; its Tasks quick link SHALL open Tasks for all projects. A first launch SHALL open Scratch, empty, with New terminal. Source: D41, D57 (owner decisions, 2026-11-27).
+Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Starting such work MUST NOT require a project, repository or team account. Scratch has no Git, plan or project Tasks; its Tasks quick link SHALL open Tasks for all projects. A first launch SHALL open Scratch, empty, with New terminal, unless a deep link names a destination. Source: D41, D57 (owner decisions, 2026-11-27).
 
 #### Scenario: Start projectless daily work
-- **WHEN** a user without a team account or any project opens Kumiko for the first time
+- **WHEN** a user without a team account or any project opens Kumiko for the first time, with no deep link
 - **THEN** Kumiko opens Scratch with nothing in it and offers New terminal, and a terminal opens there, starting in Scratch's folder, without creating a project or repository.
+
+#### Scenario: First launch from a deep link
+- **WHEN** a user opens Kumiko for the first time through a deep link that names a destination
+- **THEN** Kumiko opens the destination the link names instead of Scratch, and Scratch stays available under "Outside projects".
+
+#### Scenario: A saved subfolder of a linked worktree whose main checkout is already open
+- **WHEN** a folder picked with Open folder is inside a linked worktree that was never opened, and that repository's main checkout is already open
+- **THEN** Kumiko reuses the open main checkout, leaving its surface, tabs and panes as they are, adds the worktree as its child row with an empty surface, and makes the folder a folder row under the worktree.
 
 #### Scenario: Scratch has no repository
 - **WHEN** the user opens the right panel while Scratch is selected
