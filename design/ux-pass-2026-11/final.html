@@ -641,7 +641,7 @@ function chatStatic(id){
       <div class="msg-u">Look at the failing check on #51 and fix it if it is a test that depends on timing.</div>
       <div class="msg-a"><div class="who">${ic('chat','s')} OMP · sonnet</div><div class="md">${md("The failing row is `terminal_close_test.dart`. It asserts that close finishes in under 250 ms, which breaks rule 1 in `AGENTS.md`. I'll change it to wait for the exit handle and assert the order of events instead.")}</div></div>
       ${toolCard('Read','packages/host/test/it/terminal_close_test.dart','done','L1-L118')}
-      ${permCard('review', 'OMP wants to edit a file', 'packages/host/test/it/terminal_close_test.dart  (+9 −14)')}`;
+      ${REQS.filter(r => r.chat === 'Review PR #51 fix').map(r => permCard(r.id, r.what.replace(/ in [a-z-]+$/, ''), r.file.replace(' (', '  ('))).join('')}`;
     case 'gitpanel': return `
       <div class="msg-u">Build the change list for the Git panel. Paint the cached result first, then refresh.</div>
       <div class="msg-a"><div class="who">${ic('chat','s')} Codex · gpt-5.5</div><div class="md">${md("The panel keeps the last result per checkout and drops any reply whose key (repo, branch, head) no longer matches. I'm writing the stale-reply test now.")}</div></div>
@@ -1174,7 +1174,7 @@ K.keepAwake = function(co){
 // Start asks each time whether to make a new worktree.
 K.startTask = function(p, title, ref){
   closeDlg(); const it = ref && PRS.concat(ISSUES, LOCAL_TASKS).find(r => (r.local ? `local:${r.plan}:${r.n}` : itemRef(r)) === ref); if (it) title = it.t;
-  const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '') || (ref ? ref.split(':').slice(1).join('-') : 'task'); const taken = s => CHECKOUTS[p + '-' + s] || PROJECTS.find(x => x.id === p).checkouts.some(k => CHECKOUTS[k].branch?.toLowerCase() === 'feat/' + s || CHECKOUTS[k].label?.toLowerCase() === s); let slug = base; for (let n = 2; taken(slug); n++) slug = `${base}-${n}`;
+  const base = (title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '') || (ref ? ref.split(':').slice(1).join('-') : 'task')).toLowerCase(); const taken = s => CHECKOUTS[p + '-' + s] || PROJECTS.find(x => x.id === p).checkouts.some(k => CHECKOUTS[k].branch?.toLowerCase() === 'feat/' + s || CHECKOUTS[k].label?.toLowerCase() === s); let slug = base; for (let n = 2; taken(slug); n++) slug = `${base}-${n}`;
   dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener); dlgItem = ref || null; dlgTitle = title; if (CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false){ dlgOpener = dlgKey = null; startIn(p, title, ''); dlgItem = null; return; }
   const d = document.createElement('div'); d.className = 'dlg-wrap'; d.id = 'dlg'; d.onclick = e => { if (e.target === d) closeDlg(); };
   d.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h3 id="dlg-t">Start: ${esc(title)}</h3><div class="muted">Kumiko opens an agent chat for this item in ${esc(p)}. Where should it work?</div>
@@ -1276,7 +1276,7 @@ function openMenu(e, pid){
   closeMenu(); const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu';
   const r = e.currentTarget.getBoundingClientRect(); m.style.left = (r.right + 6) + 'px'; m.style.top = r.top + 'px';
   const pr = PROJECTS.find(x => x.id === pid), co = pr.checkouts[0], git = CHECKOUTS[co].git !== false;
-  m.innerHTML = `${git ? `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button>` : ''}<button onclick="closeMenu()">${ic('moon','s')} Put to sleep now</button><button onclick="closeMenu();K.keepAwake('${co}')">${ic('pin','s')} ${pinned(co)?'Let the project sleep':'Keep the project awake'}</button>${PLANS[pr.plan] ? `<button onclick="closeMenu();K.go({mode:'planning',plan:'${pr.plan}',psec:'overview'});focusCode(&quot;K.go({plan:'${pr.plan}',psec:'overview',peek:null})&quot;)">${ic('plan','s')} Open plan</button>` : ''}`;
+  m.innerHTML = `${git ? `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button>` : ''}<button onclick="closeMenu();K.keepAwake('${co}')">${ic('pin','s')} ${pinned(co)?'Let the project sleep':'Keep the project awake'}</button>${PLANS[pr.plan] ? `<button onclick="closeMenu();K.go({mode:'planning',plan:'${pr.plan}',psec:'overview'});focusCode(&quot;K.go({plan:'${pr.plan}',psec:'overview',peek:null})&quot;)">${ic('plan','s')} Open plan</button>` : ''}`;
   menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
   document.body.appendChild(m); m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
 }

@@ -582,7 +582,7 @@ function chatStatic(id){
       <div class="msg-u">Look at the failing check on #51 and fix it if it is a test that depends on timing.</div>
       <div class="msg-a"><div class="who">${ic('chat','s')} OMP · sonnet</div><div class="md">${md("The failing row is `terminal_close_test.dart`. It asserts that close finishes in under 250 ms, which breaks rule 1 in `AGENTS.md`. I'll change it to wait for the exit handle and assert the order of events instead.")}</div></div>
       ${toolCard('Read','packages/host/test/it/terminal_close_test.dart','done','L1-L118')}
-      ${permCard('review', 'OMP wants to edit a file', 'packages/host/test/it/terminal_close_test.dart  (+9 −14)')}`;
+      ${REQS.filter(r => r.chat === 'Review PR #51 fix').map(r => permCard(r.id, r.what.replace(/ in [a-z-]+$/, ''), r.file.replace(' (', '  ('))).join('')}`;
     case 'gitpanel': return `
       <div class="msg-u">Build the change list for the Git panel. Paint the cached result first, then refresh.</div>
       <div class="msg-a"><div class="who">${ic('chat','s')} Codex · gpt-5.5</div><div class="md">${md("The panel keeps the last result per checkout and drops any reply whose key (repo, branch, head) no longer matches. I'm writing the stale-reply test now.")}</div></div>

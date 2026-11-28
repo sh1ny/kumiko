@@ -1397,5 +1397,25 @@ check('Answering one of two requests on a chat keeps it waiting until the second
   vm.runInContext("REQS.push({id:'second', co:'kumiko', tab:'t1', min:1, what:'OMP wants to run a test', chat:'Review PR #51 fix', file:'dart test'}); K.perm('review','Allowed once')", ctx); const still = t1().status === 'Waiting for approval' && CHECKOUTS.kumiko.st.need === 1;
   vm.runInContext("K.perm('second','Allowed once')", ctx); return still && t1().status === 'Running' && CHECKOUTS.kumiko.st.need === 0;
 });
+check('The chat shows every open request on it, and Open chat leads to the remaining one', () => {
+  boot('#co=kumiko'); vm.runInContext("REQS.push({id:'second', co:'kumiko', tab:'t1', min:1, what:'OMP wants to run a test in kumiko', chat:'Review PR #51 fix', file:'dart test'}); K.paint()", ctx);
+  const both = html().includes('id="perm-review"') && html().includes('id="perm-second"');
+  click('Allow once on the first card', c => c.code === "K.perm('review','Allowed once')"); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
+  click('Open chat for the second request', c => c.code === "K.openChat('kumiko','t1')"); const shown = K.state.mode === 'projects' && html().includes('id="perm-second"') && !html().includes('id="perm-review"');
+  click('Allow once on the second card', c => c.code === "K.perm('second','Allowed once')");
+  return both && shown && SURF.kumiko.tabs.find(t => t.id === 't1').status === 'Running' && CHECKOUTS.kumiko.st.need === 0;
+});
+check("Start's fallback worktree name avoids a folder that differs only in case", () => {
+  boot('#mode=planning&plan=kumiko&psec=tasks');
+  vm.runInContext("PLANS.solo = {name:'Solo', repos:['kumiko'], cycle:'No active cycle', ms:[{k:'M1',n:'Solo',st:'now',pct:0,when:'Now'}], changes:[]}; LOCAL_TASKS.push({n:'L6', p:'kumiko', t:'設定', local:true, plan:'solo'}); CHECKOUTS['kumiko-x4'] = {project:'kumiko', label:'Solo-L6', branch:'feat/unrelated-3', wt:true, st:{run:0,dirty:0,ahead:0,checks:'none'}, last:'1h'}; PROJECTS.find(x => x.id === 'kumiko').checkouts.push('kumiko-x4'); SURF['kumiko-x4'] = {active:'t1', tabs:[]}; K.go({plan:'solo', psec:'overview'}); K.go({psec:'tasks'})", ctx);
+  click('Start on L6', c => c.code === "startLocal('local:solo:L6')");
+  const shown = added.find(n => n.id === 'dlg' && !n.removed)?.innerHTML.match(/<span class="mono muted"[^>]*>([^<]+)<\/span>/)?.[1];
+  click('New worktree', c => c.code.startsWith("startIn('kumiko',null,'") && !c.code.endsWith("'')"));
+  return shown === 'feat/solo-l6-2' && CHECKOUTS[K.state.co].branch === shown && CHECKOUTS[K.state.co].label.toLowerCase() !== 'solo-l6';
+});
+check('The final project menu offers no manual sleep', () => {
+  boot('#co=kumiko'); click('kumiko menu', c => c.code === "event.stopPropagation();openMenu(event,'kumiko')"); const m = added.find(n => n.id === 'menu' && !n.removed)?.innerHTML || '';
+  return m.includes('Keep the project awake') && !m.includes('Put to sleep now');
+});
 
 process.exit(failed ? 1 : 0);
