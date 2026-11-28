@@ -485,14 +485,14 @@ const PRS = [
   {n:148,p:'blackgrid', t:'Floor deck rail', br:'feat/floor-deck-rail', by:'KintsugiBot', checks:['ok','6 of 6 passed'], merge:'Ready', up:'2 h', act:'Start'},
   {n:88, p:'correlia', t:'Bound pipeline queues and add dead-letter replay', br:'feat/dead-letter-replay', by:'KintsugiBot', checks:['ok','4 of 4 passed'], merge:'Ready', up:'54 min', act:'Resume', co:'correlia', tab:'t1'},
   {n:120,p:'mythspine', t:'Hosted Windows checks and owner releases', br:'add-ci-and-releases', by:'KintsugiBot', checks:['err','1 failing'], merge:'Draft', up:'2 d', act:'Start'},
-  {n:31, p:'kaname', t:'Member accounts with main and linked alts', br:'feat/member-accounts', by:'sh1ny', checks:['ok','3 of 3 passed'], merge:'Review', up:'1 d', act:'Start'},
+  {n:31, p:'kaname', t:'Member accounts with main and linked alts', br:'feat/member-accounts', by:'sh1ny', checks:['ok','3 of 3 passed'], merge:'Review', up:'1 d', act:'Start', rev:true},
   {n:50, p:'kumiko', t:'OMP history restore and child activity', br:'omp-rpc-history-and-children', by:'KintsugiBot', checks:['ok','5 of 5 passed'], merge:'Merged', up:'1 d', act:'Start', closed:true},
 ];
 const ISSUES = [
   {n:54, p:'kumiko', t:'Per-session notifier instead of whole-page rebuilds', lab:['streaming','M2'], who:'Claude Code', state:'In progress', up:'now', act:'Resume', co:'kumiko-stream', tab:'t1'},
   {n:55, p:'kumiko', t:'Right panel follows the selected project', lab:['workbench','M2'], who:'-', state:'Todo', up:'3 h', act:'Start', mine:true},
   {n:56, p:'kumiko', t:'Hidden project surfaces go to sleep', lab:['workbench'], who:'-', state:'Todo', up:'3 h', act:'Start'},
-  {n:26, p:'kumiko', t:'Tests must not fail because the runner is slow', lab:['ci','flaky'], who:'-', state:'Review', up:'1 d', act:'Start', mine:true},
+  {n:26, p:'kumiko', t:'Tests must not fail because the runner is slow', lab:['ci','flaky','review'], who:'-', state:'Review', up:'1 d', act:'Start', mine:true},
   {n:57, p:'kumiko', t:'Rename workspaces to projects in specs and UI', lab:['naming'], who:'-', state:'Backlog', up:'1 h', act:'Start'},
   {n:212,p:'blackgrid', t:'Floor selector overlaps the rail at 1280 px', lab:['bug'], who:'Tobi', state:'Triage', up:'31 min', act:'Start'},
   {n:90, p:'correlia', t:'Retention window for dead letters', lab:['pipeline'], who:'-', state:'Todo', up:'5 h', act:'Start'},
@@ -916,7 +916,7 @@ function tasksView(o){
   let rows = K.state.first ? [] : (pr ? PRS : ISSUES).filter(r => !scope || scope.includes(r.p));
   if (T.state === 'open') rows = rows.filter(r => !r.closed); else if (T.state === 'closed') rows = rows.filter(r => r.closed);
   if (T.who === 'mine') rows = rows.filter(r => pr ? r.by === 'KintsugiBot' : r.mine);
-  else if (T.who === 'review') rows = rows.filter(r => pr ? r.merge === 'Review' : r.state === 'Review');
+  else if (T.who === 'review') rows = rows.filter(r => pr ? r.rev : r.lab.includes('review'));
   const head = pr ? '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>Checks</th><th>Merge</th><th>Updated</th><th></th></tr>'
                   : '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>State</th><th>Agent</th><th>Updated</th><th></th></tr>';
   const body = rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
@@ -1101,7 +1101,7 @@ K.init = function(){
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return; if (typeof closeMenu === 'function' && closeMenu(true)) return;
   const dlg = document.getElementById('dlg'); if (dlg){ if (typeof closeDlg === 'function') closeDlg(); else dlg.remove(); return; }
-  if (K.state.mode === 'planning'){ if (K.state.psec === 'tasks') K.go({psec:'overview'}); }
+  if (K.state.peek && K.state.mode !== 'agents'){ const id = K.state.peek; K.go({peek:null}); focusCode(`event.stopPropagation();K.go({peek:'${id}'})`); return; } if (K.state.mode === 'planning'){ if (K.state.psec === 'tasks') K.go({psec:'overview'}); }
   else if (K.state.view === 'tasks') K.go({view:'surface'});
 });
 
@@ -1226,7 +1226,7 @@ function sleepText(co){
 }
 function statusInline(co){
   const c = CHECKOUTS[co], s = c.st;
-  if (c.asleep) return `<span class="st-in">${ic('moon','s')}<span class="mini">${c.asleep}</span></span>`;
+  if (c.asleep) return `<span class="st-in">${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${ic('moon','s')}<span class="mini">${c.asleep}</span></span>`;
   return `<span class="st-in">${pinned(co)?`<span title="Kept awake">${ic('pin','s muted')}</span>`:''}${working(co)?'<span class="dot run" title="Agent working"></span>':''}${s.need?`<span class="badge" title="Needs you">${s.need}</span>`:''}${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${!working(co)&&!s.need&&!s.dirty&&!s.ahead&&s.checks!=='err'?`<span class="mini">${c.last}</span>`:''}</span>`;
 }
 // Until the user shows the sample projects, no mode shows sample work: no agents, requests, plans or tasks.

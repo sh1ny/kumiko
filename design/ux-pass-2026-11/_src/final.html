@@ -234,7 +234,7 @@ function sleepText(co){
 }
 function statusInline(co){
   const c = CHECKOUTS[co], s = c.st;
-  if (c.asleep) return `<span class="st-in">${ic('moon','s')}<span class="mini">${c.asleep}</span></span>`;
+  if (c.asleep) return `<span class="st-in">${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${ic('moon','s')}<span class="mini">${c.asleep}</span></span>`;
   return `<span class="st-in">${pinned(co)?`<span title="Kept awake">${ic('pin','s muted')}</span>`:''}${working(co)?'<span class="dot run" title="Agent working"></span>':''}${s.need?`<span class="badge" title="Needs you">${s.need}</span>`:''}${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${!working(co)&&!s.need&&!s.dirty&&!s.ahead&&s.checks!=='err'?`<span class="mini">${c.last}</span>`:''}</span>`;
 }
 // Until the user shows the sample projects, no mode shows sample work: no agents, requests, plans or tasks.

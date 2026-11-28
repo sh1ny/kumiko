@@ -943,9 +943,9 @@ check('Tasks during a wake returns to the wake in directions A and B', () => {
   click('Close Tasks', c => c.code === "K.go({view:'surface'})");
   const a = tasks && K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm('));
   boot('#co=mythspine', sibling('b-left-rail.html')); click('pinned Tasks card', c => c.code === 'openTasksTab()');
-  const b = K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm('));
-  vm.runInContext("K.finishWake('mythspine')", ctx);
-  return a && b && K.state.view === 'surface' && SURF.mythspine.active === 'tasks';
+  const b = K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm(')) && !html().includes('data-draft="commit:mythspine"') && !html().includes('<tbody');
+  tick(8); click('Open project', c => c.code === "K.finishWake('mythspine')");
+  return a && b && K.state.view === 'surface' && SURF.mythspine.active === 'tasks' && html().includes('<tbody');
 });
 check("The drawer's close button is named and gives focus back to the agent's mark", () => {
   boot('#co=kumiko&peek=mori');
@@ -971,6 +971,23 @@ check('Mine lists only issues assigned to the viewer', () => {
   boot('#co=kumiko&view=tasks&tab=issues'); click('Mine', c => c.text.trim() === 'Mine');
   const h = html(), rows = h.slice(h.indexOf('<tbody'), h.indexOf('</tbody>'));
   return h.includes('assignee:@me') && rows.includes('</svg> #55<') && !rows.includes('</svg> #54<');
+});
+check('A sleeping row keeps its last known changed files and failing check', () => {
+  boot('#co=kumiko'); const h = html(), i = h.indexOf("K.select('mythspine')"), r = h.slice(i, h.indexOf('</button>', i));
+  return CHECKOUTS.mythspine.asleep && r.includes('±1') && r.includes('title="Checks failing"') && r.includes('3 h');
+});
+check('Escape closes the agent drawer before the Tasks view it covers, and focus returns to the mark', () => {
+  boot('#co=kumiko&view=tasks&peek=mori'); key('Escape');
+  const first = K.state.peek === null && K.state.view === 'tasks' && ctx.document.activeElement?.getAttribute?.('onclick') === "event.stopPropagation();K.go({peek:'mori'})";
+  key('Escape'); return first && K.state.view === 'surface';
+});
+check('Reviewing lists only rows that match its query', () => {
+  boot('#co=kumiko&view=tasks&tab=issues&all=1'); click('Reviewing', c => c.text.trim() === 'Reviewing');
+  const rowsOf = h => h.slice(h.indexOf('<tbody'), h.indexOf('</tbody>')), ids = h => (rowsOf(h).match(/<\/svg> #(\d+)</g) || []).map(m => m.match(/\d+/)[0]);
+  const issues = ids(html()), want = vm.runInContext("ISSUES.filter(i => !i.closed && i.lab.includes('review')).map(i => String(i.n))", ctx);
+  click('Pull requests', c => c.code.includes("tab:'prs'"));
+  const prs = ids(html()), wantPr = vm.runInContext("PRS.filter(p => !p.closed && p.rev).map(p => String(p.n))", ctx);
+  return html().includes('review-requested:@me') && issues.join() === want.join() && prs.join() === wantPr.join() && want.length > 0 && wantPr.length > 0;
 });
 
 process.exit(failed ? 1 : 0);
