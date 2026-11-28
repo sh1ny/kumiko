@@ -425,7 +425,24 @@ check("Direction A's milestone link names and opens each plan's own milestone, a
   boot('#mode=planning&plan=kaname', sibling('a-titlebar-switch.html')); const ms = vm.runInContext("(PLANS.kaname.ms.find(m => m.st === 'now') || PLANS.kaname.ms[0]).k", ctx);
   const link = controls().find(c => c.text === `Milestone ${ms}`); if (!link) throw new Error('no Milestone ' + ms + ' link');
   click('milestone link', c => c === link || c.code === link.code); const a = K.state.psec === 'milestone' && K.state.pms === ms && !controls().some(c => c.text === 'Milestone M2');
-  boot('#mode=agents&view=tasks'); return a && /title="Back to Agents \(Esc\)"/.test(html());
+  boot('#mode=agents&view=tasks'); const titled = /title="Back to Agents \(Esc\)"/.test(html());
+  click('Back to Agents', c => c.title === 'Back to Agents (Esc)'); const byButton = K.state.mode === 'agents' && K.state.view === 'surface' && !html().includes('class="tasks-bar"');
+  boot('#mode=agents&view=tasks'); key('Escape'); const byEsc = K.state.mode === 'agents' && K.state.view === 'surface' && !html().includes('class="tasks-bar"') && ctx.document.activeElement?.dataset?.fk === 'tasks-link';
+  boot('#co=kumiko', sibling('a-titlebar-switch.html')); click('A Tasks link', c => c.code === "K.go({view:'tasks', mode:'projects'})"); key('Escape');
+  const aBack = K.state.view === 'surface' && ctx.document.activeElement?.dataset?.fk === 'tasks-link';
+  return a && titled && byButton && byEsc && aBack;
+});
+check("Search titles matches typed words literally, colons included, and a plan's Tasks row counts open records as the quick link does", () => {
+  boot('#co=kumiko&view=tasks&tab=issues'); vm.runInContext("K.tasks({state:'closed'})", ctx);
+  const [q] = draftKeys(/^tasksq:/); if (!q) throw new Error('Tasks query has no draft key'); const field = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q);
+  field.value = 'keys:'; const code = decode(html().match(/<input data-draft="tasksq[^>]*onkeydown="([^"]*)"/)?.[1] || ''); vm.runInContext('(function(event){' + code + '})', ctx).call(field, {key:'Enter'});
+  const literal = html().includes('Composer keys: Enter sends') && html().split('class="ttl"').length === 2;
+  boot('#mode=planning&plan=blackgrid'); const nums = c => (c.text.match(/(\d+)\s*$/) || [])[1];
+  const ql = controls().find(c => c.text.startsWith('Tasks') && c.text.includes('·')), row = controls().find(c => c.code === "K.go({plan:'blackgrid',psec:'tasks',peek:null})");
+  if (!ql || !row) throw new Error('missing Tasks entries'); return literal && nums(ql) === nums(row);
+});
+check("The scroll option leaves a chat behind an agent drawer alone", () => {
+  boot('#co=kumiko-stream&peek=mori&scroll=1'); flush(); return vm.runInContext('STREAM.pinned', ctx) === true;
 });
 check("The index's Jump to latest link opens the streaming chat scrolled away from the latest text", () => {
   const link = decode(readFileSync(join(dirname(pagePath), 'index.html'), 'utf8').match(/href="final\.html(#[^"]*)">Jump to latest/)?.[1] || ''); if (!link) throw new Error('no Jump to latest link');

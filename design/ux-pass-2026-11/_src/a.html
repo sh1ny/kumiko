@@ -69,7 +69,7 @@ function quickLinks(S){
   const nTasks = PRS.filter(p=>p.p===pid).length + ISSUES.filter(i=>i.p===pid).length;
   const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
   return `<div class="lsearch search">${ic('search','s')}<input placeholder="Filter projects"></div>
-    <button class="ql ${S.view==='tasks'?'on':''}" onclick="K.go({view:'tasks', mode:'projects'})">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto">${pid} · ${nTasks}</span></button>
+    <button class="ql ${S.view==='tasks'?'on':''}" data-fk="tasks-link" onclick="K.go({view:'tasks', mode:'projects'})">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto">${pid} · ${nTasks}</span></button>
     <button class="ql ${S.mode==='agents'?'on':''}" onclick="K.go({mode:'agents'})">${ic('agents')}<span>Agents</span><span style="margin-left:auto" class="row">${AGENTS.map(a=>`<span class="mark sm" style="width:18px;height:18px;font-size:10px">${a.ch}</span>`).join('')}${nNeed?`<span class="badge">${nNeed}</span>`:''}</span></button>`;
 }
 function projectList(S){
