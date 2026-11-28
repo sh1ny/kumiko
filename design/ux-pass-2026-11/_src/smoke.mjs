@@ -108,8 +108,14 @@ function controls(withInert = false) {
 function click(desc, pred) {
   const hit = controls().find(pred);
   if (!hit) throw new Error(`no reachable control: ${desc}`);
-  vm.runInContext(hit.code, ctx);
+  vm.runInContext(hit.code, ctx); if (/K\.closeTab\(/.test(hit.code)) confirmClose();
 }
+// Final asks before closing a tab with a working agent or a running terminal (D7). A click on a close button answers
+// Stop and close, so checks about what closing does still close; the D7 check below tests the question and Cancel.
+const closeNote = () => ctx.document.getElementById('note'), yesCode = () => decode(closeNote()?.innerHTML?.match(/data-fk="close-yes" onclick="([^"]*)"/)?.[1] || '');
+function confirmClose() { const code = yesCode(); if (code) { closeNote().innerHTML = ''; vm.runInContext(code.replace("this.closest('.note')?.remove();", ''), ctx); } }
+// The tab strip's + opens a menu; choose New terminal from it.
+function newTerminal(co) { click(`${co} + menu`, c => c.code === `newMenu(event,'${co}')`); const m = added.filter(n => n.id === 'menu' && !n.removed).pop(); const code = decode(m?.innerHTML?.match(/<button onclick="([^"]*)">[^<]*<[^>]*>[^<]*<\/[^>]*>\s*New terminal/)?.[1] || m?.innerHTML?.match(/onclick="(closeMenu\(\);K\.newTab\([^"]*)"/)?.[1] || ''); if (!code) throw new Error(`no New terminal in the ${co} + menu`); vm.runInContext(code, ctx); }
 let failed = 0, skipped = 0;
 const check = (name, fn) => {
   let ok = false, why = '';
@@ -483,9 +489,9 @@ check("The permissions matrix keeps each caller's restriction", () => {
   return ['from collaborators only', 'Kura, for audit follow-ups'].every(s => html().includes(s));
 });
 check('A new terminal shows its own checkout folder', () => {
-  boot('#co=kumiko'); click('New tab', c => c.code === "K.newTab('kumiko')");
+  boot('#co=kumiko'); newTerminal('kumiko');
   const main = html().includes('PS F:\\Dev\\kumiko&gt;') && !html().includes('F:\\Dev\\kaname&gt;');
-  click('stream-batching row', row('kumiko-stream')); click('New tab', c => c.code === "K.newTab('kumiko-stream')");
+  click('stream-batching row', row('kumiko-stream')); newTerminal('kumiko-stream');
   const wt = 'F:\\Dev\\kumiko-wt\\' + CHECKOUTS['kumiko-stream'].label;
   const status = html().slice(html().indexOf('<div class="statusbar"'));
   return main && html().includes(`PS ${wt}&gt;`) && status.includes(wt) && vm.runInContext("TERM.pwsh", ctx).includes(`PS ${wt}&gt;`);
@@ -661,6 +667,31 @@ check('A focused right-strip icon keeps focus when its action changes', () => {
   const before = files.getAttribute('onclick'); files.focus(); vm.runInContext(before, ctx);
   const now = ctx.document.activeElement;
   return now?.dataset?.fk === 'rstrip-files' && now.getAttribute('onclick') !== before;
+});
+check("D7: closing a working agent's tab or a running terminal asks first, Cancel keeps it, and idle or ended tabs close at once", () => {
+  const ask = (co, id) => { vm.runInContext(`K.closeTab('${co}','${id}')`, ctx); return yesCode().includes(`K.closeTab('${co}','${id}',true)`); };
+  const cancel = () => { const code = decode(closeNote()?.innerHTML?.match(/<button class="btn quiet sm" onclick="([^"]*)">Cancel</)?.[1] || ''); closeNote().innerHTML = ''; vm.runInContext(code.replace("this.closest('.note')?.remove();", ''), ctx); };
+  boot('#co=kumiko-git'); const agentAsks = ask('kumiko-git', 't1') && closeNote().innerHTML.includes('Are you sure you want to stop the running agent?'); cancel();
+  const kept = SURF['kumiko-git'].tabs.some(t => t.id === 't1') && CHECKOUTS['kumiko-git'].st.run > 0;
+  ask('kumiko-git', 't1'); confirmClose(); const stopped = !SURF['kumiko-git'].tabs.some(t => t.id === 't1');
+  boot('#co=blackgrid'); const devAsks = ask('blackgrid', 't1') && closeNote().innerHTML.includes('ends the processes running'); cancel(); const devKept = SURF.blackgrid.tabs.some(t => t.id === 't1');
+  boot('#co=correlia'); closeNote().innerHTML = ''; const idle = vm.runInContext("SURF.correlia.tabs.find(t => t.kind === 'chat' && !LIVE.includes(t.status) && !t.panes.some(p => p.k === 'term'))?.id", ctx);
+  const idleCloses = !idle || (!ask('correlia', idle) && !SURF.correlia.tabs.some(t => t.id === idle));
+  boot('#co=mythspine'); closeNote().innerHTML = ''; const ended = vm.runInContext("SURF.mythspine.tabs.find(t => t.panes.every(p => p.k === 'term' && (TERM[p.id] || '').includes('Ended while asleep')))?.id", ctx);
+  const endedCloses = !!ended && !ask('mythspine', ended) && !SURF.mythspine.tabs.some(t => t.id === ended);
+  return agentAsks && kept && stopped && devAsks && devKept && idleCloses && endedCloses;
+});
+check("The tab strip's + opens a labelled menu of new views, while the empty state's New terminal stays direct", () => {
+  boot('#co=kumiko'); const n0 = SURF.kumiko.tabs.length; click('+ in the kumiko tab strip', c => c.code === "newMenu(event,'kumiko')"); const m = added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || '';
+  const menu = SURF.kumiko.tabs.length === n0 && m.includes('New terminal') && m.includes('New agent chat') && html().includes('aria-haspopup="menu"');
+  vm.runInContext(decode(m.match(/onclick="(closeMenu\(\);newChat\([^"]*)"/)?.[1] || ''), ctx); const t = SURF.kumiko.tabs.find(x => x.id === SURF.kumiko.active);
+  const chat = SURF.kumiko.tabs.length === n0 + 1 && t?.kind === 'chat' && K.state.co === 'kumiko';
+  boot(''); const empty = !SURF.scratch.tabs.length && controls().find(c => c.text.includes('New terminal') && c.code === "K.newTab('scratch')"); click('+ in Scratch', c => c.code === "newMenu(event,'scratch')");
+  const sm = added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || '';
+  return menu && chat && !!empty && sm.includes('New terminal') && !sm.includes('New agent chat');
+});
+check("First launch's Open folder says a folder inside a known checkout becomes a folder row under it", () => {
+  boot(''); const c = controls().find(c => c.text.includes('Open folder')); return !!c && c.code.includes('becomes a folder row under that checkout') && !c.code.includes('Kumiko adds the folder as a project');
 });
 check('Closing the only running chat clears the checkout\'s working state', () => {
   boot('#co=kumiko-git');
@@ -1132,7 +1163,7 @@ check("A waking checkout's saved terminal offers Start shell only once the wake 
 check('A shell opened during a wake is not counted as one that ended during sleep', () => {
   boot('#co=mythspine');
   for (const id of ['t2', 't3']) vm.runInContext(`K.closeTab('mythspine','${id}')`, ctx);
-  click('New tab', c => c.code === "K.newTab('mythspine')"); tick(6);
+  newTerminal('mythspine'); tick(6);
   const note = vm.runInContext("document.getElementById('note').innerHTML", ctx);
   return note.includes('is awake') && !note.includes('ended during sleep');
 });
@@ -1556,7 +1587,7 @@ check('A worktree request shows on the folded row, the bell and Needs you, and a
   click('Deny in the worktree chat', c => c.code === "K.perm('wt1','Denied')"); vm.runInContext("K.go({mode:'projects', co:'blackgrid', collapse_kumiko:true})", ctx); const answered = notMain && inChat && !badge() && bell() === n0 && main() && !inbox('wt1');
   add('wt2'); const again = badge() && inbox('wt2'); vm.runInContext("K.withdrawReq('wt2')", ctx); const withdrawn = !badge() && bell() === n0 && main() && !inbox('wt2') && SURF['kumiko-git'].tabs.some(t => t.id === 't1');
   add('wt3'); vm.runInContext("K.perm('wt2','Denied')", ctx); const later = badge() && bell() === n0 + 1 && inbox('wt3') && !vm.runInContext('PERM.wt3', ctx);
-  vm.runInContext("K.closeTab('kumiko-git','t1')", ctx); const closed = !badge() && bell() === n0 && main() && vm.runInContext('PERM.wt3', ctx)?.startsWith('Cancelled');
+  vm.runInContext("K.closeTab('kumiko-git','t1',true)", ctx); const closed = !badge() && bell() === n0 && main() && vm.runInContext('PERM.wt3', ctx)?.startsWith('Cancelled');
   return shown && answered && again && withdrawn && later && closed;
 });
 check('Open PR shows only beside a pull request', () => {
@@ -1644,7 +1675,7 @@ check('A second Start of the same item previews the suffixed branch it creates',
   boot('#co=kumiko-stream&view=tasks&tab=issues'); const go = () => { vm.runInContext("K.go({view:'tasks'}); K.tasks({tab:'issues'})", ctx);
     click('Start on #57', c => c.code === "K.startTask('kumiko','','kumiko:issue:57')");
     const dlg = added.find(n => n.id === 'dlg' && !n.removed), shown = dlg?.innerHTML.match(/<span class="mono muted"[^>]*>([^<]+)<\/span>/)?.[1];
-    click('New worktree', c => c.code.startsWith("startIn('kumiko',null,'") && !c.code.endsWith("'')")); const co = K.state.co, b = CHECKOUTS[co].branch; vm.runInContext(`K.closeTab('${co}','${SURF[co].active}')`, ctx); return [shown, b]; };
+    click('New worktree', c => c.code.startsWith("startIn('kumiko',null,'") && !c.code.endsWith("'')")); const co = K.state.co, b = CHECKOUTS[co].branch; vm.runInContext(`K.closeTab('${co}','${SURF[co].active}',true)`, ctx); return [shown, b]; };
   const [s1, b1] = go(), [s2, b2] = go(); return s1 === b1 && s2 === b2 && b1 !== b2;
 });
 check("Start's new worktree avoids an existing checkout's branch and folder whose ID differs", () => {
@@ -1776,7 +1807,7 @@ check('Resume into a sleeping checkout focuses the chat composer once the wake f
   boot('#co=blackgrid'); CHECKOUTS['kumiko-git'].asleep = '2 h'; vm.runInContext("K.openSess('kumiko-git','gitpanel')", ctx);
   vm.runInContext("K.tab('kumiko-git','t2'); K.tab('kumiko-git','t1')", ctx); tick(6); const back = draft() !== 'chat:kumiko-git:gitpanel';
   boot('#co=blackgrid'); CHECKOUTS['kumiko-git'].asleep = '2 h'; vm.runInContext("K.openSess('kumiko-git','gitpanel')", ctx);
-  click('New tab during the wake', c => c.code === "K.newTab('kumiko-git')"); vm.runInContext("K.tab('kumiko-git','t1')", ctx); tick(6);
+  newTerminal('kumiko-git'); vm.runInContext("K.tab('kumiko-git','t1')", ctx); tick(6);
   return waking && woke && moved && back && !CHECKOUTS['kumiko-git'].asleep && draft() !== 'chat:kumiko-git:gitpanel';
 });
 check("Direction C's project card lists a just-started chat and each chat of a split tab by its own status", () => {

@@ -1257,7 +1257,7 @@ function rowFor(S, co, cls, icon, name, extra='', tail=''){
 }
 function projectList(S){
   let h = `<div class="sect">Projects<span class="grow"></span><button class="ibtn" title="Add project">${ic('plus','s')}</button></div>`;
-  if (S.first) h += `<div class="empty" style="padding:10px 12px;text-align:left">No projects yet.<div class="row" style="margin-top:8px"><button class="btn sm" onclick="K.note('<b>Open folder.</b> Kumiko adds the folder as a project; a Git repository brings its worktrees.')">${ic('folder','s')} Open folder</button><button class="btn quiet sm" onclick="K.go({first:false, co:'kumiko-stream'})">Show the sample projects</button></div></div>`;
+  if (S.first) h += `<div class="empty" style="padding:10px 12px;text-align:left">No projects yet.<div class="row" style="margin-top:8px"><button class="btn sm" onclick="K.note('<b>Open folder.</b> A folder inside a checkout Kumiko knows becomes a folder row under that checkout. Any other folder becomes a project, and a Git repository brings its worktrees.')">${ic('folder','s')} Open folder</button><button class="btn quiet sm" onclick="K.go({first:false, co:'kumiko-stream'})">Show the sample projects</button></div></div>`;
   for (const p of (S.first ? [] : PROJECTS)){
     const main = p.checkouts[0], wts = p.checkouts.slice(1), folded = S['collapse_' + p.id];
     const more = `<button class="ibtn more" style="width:20px;height:20px" title="${esc(p.name)} menu" aria-label="${esc(p.name)} menu" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button>`;
@@ -1408,6 +1408,26 @@ K.render = S => {
 // Every plan: each project's default plan in project order, then any other plan. Direction B's cross-repo plan stays out, of the Planning list and of deep links.
 function finalPlans(){ return [...new Set([...PROJECTS.map(p => p.plan), ...Object.keys(PLANS)])].filter(id => PLANS[id] && !PLANS[id].cross); }
 FRAGMENT.plan = v => finalPlans().includes(v) ? v : undefined;
+// The tab strip's + opens a labelled menu of new views (workbench-layout: The tab strip provides a labeled click launcher);
+// the empty state's New terminal stays a direct action.
+const renderBase = K.render;
+K.render = S => renderBase(S).replace(/<button class="add" title="New tab" onclick="K\.newTab\('([^']+)'\)">/g, (m, co) => `<button class="add" title="New tab" aria-haspopup="menu" onclick="newMenu(event,'${co}')">`);
+function newMenu(e, co){
+  closeMenu(); const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu';
+  const r = e.currentTarget.getBoundingClientRect(); m.style.left = r.left + 'px'; m.style.top = (r.bottom + 4) + 'px';
+  m.innerHTML = `<button onclick="closeMenu();K.newTab('${co}')">${ic('term','s')} New terminal</button>${co === 'scratch' ? '' : `<button onclick="closeMenu();newChat('${co}')">${ic('chat','s')} New agent chat</button>`}`;
+  menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
+  document.body.appendChild(m); m.querySelector?.('button')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
+}
+function newChat(co){ const id = tabId(); SURF[co].tabs.push({id, title:'New chat', kind:'chat', runtime:'Claude Code', status:'Idle', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id; K.go({co, view:'surface', mode:'projects'}); focusCode(`K.tab('${co}','${id}')`, true); }
+// D7: closing a tab that would stop a working agent, or end a terminal that is still running, asks first.
+const closeBase = K.closeTab.bind(K);
+K.closeTab = (co, id, sure) => {
+  const t = SURF[co]?.tabs.find(x => x.id === id), agent = t && chatsOf(t).some(p => LIVE.includes(sessStatus(t, p))), term = t && t.panes.some(p => p.k === 'term' && !(TERM[p.id] || '').includes('Ended while asleep'));
+  if (sure || !(agent || term)) return closeBase(co, id);
+  K.note(`<b>Close ${esc(t.title)}?</b> ${agent ? 'Are you sure you want to stop the running agent? Its saved history and finished file changes stay.' : 'Closing ends the processes running in its terminal.'}<div class="row" style="margin-top:8px"><button class="btn pri sm" data-fk="close-yes" onclick="this.closest('.note')?.remove();K.closeTab('${co}','${id}',true)">${agent ? 'Stop and close' : 'Close and end'}</button><button class="btn quiet sm" onclick="this.closest('.note')?.remove();focusCode(&quot;K.tab('${co}','${id}')&quot;)">Cancel</button></div>`);
+  clearTimeout(K._nt); document.querySelector('#note [data-fk=close-yes]')?.focus();
+};
 const LINK = K.parse(location.hash);
 if (!LINK.dest){ Object.assign(K.state, {first:true, co:'scratch', view:'surface', mode:'projects', peek:null}); SURF.scratch = {active:null, tabs:[]}; }
 K.init();

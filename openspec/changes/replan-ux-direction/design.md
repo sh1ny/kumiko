@@ -123,7 +123,7 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 ### D12: Freeze directions A, B and C; review the plan and the final mockup only
 
 - **Status:** Owner decision, 2026-11-29 (Itsaplan item 106): "Freeze A/B/C, review plan and final only".
-- **Choice:** Directions A, B and C are earlier options, kept for history and not maintained. Each page shows a banner saying so, `index.html` says so above the comparison, and `smoke.mjs` skips every check that boots one of them. Review rounds cover the plan text (roadmap, proposal, the design decisions in both OpenSpec changes, the specs and the `AGENTS.md` rule) and whether `final.html` shows the decided direction. A `final.html` bug counts only when it misrepresents a decision: it shows something the plan says does not happen, or hides something the plan says does. Out of scope: directions A, B and C; keyboard focus, drawer and repaint polish in the mockups; how rigorous the smoke harness is; sample-data consistency; and the host internals deferred to change 9. Out-of-scope findings go to *Notes for change 8's builder* below and are not fixed here.
+- **Choice:** Directions A, B and C are earlier options, kept for history and not maintained. Each page shows a banner saying so, `index.html` says so above the comparison, and `smoke.mjs` skips every check that boots one of them. Review rounds cover the plan text (roadmap, strategy, proposal, the design decisions in both OpenSpec changes, the specs and the `AGENTS.md` rule) and whether `final.html` shows the decided direction. A `final.html` bug counts only when it misrepresents a decision: it shows something the plan says does not happen, or hides something the plan says does. Out of scope: directions A, B and C; keyboard focus, drawer and repaint polish in the mockups; how rigorous the smoke harness is; sample-data consistency; and the host internals deferred to change 9. Out-of-scope findings go to *Notes for change 8's builder* below and are not fixed here.
 - **Rejected:** Fixing every mockup flow a review names (D11 as first written), because 104 rounds kept finding new polish in the three superseded directions while the plan text had settled.
 - **Reversal cost:** low
 - **Important:** yes
@@ -279,6 +279,11 @@ Review findings that D12 puts out of scope for this change. They describe the mo
 - The mockups restore keyboard focus after a repaint by matching a control's handler text or its `data-fk` key. The product needs its own focus model; the mockup's behaviour shows intent, not a design.
 - The sample data (projects, pull requests, issues, agents, saved chats) is illustrative. Counts and names need not agree across pages, and the product reads them from GitHub, the host and the runtimes.
 - Directions A, B and C keep flows that were never finished, such as focus after some menu actions and per-checkout right panel state. Read `final.html` for the decided behaviour.
+- `final.html` does not demonstrate every decision; the plan text is the authority for what it leaves out. Design review 96 and pre-ship review 99 named four, which the coordinator ruled are omissions rather than contradictions (2026-11-29):
+  - A saved subfolder shown as a folder row under its checkout, with its own tabs, Files and Sessions and the checkout's Changes (D56 *Words* and *Saved subfolders*, D57).
+  - Collapsing and reopening the left sidebar on its own, without switching modes or changing the work in view (D28, kept by D59; roadmap change 8).
+  - A question from a coding chat answered in place from Needs you, including from a folded worktree, with the answer routed to that session (D3; roadmap change 10).
+  - An Unavailable state in the permissions matrix for an action the runtime cannot enforce, shown apart from Never, which the owner forbids (D62).
 
 ## Risks / Trade-offs
 
