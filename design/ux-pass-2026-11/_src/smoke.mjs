@@ -95,7 +95,7 @@ function controls(withInert = false) {
       while (depth && (t = re.exec(src))) depth += t[1] ? -1 : 1;
       const inner = src.slice(start, t ? t.index : start + 400);
       const attrs = m[2] + m[4];
-      out.push({ tag, covered, code: decode(m[3]), cls: (attrs.match(/class="([^"]*)"/) || [])[1] || '', fk: (attrs.match(/data-fk="([^"]*)"/) || [])[1] || '',
+      out.push({ tag, covered, nested: tag === 'button' && /<button\b/.test(inner), code: decode(m[3]), cls: (attrs.match(/class="([^"]*)"/) || [])[1] || '', fk: (attrs.match(/data-fk="([^"]*)"/) || [])[1] || '',
         title: decode((attrs.match(/title="([^"]*)"/) || [])[1] || ''),
         text: inner.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() });
     }
@@ -699,7 +699,7 @@ check("Directions A and B open the conversation a chat row or tab names", () => 
 check("Direction A's overview card and Direction B's Open in Agents start at the first chat, and their conversation rows are buttons", () => {
   boot('#co=kumiko', sibling('a-titlebar-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'mori', achat:2}); K.go({agent:null})", ctx);
   const aRows = controls().filter(c => /^K\.go\(\{agent:'\w+', achat:\d\}\)$/.test(c.code) && /\bprow\b/.test(c.cls)).every(c => c.tag === 'button');
-  click("Kura's overview card", c => c.cls === 'acard' && c.code === "K.go({agent:'kura', achat:0})"); const a = K.state.agent === 'kura' && K.state.achat === 0;
+  click("Kura's overview card's Open chat", c => c.text === 'Open chat' && c.code === "K.go({agent:'kura', achat:0})"); const a = K.state.agent === 'kura' && K.state.achat === 0;
   boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'kura', achat:1}); K.go({peek:'mori'})", ctx);
   click('Open in Agents', c => c.code.startsWith("K.go({mode:'agents',agent:'mori',achat:0,peek:null})")); const f = ctx.document.activeElement;
   const b = K.state.agent === 'mori' && K.state.achat === 0 && f?.getAttribute?.('onclick') === 'K.go({achat:0})' && controls().filter(c => c.code === 'K.go({achat:0})').every(c => /\btab\b/.test(c.cls));
@@ -712,10 +712,13 @@ check("Sidebar row buttons in Directions A, B and C leave the hover and selected
     return !/<button class="prow[^"]*"[^>]*style="[^"]*background/.test(html()) && /button\.prow\{[^}]*background:none/.test(readFileSync(join(dirname(pagePath), f), 'utf8'));
   });
 });
-check("Every clickable sidebar row in Directions A, B and C is a button, and Direction B's Needs you row returns from an agent chat to the inbox", () => {
-  const rows = ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].every(f => ['projects', 'agents', 'planning'].every(m => {
-    boot('#co=kumiko', sibling(f)); vm.runInContext(`K.go({mode:'${m}', agent:'mori'})`, ctx); return controls().filter(c => /\bprow\b/.test(c.cls)).every(c => c.tag === 'button');
+check("Every click control in Directions A, B and C is a button or link, a drawer's scrim aside, and Direction B's Needs you row returns from an agent chat to the inbox", () => {
+  const states = ["K.go({mode:'projects'})", "K.go({mode:'agents', agent:'mori'})", "K.go({mode:'agents', agent:null})", "K.go({mode:'planning'})", "K.go({mode:'planning', psec:'milestone'})", "K.go({mode:'projects', peek:'mori'})"];
+  const bad = ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].flatMap(f => states.flatMap(st => {
+    boot('#co=kumiko', sibling(f)); vm.runInContext(st, ctx); return controls().filter(c => c.nested || !['button', 'a'].includes(c.tag) && !/\bscrim\b/.test(c.cls)).map(c => `${f} ${st}: <${c.tag} class="${c.cls}">${c.nested ? ' holding a button' : ''}`);
   }));
+  if (bad.length) throw new Error('click-only controls: ' + [...new Set(bad)].join('; '));
+  const rows = true;
   boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'mori', achat:1})", ctx);
   click('Needs you row', c => c.code === 'K.go({agent:null})' && c.tag === 'button' && /\bprow\b/.test(c.cls));
   return rows && K.state.agent === null && html().includes('Needs you');

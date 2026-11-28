@@ -285,6 +285,7 @@ h2.h{font-family:var(--font-display);font-size:17px;margin:var(--space-6) 0 var(
 .left{border-right:1px solid var(--border-subtle);display:flex;flex-direction:column;min-height:0;background:var(--surface-base)}
 .left-scroll{flex:1;overflow-y:auto;padding-bottom:12px}
 .ql{display:flex;align-items:center;gap:9px;margin:0 6px;padding:6px 8px;border-radius:var(--radius-sm);color:var(--text-secondary);cursor:pointer}
+:where(button.ql,button.pin-tasks){background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}button.ql,button.pin-tasks{width:-webkit-fill-available;width:stretch}
 .ql:hover{background:var(--hover);color:var(--text-primary)}
 .ql.on{background:var(--surface-selected);color:var(--text-primary)}
 .lsearch{margin:10px 10px 6px}
@@ -1061,8 +1062,8 @@ function quickLinks(S){
   const nTasks = PRS.filter(p=>p.p===pid).length + ISSUES.filter(i=>i.p===pid).length;
   const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
   return `<div class="lsearch search">${ic('search','s')}<input placeholder="Filter projects"></div>
-    <div class="ql ${S.view==='tasks'?'on':''}" onclick="K.go({view:'tasks', mode:'projects'})">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto">${pid} · ${nTasks}</span></div>
-    <div class="ql ${S.mode==='agents'?'on':''}" onclick="K.go({mode:'agents'})">${ic('agents')}<span>Agents</span><span style="margin-left:auto" class="row">${AGENTS.map(a=>`<span class="mark sm" style="width:18px;height:18px;font-size:10px">${a.ch}</span>`).join('')}${nNeed?`<span class="badge">${nNeed}</span>`:''}</span></div>`;
+    <button class="ql ${S.view==='tasks'?'on':''}" onclick="K.go({view:'tasks', mode:'projects'})">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto">${pid} · ${nTasks}</span></button>
+    <button class="ql ${S.mode==='agents'?'on':''}" onclick="K.go({mode:'agents'})">${ic('agents')}<span>Agents</span><span style="margin-left:auto" class="row">${AGENTS.map(a=>`<span class="mark sm" style="width:18px;height:18px;font-size:10px">${a.ch}</span>`).join('')}${nNeed?`<span class="badge">${nNeed}</span>`:''}</span></button>`;
 }
 function projectList(S){
   let h = `<div class="sect">Projects<span class="grow"></span><button class="ibtn" title="Add project">${ic('plus','s')}</button></div>`;
@@ -1105,7 +1106,7 @@ function leftPane(S){
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id]; const now = P.ms.find(m=>m.st==='now');
       return `<button class="prow ${S.plan===id?'on':''}" onclick="K.go({plan:'${id}',psec:'overview'})">${ic('plan','s muted')}<span class="nm">${P.name}</span><span class="st-in"><span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></button>`
-        + (S.plan===id ? `<div class="plansub">${secs.map(s => `<div class="ql ${S.psec===s[0]?'on':''}" onclick="K.go({psec:'${s[0]}'})">${s[1]}</div>`).join('')}</div>` : '');
+        + (S.plan===id ? `<div class="plansub">${secs.map(s => `<button class="ql ${S.psec===s[0]?'on':''}" onclick="K.go({psec:'${s[0]}'})">${s[1]}</button>`).join('')}</div>` : '');
     }).join('');
   }
   return `<div class="left"><div class="left-scroll">${body}</div></div>`;
@@ -1113,7 +1114,7 @@ function leftPane(S){
 function centre(S){
   if (S.mode === 'agents'){
     if (!S.agent) return `<div class="center"><div class="agents-over"><div class="plan-h"><div><h1 class="display" style="font-size:26px;margin:0">Personal agents</h1><div class="sub">They act for you, inside the permissions you set. ${AGENTS.reduce((n,a)=>n+a.needs.length,0)} questions wait for you${openReqs().length ? `, and ${openReqs().length} coding-agent request${openReqs().length > 1 ? 's' : ''}` : ''}.</div></div></div>${openReqs().map(r => `<div class="need" style="margin:0 0 16px"><div class="q">${esc(r.what)}</div><div class="row"><button class="btn pri sm" onclick="K.perm('${r.id}','Allowed once')">Allow</button><button class="btn sm" onclick="K.openReq('${r.id}')">Open chat</button></div></div>`).join('')}
-      <div class="agrid">${AGENTS.map(a => `<div class="acard" onclick="K.go({agent:'${a.id}', achat:0})"><div class="row" style="gap:10px"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${a.runtime}</div></div><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:10px">${esc(a.working)}</div>${needBlock(a, 'card')}<div class="row" style="margin-top:10px;flex-wrap:wrap">${a.may.filter(m=>m[1]==='al').slice(0,3).map(m=>`<span class="chip ok">${esc(m[0])}</span>`).join('')}<span class="chip">${a.who.length} kinds of caller</span></div></div>`).join('')}</div></div></div>`;
+      <div class="agrid">${AGENTS.map(a => `<div class="acard"><div class="row" style="gap:10px"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${a.runtime}</div></div><span class="grow"></span>${agentStateChip(a)}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}', achat:0})">Open chat</button></div><div class="sec" style="margin-top:10px">${esc(a.working)}</div>${needBlock(a, 'card')}<div class="row" style="margin-top:10px;flex-wrap:wrap">${a.may.filter(m=>m[1]==='al').slice(0,3).map(m=>`<span class="chip ok">${esc(m[0])}</span>`).join('')}<span class="chip">${a.who.length} kinds of caller</span></div></div>`).join('')}</div></div></div>`;
     return `<div class="center">${`<div class="tabstrip">${agent(S.agent).chats.map((c,i)=>`<button class="tab ${i===(S.achat||0)?'on':''}"${i===(S.achat||0)?' aria-current="true"':''} onclick="K.go({achat:${i}})">${ic('chat','s')}<span class="t">${agent(S.agent).name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</button>`).join('')}<button class="add">${ic('plus','s')}</button></div>`}<div class="panes"><div class="pane focus">${agentChat(agent(S.agent), S.achat||0)}</div></div></div>`;
   }
   if (S.mode === 'planning') return `<div class="center">${planView(S.plan, S.psec)}</div>`;

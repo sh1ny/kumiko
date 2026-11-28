@@ -444,17 +444,6 @@ The central tab strip SHALL provide a visible + control, also with no tab open, 
 - **WHEN** a user with a workspace selected clicks the tab strip's + control and selects a supported new terminal or chat view
 - **THEN** the labeled menu opens by click and the new view opens in a new tab with the applicable project, workspace, and host inherited.
 
-### Requirement: New views start in the selected row's own folder
-A new terminal or coding chat opened from a folder row SHALL start in the row's saved folder, and its Git operations SHALL use the containing checkout. A terminal opened in Scratch SHALL start in Scratch's own folder. A terminal profile's working directory SHALL override both. Source: D56, D57.
-
-#### Scenario: Open a new view from a folder row
-- **WHEN** a user with a folder row selected opens a new terminal or coding chat
-- **THEN** it starts in the folder row's saved folder, not the containing checkout's root, unless a terminal profile sets a working directory, and its Git operations use the containing checkout.
-
-#### Scenario: Open a terminal in Scratch
-- **WHEN** a user opens a new terminal in Scratch with a profile that sets no working directory
-- **THEN** the shell starts in Scratch's folder, not the user's home directory.
-
 #### Scenario: No tab is open
 - **WHEN** the user has closed every tab
 - **THEN** the central area shows a short empty state with a prominent New terminal action and its shortcut, the tab strip's + control still offers the labeled choices, and no empty pane is shown.
@@ -462,6 +451,21 @@ A new terminal or coding chat opened from a folder row SHALL start in the row's 
 #### Scenario: Launcher is used without hovering
 - **WHEN** a user clicks the tab strip's + control without first hovering over it
 - **THEN** the same labeled choices are available without requiring a hover-only submenu or discovery step.
+
+### Requirement: New views start in the selected row's own folder
+A new terminal or coding chat opened from a folder row SHALL start in the row's saved folder, and Kumiko's Changes panel and Git tools SHALL use the containing checkout. A terminal opened in Scratch SHALL start in Scratch's own folder. A terminal profile's working directory SHALL override a terminal's starting folder, and a shell runs the Git commands typed in it in its own working directory. Source: D56, D57.
+
+#### Scenario: Open a new view from a folder row
+- **WHEN** a user with a folder row selected opens a new terminal or coding chat, with a terminal profile that sets no working directory
+- **THEN** it starts in the folder row's saved folder, not the containing checkout's root, and Kumiko's Changes panel shows the containing checkout's Git state.
+
+#### Scenario: A terminal profile sets its own working directory
+- **WHEN** a user with a folder row selected opens a new terminal whose profile sets a working directory
+- **THEN** the shell starts in the profile's directory, and a coding chat opened from the same row still starts in the row's saved folder.
+
+#### Scenario: Open a terminal in Scratch
+- **WHEN** a user opens a new terminal in Scratch with a profile that sets no working directory
+- **THEN** the shell starts in Scratch's folder, not the user's home directory.
 
 ### Requirement: Opening an existing item focuses it by default
 Kumiko SHALL focus an already-open item rather than create another view of the same item by default, including when it is in a pane of another tab. This focus operation MUST NOT launch duplicate sessions or processes.
@@ -485,6 +489,11 @@ Each checkout (a project's main folder or one of its git worktrees) and each fol
 - **WHEN** the saved workspaces before migration include a repository root and a folder inside it whose repository check resolves to that root, each with its own tabs and session targets
 - **THEN** after migration the root is the project's main checkout and the folder is a folder row listed under it, named by its path relative to the root, each with its own tabs, panes and session targets
 - **AND** the folder row shares the root's Git state and Changes, and no worktree row is added
+
+#### Scenario: A saved subfolder whose root was never opened
+- **WHEN** the saved workspaces before migration, or a folder picked with Open folder, include a folder inside a repository whose root was never opened
+- **THEN** that root comes in as the project's main checkout with an empty surface, and the folder becomes its folder row with its own tabs, panes and session targets
+- **AND** opening the root later selects that main checkout rather than adding a second one, and the folder row keeps its panes and session targets
 
 #### Scenario: A tab mixing a root and its saved subfolder splits by surface
 - **WHEN** one saved tab before migration holds a pane bound to a repository root and a pane bound to a saved folder inside it that becomes a folder row

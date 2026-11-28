@@ -302,6 +302,7 @@ button.prow{width:calc(100% - 12px);background:none;border:0;color:inherit;font:
 .prow .r{margin-left:auto;display:flex;gap:6px;align-items:center}
 .mini{font:10.5px var(--font-mono);color:var(--text-muted)}
 .pin-tasks{margin:8px 8px 4px;display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--surface-raised);cursor:pointer}
+:where(button.ql,button.acard,button.pin-tasks){background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}button.ql,button.pin-tasks{width:-webkit-fill-available;width:stretch}button.acard{display:block;width:100%}
 .pin-tasks:hover{border-color:var(--border-strong)}
 .center{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative}
 .phead>*{flex:none}.phead{display:flex;flex-wrap:wrap;row-gap:4px;align-items:center;gap:10px;min-height:40px;padding:6px 12px 6px 16px;border-bottom:1px solid var(--border-subtle);background:var(--surface-base);flex:none;white-space:nowrap}
@@ -1087,7 +1088,7 @@ function leftPane(S){
   if (S.mode === 'projects'){
     const pid = CHECKOUTS[S.co].project || 'kumiko';
     const n = PRS.filter(p=>p.p===pid).length + ISSUES.filter(i=>i.p===pid).length;
-    let h = `<div class="pin-tasks" onclick="openTasksTab()">${ic('tasks')}<div><div style="font-weight:500">Tasks</div><div class="mini">issues and PRs · ${pid}</div></div><span class="badge dim" style="margin-left:auto">${n}</span></div>
+    let h = `<button class="pin-tasks" onclick="openTasksTab()">${ic('tasks')}<div><div style="font-weight:500">Tasks</div><div class="mini">issues and PRs · ${pid}</div></div><span class="badge dim" style="margin-left:auto">${n}</span></button>
       <div class="sect">Projects<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>`;
     for (const p of PROJECTS){
       const main = p.checkouts[0], c = CHECKOUTS[main];
@@ -1142,7 +1143,7 @@ function centre(S){
       openReqs().forEach(r => items.push([r.min, `<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">${esc(r.what)}</div><div class="muted">Chat "${esc(r.chat)}" · ${esc(r.file)} · ${r.min}m ago</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('${r.id}','Allowed once')">Allow once</button><button class="btn sm" onclick="K.perm('${r.id}','Denied')">Deny</button><button class="btn quiet sm" onclick="K.openReq('${r.id}')">Open chat</button></div></div>`]));
       AGENTS.forEach(a => a.needs.forEach(n => items.push([n.min, `<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${n.min}m ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}','${needId(a, n)}',${j})">${esc(b)}</button>`).join('')}</div></div>`])));
       return `<div class="center"><div class="inbox"><div class="plan-h"><div><h1>Needs you</h1><div class="sub">Questions from your agents and permission requests from project chats, newest first.</div></div></div>${items.sort((x, y) => x[0] - y[0]).map(x => x[1]).join('') || '<div class="empty">Nothing waits for you.</div>'}
-        <h2 class="h">${ic('agents')} What the crew is doing</h2><div class="agrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px">${AGENTS.map(a=>`<div class="acard" onclick="K.go({agent:'${a.id}', achat:0})"><div class="row"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:8px">${esc(a.working)}</div></div>`).join('')}</div></div></div>`;
+        <h2 class="h">${ic('agents')} What the crew is doing</h2><div class="agrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px">${AGENTS.map(a=>`<button class="acard" onclick="K.go({agent:'${a.id}', achat:0})"><div class="row"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:8px">${esc(a.working)}</div></button>`).join('')}</div></div></div>`;
     }
     const a = agent(S.agent);
     return `<div class="center"><div class="agent2"><div style="display:flex;flex-direction:column;min-height:0">${`<div class="tabstrip">${a.chats.map((c,i)=>`<button class="tab ${i===(S.achat||0)?'on':''}"${i===(S.achat||0)?' aria-current="true"':''} onclick="K.go({achat:${i}})">${ic('chat','s')}<span class="t">${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</button>`).join('')}<button class="add">${ic('plus','s')}</button></div>`}${agentChat(a, S.achat||0)}</div><div class="side">${agentProfile(a)}</div></div></div>`;
