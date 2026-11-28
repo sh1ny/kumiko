@@ -2,20 +2,19 @@
 
 ## Metadata
 
-- Round: 39
-- Prior round: Round 38, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `44aca03`. Static review of the plan, parked specs, mockup sources, and built pages. The 159 passing smoke checks were reported, not rerun.
+- Round: 40
+- Prior round: Round 39, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `6d9a7c2`. Static review of the plan, parked specs, mockup sources, and built pages. The 162 passing smoke checks and browser click checks were reported, not rerun.
 
 ## Findings
 
-**Round 38 follow-up**
+**Round 39 follow-up**
 
-- **Resolved: Start titles, focus, reveal, and Resume in A, B, and C.** Shared Start resolves the item title, records the new chat as its Resume destination, and focuses and reveals the tab. The comparison smoke check now activates Resume and checks its destination. The footer identifies the main checkout as the mockup's Start destination. `design/ux-pass-2026-11/_src/kit.js:561,566–570,690–697`; `design/ux-pass-2026-11/_src/smoke.mjs:1255–1264`.
-- **Resolved: Projects and Agents Tasks no longer depend on the Planning section.** The key includes `psec` only in Planning. A new smoke check covers Projects Tasks → Planning Cycle → Projects Tasks. Sibling worktrees still share the Projects Tasks offset, and the agent-profile key still follows the agent. A separate Planning key issue remains below. `design/ux-pass-2026-11/_src/kit.js:642,681–685`; `design/ux-pass-2026-11/_src/smoke.mjs:184–188,1273–1282,1291–1296`.
-- **Resolved: individual request ages.** Final remains newest first. Direction B now sorts by each request's `min`, and the shared detail cards display that value. The smoke check compares request order in Final and B and checks both of Tobi's ages. `design/ux-pass-2026-11/_src/final.html:356–360`; `design/ux-pass-2026-11/_src/b.html:145–148`; `design/ux-pass-2026-11/_src/kit.js:97–99,574`; `design/ux-pass-2026-11/_src/smoke.mjs:1283–1290`.
-- **Resolved: parked SCM scope.** Changes follows the selected checkout without rebinding existing agent tools. `openspec/changes/document-kumiko-direction/specs/source-control/spec.md:9–18`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:475–480`.
-- **Resolved: parked plan authority.** Several plans can list one repository without sharing access grants. Checkout execution grants stay with the owning local project, and the denial scenario covers another plan listing the same repository. `openspec/changes/document-kumiko-direction/specs/agent-tool-access/spec.md:139–148`.
-- **Resolved: proposal impact list.** It names the runnable mockups and all five amended parked specs, including `source-control`. `openspec/changes/replan-ux-direction/proposal.md:34–37`.
+- **Resolved. M3 owns GitHub mention intake.** The roadmap assigns intake to M3 over the connection built in M2. D62 checks the sender before waking the agent and tests that an unauthorized sender cannot wake it even under Allow. Other GitHub and GHES integrations stay in M5. `openspec/roadmap.md:42,45,49,55`; `openspec/changes/document-kumiko-direction/design.md:714–717`.
+- **Resolved. A and C answer inside agent cards without opening the chat.** The shared answer button stops propagation to the card's navigation handler in both pages. The test map records browser clicks that cleared the request and left the overview open. `design/ux-pass-2026-11/_src/kit.js:574`; `design/ux-pass-2026-11/_src/a.html:121`; `design/ux-pass-2026-11/_src/c.html:125`; `openspec/changes/replan-ux-direction/tasks.md:10`.
+- **Resolved. Widened Planning Tasks keeps its offset across plan changes.** Only the narrowed table key includes the plan. The smoke case checks that changing plans preserves the widened offset and narrowing does not reuse it. `design/ux-pass-2026-11/_src/kit.js:642`; `design/ux-pass-2026-11/_src/smoke.mjs:1298–1303`.
+- **Resolved. Local-task rows name their owning plan outside that plan's narrowed view.** The smoke fixture gives two plans an `L1` with the same title and project and checks that the widened view names both plans. `design/ux-pass-2026-11/_src/final.html:128,367,375`; `design/ux-pass-2026-11/_src/smoke.mjs:1171–1178`.
+- **Resolved. Direction B offers Deny.** The OMP card exposes both Allow once and Deny, and the smoke case checks for both controls. `design/ux-pass-2026-11/_src/b.html:145–148`; `design/ux-pass-2026-11/_src/smoke.mjs:1308–1312`.
 
 ### Critical (blocking)
 
@@ -23,18 +22,17 @@ None.
 
 ### Moderate
 
-- **M3 promises GitHub mention triggers without assigning the connection work.** M2 defines branch PR and Tasks reads, M3 lets GitHub mentions wake personal agents, and M5 still lists GitHub/GHES connections. D62 defines who may ask and tests what an agent may do, but does not say which milestone supplies the mention event and verifies its caller. Name the minimum connection work M3 needs and test that an unauthorized sender cannot wake the agent even when the requested action is set to Allow. This keeps the agreed M3 trigger and leaves broader integrations in M5. `openspec/roadmap.md:42,45,49,54–55`; `openspec/changes/document-kumiko-direction/design.md:714–718`.
-- **Answering a request in A or C also opens the agent chat.** [INFERENCE] The shared answer buttons sit inside clickable agent cards and do not stop propagation. A browser click answers the request, then bubbles to the card's navigation handler even though the answer repainted the page. The smoke helper evaluates only the selected control's handler, so it cannot catch the second action. Keep answers in place and verify with a browser click. `design/ux-pass-2026-11/_src/a.html:120–121`; `design/ux-pass-2026-11/_src/c.html:124–126`; `design/ux-pass-2026-11/_src/kit.js:574,677–679`; `design/ux-pass-2026-11/_src/smoke.mjs:102–106`.
-- **Widened Planning Tasks loses its offset when the selected plan changes.** [INFERENCE] Widen Tasks to all projects, scroll, select another plan, and reopen Tasks. GitHub rows, local rows, and filters are unchanged, but `scrollKeys` still includes `S.plan`. Use the plan in the key only for the narrowed view, where it controls local-task membership. `design/ux-pass-2026-11/_src/kit.js:539–545,642`; `design/ux-pass-2026-11/_src/final.html:128,315–318,375`.
+- **Folding worktrees can hide the project's only Needs you indicator.** [INFERENCE] The parent row shows the main checkout's request count. When its worktrees are folded, the fold summary reports hidden worktrees and whether any agent is working, but not whether a request is waiting. A worktree can therefore need an answer without any cue on the project row, contrary to the M2 exit criterion. Show the folded worktrees' pending count separately from the main checkout's count, and test that answering or withdrawing the request clears it. `openspec/roadmap.md:23`; `design/ux-pass-2026-11/_src/final.html:235–239,269–276`.
+- **Sleep does not specify what happens when agent work starts after admission.** D58 forbids sleep while an agent works or a permission waits, but checks agent activity only through admission. It then commits the surface to sleep once shell results arrive. [INFERENCE] If a valid turn or permission starts while those results are pending, the current rules can mark the checkout asleep with active work. Specify what prevents that transition or what keeps the view loaded, without undoing the admitted shell close. Add a deterministic case that holds the final shell result while agent activity starts. `openspec/roadmap.md:22,40`; `openspec/changes/document-kumiko-direction/design.md:672–678`.
+- **The parked first-launch scenario does not distinguish M2 from M4.** M2 introduces Scratch-first launch; M4 introduces the team server and onboarding. The parked scenario requires **Connect to team server** alongside **New terminal** on first launch without qualifying when that control exists. Make the connection control conditional on team support shipping so the M2 acceptance scenario requires neither a disabled control nor M4 work. `openspec/roadmap.md:39,54`; `openspec/changes/document-kumiko-direction/specs/collaboration-deployment/spec.md:20–25`.
 
 ### Suggestions
 
-- **Show the owning plan on local-task rows in all-projects views.** The row action identifies the plan, but the row shows only the task number, title, and project. Two plans can each have an `L1` with the same title in the same project. The existing smoke fixture checks distinct actions with distinct titles, so it does not cover that ambiguity. `openspec/changes/document-kumiko-direction/design.md:725`; `design/ux-pass-2026-11/_src/final.html:128`; `design/ux-pass-2026-11/_src/smoke.mjs:1171–1178`.
-- **Show Deny in Direction B's Needs you example.** B is the reference for the chosen inbox, but its OMP card offers only Allow once and Open chat. Final already demonstrates both one-shot choices in place. `design/ux-pass-2026-11/_src/index.html:115`; `design/ux-pass-2026-11/_src/b.html:145–148`; `design/ux-pass-2026-11/_src/final.html:358`.
+- **Make the A/C smoke case check behavior rather than handler text.** It currently checks for a `stopPropagation()` suffix without answering a request. The neighboring Direction C case already models the parent click. Use that pattern to check that the selected request disappears and the overview stays open. `design/ux-pass-2026-11/_src/smoke.mjs:1014–1021,1304–1307`.
 
 ## Verdict
 
-Round 38's specific findings are resolved. Assign the M3 mention connection work and fix the in-place answer and widened Tasks behaviors. Keep the settled change 11 Git indicators and M3 folder Start decisions unchanged.
+Round 39's findings are resolved. Fix the folded-worktree request indicator and clarify the sleep and first-launch contracts. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

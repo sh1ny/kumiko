@@ -18,11 +18,11 @@ Kumiko SHALL support local solo storage, agents, files, and terminals without a 
 - **THEN** local work remains available without claiming that network-dependent providers or integrations are available.
 
 ### Requirement: First launch is ready for local work in Scratch
-On first desktop launch, Kumiko SHALL open Scratch, empty, with New terminal (D57), ready for a local terminal, without requiring an account, project creation, setup wizard, or team connection. Starting a coding session in a checkout needs a folder the user opened or selected; the user still starts the session. Create project and Connect to team server SHALL be available without blocking local use. Agent availability MUST reflect the runtime's own configuration and authentication requirements.
+On first desktop launch, Kumiko SHALL open Scratch, empty, with New terminal (D57), ready for a local terminal, without requiring an account, project creation, setup wizard, or team connection. Create project SHALL be available without blocking local use, as SHALL Connect to team server once team support ships (M4). Agent availability MUST reflect the runtime's own configuration and authentication requirements.
 
 #### Scenario: First launch with a configured agent
 - **WHEN** a user launches Kumiko for the first time with an available configured agent runtime
-- **THEN** Scratch opens with New terminal, alongside Create project and Connect to team server, without requiring setup or team sign-in, and the agent's coding sessions in a checkout are available once the user opens or selects a folder, which needs no account, team connection or plan; chats outside a project and personal agents need no folder (D57, D62).
+- **THEN** Scratch opens with New terminal, alongside Create project and, once team support ships, Connect to team server, without requiring setup or team sign-in, and the agent's coding sessions in a checkout are available once the user opens or selects a folder, and the user starts each one; the folder needs no account, team connection or plan; chats outside a project and personal agents need no folder (D57, D62).
 
 #### Scenario: No agent is configured or authenticated
 - **WHEN** a user first launches Kumiko without a configured agent or its required authentication

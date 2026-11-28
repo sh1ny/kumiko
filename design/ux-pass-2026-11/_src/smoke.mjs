@@ -1301,10 +1301,31 @@ check('Widened Planning Tasks keeps its offset across a change of plan', () => {
   vm.runInContext("K.go({plan:'lattice-notes'}); K.go({psec:'tasks'})", ctx); const kept = tbl()?.scrollTop === 140;
   vm.runInContext("K.tasks({all:false})", ctx); return kept && tbl()?.scrollTop !== 140;
 });
-check('Answers inside agent cards in directions A and C stop the click from opening the chat', () => ['a-titlebar-switch.html', 'c-pane-switch.html'].every(f => {
-  boot('#mode=agents', sibling(f)); vm.runInContext('K.go({agent:null})', ctx); const as = controls().filter(c => c.code.startsWith('K.answer('));
-  return as.length > 0 && as.every(c => c.code.endsWith(';event.stopPropagation()'));
+check('Answers inside agent cards in directions A and C answer in place without opening the chat', () => ['a-titlebar-switch.html', 'c-pane-switch.html'].every(f => {
+  boot('#mode=agents', sibling(f)); vm.runInContext('K.go({agent:null})', ctx); const before = K.state.agent;
+  const ans = controls().find(c => c.code.startsWith("K.answer('tobi',")); if (!ans) throw new Error('no answer in ' + f);
+  const nid = ans.code.match(/K\.answer\('tobi','([^']+)'/)[1]; ctx.__ev = {stopped:false, stopPropagation(){ this.stopped = true; }};
+  vm.runInContext(`(function(event){ ${ans.code} })(__ev); if (!__ev.stopped) K.go({agent:'tobi'})`, ctx);
+  return K.state.agent === before && !vm.runInContext(`AGENTS.find(a => a.id === 'tobi').needs.some(n => n.id === '${nid}')`, ctx);
 }));
+check('A folded project row shows a request waiting in a hidden worktree until it clears', () => {
+  boot('#co=blackgrid'); vm.runInContext("CHECKOUTS['kumiko-git'].st.need = 1; K.go({collapse_kumiko:true})", ctx);
+  const shown = html().includes('title="Needs you in hidden worktrees">1<');
+  vm.runInContext("CHECKOUTS['kumiko-git'].st.need = 0; K.paint()", ctx); return shown && !html().includes('Needs you in hidden worktrees');
+});
+check("Returning to the roadmap from a milestone keeps the roadmap's offset", () => {
+  boot('#mode=planning&plan=kumiko&psec=roadmap'); const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx));
+  const sc = list(); if (!sc.length) throw new Error('no roadmap scrollers'); sc.forEach(n => { n.scrollTop = 50; n.scrollLeft = 30; });
+  vm.runInContext("K.go({psec:'milestone', pms:'M1'}); K.go({psec:'roadmap'})", ctx);
+  return list().every(n => /left-scroll|tabstrip/.test(n.cls) || (n.scrollTop === 50 && n.scrollLeft === 30));
+});
+check('A background wake keeps the left-pane filter text and focus', () => {
+  boot('#co=kumiko'); CHECKOUTS.mythspine.asleep = '3 h'; click('mythspine row', row('mythspine')); vm.runInContext("K.go({mode:'planning'})", ctx);
+  const f = ctx.document.querySelectorAll('[data-draft]').find(t => t.dataset.draft === 'filter:planning'); if (!f) throw new Error('no plan filter');
+  f.value = 'lat'; f.focus(); tick(); const a = ctx.document.activeElement;
+  return !CHECKOUTS.mythspine.asleep && a?.dataset?.draft === 'filter:planning' && a.value === 'lat';
+});
+check('The permission card advertises no keyboard shortcut', () => { boot('#co=kumiko'); return html().includes("K.perm('review','Allowed once')") && !/Allow once <kbd>|Deny <kbd>/.test(html()); });
 check("Direction B's OMP request offers Deny as well as Allow once", () => {
   boot('#mode=agents', sibling('b-left-rail.html')); vm.runInContext('K.go({agent:null})', ctx);
   const cs = controls(); return cs.some(c => c.code === "K.perm('review','Allowed once')") && cs.some(c => c.code === "K.perm('review','Denied')");
