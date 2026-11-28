@@ -2,20 +2,19 @@
 
 ## Metadata
 
-- Round: 64
-- Prior round: Round 63, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `2d7e486`. Static review. The 203 smoke checks and browser walk were reported, not rerun.
+- Round: 65
+- Prior round: Round 64, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `1aab123`. Static review. The 204 smoke checks and browser walk were reported, not rerun.
 
 ## Findings
 
-**Round 63 follow-up**
+**Round 64 follow-up**
 
-- **Resolved for the reported case. Lost pre-spawn refusal.** D58 now has the desktop send outstanding launch IDs to the replacement host. It reports the lost `cleanupUnresolved` refusal as *not created*, and the planned test leaves only the original shell's pane unresolved. The broader missing-row rule still has a gap, listed below. `openspec/changes/document-kumiko-direction/design.md:675–677`; `openspec/roadmap.md:40`; `packages/host/lib/src/unit_manager.dart:179–199`.
-- **Resolved. Final focuses Needs you after an answer.** Both project permission and personal-agent answer handlers focus the heading. The heading stays mounted in the empty state, and the new smoke check answers through the last item. `design/ux-pass-2026-11/_src/final.html:358–363`; `design/ux-pass-2026-11/final.html:1351–1356`; `design/ux-pass-2026-11/_src/smoke.mjs:1558–1566`.
-- **Remains resolved. A received pre-spawn refusal does not leave an unresolved pane.** The refusal precedes the pending ledger write, and D58 distinguishes it from failure after a unit may have been created. `packages/host/lib/src/unit_manager.dart:179–199`; `openspec/changes/document-kumiko-direction/design.md:675,677`.
-- **Remains resolved. A held launch does not keep the view loaded.** An idle settlement can unload the view; the held launch waits for wake before it runs. `openspec/roadmap.md:22,40`; `openspec/changes/document-kumiko-direction/design.md:674–675`.
-- **Remains resolved. Direction C restores focus after an inline answer.** Focus goes to the Needs you button while requests remain, then to the Agents link when the list empties. The expander still focuses the first newly revealed question, and the Needs you heading remains a native button. `design/ux-pass-2026-11/_src/c.html:68–81`; `design/ux-pass-2026-11/c-pane-switch.html:1061–1074`; `design/ux-pass-2026-11/_src/smoke.mjs:1537–1557`.
-- **Still open, non-blocking. Final's narrow-width focus evidence.** The recorded Final focus walk for Scratch and a Git checkout was at 2125 px. The stub cannot distinguish the CSS-hidden panel button from the visible strip icon. The strip → **Panel** → strip keyboard round trip below 1440 px still needs browser evidence for both. `openspec/changes/replan-ux-direction/tasks.md:10`; `design/ux-pass-2026-11/_src/final.html:75–88,379–390`; `design/ux-pass-2026-11/_src/smoke.mjs:51–56,1527–1536`.
+- **Deferred to change 9. Distinguishing confirmed gone from never created.** D58 now requires an explicit host outcome for the launch ID and lists *not created* and *confirmed gone* separately. The roadmap assigns retention and reporting of those outcomes, including after user confirmation and restart, to `surface-sleep`. The rule no longer equates a missing record with *not created*. `openspec/changes/document-kumiko-direction/design.md:670,675`; `openspec/roadmap.md:40`.
+- **Deferred to change 9. A launch that goes unanswered on a live connection.** D58 says the pane stays *Unknown*, the surface stays awake, and the pane offers no second launch. The roadmap explicitly assigns the still-connected, unanswered launch to change 9 for design and testing. `openspec/changes/document-kumiko-direction/design.md:675,677`; `openspec/roadmap.md:40`.
+- **Resolved. Final retains Needs you heading focus through a background wake.** The heading now has a stable `data-fk` and can receive programmatic focus. `K.paint` restores that key after replacing the inbox. The regression check answers a request before completing Mythspine’s wake, and the browser result is recorded. `design/ux-pass-2026-11/_src/final.html:358–362`; `design/ux-pass-2026-11/_src/kit.js:643–666,688`; `design/ux-pass-2026-11/_src/smoke.mjs:1567–1574`; `openspec/changes/replan-ux-direction/tasks.md:10`.
+- **Round 64 carryovers.** Lost pre-spawn refusal reconciliation is now **deferred to change 9**; a refusal that reaches the desktop and explicitly reports *not created* **remains resolved**. A held launch still does not keep an otherwise idle view loaded. Final still focuses its heading after the last answer, and Direction C still returns focus to its heading while requests remain and to the Agents link when the list empties. `openspec/changes/document-kumiko-direction/design.md:674–675`; `openspec/roadmap.md:40`; `design/ux-pass-2026-11/_src/smoke.mjs:1548–1566`.
+- **Still open, non-blocking. Final’s narrow-width focus evidence.** The 1200 px walk records focus moving to **Panel** when hiding from the strip, but does not establish focus returning to the visible strip in both Scratch and a Git checkout. The 2125 px walk covers both surfaces with the strip hidden by CSS. The stub cannot distinguish those layouts. `openspec/changes/replan-ux-direction/tasks.md:10`; `design/ux-pass-2026-11/_src/final.html:74–88,379–390`; `design/ux-pass-2026-11/_src/smoke.mjs:51–56,1527–1536`.
 
 ### Critical (blocking)
 
@@ -23,16 +22,15 @@ None.
 
 ### Moderate
 
-- **D58 can report an explicitly cleared launch as one that never spawned.** ADR 0001 lets the user confirm that an unresolved unit is gone. `CleanupService.confirm` deletes the unit's row and returns counts, not a per-launch outcome. If the desktop never got the open reply and the connection drops after that deletion, the next host sees no row and D58 reports *not created*, even though the unit spawned. Retain a per-launch *user confirmed gone* outcome until the desktop settles that launch. Test a disconnect after confirmation is recorded and before the desktop receives it. `docs/adr/0001-desktop-and-child-execution-host.md:24–38`; `packages/host/lib/src/cleanup_service.dart:226–244`; `openspec/changes/document-kumiko-direction/design.md:675–676`; `openspec/roadmap.md:40`.
-- **An unanswered launch can prevent sleep indefinitely on a connection that stays open.** An outstanding launch blocks the sleep request before D58's no-answer deadline can start. The existing launch RPC waits for a reply or connection closure, and the new launch-ID reconciliation runs only on the next host. Specify how change 9 handles an unanswered open on a still-connected host without treating the unit as absent or issuing a sleep request that omits it. Test that path separately from a lost refusal followed by reconnect. `openspec/changes/document-kumiko-direction/design.md:675–677`; `packages/desktop/lib/src/launcher_link.dart:37–49,292–298`; `packages/host_protocol/lib/src/connection.dart:232–255,458–469,613–625`.
+- **Change 9: the old “or the launch failed” wording still gives a second settlement rule.** D58 first says a launch stops being outstanding once the host returns IDs “or the launch has failed,” then says it settles *only* on an explicit host outcome for its launch ID. The M2 exit criterion repeats the unqualified failure rule, and change 9’s entry contains both versions. A reader can treat a desktop-side RPC failure after dispatch as enough to clear the launch, even though the pane must stay *Unknown* and block sleep. Replace the earlier completion clauses with a reference to the explicit-outcome rule. Keep the disconnected result for a held action that never reached the host separate. `openspec/changes/document-kumiko-direction/design.md:675`; `openspec/roadmap.md:22,40`.
 
 ### Suggestions
 
-- **Preserve Final's Needs you heading focus through a background repaint.** If a checkout finishes waking after an answer focuses the heading, `finishWake` repaints the inbox. `K.paint` replaces the heading, and its focus lookup only restores drafts or controls with an `onclick`. Give the heading a stable focus key that the lookup can restore, and test an answer followed by wake completion. `design/ux-pass-2026-11/_src/final.html:169–175,358–363`; `design/ux-pass-2026-11/_src/kit.js:643–666,688`; `openspec/changes/replan-ux-direction/design.md:244`.
+- **Make Final’s crew cards keyboard-operable.** The cards under **What the crew is doing** open agent chats through `onclick` on plain `<div>` elements, so Tab cannot reach them and Enter cannot activate them. Use native buttons, as the Agents sidebar does for the same destination. `design/ux-pass-2026-11/_src/final.html:307–309,361`.
 
 ## Verdict
 
-Keep the lost-refusal test. Distinguish a launch that never spawned from one cleared by the user, and define what happens when an open reply never arrives on a live connection. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
+Make the explicit host outcome the only rule for settling a dispatched launch in D58 and the roadmap. Leave outcome retention, reconciliation, and unanswered-launch handling to change 9. The change 11 Git indicators and M3 folder Start decisions remain settled.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

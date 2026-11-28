@@ -1524,10 +1524,14 @@ check("Direction C's Needs you row for an agent's question opens the conversatio
   click("Mori's question in Needs you", c => c.code === q);
   return buttons && K.state.achat === 0 && html().includes('data-draft="agent:mori:0"') && html().includes(`<button class="q" style="background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;flex:1;min-width:0" onclick="${q}">`);
 });
-check('Reopening the right panel in Final puts focus on the restored panel icon', () => {
-  boot('#co=kumiko'); const hide = controls().find(c => c.fk === 'rstrip-changes'); if (!hide) throw new Error('no Changes icon'); vm.runInContext(hide.code, ctx);
-  click('Panel', c => c.code.startsWith('K.go({rpHidden:false})') && c.text.includes('Panel'));
-  return !K.state.rpHidden && ctx.document.activeElement?.getAttribute?.('onclick')?.startsWith('K.go({rpHidden:true});');
+check("Reopening the right panel in Final puts focus on the panel's own Hide button, ahead of the strip icon (below 1440 px the visible-first rule picks the icon; checked in a browser)", () => {
+  const ok = ['kumiko', 'scratch'].map(co => {
+    boot('#co=' + co); const strip = controls().find(c => c.fk?.startsWith('rstrip-') && c.code.startsWith('K.go({rpHidden:true})')); if (!strip) throw new Error('no active strip icon in ' + co); vm.runInContext(strip.code, ctx);
+    click('Panel', c => c.code.startsWith('K.go({rpHidden:false})') && c.text.includes('Panel')); const a = ctx.document.activeElement;
+    const order = controls().filter(c => c.code.startsWith('K.go({rpHidden:true});')).map(c => c.fk || 'hide');
+    return !K.state.rpHidden && a?.getAttribute?.('onclick')?.startsWith('K.go({rpHidden:true});') && !a.dataset?.fk && order[0] === 'hide' && order.includes(strip.fk);
+  });
+  return ok.every(Boolean);
 });
 check("Scratch's Files panel hands focus to its replacement when hidden from the panel and when reopened", () => {
   boot('#co=scratch'); const attr = () => ctx.document.activeElement?.getAttribute?.('onclick') || '';
@@ -1570,6 +1574,12 @@ check("Final's Needs you heading keeps focus when a checkout finishes waking in 
   if (!b) throw new Error('no answer button'); b.focus(); vm.runInContext(b.getAttribute('onclick'), ctx); const first = ctx.document.activeElement?.dataset?.fk === 'needs-h';
   vm.runInContext("K.finishWake('mythspine')", ctx);
   return first && !CHECKOUTS.mythspine.asleep && K.state.mode === 'agents' && ctx.document.activeElement?.dataset?.fk === 'needs-h';
+});
+check("Final's crew cards are buttons that open the agent's chat", () => {
+  boot('#co=kumiko'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
+  const card = html().includes(`<button class="acard" style="display:block;width:100%;text-align:left;font:inherit;color:inherit" onclick="K.go({agent:'mori',view:'surface'})">`) && !html().includes('<div class="acard"');
+  click("Mori's crew card", c => c.code === "K.go({agent:'mori',view:'surface'})");
+  return card && K.state.agent === 'mori' && K.state.mode === 'agents';
 });
 check("Direction C opens the personal-agent chat the link names", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
