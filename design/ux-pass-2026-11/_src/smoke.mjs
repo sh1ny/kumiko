@@ -35,7 +35,8 @@ function boot(hash, src = script) {
   appHtml = ''; typed = {}; sels = {}; added = []; timers = []; later = []; listeners = {};
   const app = el();
   Object.defineProperty(app, 'innerHTML', { get: () => appHtml, set: v => { appHtml = v; gen++; for (const k in typed) delete typed[k]; for (const k in sels) delete sels[k]; document.activeElement = null; els.delete('stream-scroll'); } });
-  const els = new Map([['app', app]]);
+  const els = new Map([['app', app]]); const scrolled = new Map();
+  const scrollers = sel => { const cls = sel.split(',').map(s => s.slice(1)); return [...appHtml.matchAll(/class="([^"]*)"/g)].filter(m => m[1].split(' ').some(c => cls.includes(c))).map((m, i) => { const k = gen + ':' + i; if (!scrolled.has(k)) scrolled.set(k, Object.assign(el(), { cls: m[1] })); return scrolled.get(k); }); };
   const document = {
     getElementById: id => { if (id === 'stream-scroll' && !appHtml.includes('id="stream-scroll"')) return null;
       if (id === 'dlg') return added.find(n => n.id === 'dlg' && !n.removed) || null;
@@ -47,7 +48,7 @@ function boot(hash, src = script) {
     // A tool card found by its data-tool: toggling its class rewrites the rendered HTML, as the browser's live DOM would.
     querySelector: sel => { const m = sel.match(/^\[data-tool="([^"]+)"\]$/); if (!m || !appHtml.includes(`data-tool="${m[1]}"`)) return null;
       return { classList: { toggle(c, on) { appHtml = appHtml.replace(new RegExp(`class="tool(?: ${c})?" data-tool="${m[1]}"`), `class="tool${on ? ' ' + c : ''}" data-tool="${m[1]}"`); } } }; },
-    querySelectorAll: sel => sel === '[onclick]' ? controls().map(c => ({ g: gen, get isConnected() { return gen === this.g; }, getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
+    querySelectorAll: sel => /^\.[\w-]+(,\.[\w-]+)*$/.test(sel) ? scrollers(sel) : sel === '[onclick]' ? controls().map(c => ({ g: gen, get isConnected() { return gen === this.g; }, getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
         focus() { document.activeElement = this; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
       [...appHtml.matchAll(/<(textarea|input) data-draft="([^"]*)"(?: value="([^"]*)")?/g)]
         .filter(m => sel === '[data-draft]' || m[1] === 'textarea').map(m => ({ dataset: { draft: decode(m[2]) },
@@ -1108,13 +1109,39 @@ check('The Start shortcut opens the Git Start dialog and ignores a folder projec
   boot('#start=kumiko'); return folder && added.some(n => n.id === 'dlg' && !n.removed);
 });
 check("Kumiko's cycle board lists closed issues, not merged pull requests", () => {
-  boot('#mode=planning&plan=kumiko&psec=cycle'); const h = html();
-  return h.includes('OMP history restore') && vm.runInContext("CLOSED.every(x => ISSUES.some(i => i.closed && i.p === x.p && i.n === x.n))", ctx);
+  boot('#mode=planning&plan=kumiko&psec=cycle'); const h = html(), done = h.slice(h.indexOf('<h4>Done'));
+  return h.includes('<h4>Done') && done.includes('kumiko#48') && !done.includes('kumiko#50');
 });
 check("Direction A's bell opens an overview that shows every request it counts", () => {
   boot('#co=kumiko', sibling('a-titlebar-switch.html')); click('bell', c => c.code === "K.go({mode:'agents',agent:null})" && c.title === 'Everything that needs you');
   const h = html(), allow = controls().find(c => c.code === "K.perm('review','Allowed once')"); if (!allow) return false;
   vm.runInContext(allow.code, ctx); return h.includes('OMP wants to edit terminal_close_test.dart') && CHECKOUTS.kumiko.st.need === 0;
+});
+check("The sample Kumiko plan lists M2's changes in the roadmap's order", () => {
+  boot('#mode=planning&plan=kumiko&psec=changes'); const h = html();
+  const names = ['codex-app-server-session','omp-rpc-transport','omp-rpc-permissions-and-tools','omp-rpc-history-and-children','omp-rpc-qualification','session-streaming','theme-tokens','project-surfaces','surface-sleep','mode-switch-and-needs-you','project-git-and-session-history','files-and-source-editor','quick-open-and-review-to-chat','tasks-view'];
+  const at = names.map(n => h.indexOf(`<span class="cn">${n}</span>`));
+  return at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])) && !h.includes('<span class="cn">stream-batching</span>') && !h.includes('workspace-git-and-session-history');
+});
+check("M3 Tasks labels local tasks, and GitHub's sync and query cover only GitHub records; M2's directions stay GitHub-only", () => {
+  boot('#mode=planning&plan=lattice-notes&psec=tasks'); const m3 = html();
+  boot('#mode=planning&plan=kumiko&psec=tasks'); const git = html();
+  boot('#co=kumiko&view=tasks', sibling('a-titlebar-switch.html')); const m2 = html();
+  return m3.includes('Issues and local tasks') && m3.includes('local tasks from plans') && m3.includes('No GitHub repository in scope') && !m3.includes('repo:lattice-notes')
+    && git.includes('repo:kumiko') && m2.includes('GitHub · synced 1 min ago') && !m2.includes('local tasks') && m2.includes('>Issues<');
+});
+check('A background repaint keeps the scroll position of the view in front, and a new view starts at the top', () => {
+  boot('#co=mythspine'); vm.runInContext("K.go({mode:'planning', plan:'kumiko', psec:'cycle'})", ctx);
+  const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), plan = () => list().find(n => n.cls.split(' ').includes('plan'));
+  const before = plan(); if (!before) throw new Error('no plan scroller'); before.scrollTop = 250;
+  vm.runInContext("K.finishWake('mythspine')", ctx); const after = plan();
+  const kept = after !== before && after.scrollTop === 250;
+  vm.runInContext("K.go({psec:'roadmap'})", ctx); return kept && plan().scrollTop === 0;
+});
+check('A Git project with no worktrees still shows New worktree, and a folder project does not', () => {
+  boot('#co=kumiko'); const h = html();
+  const rowsAfter = id => { const i = h.indexOf(`K.select('${id}')`); const j = h.indexOf("K.select('", i + 10); return h.slice(i, j < 0 ? undefined : j); };
+  return vm.runInContext("PROJECTS.find(p => p.id === 'blackgrid-site').checkouts.length", ctx) === 1 && rowsAfter('blackgrid-site').includes('New worktree</span>') && !rowsAfter('lattice-notes').includes('New worktree</span>');
 });
 
 process.exit(failed ? 1 : 0);

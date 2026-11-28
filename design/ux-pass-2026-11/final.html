@@ -512,7 +512,7 @@ const planNeeds = P => {
 };
 const PLANS = {
   kumiko:{name:'Kumiko', repos:['kumiko'], cycle:'Cycle 14 · 24 Nov – 7 Dec',
-    activity:['Codex pushed 2 commits to #53 · 12m', 'Claude Code ticked task 3 of stream-batching · 20m', 'You archived omp-rpc-history-and-children · 1d'],
+    activity:['Codex pushed 2 commits to #53 · 12m', 'Claude Code ticked task 3 of session-streaming · 20m', 'You archived omp-rpc-history-and-children · 1d'],
     ms:[
       {k:'M1', n:'Local development loop', st:'done', pct:100, when:'Closed 8 Nov'},
       {k:'M2', n:'Daily-driver workbench', st:'now', pct:52, when:'Now'},
@@ -527,10 +527,10 @@ const PLANS = {
       {n:'omp-rpc-permissions-and-tools', ms:'M2', st:'Archived', tasks:[16,16], agent:'OMP', pr:'#46'},
       {n:'omp-rpc-history-and-children', ms:'M2', st:'Archived', tasks:[12,12], agent:'Claude Code', pr:'#50'},
       {n:'omp-rpc-qualification', ms:'M2', st:'In progress', tasks:[11,14], agent:'Codex', pr:'#51'},
-      {n:'stream-batching', ms:'M2', st:'In progress', tasks:[3,9], agent:'Claude Code', pr:'-'},
-      {n:'workspace-git-and-session-history', ms:'M2', st:'In progress', tasks:[6,15], agent:'Codex', pr:'#53'},
+      {n:'session-streaming', ms:'M2', st:'In progress', tasks:[3,9], agent:'Claude Code', pr:'-'}, {n:'theme-tokens', ms:'M2', st:'Planned', tasks:[0,0], agent:'-', pr:'-'}, {n:'project-surfaces', ms:'M2', st:'Planned', tasks:[0,0], agent:'-', pr:'-'}, {n:'surface-sleep', ms:'M2', st:'Planned', tasks:[0,0], agent:'-', pr:'-'}, {n:'mode-switch-and-needs-you', ms:'M2', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
+      {n:'project-git-and-session-history', ms:'M2', st:'In progress', tasks:[6,15], agent:'Codex', pr:'#53'},
       {n:'files-and-source-editor', ms:'M2', st:'Proposed', tasks:[0,0], agent:'-', pr:'-'},
-      {n:'quick-open-and-review-to-chat', ms:'M2', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
+      {n:'quick-open-and-review-to-chat', ms:'M2', st:'Planned', tasks:[0,0], agent:'-', pr:'-'}, {n:'tasks-view', ms:'M2', st:'Planned', tasks:[0,0], agent:'-', pr:'-'},
     ]},
   blackgrid:{name:'Blackgrid', repos:['blackgrid'], cycle:'Cycle 6 · 24 Nov – 7 Dec',
     ms:[{k:'M1',n:'Levels and floors',st:'done',pct:100,when:'Closed 2 Nov'},{k:'M2',n:'Floor deck rail',st:'now',pct:80,when:'Now'},{k:'M3',n:'Public website',st:'next',pct:0,when:'Next'}],
@@ -919,18 +919,18 @@ function tasksView(o){
   else if (T.who === 'review') rows = rows.filter(r => pr ? r.rev : r.lab.includes('review'));
   const head = pr ? '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>Checks</th><th>Merge</th><th>Updated</th><th></th></tr>'
                   : '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>State</th><th>Agent</th><th>Updated</th><th></th></tr>';
-  const body = (!pr && o.local && T.state !== 'closed' && T.who === 'everyone' ? o.local(scope) : '') + rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
+  const loc = !pr && o.local && T.state !== 'closed' && T.who === 'everyone' ? o.local(scope) : '', gh = scope && scope.filter(r => CHECKOUTS[PROJECTS.find(p => p.id === r)?.checkouts[0]]?.git !== false); const body = loc + rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
     : `<tr><td class="num">${ic('issue','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx">${r.lab.map(l => `<span class="chip ghost">${esc(l)}</span>`).join('')}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td><span class="chip ${r.state==='In progress'?'acc':r.state==='Review'?'ok':''}">${r.state}</span></td><td class="muted">${esc(r.who)}</td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`).join('');
   const segF = (k, v, l) => `<button class="${T[k]===v?'on':''}" onclick="K.tasks({${k}:'${v}'})">${l}</button>`;
   return `<div class="tasks">
     <div class="tasks-bar">${o.close?`<button class="ibtn" title="${o.closeTitle || 'Back to the project (Esc)'}" onclick="${o.close}">${ic('x')}</button>`:''}
-      <div class="seg">${segF('tab','issues','Issues')}${segF('tab','prs','Pull requests')}</div>
+      <div class="seg">${segF('tab','issues', o.local ? 'Issues and local tasks' : 'Issues')}${segF('tab','prs','Pull requests')}</div>
       ${narrow ? `<button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
       ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true})">Widen to all projects</button>`}` : `<span class="muted row" style="font-size:12px">${ic('folder','s')} All projects</span>`}
-      <span class="grow"></span><span class="muted" style="font-size:11.5px">GitHub · synced 1 min ago</span><button class="ibtn">${ic('refresh','s')}</button>
+      <span class="grow"></span><span class="muted" style="font-size:11.5px">${o.local ? 'GitHub synced 1 min ago · local tasks from plans' : 'GitHub · synced 1 min ago'}</span><button class="ibtn">${ic('refresh','s')}</button>
     </div>
     <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>
-      <button class="btn sm">${ic('filter','s')} Filters</button><div class="search">${ic('search','s')}${queryInput(`is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${scope?scope.map(r=>' repo:'+r).join(''):''}`)}</div></div>
+      <button class="btn sm">${ic('filter','s')} Filters</button>${gh && !gh.length ? '<span class="muted" style="font-size:12px">No GitHub repository in scope</span>' : `<div class="search">${o.local ? '<span class="mini">GitHub</span>' : ''}${ic('search','s')}${queryInput(`is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${gh?gh.map(r=>' repo:'+r).join(''):''}`)}</div>`}</div>
     <div class="tbl-wrap"><table class="tbl"><thead>${head}</thead><tbody>${body || `<tr><td colspan="7" class="empty">Nothing here for ${esc(scopeName)}.</td></tr>`}</tbody></table></div>
     <div class="muted" style="font-size:11.5px;padding:8px 2px 12px">${o.foot || 'Start opens a new worktree and an agent chat for the item. Resume returns to the chat that is already working on it.'}</div>
   </div>`;
@@ -1013,7 +1013,7 @@ function timeline(P){
 /* ---------- controller ---------- */
 const DRAFTS = {}; // composer and query text by field, kept across repaints
 let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
-const WAKE = {}; // wake progress by checkout, for pages that wake several at once
+const WAKE = {}, SCROLLERS = '.plan,.tbl-wrap,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; // wake progress by checkout, for pages that wake several at once; scroll containers kept across a repaint of the same view
 // A control's identity across a repaint: its data-fk, otherwise its handler and text.
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
@@ -1026,7 +1026,7 @@ const K = {
   go(p){ const co = p.co ?? this.state.co, v = p.view ?? this.state.view, gate = (v === 'surface' || (v === 'tasks' && this.noTasksView)) && (p.mode ?? this.state.mode) === 'projects' && CHECKOUTS[co]?.asleep, was = this.state.view; if (gate) p = {...p, view:'wake'}; Object.assign(this.state, p); this.paint(); if (gate && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(co); },
   paint(){
     const fields = () => document.querySelectorAll('[data-draft]');
-    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
+    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; }); const S0 = this.state, vk = [S0.mode, S0.view, S0.psec, S0.plan, S0.co, S0.agent, S0.achat, S0.agentTab].join('|'), kept = vk === this.vk ? [...document.querySelectorAll(SCROLLERS)].map(n => n.scrollTop) : []; this.vk = vk;
     const focused = document.activeElement?.dataset?.draft;
     const a0 = document.activeElement;
     const caret = focused && a0.selectionStart != null ? [a0.selectionStart, a0.selectionEnd, a0.selectionDirection] : null;
@@ -1034,7 +1034,7 @@ const K = {
     const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned && !STREAM.jumping ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus(); if (caret) t.setSelectionRange(...caret); } });
-    streamMount();
+    streamMount(); [...document.querySelectorAll(SCROLLERS)].forEach((n, i) => { if (kept[i]) n.scrollTop = kept[i]; });
     const sc1 = (!STREAM.pinned || STREAM.jumping) && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; if (STREAM.jumping) sc1.scrollTo({top: sc1.scrollHeight, behavior:'smooth'}); }
     refocus(ae);
   },
@@ -1263,7 +1263,7 @@ function projectList(S){
     const lead = wts.length ? `<button class="fold" data-fk="fold-${p.id}" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({'collapse_${p.id}':${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
     const foldNote = wts.length && folded ? `<span class="mini" title="${wts.length} worktrees hidden">+${wts.length}${wts.some(w=>working(w))?' ●':''}</span>` : '';
     h += rowFor(S, main, '', lead, p.name, foldNote, more);
-    if (wts.length && !folded){
+    if (CHECKOUTS[main].git !== false && !folded){
       for (const co of wts) h += rowFor(S, co, 'wt', ic('branch','s muted'), CHECKOUTS[co].label);
       h += `<button class="prow wt add" onclick="K.note('<b>New worktree.</b> Kumiko asks for a branch name, creates the worktree beside the repo and opens an empty surface for it. jj workspaces come later, as their own rows.')">${ic('plus','s muted')}<span class="nm" style="font-family:var(--font-body)">New worktree</span></button>`;
     }

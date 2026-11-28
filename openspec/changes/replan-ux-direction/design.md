@@ -202,7 +202,9 @@ flowchart LR
   frag["#k=v&..."] --> init[K.init]
   init -- "field in FRAGMENT and value accepted" --> state[K.state]
   init -- "anything else" --> drop[ignored]
-  frag -- "start: a known project id" --> start[K.startTask]
+  frag -- "start: a Git project's id" --> start[K.startTask]
+  frag -- "start: a folder project or an unknown id" --> drop
+  drop -- "nothing accepted" --> bare["bare launch: empty Scratch"]
 ```
 
 ## State & Ownership (FULL)

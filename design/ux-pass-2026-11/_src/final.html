@@ -271,7 +271,7 @@ function projectList(S){
     const lead = wts.length ? `<button class="fold" data-fk="fold-${p.id}" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({'collapse_${p.id}':${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
     const foldNote = wts.length && folded ? `<span class="mini" title="${wts.length} worktrees hidden">+${wts.length}${wts.some(w=>working(w))?' ●':''}</span>` : '';
     h += rowFor(S, main, '', lead, p.name, foldNote, more);
-    if (wts.length && !folded){
+    if (CHECKOUTS[main].git !== false && !folded){
       for (const co of wts) h += rowFor(S, co, 'wt', ic('branch','s muted'), CHECKOUTS[co].label);
       h += `<button class="prow wt add" onclick="K.note('<b>New worktree.</b> Kumiko asks for a branch name, creates the worktree beside the repo and opens an empty surface for it. jj workspaces come later, as their own rows.')">${ic('plus','s muted')}<span class="nm" style="font-family:var(--font-body)">New worktree</span></button>`;
     }
