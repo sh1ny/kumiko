@@ -465,6 +465,17 @@ check("Direction B's left pane opens an agent's chat with any drawer closed, and
   const own = label('#co=kumiko'), wide = label('#co=kumiko&all=1'), scratch = label('#co=personal');
   return b && /kumiko · \d+$/.test(own) && /all projects · \d+$/.test(wide) && /all projects · \d+$/.test(scratch);
 });
+check("The Tasks scope control keeps keyboard focus when it or Widen changes the scope, and Direction B's Needs you row closes a drawer", () => {
+  boot('#co=kumiko&view=tasks'); const els = () => ctx.document.querySelectorAll('[onclick]'), scope = () => els().find(n => n.dataset?.fk === 'tasks-scope');
+  const press = n => { n.focus(); vm.runInContext(n.getAttribute('onclick'), ctx); }, on = () => ctx.document.activeElement?.dataset?.fk === 'tasks-scope';
+  if (!scope()) throw new Error('no Tasks scope control'); press(scope()); const wide = K.state.tasks.all === true && on();
+  press(scope()); const narrow = K.state.tasks.all === false && on();
+  const widen = els().find(n => (n.getAttribute('onclick') || '').startsWith('K.tasks({all:true})') && n.dataset?.fk !== 'tasks-scope'); if (!widen) throw new Error('no Widen button');
+  press(widen); const widened = K.state.tasks.all === true && on();
+  boot('#mode=agents&agent=mori', sibling('b-left-rail.html')); vm.runInContext("K.go({peek:'kura'})", ctx); click('Needs you row', c => c.code.startsWith('K.go({agent:null') && c.text.startsWith('Needs you'));
+  const b = !K.state.agent && !K.state.peek && controls().some(c => c.code.startsWith("K.perm(") || c.code.startsWith('K.answer('));
+  return wide && narrow && widened && b;
+});
 check("The index's Jump to latest link opens the streaming chat scrolled away from the latest text", () => {
   const link = decode(readFileSync(join(dirname(pagePath), 'index.html'), 'utf8').match(/href="final\.html(#[^"]*)">Jump to latest/)?.[1] || ''); if (!link) throw new Error('no Jump to latest link');
   boot(link); const sc = () => ctx.document.getElementById('stream-scroll'), opened = !K.state.first && K.state.co === 'kumiko-stream' && !!sc();
@@ -813,7 +824,7 @@ check("Every click control in Directions A, B and C is a button or link, a drawe
   if (bad.length) throw new Error('click-only controls: ' + [...new Set(bad)].join('; '));
   const rows = true;
   boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'mori', achat:1})", ctx);
-  click('Needs you row', c => c.code === 'K.go({agent:null})' && c.tag === 'button' && /\bprow\b/.test(c.cls));
+  click('Needs you row', c => c.code.startsWith('K.go({agent:null') && c.tag === 'button' && /\bprow\b/.test(c.cls));
   return rows && K.state.agent === null && html().includes('Needs you');
 });
 check("Direction C's agent rows and board cards open the chat from a button", () => {
@@ -1272,7 +1283,7 @@ check("Scratch's Files column hides and reopens", () => {
 });
 check("Start in a folder project comes with M3's local tasks: the plan's local task opens the chat in the folder without asking", () => {
   const every = ['#co=lattice-notes&view=tasks&tab=issues', '#mode=agents&view=tasks&tab=issues', '#co=scratch&view=tasks&tab=issues'].every(h => { boot(h); return html().includes('Index the lattice notes'); });
-  boot('#co=kumiko&view=tasks&tab=issues'); const narrow = !html().includes('Index the lattice notes'); click('Widen to all projects', c => c.code === 'K.tasks({all:true})'); const m2 = every && narrow && html().includes('Index the lattice notes');
+  boot('#co=kumiko&view=tasks&tab=issues'); const narrow = !html().includes('Index the lattice notes'); click('Widen to all projects', c => c.code.startsWith('K.tasks({all:true})')); const m2 = every && narrow && html().includes('Index the lattice notes');
   boot('#mode=planning&plan=lattice-notes'); const counted = /Tasks<\/span><span class="st-in"><span class="mini">1</.test(html());
   boot('#mode=planning&plan=lattice-notes&psec=tasks'); const local = html().includes('local task · M3');
   click('Start on the local task', c => c.code === "startLocal('local:lattice-notes:L1')");
@@ -1284,7 +1295,7 @@ check("Start in a folder project comes with M3's local tasks: the plan's local t
 });
 check("Widening a plan's Tasks widens its local tasks too, and narrowing hides them again", () => {
   boot('#mode=planning&plan=blackgrid&psec=tasks'); const narrow = !html().includes('Index the lattice notes');
-  click('Widen to all projects', c => c.code === 'K.tasks({all:true})'); const wide = html().includes('Index the lattice notes');
+  click('Widen to all projects', c => c.code.startsWith('K.tasks({all:true})')); const wide = html().includes('Index the lattice notes');
   click('Narrow back', c => c.code === 'K.tasks({all:false})');
   return narrow && wide && !html().includes('Index the lattice notes');
 });
@@ -1347,7 +1358,7 @@ check('A local task belongs to its plan: another plan listing the same project d
   boot('#mode=planning&plan=lattice-notes&psec=tasks'); const own = html().includes('Index the lattice notes');
   vm.runInContext("PLANS['notes-review'] = {name:'Notes review', repos:['lattice-notes'], cycle:'No active cycle', ms:[{k:'M1',n:'Review',st:'now',pct:0,when:'Now'}], changes:[]}; K.go({plan:'notes-review', psec:'tasks'})", ctx);
   const other = !html().includes('Index the lattice notes'), count = /Notes review plan · 0</.test(html());
-  click('Widen to all projects', c => c.code === 'K.tasks({all:true})'); const widened = html().includes('Index the lattice notes');
+  click('Widen to all projects', c => c.code.startsWith('K.tasks({all:true})')); const widened = html().includes('Index the lattice notes');
   return own && other && count && widened;
 });
 check('A Git project with no worktrees still shows New worktree, and a folder project does not', () => {

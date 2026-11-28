@@ -229,7 +229,7 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 | A page script | An exception in a render leaves the page blank or stale | Reload | Yes, nothing persists | The person clicking; `smoke.mjs` reports the failing step |
 | The wake interval | The checkout is woken another way, or every tab is closed | It stops on its next tick; finishing needs no tab | Yes | `smoke.mjs` checks both |
 | `K.init` | An unknown or inherited field, or a value it does not accept | Ignored; the page opens as if the field were absent | Yes | `smoke.mjs` checks a crafted fragment and inherited names |
-| `build.mjs` | A missing include marker leaves a page without the kit | Fix the source and rebuild | Yes | `node --check` on the page scripts and `smoke.mjs` |
+| `build.mjs` | A template lacks an include marker | The build names the template and marker and exits before writing that page; fix the source and rebuild | Yes | `build.mjs`'s marker check, then `node --check` on the page scripts and `smoke.mjs` |
 
 ## Resource Bounds (FULL)
 

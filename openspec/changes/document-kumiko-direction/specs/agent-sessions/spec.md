@@ -104,11 +104,11 @@ Kumiko SHALL retain unsent private and shared-project chat drafts locally for th
 - **THEN** the separate unsent chat drafts remain locally retained for their original conversations and are not sent or deleted by the file-discard decision.
 
 ### Requirement: Ask agent prepares a destination-bound draft
-Ask agent about this SHALL prepare a draft without sending it. The receiving session and project/workspace or Personal context SHALL be explicit, never silently chosen from the last-active agent. Switching tabs, projects, or workspaces MUST NOT move the draft or attachments to another conversation. Sending SHALL require explicit Send.
+Ask agent about this SHALL prepare a draft without sending it. The receiving session and its destination SHALL be explicit: the checkout or folder row for a coding chat, or the personal agent and conversation in Agents mode for a chat outside a project (D57, D59), never silently chosen from the last-active agent. Switching tabs, projects, or workspaces MUST NOT move the draft or attachments to another conversation. Sending SHALL require explicit Send.
 
 #### Scenario: Prepare context for an identified session
 - **WHEN** a user invokes Ask agent about this for selected text, files, tasks, or project documents and identifies the receiving session
-- **THEN** Kumiko prepares an unsent draft showing that session and its project/workspace or Personal context.
+- **THEN** Kumiko prepares an unsent draft showing that session and its checkout or folder row, or, for a chat outside a project, its personal agent and conversation.
 
 #### Scenario: No receiving session has been identified
 - **WHEN** a user invokes Ask agent about this without an explicit destination

@@ -551,8 +551,8 @@ function tasksView(o){
   return `<div class="tasks">
     <div class="tasks-bar">${o.close?`<button class="ibtn" title="${o.closeTitle || 'Back to the project (Esc)'}" onclick="${o.close}">${ic('x')}</button>`:''}
       <div class="seg">${segF('tab','issues', o.local ? 'Issues and local tasks' : 'Issues')}${segF('tab','prs','Pull requests')}</div>
-      ${narrow ? `<button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
-      ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true})">Widen to all projects</button>`}` : `<span class="muted row" style="font-size:12px">${ic('folder','s')} All projects</span>`}
+      ${narrow ? `<button class="btn sm" data-fk="tasks-scope" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
+      ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true});refocus({fk:'tasks-scope'})">Widen to all projects</button>`}` : `<span class="muted row" style="font-size:12px">${ic('folder','s')} All projects</span>`}
       <span class="grow"></span>${gh && !gh.length ? `<span class="muted" style="font-size:11.5px">${o.local ? 'Local tasks from plans' : 'No GitHub repositories yet'}</span>` : `<span class="muted" style="font-size:11.5px">${o.local ? 'GitHub synced 1 min ago · local tasks from plans' : 'GitHub · synced 1 min ago'}</span><button class="ibtn" title="Refresh from GitHub">${ic('refresh','s')}</button>`}
     </div>
     <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>

@@ -884,8 +884,8 @@ function tasksView(o){
   return `<div class="tasks">
     <div class="tasks-bar">${o.close?`<button class="ibtn" title="${o.closeTitle || 'Back to the project (Esc)'}" onclick="${o.close}">${ic('x')}</button>`:''}
       <div class="seg">${segF('tab','issues', o.local ? 'Issues and local tasks' : 'Issues')}${segF('tab','prs','Pull requests')}</div>
-      ${narrow ? `<button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
-      ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true})">Widen to all projects</button>`}` : `<span class="muted row" style="font-size:12px">${ic('folder','s')} All projects</span>`}
+      ${narrow ? `<button class="btn sm" data-fk="tasks-scope" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
+      ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true});refocus({fk:'tasks-scope'})">Widen to all projects</button>`}` : `<span class="muted row" style="font-size:12px">${ic('folder','s')} All projects</span>`}
       <span class="grow"></span>${gh && !gh.length ? `<span class="muted" style="font-size:11.5px">${o.local ? 'Local tasks from plans' : 'No GitHub repositories yet'}</span>` : `<span class="muted" style="font-size:11.5px">${o.local ? 'GitHub synced 1 min ago · local tasks from plans' : 'GitHub · synced 1 min ago'}</span><button class="ibtn" title="Refresh from GitHub">${ic('refresh','s')}</button>`}
     </div>
     <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>
@@ -1100,7 +1100,7 @@ function leftPane(S){
   }
   if (S.mode === 'agents'){
     const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
-    let h = `<button class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null})">${ic('bell','s muted')}<span class="nm">Needs you</span><span class="r"><span class="badge">${nNeed}</span></span></button><div class="sect">Personal agents</div>`;
+    let h = `<button class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null, peek:null})">${ic('bell','s muted')}<span class="nm">Needs you</span><span class="r"><span class="badge">${nNeed}</span></span></button><div class="sect">Personal agents</div>`;
     h += AGENTS.map(a => `<button class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}', achat:0, peek:null})"><span class="mark sm">${a.ch}</span><div style="min-width:0"><div class="nm">${a.name} <span class="muted" style="font-weight:400">· ${a.role}</span></div><div class="mini" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.working)}</div></div></button>` + (S.agent===a.id ? a.chats.map((c, i) => `<button class="prow wt ${(S.achat||0)===i?'on':''}" aria-label="${a.name}: ${esc(c.t)}" onclick="K.go({agent:'${a.id}', achat:${i}, peek:null})">${ic('chat','s muted')}<span class="nm" style="font-family:var(--font-body)">${esc(c.t)}</span><span class="r mini">${c.when}</span></button>`).join('') : '')).join('');
     return `<div class="left"><div class="lhead">Agents</div><div class="left-scroll">${h}</div></div>`;
   }
