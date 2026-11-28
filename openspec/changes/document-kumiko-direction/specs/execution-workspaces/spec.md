@@ -13,6 +13,10 @@ Work a user asks for in a coding chat bound to a checkout SHALL run in that chec
 - **WHEN** a user asks an agent in an existing coding chat bound to a checkout to undertake work without requesting a separate workspace
 - **THEN** the chat's selected checkout is the default execution context.
 
+#### Scenario: Begin work in a folder row
+- **WHEN** a user asks an agent in a coding chat bound to a folder row to undertake work without requesting a separate workspace
+- **THEN** the work runs in the folder row's saved folder, and Git operations use the containing checkout (D56).
+
 #### Scenario: A personal-agent chat has no checkout default
 - **WHEN** a user asks a personal agent in its chat to undertake work in a project
 - **THEN** no checkout is taken from the chat, and the work runs only in a project the agent can reach (D62); the personal agents change defines how the agent chooses where.

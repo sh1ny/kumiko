@@ -712,6 +712,14 @@ check("Sidebar row buttons in Directions A, B and C leave the hover and selected
     return !/<button class="prow[^"]*"[^>]*style="[^"]*background/.test(html()) && /button\.prow\{[^}]*background:none/.test(readFileSync(join(dirname(pagePath), f), 'utf8'));
   });
 });
+check("Every clickable sidebar row in Directions A, B and C is a button, and Direction B's Needs you row returns from an agent chat to the inbox", () => {
+  const rows = ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].every(f => ['projects', 'agents', 'planning'].every(m => {
+    boot('#co=kumiko', sibling(f)); vm.runInContext(`K.go({mode:'${m}', agent:'mori'})`, ctx); return controls().filter(c => /\bprow\b/.test(c.cls)).every(c => c.tag === 'button');
+  }));
+  boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'mori', achat:1})", ctx);
+  click('Needs you row', c => c.code === 'K.go({agent:null})' && c.tag === 'button' && /\bprow\b/.test(c.cls));
+  return rows && K.state.agent === null && html().includes('Needs you');
+});
 check("Direction C's agent rows and board cards open the chat from a button", () => {
   boot('#co=kumiko', sibling('c-pane-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'mori'})", ctx);
   const kura = controls().filter(c => c.code === "K.go({agent:'kura', achat:0})");

@@ -1091,20 +1091,20 @@ function leftPane(S){
       <div class="sect">Projects<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>`;
     for (const p of PROJECTS){
       const main = p.checkouts[0], c = CHECKOUTS[main];
-      h += `<div class="prow ${S.co===main?'on':''} ${c.asleep?'asleep':''}" onclick="K.select('${main}')">${ic('folder','s muted')}<span class="nm">${p.name}</span><span class="r">${c.asleep?`<span class="mini">asleep · ${SURF[main].tabs.length} tabs</span>`:''}${topDot(main)}</span></div>`;
-      for (const co of p.checkouts.slice(1)) h += `<div class="prow wt ${S.co===co?'on':''}" onclick="K.select('${co}')">${ic('branch','s muted')}<span class="nm">${CHECKOUTS[co].label}</span><span class="r">${topDot(co)}</span></div>`;
-      if (p.checkouts.length > 1) h += `<div class="prow wt" style="opacity:.6" onclick="K.note('<b>New worktree.</b> Kumiko asks for a branch name, creates the worktree and opens an empty surface for it. jj workspaces will appear here later, as their own rows.')">${ic('plus','s muted')}<span class="nm" style="font-family:var(--font-body)">New worktree</span></div>`;
+      h += `<button class="prow ${S.co===main?'on':''} ${c.asleep?'asleep':''}" onclick="K.select('${main}')">${ic('folder','s muted')}<span class="nm">${p.name}</span><span class="r">${c.asleep?`<span class="mini">asleep · ${SURF[main].tabs.length} tabs</span>`:''}${topDot(main)}</span></button>`;
+      for (const co of p.checkouts.slice(1)) h += `<button class="prow wt ${S.co===co?'on':''}" onclick="K.select('${co}')">${ic('branch','s muted')}<span class="nm">${CHECKOUTS[co].label}</span><span class="r">${topDot(co)}</span></button>`;
+      if (p.checkouts.length > 1) h += `<button class="prow wt" style="opacity:.6" onclick="K.note('<b>New worktree.</b> Kumiko asks for a branch name, creates the worktree and opens an empty surface for it. jj workspaces will appear here later, as their own rows.')">${ic('plus','s muted')}<span class="nm" style="font-family:var(--font-body)">New worktree</span></button>`;
     }
     return `<div class="left"><div class="lhead">Projects</div><div class="left-scroll">${h}</div></div>`;
   }
   if (S.mode === 'agents'){
     const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
-    let h = `<div class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null})">${ic('bell','s muted')}<span class="nm">Needs you</span><span class="r"><span class="badge">${nNeed}</span></span></div><div class="sect">Personal agents</div>`;
+    let h = `<button class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null})">${ic('bell','s muted')}<span class="nm">Needs you</span><span class="r"><span class="badge">${nNeed}</span></span></button><div class="sect">Personal agents</div>`;
     h += AGENTS.map(a => `<button class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}', achat:0})"><span class="mark sm">${a.ch}</span><div style="min-width:0"><div class="nm">${a.name} <span class="muted" style="font-weight:400">· ${a.role}</span></div><div class="mini" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.working)}</div></div></button>` + (S.agent===a.id ? a.chats.map((c, i) => `<button class="prow wt ${(S.achat||0)===i?'on':''}" aria-label="${a.name}: ${esc(c.t)}" onclick="K.go({agent:'${a.id}', achat:${i}})">${ic('chat','s muted')}<span class="nm" style="font-family:var(--font-body)">${esc(c.t)}</span><span class="r mini">${c.when}</span></button>`).join('') : '')).join('');
     return `<div class="left"><div class="lhead">Agents</div><div class="left-scroll">${h}</div></div>`;
   }
   const own = ['kumiko','blackgrid','correlia','kaname','mythspine'];
-  const prow = id => { const P = PLANS[id]; const now = P.ms.find(m=>m.st==='now'); return `<div class="prow ${S.plan===id?'on':''}" onclick="K.go({plan:'${id}'})">${ic(P.cross?'layers':'plan','s muted')}<span class="nm">${P.name}</span><span class="r"><span class="mini">${now?now.k+' '+now.pct+'%':''}</span></span></div>${P.cross?`<div class="repos">${P.repos.map(r=>`<span class="chip">${r}</span>`).join('')}</div>`:''}`; };
+  const prow = id => { const P = PLANS[id]; const now = P.ms.find(m=>m.st==='now'); return `<button class="prow ${S.plan===id?'on':''}" onclick="K.go({plan:'${id}'})">${ic(P.cross?'layers':'plan','s muted')}<span class="nm">${P.name}</span><span class="r"><span class="mini">${now?now.k+' '+now.pct+'%':''}</span></span></button>${P.cross?`<div class="repos">${P.repos.map(r=>`<span class="chip">${r}</span>`).join('')}</div>`:''}`; };
   return `<div class="left"><div class="lhead">Planning<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div><div class="left-scroll"><div class="sect">Plans</div>${own.map(prow).join('')}<div class="sect">Across repositories</div>${prow('release')}<div class="mini" style="padding:6px 16px;font-family:var(--font-body);font-size:11.5px">A plan here gathers changes from several repos. Its issues stay in their own repos.</div></div></div>`;
 }
 function openTasksTab(){

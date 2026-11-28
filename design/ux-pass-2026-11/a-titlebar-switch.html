@@ -290,6 +290,7 @@ h2.h{font-family:var(--font-display);font-size:17px;margin:var(--space-6) 0 var(
 .lsearch{margin:10px 10px 6px}
 .prow{display:flex;align-items:center;gap:7px;margin:0 6px;padding:5px 8px;border-radius:var(--radius-sm);cursor:pointer;position:relative}
 button.prow{width:calc(100% - 12px);background:none;border:0;color:inherit;font:inherit;text-align:left}
+.prow .go{display:flex;align-items:center;gap:7px;flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
 .prow:hover{background:var(--hover)}
 .prow.on{background:var(--surface-selected)}
 .prow.on::before{content:"";position:absolute;left:-6px;top:6px;bottom:6px;width:2px;border-radius:2px;background:var(--accent)}
@@ -1065,17 +1066,17 @@ function quickLinks(S){
 }
 function projectList(S){
   let h = `<div class="sect">Projects<span class="grow"></span><button class="ibtn" title="Add project">${ic('plus','s')}</button></div>`;
-  h += `<div class="prow ${S.co==='personal'&&S.view!=='tasks'?'on':''}" onclick="K.select('personal')">${ic('home','s muted')}<span class="nm">Personal</span><span class="st-in"><span class="mini">no repo</span></span></div>`;
+  h += `<button class="prow ${S.co==='personal'&&S.view!=='tasks'?'on':''}" onclick="K.select('personal')">${ic('home','s muted')}<span class="nm">Personal</span><span class="st-in"><span class="mini">no repo</span></span></button>`;
   for (const p of PROJECTS){
     const multi = p.checkouts.length > 1;
     const main = p.checkouts[0];
     if (!multi){
-      h += `<div class="prow ${S.co===main&&S.view!=='tasks'?'on':''} ${CHECKOUTS[main].asleep?'asleep':''}" onclick="K.select('${main}')" title="${CHECKOUTS[main].asleep?'Asleep: click to wake':''}">${ic('folder','s muted')}<span class="nm">${p.name}</span>${statusInline(main)}<button class="ibtn more" style="width:20px;height:20px" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button></div>`;
+      h += `<div class="prow ${S.co===main&&S.view!=='tasks'?'on':''} ${CHECKOUTS[main].asleep?'asleep':''}">${ic('folder','s muted')}<button class="go" onclick="K.select('${main}')" title="${CHECKOUTS[main].asleep?'Asleep: click to wake':''}"><span class="nm">${p.name}</span>${statusInline(main)}</button><button class="ibtn more" style="width:20px;height:20px" title="${p.name} menu" aria-label="${p.name} menu" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button></div>`;
     } else {
       h += `<div class="prow" style="cursor:default">${ic('folder','s muted')}<span class="nm">${p.name}</span><span class="st-in"><span class="mini">${p.checkouts.length} checkouts</span></span><button class="ibtn more" style="width:20px;height:20px" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button></div>`;
       for (const co of p.checkouts){
         const c = CHECKOUTS[co];
-        h += `<div class="prow wt ${S.co===co&&S.view!=='tasks'?'on':''}" onclick="K.select('${co}')">${ic(c.wt?'branch':'git','s muted')}<span class="nm">${c.label}</span>${statusInline(co)}</div>`;
+        h += `<button class="prow wt ${S.co===co&&S.view!=='tasks'?'on':''}" onclick="K.select('${co}')">${ic(c.wt?'branch':'git','s muted')}<span class="nm">${c.label}</span>${statusInline(co)}</button>`;
       }
     }
   }
@@ -1094,7 +1095,7 @@ function leftPane(S){
   if (S.mode === 'projects') body += projectList(S);
   if (S.mode === 'agents'){
     body += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn" title="New agent">${ic('plus','s')}</button></div>
-      <div class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null})">${ic('projects','s muted')}<span class="nm">Overview</span></div>`
+      <button class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null})">${ic('projects','s muted')}<span class="nm">Overview</span></button>`
       + AGENTS.map(a => `<button class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}', achat:0})"><span class="mark sm">${a.ch}${a.needs.length?'<span class="nd"></span>':''}</span><div style="min-width:0"><div class="nm">${a.name}</div><div class="mini" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.working)}</div></div>${a.needs.length?`<span class="badge" style="margin-left:auto">${a.needs.length}</span>`:''}</button>`).join('')
       + `<div class="sect">Chats</div>` + AGENTS.flatMap(a => a.chats.map((c, i) => `<button class="prow ${S.agent===a.id&&(S.achat||0)===i?'on':''}" onclick="K.go({agent:'${a.id}', achat:${i}})" style="padding-left:12px">${ic('chat','s muted')}<span class="nm" style="font-weight:400">${a.name} · ${esc(c.t)}</span><span class="mini" style="margin-left:auto">${c.when}</span></button>`)).join('');
   }
@@ -1103,7 +1104,7 @@ function leftPane(S){
     const secs = [['overview','Overview'],['roadmap','Roadmap'],['milestone','Milestone M2'],['changes','Changes'],['cycle','Current cycle'],['issues','Issues']];
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id]; const now = P.ms.find(m=>m.st==='now');
-      return `<div class="prow ${S.plan===id?'on':''}" onclick="K.go({plan:'${id}',psec:'overview'})">${ic('plan','s muted')}<span class="nm">${P.name}</span><span class="st-in"><span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></div>`
+      return `<button class="prow ${S.plan===id?'on':''}" onclick="K.go({plan:'${id}',psec:'overview'})">${ic('plan','s muted')}<span class="nm">${P.name}</span><span class="st-in"><span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></button>`
         + (S.plan===id ? `<div class="plansub">${secs.map(s => `<div class="ql ${S.psec===s[0]?'on':''}" onclick="K.go({psec:'${s[0]}'})">${s[1]}</div>`).join('')}</div>` : '');
     }).join('');
   }

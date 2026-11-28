@@ -27,7 +27,7 @@ Kumiko SHALL provide a title-bar mode switch; a left pane with quick links above
 
 #### Scenario: Narrow window
 - **WHEN** the window is narrower than 1440 px and the right panel is open
-- **THEN** the right panel shows an icon strip, and choosing an icon opens that one panel for the selected checkout.
+- **THEN** the right panel shows an icon strip, and choosing an icon opens that one panel for the selected row, a checkout or a folder row.
 
 #### Scenario: Hide the right panel in a narrow window
 - **WHEN** the window is narrower than 1440 px and the user hides the right panel
@@ -418,12 +418,16 @@ Kumiko SHALL show central tabs between the sidebars. Each tab SHALL hold horizon
 - **THEN** that same view fills the new tab with its existing session, workspace, and host unchanged.
 
 #### Scenario: Mix view types in one tab
-- **WHEN** a user places a chat view in a pane beside a terminal of the same checkout in one tab
+- **WHEN** a user places a chat view in a pane beside a terminal of the same surface in one tab
 - **THEN** both views share the tab, each keeps its own session, workspace, and host, and either can later fill a tab of its own.
 
 #### Scenario: Refuse a move across checkouts
 - **WHEN** a user tries to move a pane or tab into a split in another checkout's surface
 - **THEN** Kumiko refuses the move and says a tab holds one checkout's panes, and neither pane changes its checkout, session, workspace, or host.
+
+#### Scenario: Refuse a move between a checkout and its folder row
+- **WHEN** a user tries to move a pane from a checkout's surface into a split in one of its folder rows' surfaces, or the other way
+- **THEN** Kumiko refuses the move, and neither pane changes its surface, session, workspace, or host.
 
 #### Scenario: Rearrange a running terminal
 - **WHEN** a terminal has a running process while its pane, tab, or split is rearranged
@@ -439,6 +443,17 @@ The central tab strip SHALL provide a visible + control, also with no tab open, 
 #### Scenario: Open a new view in a new tab
 - **WHEN** a user with a workspace selected clicks the tab strip's + control and selects a supported new terminal or chat view
 - **THEN** the labeled menu opens by click and the new view opens in a new tab with the applicable project, workspace, and host inherited.
+
+### Requirement: New views start in the selected row's own folder
+A new terminal or coding chat opened from a folder row SHALL start in the row's saved folder, and its Git operations SHALL use the containing checkout. A terminal opened in Scratch SHALL start in Scratch's own folder. A terminal profile's working directory SHALL override both. Source: D56, D57.
+
+#### Scenario: Open a new view from a folder row
+- **WHEN** a user with a folder row selected opens a new terminal or coding chat
+- **THEN** it starts in the folder row's saved folder, not the containing checkout's root, unless a terminal profile sets a working directory, and its Git operations use the containing checkout.
+
+#### Scenario: Open a terminal in Scratch
+- **WHEN** a user opens a new terminal in Scratch with a profile that sets no working directory
+- **THEN** the shell starts in Scratch's folder, not the user's home directory.
 
 #### Scenario: No tab is open
 - **WHEN** the user has closed every tab
@@ -504,7 +519,7 @@ Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and
 
 #### Scenario: Start projectless daily work
 - **WHEN** a user without a team account or any project opens Kumiko for the first time
-- **THEN** Kumiko opens Scratch with nothing in it and offers New terminal, and a terminal opens there without creating a project or repository.
+- **THEN** Kumiko opens Scratch with nothing in it and offers New terminal, and a terminal opens there, starting in Scratch's folder, without creating a project or repository.
 
 #### Scenario: Scratch has no repository
 - **WHEN** the user opens the right panel while Scratch is selected
