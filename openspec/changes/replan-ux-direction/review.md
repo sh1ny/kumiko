@@ -2,18 +2,16 @@
 
 ## Metadata
 
-- Round: 48
-- Prior round: Round 47, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `b265ac4`. Static review. The 179 passing smoke checks were reported, not rerun.
+- Round: 49
+- Prior round: Round 48, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `d478344`. Static review. The 179 passing smoke checks were reported, not rerun.
 
 ## Findings
 
-**Round 47 follow-up**
+**Round 48 follow-up**
 
-- **Resolved for a pending selection after shell close.** D58 now holds the selection until settlement, host loss or the answer deadline. The specified fake-clock test withholds settlement after every shell reports, lets the pending selection open the saved layout, edits a draft, then delivers a positive settlement that must leave the view and draft intact. The roadmap uses the same boundary. `openspec/changes/document-kumiko-direction/design.md:674–677`; `openspec/roadmap.md:22,40`.
-- **Resolved for the reported second OMP approval.** The smoke check answers the first card, follows **Open chat** from Needs you and answers the second card in the transcript. Both fixtures share the same display title, so the check does not catch the request-routing gap below. `design/ux-pass-2026-11/_src/kit.js:265–270`; `design/ux-pass-2026-11/_src/smoke.mjs:1400–1406`.
-- **Resolved.** Start lowercases the fallback slug before checking for collisions. The `設定` fixture checks that an existing `Solo-L6` folder makes the chooser preview and create `feat/solo-l6-2`. `design/ux-pass-2026-11/_src/final.html:183–185`; `design/ux-pass-2026-11/_src/smoke.mjs:1408–1414`.
-- **Resolved.** Final's project menu no longer offers **Put to sleep now**. The smoke check verifies that **Keep the project awake** is still offered. `design/ux-pass-2026-11/_src/final.html:283–288`; `design/ux-pass-2026-11/_src/smoke.mjs:1416–1419`.
+- **Resolved.** Admission no longer unloads a chat-only surface. The host sends settlement immediately when there are no shell results to wait for, and the view stays loaded until that answer arrives. An unresolved cleanup changes only the shell's status. D58 and the roadmap specify tests that withhold chat-only settlement and follow unresolved cleanup with both an idle settlement and one reporting a turn. `openspec/changes/document-kumiko-direction/design.md:674,678`; `openspec/roadmap.md:22,40`.
+- **Resolved for requests on different checkouts or tabs.** `chatPane` matches the request's checkout and tab instead of its display title. The smoke check follows **Open chat**, denies the worktree request in its transcript, and verifies that the main checkout's request stays pending and the same-title record stays out of the main transcript. `design/ux-pass-2026-11/_src/kit.js:383–387`; `design/ux-pass-2026-11/_src/final.html:358`; `design/ux-pass-2026-11/_src/smoke.mjs:1311–1324`.
 
 ### Critical (blocking)
 
@@ -21,16 +19,17 @@ None.
 
 ### Moderate
 
-- **D58 still permits unloading on admission in two cases.** The no-shell clause and its test say an idle chat-only surface unloads when the host admits the request. The unresolved-cleanup clause also says the surface sleeps because admission committed it. Both conflict with the settlement-only rule. Specify how settlement works with zero shell results, and say that unresolved cleanup affects the shell's status, not the decision to unload. Test admission with settlement withheld on a chat-only surface, and unresolved shell cleanup followed by settlement reporting agent work. `openspec/changes/document-kumiko-direction/design.md:674,678`; `openspec/roadmap.md:22,40`.
-- **The mockup routes permission cards by display title, not by the chat that owns them.** Needs you opens the recorded checkout and tab, but only `chatStatic('review')` renders permission cards, and it selects them by `r.chat`. The existing worktree fixture therefore opens `kumiko-git:t1` with no card to answer. A request on another checkout with the same title would instead appear in the main checkout's transcript. Render cards using the recorded checkout and tab, and extend the worktree check to follow **Open chat**, answer there and verify the main checkout's request stays pending. `design/ux-pass-2026-11/_src/kit.js:184–190,265–270,306,447–458`; `design/ux-pass-2026-11/_src/final.html:358`; `design/ux-pass-2026-11/_src/smoke.mjs:1311–1322`.
+- **D58 leaves work that starts after settlement undefined.** The host's idle answer covers work only through settlement, but the desktop unloads when it receives the answer. If a new turn or permission arrives first, applying the older answer can put an active surface to sleep. If it arrives afterward, D58 describes waking only on selection. Keep settlement as the sole authorization to unload, but define how newer activity invalidates an unapplied idle answer or wakes a surface that already unloaded. Test both delivery orders. `openspec/changes/document-kumiko-direction/design.md:672,674,678–679`; `openspec/roadmap.md:22,40`.
+- **Two chats in one split tab would both show the same approval.** The split renderer supplies distinct pane keys, but `chatPane` discards the pane part. Needs you also opens only the tab. This would display a request in the wrong transcript, and a tab-owned request would not follow its chat if the pane moved. The built spec already requires pending requests to follow a moved pane. Bind the request to the asking session and resolve its current pane when opening it. Cover two chats sharing one tab. `design/ux-pass-2026-11/_src/kit.js:383–387,452–457,689`; `design/ux-pass-2026-11/_src/final.html:358`; `openspec/specs/agent-sessions/spec.md:92–102`.
+- **Projectless chats have a destination but no delivery milestone.** D41 says they need no folder, and D57 puts them in Agents mode. M2 change 10 lists only the inbox for project chats, while M3 names chats for personal agents. The built Claude Code and Codex contract still requires a selected workspace. Say whether D57 means only M3 personal-agent chats or also folderless coding sessions, and assign the latter to a change if they are intended. `openspec/changes/document-kumiko-direction/design.md:488,665,688–689`; `openspec/roadmap.md:41,49`; `openspec/specs/agent-sessions/spec.md:9–11`.
 
 ### Suggestions
 
-None.
+- Make the same-title smoke fixture an open request on an actual second chat. `twin` is already denied and points to `kumiko-git:t2`, a terminal tab, so the check proves that the record stays out of the main transcript but not that two same-title chats each show only their own request. `design/ux-pass-2026-11/_src/kit.js:184–188`; `design/ux-pass-2026-11/_src/smoke.mjs:1316–1319`.
 
 ## Verdict
 
-Use settlement as the sole unload decision in every D58 path. Bind transcript cards to the same request owner that Needs you opens. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
+Keep the round 48 fixes. Define what happens when agent work follows settlement, route requests to the asking chat rather than its tab, and assign projectless chats to a milestone. The change 11 Git indicators and M3 folder Start decisions remain unchanged.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

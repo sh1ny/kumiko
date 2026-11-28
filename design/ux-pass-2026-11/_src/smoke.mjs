@@ -218,7 +218,7 @@ check('Open chat from Needs you focuses the requesting chat', () => {
   leaveTasks();
   click('kumiko row', row('kumiko')); click('second tab', tabOf('kumiko', 't2'));
   click('Agents link', agentsLink);
-  click('Open chat', c => c.text.startsWith('Open chat') && c.code.includes("'kumiko'"));
+  click('Open chat', c => c.text.startsWith('Open chat') && c.code === "K.openReq('review')");
   return SURF.kumiko.active === 't1' && K.state.co === 'kumiko' && K.state.mode === 'projects';
 });
 check('Needs you can deny a permission in place, offering only OMP\'s one-shot choices', () => {
@@ -1027,7 +1027,7 @@ check('The worktree fold toggle keeps keyboard focus through Hide and Show', () 
 check("A folder project's header keeps session status and the keep-awake pin", () => {
   const headOf = () => { const h = html(); return h.slice(h.indexOf('class="phead"'), h.indexOf('</div>', h.indexOf('class="phead"'))); };
   boot('#co=lattice-notes'); const idle = headOf();
-  vm.runInContext("SURF['lattice-notes'].tabs.push({id:'w1', title:'Tidy', kind:'chat', runtime:'Claude Code', status:'Running', panes:[{k:'chat', id:'new'}]}); REQS.push({id:'ln1', co:'lattice-notes', tab:'w1', min:2, what:'Claude Code wants to edit a note', chat:'Tidy', file:'index.md'}); K.paint()", ctx); const busy = headOf();
+  vm.runInContext("SURF['lattice-notes'].tabs.push({id:'w1', title:'Tidy', kind:'chat', runtime:'Claude Code', status:'Running', panes:[{k:'chat', id:'new', sess:'ln-w1'}]}); REQS.push({id:'ln1', co:'lattice-notes', sess:'ln-w1', min:2, what:'Claude Code wants to edit a note', chat:'Tidy', file:'index.md'}); K.paint()", ctx); const busy = headOf();
   return idle.includes('no repository') && idle.includes('No agents working') && idle.includes("K.keepAwake('lattice-notes')") && !idle.includes('changed') && busy.includes('1 agent working') && busy.includes('1 needs you') && !busy.includes('changed');
 });
 check("A stream tick during Jump's smooth scroll retargets the scroll instead of snapping to the bottom", () => {
@@ -1309,13 +1309,13 @@ check('Answers inside agent cards in directions A and C answer in place without 
   return K.state.agent === before && !vm.runInContext(`AGENTS.find(a => a.id === 'tobi').needs.some(n => n.id === '${nid}')`, ctx);
 }));
 check('A worktree request shows on the folded row, the bell and Needs you, and answering or withdrawing it leaves the main checkout request', () => {
-  const add = id => vm.runInContext(`REQS.push({id:'${id}', co:'kumiko-git', tab:'t1', min:4, what:'Claude Code wants to push from workspace-git-panel', chat:'Workspace Git panel', file:'origin feat/workspace-git-panel'}); K.paint()`, ctx);
+  const add = id => vm.runInContext(`REQS.push({id:'${id}', co:'kumiko-git', sess:'gitpanel', min:4, what:'Claude Code wants to push from workspace-git-panel', chat:'Workspace Git panel', file:'origin feat/workspace-git-panel'}); K.paint()`, ctx);
   const inbox = id => { vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); const has = controls().some(c => c.code === `K.perm('${id}','Denied')`); vm.runInContext("K.go({mode:'projects'})", ctx); return has; };
   const badge = () => html().includes('title="Needs you in hidden worktrees">1<'), bell = () => +(html().match(/title="Everything that needs you"[^>]*>(?:(?!<\/button>)[\s\S])*?<span class="badge">(\d+)<\/span>/)?.[1] || 0), main = () => CHECKOUTS.kumiko.st.need === 1 && !vm.runInContext('PERM.review', ctx);
   boot('#co=blackgrid'); vm.runInContext('K.go({collapse_kumiko:true})', ctx); const n0 = bell(); add('wt1');
-  const shown = badge() && bell() === n0 + 1 && inbox('wt1'); vm.runInContext("REQS.push({id:'twin', co:'kumiko-git', tab:'t2', min:5, what:'OMP wants to edit a file', chat:'Review PR #51 fix', file:'TWIN.md'}); PERM.twin = 'Denied'; K.go({mode:'projects', co:'kumiko'})", ctx);
-  const notMain = html().includes('id="perm-review"') && !html().includes('id="perm-wt1"') && !html().includes('TWIN.md'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
-  click('Open chat for the worktree request', c => c.code === "K.openChat('kumiko-git','t1')"); const inChat = K.state.co === 'kumiko-git' && html().includes('id="perm-wt1"') && !html().includes('id="perm-review"');
+  const shown = badge() && bell() === n0 + 1 && inbox('wt1'); vm.runInContext("K.go({mode:'projects', co:'kumiko'})", ctx);
+  const notMain = html().includes('id="perm-review"') && !html().includes('id="perm-wt1"'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
+  click('Open chat for the worktree request', c => c.code === "K.openReq('wt1')"); const inChat = K.state.co === 'kumiko-git' && html().includes('id="perm-wt1"') && !html().includes('id="perm-review"');
   click('Deny in the worktree chat', c => c.code === "K.perm('wt1','Denied')"); vm.runInContext("K.go({mode:'projects', co:'blackgrid', collapse_kumiko:true})", ctx); const answered = notMain && inChat && !badge() && bell() === n0 && main() && !inbox('wt1');
   add('wt2'); const again = badge() && inbox('wt2'); vm.runInContext("K.withdrawReq('wt2')", ctx); const withdrawn = !badge() && bell() === n0 && main() && !inbox('wt2') && SURF['kumiko-git'].tabs.some(t => t.id === 't1');
   add('wt3'); vm.runInContext("K.perm('wt2','Denied')", ctx); const later = badge() && bell() === n0 + 1 && inbox('wt3') && !vm.runInContext('PERM.wt3', ctx);
@@ -1382,7 +1382,7 @@ check("Start on a local task assigned to a plan's second project opens it there,
 });
 check('A runtime withdrawing the OMP request clears the waiting state its chat showed', () => {
   boot('#co=kumiko'); const t1 = () => SURF.kumiko.tabs.find(t => t.id === 't1'); const waiting = t1().status === 'Waiting for approval';
-  vm.runInContext("REQS.push({id:'second', co:'kumiko', tab:'t1', min:1, what:'OMP wants to run a test', chat:'Review PR #51 fix', file:'dart test'}); K.withdrawReq('review', 'Idle')", ctx); const stillWaiting = t1().status === 'Waiting for approval';
+  vm.runInContext("REQS.push({id:'second', co:'kumiko', sess:'review', min:1, what:'OMP wants to run a test', chat:'Review PR #51 fix', file:'dart test'}); K.withdrawReq('review', 'Idle')", ctx); const stillWaiting = t1().status === 'Waiting for approval';
   vm.runInContext("K.withdrawReq('second', 'Idle')", ctx);
   return waiting && stillWaiting && t1().status === 'Idle' && !html().includes('Waiting for approval') && CHECKOUTS.kumiko.st.need === 0;
 });
@@ -1395,14 +1395,14 @@ check("Direction B links to the Release ops plan's second milestone, R2", () => 
 });
 check('Answering one of two requests on a chat keeps it waiting until the second is answered', () => {
   boot('#co=kumiko'); const t1 = () => SURF.kumiko.tabs.find(t => t.id === 't1');
-  vm.runInContext("REQS.push({id:'second', co:'kumiko', tab:'t1', min:1, what:'OMP wants to run a test', chat:'Review PR #51 fix', file:'dart test'}); K.perm('review','Allowed once')", ctx); const still = t1().status === 'Waiting for approval' && CHECKOUTS.kumiko.st.need === 1;
+  vm.runInContext("REQS.push({id:'second', co:'kumiko', sess:'review', min:1, what:'OMP wants to run a test', chat:'Review PR #51 fix', file:'dart test'}); K.perm('review','Allowed once')", ctx); const still = t1().status === 'Waiting for approval' && CHECKOUTS.kumiko.st.need === 1;
   vm.runInContext("K.perm('second','Allowed once')", ctx); return still && t1().status === 'Running' && CHECKOUTS.kumiko.st.need === 0;
 });
 check('The chat shows every open request on it, and Open chat leads to the remaining one', () => {
-  boot('#co=kumiko'); vm.runInContext("REQS.push({id:'second', co:'kumiko', tab:'t1', min:1, what:'OMP wants to run a test in kumiko', chat:'Review PR #51 fix', file:'dart test'}); K.paint()", ctx);
+  boot('#co=kumiko'); vm.runInContext("REQS.push({id:'second', co:'kumiko', sess:'review', min:1, what:'OMP wants to run a test in kumiko', chat:'Review PR #51 fix', file:'dart test'}); K.paint()", ctx);
   const both = html().includes('id="perm-review"') && html().includes('id="perm-second"');
   click('Allow once on the first card', c => c.code === "K.perm('review','Allowed once')"); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
-  click('Open chat for the second request', c => c.code === "K.openChat('kumiko','t1')"); const shown = K.state.mode === 'projects' && html().includes('id="perm-second"') && !html().includes('id="perm-review"');
+  click('Open chat for the second request', c => c.code === "K.openReq('second')"); const shown = K.state.mode === 'projects' && html().includes('id="perm-second"') && !html().includes('id="perm-review"');
   click('Allow once on the second card', c => c.code === "K.perm('second','Allowed once')");
   return both && shown && SURF.kumiko.tabs.find(t => t.id === 't1').status === 'Running' && CHECKOUTS.kumiko.st.need === 0;
 });
@@ -1417,6 +1417,16 @@ check("Start's fallback worktree name avoids a folder that differs only in case"
 check('The final project menu offers no manual sleep', () => {
   boot('#co=kumiko'); click('kumiko menu', c => c.code === "event.stopPropagation();openMenu(event,'kumiko')"); const m = added.find(n => n.id === 'menu' && !n.removed)?.innerHTML || '';
   return m.includes('Keep the project awake') && !m.includes('Put to sleep now');
+});
+check("Two chats in one split tab each show only their own session's request, and Open chat follows a moved chat", () => {
+  boot('#co=kumiko'); const count = s => html().split(s).length - 1;
+  vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); t1.split = 'row'; t1.panes.push({k:'chat', id:'new', sess:'side'}); REQS.push({id:'side1', co:'kumiko', sess:'side', min:2, what:'OMP wants to edit a file in kumiko', chat:'Review PR #51 fix', file:'README.md'}); K.paint(); }", ctx);
+  const split = count('id="perm-review"') === 1 && count('id="perm-side1"') === 1;
+  vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); const p = t1.panes.pop(); delete t1.split; SURF.kumiko.tabs.push({id:'t9', title:'Side chat', kind:'chat', runtime:'OMP', status:'Waiting for approval', panes:[p]}); K.go({mode:'agents', agent:null, agentTab:'needs'}); }", ctx);
+  click('Open chat for the moved request', c => c.code === "K.openReq('side1')");
+  const moved = K.state.mode === 'projects' && SURF.kumiko.active === 't9' && count('id="perm-side1"') === 1 && !html().includes('id="perm-review"');
+  click('Allow once in the moved chat', c => c.code === "K.perm('side1','Allowed once')");
+  return split && moved && SURF.kumiko.tabs.find(t => t.id === 't9').status === 'Running' && SURF.kumiko.tabs.find(t => t.id === 't1').status === 'Waiting for approval';
 });
 
 process.exit(failed ? 1 : 0);
