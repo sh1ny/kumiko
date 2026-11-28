@@ -130,7 +130,7 @@ function centre(S){
     return `<div class="center">${`<div class="tabstrip">${agent(S.agent).chats.map((c,i)=>`<button class="tab ${i===(S.achat||0)?'on':''}"${i===(S.achat||0)?' aria-current="true"':''} onclick="K.go({achat:${i}})">${ic('chat','s')}<span class="t">${agent(S.agent).name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</button>`).join('')}<button class="add">${ic('plus','s')}</button></div>`}<div class="panes"><div class="pane focus">${agentChat(agent(S.agent), S.achat||0)}</div></div></div>`;
   }
   if (S.mode === 'planning') return `<div class="center">${planView(S.plan, S.psec)}</div>`;
-  if (S.view === 'tasks') return `<div class="center">${tasksView({close:"K.go({view:'surface'})"})}</div>`;
+  if (S.view === 'tasks') return `<div class="center">${tasksView({close:"K.go({view:'surface'});tasksBack(&quot;K.go({view:'tasks', mode:'projects'})&quot;)"})}</div>`;
   if (S.view === 'wake') return `<div class="center">${wakeView(S.co)}</div>`;
   return `<div class="center">${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden?`<button class="btn sm showrp" onclick="K.go({rpHidden:false})">${ic('panel','s')} Panel</button>`:''}</div>`;
 }

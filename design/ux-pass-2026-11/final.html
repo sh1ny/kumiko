@@ -1203,7 +1203,7 @@ function startIn(p, title, slug){
   const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id;
   const item = PRS.concat(ISSUES, LOCAL_TASKS).find(r => ref ? (r.local ? `local:${r.plan}:${r.n}` : itemRef(r)) === ref : r.p === p && esc(r.t).replace(/'/g,'') === title);
   if (item){ item.act = 'Resume'; item.co = co; item.sess = co + '/' + id; }
-  K.go({co, view:'surface', mode:'projects'});
+  K.go({co, view:'surface', mode:'projects', peek:null});
   K.note(slug ? `<b>Worktree created.</b> ${esc(p)} › ${esc(slug)} has its own surface, right panel and chat.` : `<b>Started.</b> A new chat tab opened in ${esc(p)}.`); focusCode(`K.tab('${co}','${id}')`, true);
 }
 
@@ -1400,7 +1400,7 @@ K.render = S => {
     <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', nNeed?' <span class="badge">'+nNeed+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
     <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null,agentTab:'needs',view:'surface'})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
   <div class="main ${r?'':'norp'} ${surf?'strip':''} ${surf&&S.rpHidden?'rphid':''}">${leftPane(S)}${cover(centre(S))}${cover(r)}${peek(S)}</div>
-  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || SCRATCH_PATH)}</span>${S.first ? '' : `<span title="Chats working in project checkouts">${ic('bolt','s')} ${nWork ? `${nWork} project chat${nWork > 1 ? 's' : ''} working` : 'No project chats working'}</span>`}<span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span>${S.mode === 'projects' ? `<span>${ic('folder','s')} ${esc(coPath(S.co) || SCRATCH_PATH)}</span>` : ''}${S.first ? '' : `<span title="Chats working in project checkouts">${ic('bolt','s')} ${nWork ? `${nWork} project chat${nWork > 1 ? 's' : ''} working` : 'No project chats working'}</span>`}<span title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt. Pin a project to keep it awake.">${ic('moon','s')} ${asleep.length?esc(asleep.join(', '))+' asleep · ':''}sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Final</span></div>`;
 };
 // First launch: with no deep link, Kumiko opens Scratch, empty, with New terminal (owner decision, 27 Nov).
 // A link whose fields are all rejected counts as no link.

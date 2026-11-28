@@ -444,6 +444,20 @@ check("Search titles matches typed words literally, colons included, and a plan'
 check("The scroll option leaves a chat behind an agent drawer alone", () => {
   boot('#co=kumiko-stream&peek=mori&scroll=1'); flush(); return vm.runInContext('STREAM.pinned', ctx) === true;
 });
+check('Opening Tasks or starting a chat from under an agent drawer closes the drawer, and A closes Tasks back to its link', () => {
+  boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({peek:'mori'})", ctx); click('pinned Tasks card', c => c.code === 'openTasksTab()');
+  const b = !K.state.peek && SURF.kumiko.active === 'tasks' && html().includes('<table');
+  boot('#start=kumiko&peek=mori'); click('Main checkout', c => c.text.startsWith('Main checkout') && c.code.startsWith('startIn('));
+  const f = !K.state.peek && K.state.co === 'kumiko' && SURF.kumiko.tabs.some(t => t.id === SURF.kumiko.active && t.kind === 'chat');
+  boot('#co=kumiko', sibling('a-titlebar-switch.html')); click('A Tasks link', c => c.code === "K.go({view:'tasks', mode:'projects'})");
+  click('A close Tasks', c => c.code.startsWith("K.go({view:'surface'});tasksBack(")); const a = K.state.view === 'surface' && ctx.document.activeElement?.dataset?.fk === 'tasks-link';
+  boot('#co=kumiko-stream&scroll=1'); vm.runInContext("K.go({peek:'mori'})", ctx); flush(); const late = vm.runInContext('STREAM.pinned', ctx) === true;
+  return b && f && a && late;
+});
+check("Final's status bar shows a checkout path only in Projects", () => {
+  const path = () => { const bar = html().slice(html().indexOf('<div class="statusbar">')); const co = vm.runInContext('coPath(K.state.co) || SCRATCH_PATH', ctx); return bar.slice(0, bar.indexOf('</div>')).includes(co); };
+  boot('#mode=agents&agent=mori'); const ag = !path(); boot('#mode=planning&plan=blackgrid'); const pl = !path(); boot('#co=kumiko'); return ag && pl && !!path();
+});
 check("The index's Jump to latest link opens the streaming chat scrolled away from the latest text", () => {
   const link = decode(readFileSync(join(dirname(pagePath), 'index.html'), 'utf8').match(/href="final\.html(#[^"]*)">Jump to latest/)?.[1] || ''); if (!link) throw new Error('no Jump to latest link');
   boot(link); const sc = () => ctx.document.getElementById('stream-scroll'), opened = !K.state.first && K.state.co === 'kumiko-stream' && !!sc();
@@ -1108,7 +1122,7 @@ check('A branch with a failing check and no pull request shows the check in the 
 check('Tasks during a wake returns to the wake in directions A and B', () => {
   boot('#co=mythspine', sibling('a-titlebar-switch.html'));
   click('Tasks', c => c.code.includes("view:'tasks'")); const tasks = K.state.view === 'tasks';
-  click('Close Tasks', c => c.code === "K.go({view:'surface'})");
+  click('Close Tasks', c => c.code === "K.go({view:'surface'})" || c.code.startsWith("K.go({view:'surface'});tasksBack("));
   const a = tasks && K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm('));
   boot('#co=mythspine', sibling('b-left-rail.html')); click('pinned Tasks card', c => c.code === 'openTasksTab()');
   const openBtn = () => { const h = html(), i = h.indexOf(`onclick="K.finishWake('mythspine')"`); return i < 0 ? null : h.slice(h.lastIndexOf('<button', i), i); };

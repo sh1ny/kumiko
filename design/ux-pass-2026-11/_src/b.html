@@ -118,7 +118,7 @@ function leftPane(S){
 function openTasksTab(){
   const co = K.state.co; const s = SURF[co]; const pid = CHECKOUTS[co].project || 'all';
   if (!s.tabs.find(t => t.id === 'tasks')) s.tabs.push({id:'tasks', title:`Tasks · ${pid}`, kind:'tasks', panes:[{k:'tasks'}]});
-  s.active = 'tasks'; K.go({view:'surface', mode:'projects'});
+  s.active = 'tasks'; K.go({view:'surface', mode:'projects', peek:null});
 }
 function projectHead(co){
   const c = CHECKOUTS[co], s = c.st;
