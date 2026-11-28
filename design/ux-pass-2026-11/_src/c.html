@@ -139,7 +139,7 @@ function rightCol(S){
   if (S.mode !== 'projects' || S.view === 'wake' || !CHECKOUTS[S.co].project) return '';
   return `<div class="right">${projectCard(S.co)}${rightPanel(S.co, S.rp)}</div>`;
 }
-K.render = S => {
+K.noTasksView = true; K.render = S => {
   const r = rightCol(S);
   const crumb = S.mode==='projects' ? `<b>${esc(coTitle(S.co))}</b>` : S.mode==='planning' ? `<b>${PLANS[S.plan].name}</b><span>plan</span>` : `<b>Agents</b>`;
   const busy = PROJECTS.flatMap(p => p.checkouts).filter(co => CHECKOUTS[co].st.run).length;

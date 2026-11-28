@@ -942,9 +942,10 @@ check('Tasks during a wake returns to the wake in directions A and B', () => {
   click('Tasks', c => c.code.includes("view:'tasks'")); const tasks = K.state.view === 'tasks';
   click('Close Tasks', c => c.code === "K.go({view:'surface'})");
   const a = tasks && K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm('));
-  boot('#co=mythspine', sibling('b-left-rail.html')); vm.runInContext("K.go({view:'surface', mode:'projects'})", ctx);
-  const b = K.state.view === 'wake' && CHECKOUTS.mythspine.asleep;
-  tick(8); return a && b;
+  boot('#co=mythspine', sibling('b-left-rail.html')); click('pinned Tasks card', c => c.code === 'openTasksTab()');
+  const b = K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm('));
+  vm.runInContext("K.finishWake('mythspine')", ctx);
+  return a && b && K.state.view === 'surface' && SURF.mythspine.active === 'tasks';
 });
 check("The drawer's close button is named and gives focus back to the agent's mark", () => {
   boot('#co=kumiko&peek=mori');
@@ -952,6 +953,24 @@ check("The drawer's close button is named and gives focus back to the agent's ma
   const named = /aria-label="Close Mori's chat"/.test(html());
   x.focus(); vm.runInContext(x.getAttribute('onclick'), ctx);
   return named && K.state.peek === null && ctx.document.activeElement?.getAttribute?.('onclick') === "event.stopPropagation();K.go({peek:'mori'})";
+});
+check('Directions B and C wake a sleeping checkout reached by a Tasks link or by choosing Projects', () => {
+  const linked = ['b-left-rail.html', 'c-pane-switch.html'].every(f => { boot('#co=mythspine&view=tasks', sibling(f)); return K.state.view === 'wake' && !controls().some(c => c.code.startsWith('K.restartTerm(')); });
+  boot('#mode=agents&co=mythspine', sibling('b-left-rail.html')); click('Projects in the rail', c => c.code.startsWith("K.go({mode:'projects'"));
+  const rail = K.state.mode === 'projects' && K.state.view === 'wake' && CHECKOUTS.mythspine.asleep;
+  boot('#co=mythspine&view=tasks', sibling('a-titlebar-switch.html')); const a = K.state.view === 'tasks';
+  return linked && rail && a;
+});
+check('Open in Agents moves focus to the agent\'s chat tab', () => {
+  boot('#co=kumiko&peek=mori');
+  const open = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').startsWith("K.go({mode:'agents',agent:'mori',peek:null})")); if (!open) throw new Error('no Open in Agents');
+  open.focus(); vm.runInContext(open.getAttribute('onclick'), ctx);
+  return K.state.mode === 'agents' && K.state.agent === 'mori' && ctx.document.activeElement?.getAttribute?.('onclick') === 'K.go({achat:0})';
+});
+check('Mine lists only issues assigned to the viewer', () => {
+  boot('#co=kumiko&view=tasks&tab=issues'); click('Mine', c => c.text.trim() === 'Mine');
+  const h = html(), rows = h.slice(h.indexOf('<tbody'), h.indexOf('</tbody>'));
+  return h.includes('assignee:@me') && rows.includes('</svg> #55<') && !rows.includes('</svg> #54<');
 });
 
 process.exit(failed ? 1 : 0);

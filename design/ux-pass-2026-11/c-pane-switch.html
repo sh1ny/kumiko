@@ -439,9 +439,9 @@ const PRS = [
 ];
 const ISSUES = [
   {n:54, p:'kumiko', t:'Per-session notifier instead of whole-page rebuilds', lab:['streaming','M2'], who:'Claude Code', state:'In progress', up:'now', act:'Resume', co:'kumiko-stream', tab:'t1'},
-  {n:55, p:'kumiko', t:'Right panel follows the selected project', lab:['workbench','M2'], who:'-', state:'Todo', up:'3 h', act:'Start'},
+  {n:55, p:'kumiko', t:'Right panel follows the selected project', lab:['workbench','M2'], who:'-', state:'Todo', up:'3 h', act:'Start', mine:true},
   {n:56, p:'kumiko', t:'Hidden project surfaces go to sleep', lab:['workbench'], who:'-', state:'Todo', up:'3 h', act:'Start'},
-  {n:26, p:'kumiko', t:'Tests must not fail because the runner is slow', lab:['ci','flaky'], who:'-', state:'Review', up:'1 d', act:'Start'},
+  {n:26, p:'kumiko', t:'Tests must not fail because the runner is slow', lab:['ci','flaky'], who:'-', state:'Review', up:'1 d', act:'Start', mine:true},
   {n:57, p:'kumiko', t:'Rename workspaces to projects in specs and UI', lab:['naming'], who:'-', state:'Backlog', up:'1 h', act:'Start'},
   {n:212,p:'blackgrid', t:'Floor selector overlaps the rail at 1280 px', lab:['bug'], who:'Tobi', state:'Triage', up:'31 min', act:'Start'},
   {n:90, p:'correlia', t:'Retention window for dead letters', lab:['pipeline'], who:'-', state:'Todo', up:'5 h', act:'Start'},
@@ -864,7 +864,7 @@ function tasksView(o){
   const pr = T.tab === 'prs';
   let rows = K.state.first ? [] : (pr ? PRS : ISSUES).filter(r => !scope || scope.includes(r.p));
   if (T.state === 'open') rows = rows.filter(r => !r.closed); else if (T.state === 'closed') rows = rows.filter(r => r.closed);
-  if (T.who === 'mine') rows = rows.filter(r => pr ? r.by === 'KintsugiBot' : r.who !== '-');
+  if (T.who === 'mine') rows = rows.filter(r => pr ? r.by === 'KintsugiBot' : r.mine);
   else if (T.who === 'review') rows = rows.filter(r => pr ? r.merge === 'Review' : r.state === 'Review');
   const head = pr ? '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>Checks</th><th>Merge</th><th>Updated</th><th></th></tr>'
                   : '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>State</th><th>Agent</th><th>Updated</th><th></th></tr>';
@@ -972,7 +972,7 @@ const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
   render:null,
-  go(p){ const co = p.co ?? this.state.co, gate = p.view === 'surface' && (p.mode ?? this.state.mode) === 'projects' && CHECKOUTS[co]?.asleep, was = this.state.view; if (gate) p = {...p, view:'wake'}; Object.assign(this.state, p); this.paint(); if (gate && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(co); },
+  go(p){ const co = p.co ?? this.state.co, v = p.view ?? this.state.view, gate = (v === 'surface' || (v === 'tasks' && this.noTasksView)) && (p.mode ?? this.state.mode) === 'projects' && CHECKOUTS[co]?.asleep, was = this.state.view; if (gate) p = {...p, view:'wake'}; Object.assign(this.state, p); this.paint(); if (gate && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(co); },
   paint(){
     const fields = () => document.querySelectorAll('[data-draft]');
     fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; });
@@ -1043,7 +1043,7 @@ K.parse = function(hash){
 K.init = function(){
   const f = this.parse(location.hash);
   Object.assign(this.state, f.state); Object.assign(typeof TASKS_BY === 'object' ? TASKS_BY[this.state.mode] : this.state.tasks, f.tasks);
-  if (f.co) { this.state.co = f.co; if (CHECKOUTS[f.co].asleep && this.state.mode === 'projects'){ if (this.state.view !== 'tasks') this.state.view = 'wake'; this.paint(); this.wakeRun(f.co); return; } }
+  if (f.co) { this.state.co = f.co; if (CHECKOUTS[f.co].asleep && this.state.mode === 'projects'){ if (this.state.view !== 'tasks' || this.noTasksView) this.state.view = 'wake'; this.paint(); this.wakeRun(f.co); return; } }
   if (f.scroll) { this.paint(); setTimeout(() => { const sc = document.getElementById('stream-scroll'); if (!sc) return; STREAM.pinned = false; sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); }, 400); return; }
   this.paint();
 };
@@ -1131,7 +1131,7 @@ function rightCol(S){
   if (S.mode !== 'projects' || S.view === 'wake' || !CHECKOUTS[S.co].project) return '';
   return `<div class="right">${projectCard(S.co)}${rightPanel(S.co, S.rp)}</div>`;
 }
-K.render = S => {
+K.noTasksView = true; K.render = S => {
   const r = rightCol(S);
   const crumb = S.mode==='projects' ? `<b>${esc(coTitle(S.co))}</b>` : S.mode==='planning' ? `<b>${PLANS[S.plan].name}</b><span>plan</span>` : `<b>Agents</b>`;
   const busy = PROJECTS.flatMap(p => p.checkouts).filter(co => CHECKOUTS[co].st.run).length;
