@@ -1469,5 +1469,20 @@ for (const f of ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.ht
   const foot = f[0] === 'c' ? true : h.includes(`${vm.runInContext("PROJECTS.flatMap(p => p.checkouts).reduce((s, co) => s + working(co), 0)", ctx)} agent`) && !h.includes('3 agents working');
   return after && dot && counted && foot;
 });
+check('Resume into a sleeping checkout focuses the chat composer once the wake finishes, and not after the user moved to another tab', () => {
+  const draft = () => ctx.document.activeElement?.dataset?.draft;
+  boot('#co=blackgrid'); CHECKOUTS['kumiko-git'].asleep = '2 h'; vm.runInContext("K.openSess('kumiko-git','gitpanel')", ctx);
+  const waking = K.state.view === 'wake' && draft() !== 'chat:kumiko-git:gitpanel'; tick(6);
+  const woke = !CHECKOUTS['kumiko-git'].asleep && K.state.view === 'surface' && draft() === 'chat:kumiko-git:gitpanel';
+  boot('#co=blackgrid'); CHECKOUTS['kumiko-git'].asleep = '2 h'; vm.runInContext("K.openSess('kumiko-git','gitpanel')", ctx);
+  vm.runInContext("K.tab('kumiko-git','t2')", ctx); tick(6);
+  return waking && woke && !CHECKOUTS['kumiko-git'].asleep && draft() !== 'chat:kumiko-git:gitpanel';
+});
+check("Direction C's project card lists a just-started chat and each chat of a split tab by its own status", () => {
+  boot('#co=kumiko', sibling('c-pane-switch.html'));
+  vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); t1.split = 'row'; t1.panes.push({k:'chat', id:'new', sess:'side', status:'Running'}); SURF.kumiko.tabs.push({id:'t8', title:'Fresh chat', kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new', sess:'fresh'}]}); K.paint(); }", ctx);
+  const card = html().split('class="pcard"')[1] || '';
+  return card.includes('Claude Code · Fresh chat') && card.includes('>Starting<') && card.includes('>Running<') && card.includes('>Waiting for approval<') && !card.includes('No agents working here');
+});
 
 process.exit(failed ? 1 : 0);

@@ -2,19 +2,18 @@
 
 ## Metadata
 
-- Round: 52
-- Prior round: Round 51, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `d7fd972`. Static review. The 188 passing smoke checks were reported, not rerun.
+- Round: 53
+- Prior round: Round 52, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `6260d0a`. Static review. The 188 passing smoke checks were reported, not rerun.
 
 ## Findings
 
-**Round 51 follow-up**
+**Round 52 follow-up**
 
-- **Resolved: D58 could miss delegated work before settlement.** The host now counts OMP delegated work at any point between admission and settlement, even if it finishes before settlement. D58 and the roadmap require a test that withholds both updates from the desktop and checks that the shells settle without unloading the view. This is a planned product test, not a mockup smoke check. `openspec/changes/document-kumiko-direction/design.md:674,678`; `openspec/roadmap.md:22,40`.
-- **Partly resolved: Tasks Resume followed the old tab.** GitHub and local rows now retain the session ID and find its current tab. The GitHub check covers the move with the old tab still open and after it closes. Resume still selects only the tab, not the session's pane in a split. See Moderate. `design/ux-pass-2026-11/_src/kit.js:566–569,690`; `design/ux-pass-2026-11/_src/final.html:128,210–212`; `design/ux-pass-2026-11/_src/smoke.mjs:1443–1449`.
-- **Resolved: streaming wrote status to the tab.** Completion and replay now update the streamed session through `setSess`. The smoke check verifies that the working-session count drops and rises while the sibling keeps the tab in its waiting state. `design/ux-pass-2026-11/_src/kit.js:355–357,381–382`; `design/ux-pass-2026-11/_src/smoke.mjs:1451–1457`.
-- **Resolved on the named request counts; partial across the alternatives.** A's overview and bell, B's rail and inbox badges, and C's Needs you count now include every open coding request. A's Agents segment and quick link still count only personal-agent questions. A's row, B's header and C's footer now use `working(co)`, but B's row and C's project card can still hide a running sibling. `design/ux-pass-2026-11/_src/a.html:59–70,120,135–143`; `design/ux-pass-2026-11/_src/b.html:75–85,107–108,121–128`; `design/ux-pass-2026-11/_src/c.html:69–80,105–111,145–148`.
-- **Still resolved from Round 50: Open chat routes to the asking session, and the split check verifies pane ownership.** The check verifies that each pane contains only its own request and that Open chat focuses the asking pane and its composer. `design/ux-pass-2026-11/_src/kit.js:690`; `design/ux-pass-2026-11/_src/smoke.mjs:1421–1442`.
+- **Resolved in D58: Start waits for in-flight sleep.** Start, New chat and New terminal wait for the outcome before creating a session. If settlement unloads the view, they wait for wake too. D58 specifies a deterministic test that holds settlement while Main checkout is chosen from Tasks. The roadmap carries the rule, but assigns the Tasks test to a change that precedes Tasks. See Moderate. `openspec/changes/document-kumiko-direction/design.md:675,678`; `openspec/roadmap.md:22,40,45`.
+- **Resolved for the reported split case: Resume focuses the task's chat.** GitHub and local rows call `K.openSess`, which finds the session's current tab, selects its pane and focuses its composer. The GitHub regression moves the chat into the second pane beside another chat, closes the original tab and checks the destination and focus. The separate wake path still has a focus gap. `design/ux-pass-2026-11/_src/kit.js:566–569,690`; `design/ux-pass-2026-11/_src/final.html:128`; `design/ux-pass-2026-11/_src/smoke.mjs:1444–1452`.
+- **Partly resolved: alternative directions' counts and status.** A's Agents link, segment and bell count recorded coding requests, and A and B derive their working footers from session status. B still gives its single row dot to Needs you first, consistent with its documented priority. C's project card still reads aggregate tab status, so a waiting pane can hide a running sibling. The smoke check still skips C's request badge and puts the extra request in a different checkout. `design/ux-pass-2026-11/_src/a.html:65–70,135–143`; `design/ux-pass-2026-11/_src/b.html:75–81,165`; `design/ux-pass-2026-11/_src/c.html:105–111`; `design/ux-pass-2026-11/_src/index.html:202–203`; `design/ux-pass-2026-11/_src/smoke.mjs:1462–1470`.
+- **Resolved in behavior: drafts follow moved chats.** The composer key uses checkout and session, and the split regression checks that typed text survives the move. The state table and Resume description agree. The mechanism ledger still says drafts are keyed by tab and pane. `design/ux-pass-2026-11/_src/kit.js:384–390,653–666`; `design/ux-pass-2026-11/_src/smoke.mjs:1447–1452`; `openspec/changes/replan-ux-direction/design.md:220,246,255`.
 
 ### Critical (blocking)
 
@@ -22,17 +21,16 @@ None.
 
 ### Moderate
 
-- **D58 does not say how Tasks Start joins an in-flight sleep.** The host settles only the sessions named in the request. D58 gates row selection and protects a layout reopened after a deadline, but D63 also lets Start create a chat in the main checkout from elsewhere. [INFERENCE] If Start creates that chat before settlement, the old request can report idle without ever seeing the new session. Define Start in an already-admitted checkout to wait for settlement before creating the chat. Add a deterministic case that holds settlement, chooses Main checkout from Tasks, then releases the idle answer and checks that the new chat opens in a loaded view. `openspec/changes/document-kumiko-direction/design.md:674–677,725`; `openspec/roadmap.md:40,45`; `design/ux-pass-2026-11/_src/final.html:199–213`.
-- **Resume can leave the wrong pane focused.** Both row renderers resolve `sess` to a tab and call `K.openChat`, which focuses the tab button and leaves `t.fp` unchanged. [INFERENCE] If the task's chat has moved into the second pane of a split, Resume can leave the first pane selected. Use the session-targeted navigation that Open chat already uses. Extend the move check to land in a split with the other pane focused, and assert focus on the task chat's composer. `design/ux-pass-2026-11/_src/kit.js:452–458,566–569,690`; `design/ux-pass-2026-11/_src/final.html:128`; `design/ux-pass-2026-11/_src/smoke.mjs:1443–1449`.
+- **The roadmap puts the Tasks regression before Tasks exists and gives Start the wrong wait condition.** Change 9 says Start waits for settlement and assigns itself the Main checkout test. Change 14 introduces that control. D58 also releases the wait on a refusal or successful withdrawal, host loss, or the no-answer path, none of which requires a settlement. [INFERENCE] A caller that waits only for settlement can remain pending after a refusal. Have change 9 implement and test the shared gate with the existing session-opening actions. Have change 14 use it and own the held-settlement Tasks regression. Name all outcomes that release the wait. `openspec/roadmap.md:22,40,45`; `openspec/changes/document-kumiko-direction/design.md:674–678`.
+- **Resume loses composer focus when the destination has to wake.** `K.openSess` tries to focus the composer immediately after selecting the checkout. The final mockup renders that composer inside an `inert` container during wake, and `finishWake` does not retry the focus. [INFERENCE] In a browser, Resume reaches the right pane but leaves focus on the tab button after wake. Apply the composer focus once the view is usable, only if the user has not navigated away. Check Resume from widened Tasks into a sleeping checkout in a browser; the stub's `.focus()` does not enforce `inert`. `design/ux-pass-2026-11/_src/kit.js:681–690`; `design/ux-pass-2026-11/_src/final.html:169–178,378`; `design/ux-pass-2026-11/_src/smoke.mjs:53–61,1444–1452`.
 
 ### Suggestions
 
-- Use the existing split fixture to check the alternatives' visible counts and status. B's row returns at `Needs you` before checking for working sessions, C's project card reads aggregate tab status, and A and B still print `3 agents working` in their footers. The new check does not leave a waiting sibling in the same checkout and skips the request-count assertion for C. `design/ux-pass-2026-11/_src/a.html:143`; `design/ux-pass-2026-11/_src/b.html:75–81,165`; `design/ux-pass-2026-11/_src/c.html:105–111`; `design/ux-pass-2026-11/_src/smoke.mjs:1459–1466`.
-- Key mockup composer drafts by session rather than by tab and pane index. [INFERENCE] In the moved-chat fixture, a typed draft would stay in the old slot instead of following the chat. Type a draft before the move and verify that it follows the session. Update the design's stale claim that Resume expires when the original tab closes. `design/ux-pass-2026-11/_src/kit.js:447–458,653–662`; `design/ux-pass-2026-11/_src/smoke.mjs:1431–1435`; `openspec/changes/replan-ux-direction/design.md:220,246`.
+- Direction C counts every request in its badge but renders at most nine entries after expansion. Its Board lists only personal agents, so it offers no route to a coding request beyond the ninth entry. Remove the expanded cap or provide a way to reach the remaining requests. `design/ux-pass-2026-11/_src/c.html:69–80,125–126`.
 
 ## Verdict
 
-Define how Start waits for in-flight sleep settlement, and make Resume focus the task's chat in a split. The change 11 Git indicators and M3 folder Start decisions remain unchanged.
+Assign the Tasks regression to change 14, align the roadmap's wait condition with D58, and preserve composer focus through wake. The change 11 Git indicators and M3 folder Start decisions remain unchanged.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

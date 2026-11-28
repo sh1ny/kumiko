@@ -77,7 +77,7 @@ function leftPane(S){
   const items = needsItems();
   const pid = CHECKOUTS[S.co].project || 'kumiko';
   let h = `<div class="modesw"><div class="seg">${mb('projects','Projects','projects')}${mb('agents','Agents','agents')}${mb('planning','Planning','plan')}</div></div><div class="left-scroll">`;
-  if (items.length) h += `<div class="inbox-mini"><div class="h" onclick="K.go({mode:'agents',agent:null,agentTab:'board'})">${ic('bell','s')} Needs you <span class="badge">${items.length}</span><span class="grow"></span>${ic('chev','s muted')}</div>${items.slice(0, S.inboxOpen?9:2).map(x => `<div class="it" onclick="${x.go}" style="cursor:pointer">${x.mark}<span class="q">${esc(x.q)}</span>${x.btn}</div>`).join('')}${items.length>2&&!S.inboxOpen?`<div class="it" style="justify-content:center;color:var(--text-muted);cursor:pointer" onclick="K.go({inboxOpen:true})">${items.length-2} more</div>`:''}</div>`;
+  if (items.length) h += `<div class="inbox-mini"><div class="h" onclick="K.go({mode:'agents',agent:null,agentTab:'board'})">${ic('bell','s')} Needs you <span class="badge">${items.length}</span><span class="grow"></span>${ic('chev','s muted')}</div>${items.slice(0, S.inboxOpen?items.length:2).map(x => `<div class="it" onclick="${x.go}" style="cursor:pointer">${x.mark}<span class="q">${esc(x.q)}</span>${x.btn}</div>`).join('')}${items.length>2&&!S.inboxOpen?`<div class="it" style="justify-content:center;color:var(--text-muted);cursor:pointer" onclick="K.go({inboxOpen:true})">${items.length-2} more</div>`:''}</div>`;
   h += `<div class="qlinks"><button onclick="K.go({mode:'planning', plan:'${pid}', psec:'tasks'})" title="Issues and PRs for ${pid}, inside Planning">${ic('tasks','s')}Tasks<span class="mini">${pid}</span></button><button onclick="K.go({mode:'agents', agent:null})">${ic('agents','s')}Agents<span class="mini">${AGENTS.length}</span></button></div>`;
   if (S.mode === 'projects'){
     h += `<div class="lsearch search" style="margin:10px 10px 4px">${ic('search','s')}<input placeholder="Find a project or worktree"></div><div class="sect">Projects<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>`;
@@ -104,7 +104,7 @@ function leftPane(S){
 }
 function projectCard(co){
   const c = CHECKOUTS[co], s = c.st; const p = projOf(co);
-  const live = SURF[co].tabs.filter(t => ['Running','Streaming','Waiting for approval'].includes(t.status));
+  const live = SURF[co].tabs.flatMap(t => chatsOf(t).map(p => ({id:t.id, runtime:t.runtime, title:t.title, status:sessStatus(t, p)}))).filter(x => LIVE.includes(x.status) || x.status === 'Waiting for approval');
   return `<div class="pcard"><div class="row"><h3>${esc(c.project)}</h3>${c.wt?`<span class="chip">worktree</span>`:''}<span class="grow"></span><span class="muted row" style="font-size:11.5px">${ic('moon','s')} ${c.pinned?'kept awake':'sleeps after 30 min'}</span></div>
     <div class="ln mono muted">${esc(p.path)}${c.wt?`-wt\\${esc(c.label)}`:''}</div>
     <div class="ln">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span>${s.ahead?`<span class="chip">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}${s.pr?`<span class="chip">${ic('pr','s')}#${s.pr}</span>${checksChip(s.checks)}`:''}</div>
