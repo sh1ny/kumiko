@@ -996,7 +996,7 @@ const K = {
     this.paint(); if (fromStrip) focusCode(s.active ? `K.tab('${co}','${s.active}')` : `K.newTab('${co}')`, true); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-scratch' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
-  perm(id, v){ if (PERM[id]) return; PERM[id] = v; const r = REQS.find(x => x.id === id); if (r){ const t = SURF[r.co].tabs.find(x => x.id === r.tab); if (t) t.status = 'Running'; } this.paint(); },
+  withdrawReq(id){ if (!PERM[id]){ PERM[id] = 'Withdrawn by the runtime'; this.paint(); } }, perm(id, v){ if (PERM[id]) return; PERM[id] = v; const r = REQS.find(x => x.id === id); if (r){ const t = SURF[r.co].tabs.find(x => x.id === r.tab); if (t) t.status = 'Running'; } this.paint(); },
   answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0];
     if (r[2]?.close){ const [p, num] = r[2].close, is = ISSUES.find(x => x.p === p && x.n === num); if (is){ is.closed = true; is.state = 'Done'; } }
     this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },

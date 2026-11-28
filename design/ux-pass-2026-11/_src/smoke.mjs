@@ -1316,8 +1316,10 @@ check('A worktree request shows on the folded row, the bell and Needs you, and a
   const shown = badge() && bell() === n0 + 1 && inbox('wt1'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
   const card = controls().find(c => c.code === "K.perm('wt1','Denied')"); if (!card) throw new Error('no inbox card for the worktree request');
   vm.runInContext(card.code, ctx); vm.runInContext("K.go({mode:'projects'})", ctx); const answered = !badge() && bell() === n0 && main() && !inbox('wt1');
-  add('wt2'); const again = badge() && inbox('wt2'); vm.runInContext("K.closeTab('kumiko-git','t1')", ctx); const withdrawn = !badge() && bell() === n0 && main() && !inbox('wt2') && vm.runInContext('PERM.wt2', ctx)?.startsWith('Cancelled');
-  return shown && answered && again && withdrawn;
+  add('wt2'); const again = badge() && inbox('wt2'); vm.runInContext("K.withdrawReq('wt2')", ctx); const withdrawn = !badge() && bell() === n0 && main() && !inbox('wt2') && SURF['kumiko-git'].tabs.some(t => t.id === 't1');
+  add('wt3'); vm.runInContext("K.perm('wt2','Denied')", ctx); const later = badge() && bell() === n0 + 1 && inbox('wt3') && !vm.runInContext('PERM.wt3', ctx);
+  vm.runInContext("K.closeTab('kumiko-git','t1')", ctx); const closed = !badge() && bell() === n0 && main() && vm.runInContext('PERM.wt3', ctx)?.startsWith('Cancelled');
+  return shown && answered && again && withdrawn && later && closed;
 });
 check('Open PR shows only beside a pull request', () => {
   boot('#co=kumiko-stream&rp=changes'); const none = !html().includes('<button class="btn sm">Open PR</button>') && html().includes('No pull request');
@@ -1357,6 +1359,21 @@ check('A second Start of the same item previews the suffixed branch it creates',
     const dlg = added.find(n => n.id === 'dlg' && !n.removed), shown = dlg?.innerHTML.match(/<span class="mono muted"[^>]*>([^<]+)<\/span>/)?.[1];
     click('New worktree', c => c.code.startsWith("startIn('kumiko',null,'") && !c.code.endsWith("'')")); const co = K.state.co, b = CHECKOUTS[co].branch; vm.runInContext(`K.closeTab('${co}','${SURF[co].active}')`, ctx); return [shown, b]; };
   const [s1, b1] = go(), [s2, b2] = go(); return s1 === b1 && s2 === b2 && b1 !== b2;
+});
+check("Start's new worktree avoids an existing checkout's branch and folder whose ID differs", () => {
+  boot('#co=kumiko-stream&view=tasks&tab=issues'); vm.runInContext("ISSUES.push({n:977, p:'kumiko', t:'Workspace Git panel', lab:[], st:'Todo'}); K.go({view:'tasks'}); K.tasks({tab:'issues'})", ctx);
+  click('Start on #977', c => c.code === "K.startTask('kumiko','','kumiko:issue:977')");
+  const shown = added.find(n => n.id === 'dlg' && !n.removed)?.innerHTML.match(/<span class="mono muted"[^>]*>([^<]+)<\/span>/)?.[1];
+  click('New worktree', c => c.code.startsWith("startIn('kumiko',null,'") && !c.code.endsWith("'')")); const b = CHECKOUTS[K.state.co].branch;
+  return shown === 'feat/workspace-git-panel-2' && b === shown && vm.runInContext("PROJECTS.find(x => x.id === 'kumiko').checkouts.filter(k => CHECKOUTS[k].branch === 'feat/workspace-git-panel').length", ctx) === 1;
+});
+check("Start on a local task assigned to a plan's second project opens it there, and Resume returns to it", () => {
+  boot('#mode=planning&plan=kumiko&psec=tasks');
+  vm.runInContext("PLANS.duo = {name:'Duo', repos:['kumiko','blackgrid'], cycle:'No active cycle', ms:[{k:'M1',n:'Duo',st:'now',pct:0,when:'Now'}], changes:[]}; LOCAL_TASKS.push({n:'L5', p:'blackgrid', t:'Check the floor docs', local:true, plan:'duo'}); K.go({plan:'duo', psec:'overview'}); K.go({psec:'tasks'})", ctx);
+  click('Start on L5', c => c.code === "startLocal('local:duo:L5')"); const dlg = added.find(n => n.id === 'dlg' && !n.removed)?.innerHTML || '';
+  click('Main checkout', c => c.code === "startIn('blackgrid',null,'')"); const id = SURF.blackgrid.active, tab = SURF.blackgrid.tabs.find(t => t.id === id);
+  vm.runInContext("K.go({mode:'planning', plan:'duo', psec:'tasks'})", ctx);
+  return dlg.includes('in blackgrid') && K.state.mode === 'planning' && tab?.title === 'Check the floor docs' && controls().some(c => c.code === `K.openChat('blackgrid','${id}')`);
 });
 
 process.exit(failed ? 1 : 0);
