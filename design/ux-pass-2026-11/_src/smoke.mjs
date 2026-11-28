@@ -1174,7 +1174,8 @@ check("Two plans' local tasks with the same number start and resume separately",
   click("Start on the second plan's L1", c => c.code === "startLocal('local:notes-review:L1')");
   const tab = SURF['lattice-notes'].active; vm.runInContext("K.go({mode:'planning', plan:'notes-review', psec:'tasks'})", ctx);
   const cs = controls();
-  return cs.some(c => c.code === "startLocal('local:lattice-notes:L1')") && cs.some(c => c.code === `K.openChat('lattice-notes','${tab}')`) && cs.filter(c => c.code.startsWith("K.openChat('lattice-notes'")).length === 1;
+  vm.runInContext('K.tasks({all:false})', ctx); const narrow = !html().includes('chip ghost">plan:'); vm.runInContext("LOCAL_TASKS.at(-1).t = 'Index the lattice notes'; K.tasks({all:true})", ctx); const wide = html();
+  return narrow && wide.includes('plan: Lattice notes') && wide.includes('plan: Notes review') && cs.some(c => c.code === "startLocal('local:lattice-notes:L1')") && cs.some(c => c.code === `K.openChat('lattice-notes','${tab}')`) && cs.filter(c => c.code.startsWith("K.openChat('lattice-notes'")).length === 1;
 });
 check("Repaints match scroll offsets by container: the roadmap timeline keeps its offset, and a tab switch does not hand one tab's offset to another", () => {
   const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
@@ -1293,6 +1294,20 @@ check('The Projects Tasks table keeps its offset across a visit to another Plann
   boot('#co=kumiko&view=tasks&tab=issues'); if (!tbl()) throw new Error('no Tasks table'); tbl().scrollTop = 120;
   vm.runInContext("K.go({mode:'planning', plan:'kumiko', psec:'cycle'}); K.go({mode:'projects', view:'tasks'})", ctx);
   return K.state.psec === 'cycle' && tbl()?.scrollTop === 120;
+});
+check('Widened Planning Tasks keeps its offset across a change of plan', () => {
+  const tbl = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes('tbl-wrap'));
+  boot('#mode=planning&plan=kumiko&psec=tasks'); vm.runInContext("K.tasks({all:true})", ctx); if (!tbl()) throw new Error('no Tasks table'); tbl().scrollTop = 140;
+  vm.runInContext("K.go({plan:'lattice-notes'}); K.go({psec:'tasks'})", ctx); const kept = tbl()?.scrollTop === 140;
+  vm.runInContext("K.tasks({all:false})", ctx); return kept && tbl()?.scrollTop !== 140;
+});
+check('Answers inside agent cards in directions A and C stop the click from opening the chat', () => ['a-titlebar-switch.html', 'c-pane-switch.html'].every(f => {
+  boot('#mode=agents', sibling(f)); vm.runInContext('K.go({agent:null})', ctx); const as = controls().filter(c => c.code.startsWith('K.answer('));
+  return as.length > 0 && as.every(c => c.code.endsWith(';event.stopPropagation()'));
+}));
+check("Direction B's OMP request offers Deny as well as Allow once", () => {
+  boot('#mode=agents', sibling('b-left-rail.html')); vm.runInContext('K.go({agent:null})', ctx);
+  const cs = controls(); return cs.some(c => c.code === "K.perm('review','Allowed once')") && cs.some(c => c.code === "K.perm('review','Denied')");
 });
 
 process.exit(failed ? 1 : 0);
