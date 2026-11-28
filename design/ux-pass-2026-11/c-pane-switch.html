@@ -589,8 +589,7 @@ function chatStatic(id){
     case 'review': return `
       <div class="msg-u">Look at the failing check on #51 and fix it if it is a test that depends on timing.</div>
       <div class="msg-a"><div class="who">${ic('chat','s')} OMP · sonnet</div><div class="md">${md("The failing row is `terminal_close_test.dart`. It asserts that close finishes in under 250 ms, which breaks rule 1 in `AGENTS.md`. I'll change it to wait for the exit handle and assert the order of events instead.")}</div></div>
-      ${toolCard('Read','packages/host/test/it/terminal_close_test.dart','done','L1-L118')}
-      ${REQS.filter(r => r.chat === 'Review PR #51 fix').map(r => permCard(r.id, r.what.replace(/ in [a-z-]+$/, ''), r.file.replace(' (', '  ('))).join('')}`;
+      ${toolCard('Read','packages/host/test/it/terminal_close_test.dart','done','L1-L118')}`;
     case 'gitpanel': return `
       <div class="msg-u">Build the change list for the Git panel. Paint the cached result first, then refresh.</div>
       <div class="msg-a"><div class="who">${ic('chat','s')} Codex · gpt-5.5</div><div class="md">${md("The panel keeps the last result per checkout and drops any reply whose key (repo, branch, head) no longer matches. I'm writing the stale-reply test now.")}</div></div>
@@ -706,7 +705,7 @@ function streamRestart(){ const t = streamTab(); if (t && t.status !== 'Streamin
 
 function chatPane(id, key = id){
   const live = id === 'stream';
-  const body = live ? chatStream() : chatStatic(id);
+  const [rco, rtab] = String(key).split(':'), body = (live ? chatStream() : chatStatic(id)) + REQS.filter(r => r.co === rco && r.tab === rtab).map(r => permCard(r.id, r.what.replace(/ in [a-z-]+$/, ''), r.file.replace(' (', '  ('))).join('');
   return `<div class="chat">
     <div class="chat-scroll" ${live ? 'id="stream-scroll"' : ''}><div class="chat-col">${body}</div></div>
     ${live ? `<button class="jump" id="jump" onclick="streamJump()">${ic('chevd','s')} Jump to latest <span class="n"></span></button>` : ''}

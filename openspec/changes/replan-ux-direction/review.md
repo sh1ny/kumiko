@@ -2,18 +2,18 @@
 
 ## Metadata
 
-- Round: 47
-- Prior round: Round 46, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `b13f564`. Static review. The 176 passing smoke checks were reported, not rerun.
+- Round: 48
+- Prior round: Round 47, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `b265ac4`. Static review. The 179 passing smoke checks were reported, not rerun.
 
 ## Findings
 
-**Round 46 follow-up**
+**Round 47 follow-up**
 
-- **Resolved in D58 and change 9. The host decides whether the view can unload.** The host sends a settlement answer after the last shell result. Missing or uncertain evidence keeps the view loaded. The planned test holds the turn notification past the last shell result. The M2 exit criterion and the pending-selection path still use the old boundary, as noted below. `openspec/changes/document-kumiko-direction/design.md:674,678`; `openspec/roadmap.md:22,40`.
-- **Resolved. Answering one of two approvals no longer marks the chat Running.** `K.perm` leaves the chat waiting until its last request is answered. The two-request check asserts both status and count. `design/ux-pass-2026-11/_src/kit.js:676`; `design/ux-pass-2026-11/_src/smoke.mjs:1395–1399`.
-- **Partly resolved. Start catches the reported case-only folder collision.** The `Gamma-Task` fixture checks the preview and creation. The fix lowercases existing names but still assumes the proposed slug is lowercase. The item-key fallback can violate that assumption. `design/ux-pass-2026-11/_src/final.html:184–185`; `design/ux-pass-2026-11/_src/smoke.mjs:1363–1371`.
-- **Resolved. The deep-link checks assert what renders.** The retired Personal link must open empty Scratch with **New terminal**. Direction B's R2 link must render **Shared release notes**, not R1's **Signed Windows builds**. `design/ux-pass-2026-11/_src/smoke.mjs:1388–1393`.
+- **Resolved for a pending selection after shell close.** D58 now holds the selection until settlement, host loss or the answer deadline. The specified fake-clock test withholds settlement after every shell reports, lets the pending selection open the saved layout, edits a draft, then delivers a positive settlement that must leave the view and draft intact. The roadmap uses the same boundary. `openspec/changes/document-kumiko-direction/design.md:674–677`; `openspec/roadmap.md:22,40`.
+- **Resolved for the reported second OMP approval.** The smoke check answers the first card, follows **Open chat** from Needs you and answers the second card in the transcript. Both fixtures share the same display title, so the check does not catch the request-routing gap below. `design/ux-pass-2026-11/_src/kit.js:265–270`; `design/ux-pass-2026-11/_src/smoke.mjs:1400–1406`.
+- **Resolved.** Start lowercases the fallback slug before checking for collisions. The `設定` fixture checks that an existing `Solo-L6` folder makes the chooser preview and create `feat/solo-l6-2`. `design/ux-pass-2026-11/_src/final.html:183–185`; `design/ux-pass-2026-11/_src/smoke.mjs:1408–1414`.
+- **Resolved.** Final's project menu no longer offers **Put to sleep now**. The smoke check verifies that **Keep the project awake** is still offered. `design/ux-pass-2026-11/_src/final.html:283–288`; `design/ux-pass-2026-11/_src/smoke.mjs:1416–1419`.
 
 ### Critical (blocking)
 
@@ -21,17 +21,16 @@ None.
 
 ### Moderate
 
-- **The last shell result can still release a pending selection before settlement.** D58's *Commit point* ends the selection wait at the last shell result, but the host decides whether to unload only afterward. The *No answer* test cases cover admission, withdrawal and shell results, not a missing settlement answer after all shells report. The M2 exit criterion still uses the last shell result as the activity cutoff. Align all three with the settlement rule. Test a pending selection with all shells reported and settlement withheld past the deadline, then verify a late positive settlement cannot unload the reopened view or discard its draft. `openspec/changes/document-kumiko-direction/design.md:674–678`; `openspec/roadmap.md:22,40`.
-- **A second approval is still invisible in its own chat.** The new fixture puts `second` on the OMP chat, but the transcript renders only the hard-coded `review` card. After the first answer, Needs you can still show the second request while **Open chat** leads to a waiting chat with no control for it. Render cards from the chat's request records and test answering the remaining request from the chat. `design/ux-pass-2026-11/_src/kit.js:265–270,306–313,384–386`; `design/ux-pass-2026-11/_src/final.html:358–359`; `design/ux-pass-2026-11/_src/smoke.mjs:1395–1399`.
-- **Start's fallback slug can still collide on Windows.** A Git-backed local task titled `設定` with key `local:duo:L5` falls back to `duo-L5`. An existing folder `Duo-L5` under a different checkout ID passes the collision check because only the existing label is lowercased. Normalize the proposed slug before checking and creating it, and cover the fallback in the chooser test. `design/ux-pass-2026-11/_src/final.html:127,183–205`; `design/ux-pass-2026-11/_src/smoke.mjs:1373–1376`.
+- **D58 still permits unloading on admission in two cases.** The no-shell clause and its test say an idle chat-only surface unloads when the host admits the request. The unresolved-cleanup clause also says the surface sleeps because admission committed it. Both conflict with the settlement-only rule. Specify how settlement works with zero shell results, and say that unresolved cleanup affects the shell's status, not the decision to unload. Test admission with settlement withheld on a chat-only surface, and unresolved shell cleanup followed by settlement reporting agent work. `openspec/changes/document-kumiko-direction/design.md:674,678`; `openspec/roadmap.md:22,40`.
+- **The mockup routes permission cards by display title, not by the chat that owns them.** Needs you opens the recorded checkout and tab, but only `chatStatic('review')` renders permission cards, and it selects them by `r.chat`. The existing worktree fixture therefore opens `kumiko-git:t1` with no card to answer. A request on another checkout with the same title would instead appear in the main checkout's transcript. Render cards using the recorded checkout and tab, and extend the worktree check to follow **Open chat**, answer there and verify the main checkout's request stays pending. `design/ux-pass-2026-11/_src/kit.js:184–190,265–270,306,447–458`; `design/ux-pass-2026-11/_src/final.html:358`; `design/ux-pass-2026-11/_src/smoke.mjs:1311–1322`.
 
 ### Suggestions
 
-- Remove **Put to sleep now** from Final's project menu or mark it unavailable. Its handler only closes the menu, and the mockup design limits sleep to sample data. `design/ux-pass-2026-11/_src/final.html:283–288`; `openspec/changes/replan-ux-direction/design.md:169–176`.
+None.
 
 ## Verdict
 
-Make settlement the same boundary for unload, selection and timeout. Fix the two remaining mockup gaps. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
+Use settlement as the sole unload decision in every D58 path. Bind transcript cards to the same request owner that Needs you opens. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

@@ -1313,9 +1313,10 @@ check('A worktree request shows on the folded row, the bell and Needs you, and a
   const inbox = id => { vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); const has = controls().some(c => c.code === `K.perm('${id}','Denied')`); vm.runInContext("K.go({mode:'projects'})", ctx); return has; };
   const badge = () => html().includes('title="Needs you in hidden worktrees">1<'), bell = () => +(html().match(/title="Everything that needs you"[^>]*>(?:(?!<\/button>)[\s\S])*?<span class="badge">(\d+)<\/span>/)?.[1] || 0), main = () => CHECKOUTS.kumiko.st.need === 1 && !vm.runInContext('PERM.review', ctx);
   boot('#co=blackgrid'); vm.runInContext('K.go({collapse_kumiko:true})', ctx); const n0 = bell(); add('wt1');
-  const shown = badge() && bell() === n0 + 1 && inbox('wt1'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
-  const card = controls().find(c => c.code === "K.perm('wt1','Denied')"); if (!card) throw new Error('no inbox card for the worktree request');
-  vm.runInContext(card.code, ctx); vm.runInContext("K.go({mode:'projects'})", ctx); const answered = !badge() && bell() === n0 && main() && !inbox('wt1');
+  const shown = badge() && bell() === n0 + 1 && inbox('wt1'); vm.runInContext("REQS.push({id:'twin', co:'kumiko-git', tab:'t2', min:5, what:'OMP wants to edit a file', chat:'Review PR #51 fix', file:'TWIN.md'}); PERM.twin = 'Denied'; K.go({mode:'projects', co:'kumiko'})", ctx);
+  const notMain = html().includes('id="perm-review"') && !html().includes('id="perm-wt1"') && !html().includes('TWIN.md'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
+  click('Open chat for the worktree request', c => c.code === "K.openChat('kumiko-git','t1')"); const inChat = K.state.co === 'kumiko-git' && html().includes('id="perm-wt1"') && !html().includes('id="perm-review"');
+  click('Deny in the worktree chat', c => c.code === "K.perm('wt1','Denied')"); vm.runInContext("K.go({mode:'projects', co:'blackgrid', collapse_kumiko:true})", ctx); const answered = notMain && inChat && !badge() && bell() === n0 && main() && !inbox('wt1');
   add('wt2'); const again = badge() && inbox('wt2'); vm.runInContext("K.withdrawReq('wt2')", ctx); const withdrawn = !badge() && bell() === n0 && main() && !inbox('wt2') && SURF['kumiko-git'].tabs.some(t => t.id === 't1');
   add('wt3'); vm.runInContext("K.perm('wt2','Denied')", ctx); const later = badge() && bell() === n0 + 1 && inbox('wt3') && !vm.runInContext('PERM.wt3', ctx);
   vm.runInContext("K.closeTab('kumiko-git','t1')", ctx); const closed = !badge() && bell() === n0 && main() && vm.runInContext('PERM.wt3', ctx)?.startsWith('Cancelled');
