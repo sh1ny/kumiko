@@ -1477,8 +1477,10 @@ check('Resume into a sleeping checkout focuses the chat composer once the wake f
   boot('#co=blackgrid'); CHECKOUTS['kumiko-git'].asleep = '2 h'; vm.runInContext("K.openSess('kumiko-git','gitpanel')", ctx);
   vm.runInContext("K.tab('kumiko-git','t2')", ctx); tick(6); const moved = !CHECKOUTS['kumiko-git'].asleep && draft() !== 'chat:kumiko-git:gitpanel';
   boot('#co=blackgrid'); CHECKOUTS['kumiko-git'].asleep = '2 h'; vm.runInContext("K.openSess('kumiko-git','gitpanel')", ctx);
-  vm.runInContext("K.tab('kumiko-git','t2'); K.tab('kumiko-git','t1')", ctx); tick(6);
-  return waking && woke && moved && !CHECKOUTS['kumiko-git'].asleep && draft() !== 'chat:kumiko-git:gitpanel';
+  vm.runInContext("K.tab('kumiko-git','t2'); K.tab('kumiko-git','t1')", ctx); tick(6); const back = draft() !== 'chat:kumiko-git:gitpanel';
+  boot('#co=blackgrid'); CHECKOUTS['kumiko-git'].asleep = '2 h'; vm.runInContext("K.openSess('kumiko-git','gitpanel')", ctx);
+  click('New tab during the wake', c => c.code === "K.newTab('kumiko-git')"); vm.runInContext("K.tab('kumiko-git','t1')", ctx); tick(6);
+  return waking && woke && moved && back && !CHECKOUTS['kumiko-git'].asleep && draft() !== 'chat:kumiko-git:gitpanel';
 });
 check("Direction C's project card lists a just-started chat and each chat of a split tab by its own status", () => {
   boot('#co=kumiko', sibling('c-pane-switch.html'));
@@ -1488,7 +1490,8 @@ check("Direction C's project card lists a just-started chat and each chat of a s
   boot('#co=blackgrid', sibling('c-pane-switch.html'));
   vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); t1.split = 'row'; t1.fp = 1; t1.panes.push({k:'chat', id:'new', sess:'side', status:'Running'}); K.go({co:'kumiko'}); }", ctx);
   click('the waiting chat row', c => c.code === "K.openSess('kumiko','review')");
-  return shown && SURF.kumiko.tabs.find(t => t.id === 't1').fp === 0 && ctx.document.activeElement?.dataset?.draft === 'chat:kumiko:review';
+  const buttons = ["K.openSess('kumiko','review')", "K.openSess('kumiko','side')"].every(code => html().includes(`<button class="row" style="cursor:pointer;width:100%;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left" onclick="${code}">`));
+  return shown && buttons && SURF.kumiko.tabs.find(t => t.id === 't1').fp === 0 && ctx.document.activeElement?.dataset?.draft === 'chat:kumiko:review';
 });
 const needBadge = {a: h => +(h.match(/title="Everything that needs you"[\s\S]*?class="badge">(\d+)</) || [])[1], b: h => +(h.match(/Needs you<\/span><span class="r"><span class="badge">(\d+)</) || [])[1], c: h => +(h.match(/Needs you <span class="badge">(\d+)</) || [])[1]};
 for (const f of ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html']) check(`Direction ${f[0].toUpperCase()}'s Needs you count rises when a request is recorded and falls when one is answered`, () => {
