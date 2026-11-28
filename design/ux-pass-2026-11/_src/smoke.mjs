@@ -1255,10 +1255,12 @@ check('A repaint restores focus without scrolling, and GitHub Start rows pass on
 check('GitHub Start in directions A, B and C gives the chat the item title, and the row turns into Resume', () => ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].every(f => {
   if (f.startsWith('b-')) { boot('#co=kumiko', sibling(f)); click('pinned Tasks card', c => c.code === 'openTasksTab()'); vm.runInContext("K.tasks({tab:'issues'})", ctx); } else boot(f.startsWith('c-') ? '#mode=planning&plan=kumiko&psec=tasks' : '#co=kumiko-stream&view=tasks&tab=issues', sibling(f)); vm.runInContext("K.tasks({tab:'issues'})", ctx); const s = controls().find(c => /^K\.startTask\('kumiko','','kumiko:issue:\d+'\)$/.test(c.code)); if (!s) throw new Error('no Start in ' + f);
   const n = +s.code.match(/issue:(\d+)/)[1], title = vm.runInContext(`ISSUES.find(i => i.p === 'kumiko' && i.n === ${n}).t`, ctx);
-  vm.runInContext(s.code, ctx); const co = K.state.co, tab = SURF[co].tabs.find(t => t.id === SURF[co].active);
+  ctx.document.revealed = null; vm.runInContext(s.code, ctx); const co = K.state.co, tab = SURF[co].tabs.find(t => t.id === SURF[co].active);
+  const shown = ctx.document.revealed?.getAttribute?.('onclick') === `K.tab('${co}','${tab?.id}')` && ctx.document.activeElement?.getAttribute?.('onclick') === `K.tab('${co}','${tab?.id}')`;
   if (f.startsWith('b-')) { click('pinned Tasks card', c => c.code === 'openTasksTab()'); vm.runInContext("K.tasks({tab:'issues'})", ctx); } else vm.runInContext(f.startsWith('c-') ? "K.go({mode:'planning', plan:'kumiko', psec:'tasks'}); K.tasks({tab:'issues'})" : "K.go({view:'tasks'}); K.tasks({tab:'issues'})", ctx);
-  const resume = controls().find(c => c.code === `K.openChat('${co}','${tab?.id}')`);
-  return tab?.title === title && /^Resume/.test(resume?.text || '');
+  const resume = controls().find(c => c.code === `K.openChat('${co}','${tab?.id}')`), foot = !html().includes('Start opens a new worktree');
+  if (resume) { ctx.document.revealed = null; vm.runInContext(resume.code, ctx); }
+  return shown && foot && tab?.title === title && /^Resume/.test(resume?.text || '') && SURF[co].active === tab.id && ctx.document.revealed?.getAttribute?.('onclick') === `K.tab('${co}','${tab.id}')`;
 }));
 check('Start reveals its new tab, and Resume reveals the chat it returns to', () => {
   boot('#co=kumiko-stream&view=tasks&tab=issues'); ctx.document.revealed = null;
@@ -1281,7 +1283,16 @@ check('Agent profiles keep their offset across a panel-tab switch in Projects, a
 check('Needs you lists requests newest first', () => {
   boot('#mode=agents'); const asks = html().split('<div class="item">').slice(1).filter(s => /\d+m ago<\/div>/.test(s)).map(s => (s.match(/font-weight:500">([^<]*)/) || [])[1] || '');
   const want = ['OMP wants to edit a file in kumiko', 'Label the 3 new mythspine issues', 'I finished the review of #53', 'blackgrid #212 looks like a duplicate'];
-  return asks.length === want.length && want.every((w, i) => asks[i].startsWith(w));
+  const inOrder = a => a.length === want.length && want.every((w, i) => a[i].startsWith(w)), final = inOrder(asks);
+  boot('#mode=agents', sibling('b-left-rail.html')); vm.runInContext('K.go({agent:null})', ctx); const b = html().split('<div class="item">').slice(1).filter(s => /\d+m ago<\/div>/.test(s)).map(s => (s.match(/font-weight:500">([^<]*)/) || [])[1] || '');
+  const card = vm.runInContext("needBlock(AGENTS.find(a => a.id === 'tobi'))", ctx);
+  return final && inOrder(b) && card.includes('12m ago') && card.includes('31m ago');
+});
+check('The Projects Tasks table keeps its offset across a visit to another Planning section', () => {
+  const tbl = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes('tbl-wrap'));
+  boot('#co=kumiko&view=tasks&tab=issues'); if (!tbl()) throw new Error('no Tasks table'); tbl().scrollTop = 120;
+  vm.runInContext("K.go({mode:'planning', plan:'kumiko', psec:'cycle'}); K.go({mode:'projects', view:'tasks'})", ctx);
+  return K.state.psec === 'cycle' && tbl()?.scrollTop === 120;
 });
 
 process.exit(failed ? 1 : 0);

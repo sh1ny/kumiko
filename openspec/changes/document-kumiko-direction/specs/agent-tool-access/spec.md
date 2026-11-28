@@ -137,14 +137,14 @@ Kumiko SHALL expose the connected runtime's supported model and effort options a
 - **THEN** Kumiko indicates that limitation rather than presenting fabricated choices or silently substituting another runtime's commands.
 
 ### Requirement: Kumiko tool authority is authenticated and scoped
-Kumiko SHALL provide a local host-owned MCP service with project and repository enablement and authenticated session authority. Selected project, repository, workspace, or task identifiers MUST NOT themselves authorize access. A repository SHALL be able to participate in multiple Kumiko projects without merging their access scopes.
+Kumiko SHALL provide a local host-owned MCP service with project, plan and repository enablement and authenticated session authority. Selected project, plan, repository, checkout or task identifiers MUST NOT themselves authorize access. Several plans SHALL be able to list the same repository without merging their access scopes, and execution grants for a checkout SHALL stay with the one local project that owns it.
 
 #### Scenario: Authorized session selects project context
 - **WHEN** an authenticated agent session selects an enabled project and repository within its owner's access
 - **THEN** Kumiko tools operate within that authorized context.
 
 #### Scenario: Session supplies an unauthorized project identifier
-- **WHEN** a session selects an identifier for a project it cannot access, including another project using the same repository
+- **WHEN** a session selects an identifier for a plan or project it cannot access, including another plan that lists the same repository
 - **THEN** the service denies unauthorized access rather than treating the identifier or shared repository as authority.
 
 ### Requirement: Tool text writes share human conflict protections
