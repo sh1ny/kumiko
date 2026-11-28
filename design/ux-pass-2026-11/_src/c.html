@@ -90,7 +90,7 @@ function leftPane(S){
     h += `<div class="asleep-group"><div class="sect" style="padding:6px 2px 4px">${ic('moon','s')} Asleep<span class="grow"></span><span style="text-transform:none;letter-spacing:0;font-weight:400">wakes on click</span></div>${asleep.map(p => `<div class="prow" style="margin:0;opacity:.7" onclick="K.select('${p.checkouts[0]}')">${ic('folder','s muted')}<span class="nm">${p.name}</span><span class="r"><span class="mini">${CHECKOUTS[p.checkouts[0]].asleep} · ${SURF[p.checkouts[0]].tabs.length} tabs</span></span></div>`).join('') || '<div class="mini" style="padding:4px 8px">None</div>'}</div>`;
   }
   if (S.mode === 'agents'){
-    h += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>` + AGENTS.map(a => `<div class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}'})"><span class="mark sm">${a.ch}</span><span class="nm">${a.name}</span><span class="r">${a.needs.length?`<span class="badge">${a.needs.length}</span>`:a.state==='run'?'<span class="dot run"></span>':''}</span></div>${a.chats.map(c=>`<div class="prow l2" onclick="K.go({agent:'${a.id}'})">${ic('chat','s muted')}<span class="nm">${esc(c.t)}</span><span class="r mini">${c.when}</span></div>`).join('')}`).join('');
+    h += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>` + AGENTS.map(a => `<div class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}'})"><span class="mark sm">${a.ch}</span><span class="nm">${a.name}</span><span class="r">${a.needs.length?`<span class="badge">${a.needs.length}</span>`:a.state==='run'?'<span class="dot run"></span>':''}</span></div>${a.chats.map((c,i)=>`<div class="prow l2 ${S.mode==='agents'&&S.agent===a.id&&(S.achat||0)===i?'on':''}" onclick="K.go({mode:'agents', agent:'${a.id}', achat:${i}})">${ic('chat','s muted')}<span class="nm">${esc(c.t)}</span><span class="r mini">${c.when}</span></div>`).join('')}`).join('');
   }
   if (S.mode === 'planning'){
     h += `<div class="sect">Plans</div>` + ['kumiko','blackgrid','correlia','kaname','mythspine'].map(id => {
@@ -128,7 +128,7 @@ function centre(S){
     return `<div class="center"><div class="agents-c"><div class="plan-h"><div><h1>Personal agents</h1><div class="sub">Pick an agent to open its chat on the right.</div></div><span class="grow"></span>${tabs}<button class="btn sm">${ic('plus','s')} New agent</button></div>${body}</div></div>`;
   }
   if (S.view === 'wake') return `<div class="center">${wakeView(S.co)}</div>`;
-  return `<div class="center">${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden && CHECKOUTS[S.co].project ? `<button class="btn sm" style="position:absolute;right:8px;top:8px;z-index:3" onclick="K.go({rpHidden:false})">${ic('panel','s')} Panel</button>` : ''}</div>`;
+  return `<div class="center" style="position:relative">${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden && CHECKOUTS[S.co].project ? `<button class="btn sm" style="position:absolute;right:8px;top:44px;z-index:3" onclick="K.go({rpHidden:false});focusCode('K.go({rpHidden:true})')">${ic('panel','s')} Panel</button>` : ''}</div>`;
 }
 function rightCol(S){
   if (S.mode === 'agents'){

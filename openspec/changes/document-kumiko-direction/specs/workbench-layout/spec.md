@@ -403,7 +403,11 @@ Enabling a feature MUST NOT grant access to its project, records, sessions, or o
 - **THEN** only users already entitled to access those records can use them, and the switch grants no membership, record access, or operational authority.
 
 ### Requirement: Tabs contain panes and rearranging preserves sessions
-Kumiko SHALL show central tabs between the sidebars. Each tab SHALL hold horizontal and vertical splits of panes, each hosting one view of any supported type; a one-pane tab gives its view the whole central area. Panes SHALL move into their own tabs and tabs into splits; a tab MUST hold panes of only one checkout (D56). Moving a view or changing the split arrangement MUST preserve its associated session, workspace, and host and never replace or retarget it. Source: 2026-10-30, D56.
+Kumiko SHALL show central tabs between the sidebars. Each tab SHALL hold horizontal and vertical splits of panes, each hosting one view of any supported type; a one-pane tab gives its view the whole central area. Panes SHALL move into their own tabs and tabs into splits; a checkout's tab MUST hold panes of only that checkout (D56). Moving a view or changing the split arrangement MUST preserve its associated session, workspace, and host and never replace or retarget it. Source: 2026-10-30, D56.
+
+#### Scenario: A tab outside any checkout
+- **WHEN** a user opens a terminal in Scratch or a chat with a personal agent
+- **THEN** its tab belongs to no checkout and needs none, and the one-checkout rule does not apply to it.
 
 #### Scenario: Move a pane into its own tab
 - **WHEN** a user moves an existing chat or terminal pane out of a split into its own tab

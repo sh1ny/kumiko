@@ -855,7 +855,7 @@ function rightPanel(co, tab, opts={}){
     const ss = sessionsOf(co);
     body = (ss.length ? '' : `<div class="empty" style="padding:24px">No chats in ${esc(coTitle(co))} yet.</div>`) + ss.map(s => `<div class="srow">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]} · ${s[3]}</div></div><span class="chip ${s[2]==='live'?'acc':s[2]==='waiting'?'acc':''}">${s[2]}</span></div>`).join('') + `<div class="muted" style="font-size:11.5px;padding:8px 6px">Live and idle chats are running sessions. Saved chats come from each runtime's own history; Kumiko keeps no copy of transcripts.</div>`;
   }
-  return `<div class="rp">${opts.head||''}<div class="rp-tabs">${tabs.map(t => `<button class="${t[0]===tab?'on':''}" onclick="K.go({rp:'${t[0]}'})">${ic(t[1],'s')}${t[2]}</button>`).join('')}<span class="grow"></span><button class="ibtn" title="Hide panel" onclick="K.go({rpHidden:true})">${ic('panel','s')}</button></div><div class="rp-body">${body}</div></div>`;
+  return `<div class="rp">${opts.head||''}<div class="rp-tabs">${tabs.map(t => `<button class="${t[0]===tab?'on':''}" onclick="K.go({rp:'${t[0]}'})">${ic(t[1],'s')}${t[2]}</button>`).join('')}<span class="grow"></span><button class="ibtn" title="Hide panel" onclick="K.go({rpHidden:true});focusCode('K.go({rpHidden:false})')">${ic('panel','s')}</button></div><div class="rp-body">${body}</div></div>`;
 }
 function checksChip(c){ return c==='ok' ? `<span class="chip ok">${ic('check','s')} checks passed</span>` : c==='err' ? `<span class="chip err">1 failing</span>` : c==='run' ? `<span class="chip acc">checks running</span>` : `<span class="chip">no checks</span>`; }
 
@@ -968,7 +968,7 @@ const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
   const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
-  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus({preventScroll:true}); }, focusCode = (code, reveal) => { const n = [...document.querySelectorAll('[onclick]')].find(n => n.getAttribute('onclick') === code); n?.focus({preventScroll:true}); if (reveal) n?.scrollIntoView?.({block:'nearest', inline:'nearest'}); };
+  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus({preventScroll:true}); }, focusCode = (code, reveal) => { const all = [...document.querySelectorAll('[onclick]')], n = all.find(n => n.getAttribute('onclick') === code) || all.find(n => n.getAttribute('onclick')?.startsWith(code + ';')); n?.focus({preventScroll:true}); if (reveal) n?.scrollIntoView?.({block:'nearest', inline:'nearest'}); };
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
@@ -1083,7 +1083,7 @@ function leftPane(S){
     h += `<div class="asleep-group"><div class="sect" style="padding:6px 2px 4px">${ic('moon','s')} Asleep<span class="grow"></span><span style="text-transform:none;letter-spacing:0;font-weight:400">wakes on click</span></div>${asleep.map(p => `<div class="prow" style="margin:0;opacity:.7" onclick="K.select('${p.checkouts[0]}')">${ic('folder','s muted')}<span class="nm">${p.name}</span><span class="r"><span class="mini">${CHECKOUTS[p.checkouts[0]].asleep} · ${SURF[p.checkouts[0]].tabs.length} tabs</span></span></div>`).join('') || '<div class="mini" style="padding:4px 8px">None</div>'}</div>`;
   }
   if (S.mode === 'agents'){
-    h += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>` + AGENTS.map(a => `<div class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}'})"><span class="mark sm">${a.ch}</span><span class="nm">${a.name}</span><span class="r">${a.needs.length?`<span class="badge">${a.needs.length}</span>`:a.state==='run'?'<span class="dot run"></span>':''}</span></div>${a.chats.map(c=>`<div class="prow l2" onclick="K.go({agent:'${a.id}'})">${ic('chat','s muted')}<span class="nm">${esc(c.t)}</span><span class="r mini">${c.when}</span></div>`).join('')}`).join('');
+    h += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>` + AGENTS.map(a => `<div class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}'})"><span class="mark sm">${a.ch}</span><span class="nm">${a.name}</span><span class="r">${a.needs.length?`<span class="badge">${a.needs.length}</span>`:a.state==='run'?'<span class="dot run"></span>':''}</span></div>${a.chats.map((c,i)=>`<div class="prow l2 ${S.mode==='agents'&&S.agent===a.id&&(S.achat||0)===i?'on':''}" onclick="K.go({mode:'agents', agent:'${a.id}', achat:${i}})">${ic('chat','s muted')}<span class="nm">${esc(c.t)}</span><span class="r mini">${c.when}</span></div>`).join('')}`).join('');
   }
   if (S.mode === 'planning'){
     h += `<div class="sect">Plans</div>` + ['kumiko','blackgrid','correlia','kaname','mythspine'].map(id => {
@@ -1121,7 +1121,7 @@ function centre(S){
     return `<div class="center"><div class="agents-c"><div class="plan-h"><div><h1>Personal agents</h1><div class="sub">Pick an agent to open its chat on the right.</div></div><span class="grow"></span>${tabs}<button class="btn sm">${ic('plus','s')} New agent</button></div>${body}</div></div>`;
   }
   if (S.view === 'wake') return `<div class="center">${wakeView(S.co)}</div>`;
-  return `<div class="center">${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden && CHECKOUTS[S.co].project ? `<button class="btn sm" style="position:absolute;right:8px;top:8px;z-index:3" onclick="K.go({rpHidden:false})">${ic('panel','s')} Panel</button>` : ''}</div>`;
+  return `<div class="center" style="position:relative">${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden && CHECKOUTS[S.co].project ? `<button class="btn sm" style="position:absolute;right:8px;top:44px;z-index:3" onclick="K.go({rpHidden:false});focusCode('K.go({rpHidden:true})')">${ic('panel','s')} Panel</button>` : ''}</div>`;
 }
 function rightCol(S){
   if (S.mode === 'agents'){

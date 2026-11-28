@@ -531,7 +531,7 @@ function rightPanel(co, tab, opts={}){
     const ss = sessionsOf(co);
     body = (ss.length ? '' : `<div class="empty" style="padding:24px">No chats in ${esc(coTitle(co))} yet.</div>`) + ss.map(s => `<div class="srow">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]} · ${s[3]}</div></div><span class="chip ${s[2]==='live'?'acc':s[2]==='waiting'?'acc':''}">${s[2]}</span></div>`).join('') + `<div class="muted" style="font-size:11.5px;padding:8px 6px">Live and idle chats are running sessions. Saved chats come from each runtime's own history; Kumiko keeps no copy of transcripts.</div>`;
   }
-  return `<div class="rp">${opts.head||''}<div class="rp-tabs">${tabs.map(t => `<button class="${t[0]===tab?'on':''}" onclick="K.go({rp:'${t[0]}'})">${ic(t[1],'s')}${t[2]}</button>`).join('')}<span class="grow"></span><button class="ibtn" title="Hide panel" onclick="K.go({rpHidden:true})">${ic('panel','s')}</button></div><div class="rp-body">${body}</div></div>`;
+  return `<div class="rp">${opts.head||''}<div class="rp-tabs">${tabs.map(t => `<button class="${t[0]===tab?'on':''}" onclick="K.go({rp:'${t[0]}'})">${ic(t[1],'s')}${t[2]}</button>`).join('')}<span class="grow"></span><button class="ibtn" title="Hide panel" onclick="K.go({rpHidden:true});focusCode('K.go({rpHidden:false})')">${ic('panel','s')}</button></div><div class="rp-body">${body}</div></div>`;
 }
 function checksChip(c){ return c==='ok' ? `<span class="chip ok">${ic('check','s')} checks passed</span>` : c==='err' ? `<span class="chip err">1 failing</span>` : c==='run' ? `<span class="chip acc">checks running</span>` : `<span class="chip">no checks</span>`; }
 
@@ -644,7 +644,7 @@ const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
   const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
-  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus({preventScroll:true}); }, focusCode = (code, reveal) => { const n = [...document.querySelectorAll('[onclick]')].find(n => n.getAttribute('onclick') === code); n?.focus({preventScroll:true}); if (reveal) n?.scrollIntoView?.({block:'nearest', inline:'nearest'}); };
+  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus({preventScroll:true}); }, focusCode = (code, reveal) => { const all = [...document.querySelectorAll('[onclick]')], n = all.find(n => n.getAttribute('onclick') === code) || all.find(n => n.getAttribute('onclick')?.startsWith(code + ';')); n?.focus({preventScroll:true}); if (reveal) n?.scrollIntoView?.({block:'nearest', inline:'nearest'}); };
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},

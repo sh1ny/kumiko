@@ -1508,8 +1508,15 @@ check('Text fields show a focus ring on their container, since the fields drop t
 check("Direction C's Hide panel hides the right panel and its Panel button brings it back", () => {
   boot('#co=kumiko', sibling('c-pane-switch.html')); const shown = html().includes('class="pcard"');
   click('Hide panel', c => c.code.includes('rpHidden:true')); const hidden = !html().includes('class="pcard"') && html().includes('norp');
-  click('Panel', c => c.code === 'K.go({rpHidden:false})');
-  return shown && hidden && html().includes('class="pcard"');
+  const toPanel = ctx.document.activeElement?.getAttribute?.('onclick')?.startsWith('K.go({rpHidden:false})');
+  click('Panel', c => c.code.startsWith('K.go({rpHidden:false})')); const back = ctx.document.activeElement?.getAttribute?.('onclick')?.startsWith('K.go({rpHidden:true})');
+  return shown && hidden && toPanel && back && html().includes('class="pcard"') && html().includes('<div class="center" style="position:relative">');
+});
+check("Direction C's conversation rows open the conversation they name", () => {
+  boot('#mode=agents&agent=tobi', sibling('c-pane-switch.html'));
+  click("Mori's Weekly plan row", c => c.code === "K.go({mode:'agents', agent:'mori', achat:1})"); const weekly = html().includes('<span class="muted">Weekly plan</span>') && html().includes('data-draft="agent:mori:1"');
+  click("Mori's Home row", c => c.code === "K.go({mode:'agents', agent:'mori', achat:0})");
+  return weekly && html().includes('<span class="muted">Home</span>') && html().includes('data-draft="agent:mori:0"');
 });
 check("Direction C opens the personal-agent chat the link names", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
