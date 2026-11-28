@@ -40,7 +40,7 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ### D2: Split the surfaces work into three changes
 
-- **Choice:** `project-surfaces` (rename to projects, worktrees under projects, one surface per checkout, selection restores it, row status, header line, Scratch), `surface-sleep` (sleep, pin, wake), and `mode-switch-and-needs-you` (title bar switch, quick links, Agents mode's Needs you list).
+- **Choice:** `project-surfaces` (rename to projects, worktrees under projects, one surface per checkout, selection restores it, row session status, header line with branch and session status, Scratch; the rows' and header's Git indicators come with Git in `project-git-and-session-history`, owner decision 2026-11-28), `surface-sleep` (sleep, pin, wake), and `mode-switch-and-needs-you` (title bar switch, quick links, Agents mode's Needs you list).
 - **Rejected:** One change for the whole frame, because the Codex change grew to about 40k lines and needed more than 15 pre-ship rounds, and the owner asked for changes of about one PR.
 - **Reversal cost:** low
 - **Important:** no
