@@ -454,7 +454,7 @@ const ISSUES = [
   {n:90, p:'correlia', t:'Retention window for dead letters', lab:['pipeline'], who:'-', state:'Todo', up:'5 h', act:'Start'},
   {n:131,p:'mythspine', t:'Board view loses its scroll position on reopen', lab:['board'], who:'-', state:'Todo', up:'2 d', act:'Start'},
   {n:14, p:'kaname', t:'Invite flow for linked alts', lab:['accounts'], who:'-', state:'Backlog', up:'4 d', act:'Start'},
-  {n:49, p:'kumiko', t:'Composer keys: Enter sends', lab:['M2'], who:'Codex', state:'Done', up:'5 d', act:'Start', closed:true},
+  {n:49, p:'kumiko', t:'Composer keys: Enter sends', lab:['M2'], who:'Codex', state:'Done', up:'5 d', act:'Start', closed:true}, {n:141, p:'blackgrid', t:'Selector keeps focus after a drop', lab:['M1'], who:'Claude Code', state:'Done', up:'9 d', act:'Start', closed:true}, {n:84, p:'correlia', t:'Queue length metric', lab:['M1'], who:'Codex', state:'Done', up:'6 d', act:'Start', closed:true},
 ];
 
 /* plans: one per project, plus a cross-repo plan used only by direction B */
@@ -585,11 +585,11 @@ test('a tool call flushes pending text first', () {
 
 ### Next
 
-1. Swap \`SelectableText\` for block-wise Markdown, so a settled block is parsed once and only the last block re-parses while text streams in.
+1. Swap \`SelectableText\` for block-wise Markdown, so a settled block, one no later text can change, is parsed once, and a block later text changes re-parses while text streams in.
 2. Replace the 80 px "near the bottom" check with a pinned flag that tells my scrolls from yours.
 3. Run \`mise run test:desktop\` again and then the OMP walk.
 
-The block cache keys each block by its start offset and its text hash. While a turn is streaming, only the tail block can change, so its key is the only one that misses. When the agent sends a tool call, the tail block settles and joins the cache. I checked this against the two transcripts in the walk recording: the first has 2,000 entries and 41 blocks change during the busiest turn; the second shows the same pattern with fewer entries.`;
+The block cache keys each block by its start offset and its text hash. A block stays unsettled while later text can still change how it renders, such as a later link reference definition, so only unsettled keys miss. When the agent sends a tool call and no later text can change a block, it settles and joins the cache. I checked this against the two transcripts in the walk recording: the first has 2,000 entries and 41 blocks change during the busiest turn; the second shows the same pattern with fewer entries.`;
 
 function chatStatic(id){
   switch(id){
@@ -659,7 +659,7 @@ function chatStream(){
     ${toolCard('Run','mise exec -- flutter test test/chat','done','86 passed')}
     <div class="msg-a"><div class="who">${ic('chat','s')} Claude Code · opus <span class="chip acc" id="stream-state">streaming</span></div><div class="md" id="stream-settled"></div><div class="md" id="stream-tail"></div></div>`;
 }
-function streamSplit(t){ // settled blocks end at the last blank line outside a code fence
+function streamSplit(t){ // sample only: settled blocks end at the last blank line outside a code fence (the product settles a block only when no later text can change it, D60)
   let idx = -1, fence = false;
   for (let i = 0; i < t.length; i++){
     if (t.startsWith('```', i) && (i === 0 || t[i-1] === '\n')) fence = !fence;
@@ -930,7 +930,7 @@ function agentChat(a, idx = 0){
 const CLOSED = [{n:50,p:'kumiko',t:'OMP history restore and child activity',lab:['M2'],who:'Claude Code'},{n:49,p:'kumiko',t:'Composer keys: Enter sends',lab:['M2'],who:'Codex'},
   {n:141,p:'blackgrid',t:'Selector keeps focus after a drop',lab:['M1'],who:'Claude Code'},{n:84,p:'correlia',t:'Queue length metric',lab:['M1'],who:'Codex'}];
 // Outcome and exit criteria exist only for milestones the sample describes.
-const MS_DETAIL = {'kumiko:M2':{outcome:'the author uses Kumiko on Windows as the main place for agent work, source control, light editing and review.', passed:1, exit:['Codex and OMP stream replies, show tool activity, handle permissions and Stop','The Git panel follows the selected project','Files open in the lightweight editor; Save is explicit','Quick-open and review target the right checkout','Hidden surfaces sleep and wake without stopping work']}};
+const MS_DETAIL = {'kumiko:M2':{outcome:'the author uses Kumiko on Windows as the main place for agent work, source control, light editing and review.', passed:1, exit:['Codex and OMP stream replies, show tool activity, handle permissions and Stop','The Git panel follows the selected checkout','Files open in the lightweight editor; Save is explicit','Quick-open and review target the right checkout','Hidden surfaces sleep and wake without stopping work']}};
 function planView(pid, sec, opts={}){
   const P = PLANS[pid]; if (!P) return '<div class="empty">No plan</div>';
   const head = `<div class="plan-h"><div><div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.06em">${P.cross ? 'Plan across repositories' : 'Plan'}</div><h1>${esc(P.name)}</h1><div class="sub row">${P.repos.map(r => `<span class="chip">${ic('folder','s')}${r}</span>`).join('')}<span>${esc(P.cycle)}</span></div></div><span class="grow"></span>${opts.tabs||''}<button class="btn sm">${ic('plus','s')} New issue</button><button class="btn sm">${ic('plus','s')} New change</button></div>`;
@@ -1014,7 +1014,7 @@ const K = {
     if (c.asleep){ this.state.wakeStep = 0; this.go({co, view:'wake', mode:'projects'}); this.wakeRun(co); return; }
     this.go({co, view:'surface', mode:'projects'});
   },
-  wakeRun(co){ const t = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
+  modeTo(m){ const asleep = m === 'projects' && CHECKOUTS[this.state.co]?.asleep, was = this.state.view; this.go({mode:m, view: asleep ? 'wake' : 'surface'}); if (asleep && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(this.state.co); },  wakeRun(co){ const t = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); },
   keepAwake(co){ CHECKOUTS[co].pinned = true; this.note('<b>Kept awake.</b> Mythspine will not sleep again until you unpin it.'); },
   openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`); },

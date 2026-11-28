@@ -234,7 +234,7 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
 
 <section id="chat"><div class="wrap">
   <h2>Chat streaming</h2>
-  <p>The stream-batching chat in each mockup is mid-stream. Text arrives on a timer and renders as Markdown block by block: settled blocks render once and only the last block changes. Tool calls are cards that expand to show output. An earlier edit shows as an approved permission, and the kumiko main chat holds a live permission request you can answer. Scroll up while it streams and a "Jump to latest" button appears with a count of new lines. Scroll back to the bottom, or press it, and the chat follows the stream again. "Replay stream" in the composer starts it over.</p>
+  <p>The stream-batching chat in each mockup is mid-stream. Text arrives on a timer and renders as Markdown block by block. The sample treats everything before the last blank line as settled; the product settles a block only when no later text can change how it renders (D60). Tool calls are cards that expand to show output. An earlier edit shows as an approved permission, and the kumiko main chat holds a live permission request you can answer. Scroll up while it streams and a "Jump to latest" button appears with a count of new lines. Scroll back to the bottom, or press it, and the chat follows the stream again. "Replay stream" in the composer starts it over.</p>
   <p>This shows what the owner decided on 27 November: one notifier per session, batching, and Markdown rendered a block at a time. While text streams, only that chat updates in the mockup.</p>
 </div></section>
 

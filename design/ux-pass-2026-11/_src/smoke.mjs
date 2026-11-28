@@ -911,5 +911,26 @@ check('The direction pages show which projects are asleep from checkout state', 
   const bars = ['a-titlebar-switch.html', 'b-left-rail.html'].map(f => { boot('#co=kumiko', sibling(f)); const before = html(); vm.runInContext("K.finishWake('mythspine')", ctx); return [before, html()]; });
   return bars[0][0].includes('mythspine asleep') && bars[0][1].includes('None asleep') && bars[1][0].includes('1 project asleep') && bars[1][1].includes('No projects asleep');
 });
+check("An issue in a plan's Done column is listed in Closed Tasks", () => {
+  boot('#mode=planning&plan=blackgrid&psec=tasks'); click('Closed filter', c => c.text.trim() === 'Closed');
+  const h = html();
+  const done = vm.runInContext("CLOSED.filter(x => !PRS.some(p => p.p === x.p && p.n === x.n)).map(x => x.p + ':' + x.n)", ctx);
+  const listed = vm.runInContext("ISSUES.filter(i => i.closed).map(i => i.p + ':' + i.n)", ctx);
+  return done.length > 0 && done.every(k => listed.includes(k)) && h.includes('Selector keeps focus after a drop');
+});
+check('Choosing Projects during a wake keeps the wake view in directions A and C', () => ['a-titlebar-switch.html', 'c-pane-switch.html'].every(f => {
+  boot('#co=mythspine', sibling(f)); const waking = K.state.view === 'wake';
+  click('Projects segment', c => c.text.includes('Projects') && /mode:'projects'|modeTo\('projects'\)/.test(c.code));
+  const kept = K.state.view === 'wake' && CHECKOUTS.mythspine.asleep && !controls().some(c => c.code.startsWith('K.restartTerm('));
+  return waking && kept;
+}));
+check("An agent mark keeps keyboard focus when it opens and closes the drawer", () => {
+  boot('#co=kumiko');
+  const mark = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick') === "event.stopPropagation();K.go({peek:'mori'})"); if (!mark) throw new Error("no Mori mark");
+  mark.focus(); vm.runInContext(mark.getAttribute('onclick'), ctx);
+  const open = ctx.document.activeElement, opened = K.state.peek === 'mori' && open?.getAttribute?.('onclick') === 'event.stopPropagation();K.go({peek:null})';
+  vm.runInContext('K.go({peek:null})', ctx); const shut = ctx.document.activeElement;
+  return opened && K.state.peek === null && shut?.getAttribute?.('onclick') === "event.stopPropagation();K.go({peek:'mori'})";
+});
 
 process.exit(failed ? 1 : 0);

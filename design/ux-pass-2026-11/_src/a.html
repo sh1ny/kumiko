@@ -134,7 +134,7 @@ function rightCol(S){
 K.render = S => {
   const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
   const r = rightCol(S);
-  const modeBtn = (m, label, icon, extra='') => `<button class="${S.mode===m?'on':''}" onclick="K.go({mode:'${m}', view:'surface'})">${ic(icon,'s')}${label}${extra}</button>`;
+  const modeBtn = (m, label, icon, extra='') => `<button class="${S.mode===m?'on':''}" onclick="K.modeTo('${m}')">${ic(icon,'s')}${label}${extra}</button>`;
   const crumb = S.mode==='projects' ? `<span>${ic('folder','s')}</span><b>${esc(coTitle(S.co))}</b>${CHECKOUTS[S.co].branch?`<span class="mono">${esc(CHECKOUTS[S.co].branch)}</span>`:''}` : S.mode==='planning' ? `<b>${PLANS[S.plan].name}</b><span>plan</span>` : `<b>${S.agent?agent(S.agent).name:'All agents'}</b>`;
   return `<div class="titlebar"><div class="l"><span class="brand"><span class="mark sm">組</span>Kumiko</span><span class="crumb">${crumb}</span></div>
     <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', AGENTS.some(a=>a.needs.length)?' <span class="badge">'+AGENTS.reduce((n,a)=>n+a.needs.length,0)+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>

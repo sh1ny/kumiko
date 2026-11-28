@@ -73,7 +73,7 @@ function needsItems(){
   return it;
 }
 function leftPane(S){
-  const mb = (m,l,i) => `<button class="${S.mode===m?'on':''}" onclick="K.go({mode:'${m}', view:'surface'})">${ic(i,'s')}${l}</button>`;
+  const mb = (m,l,i) => `<button class="${S.mode===m?'on':''}" onclick="K.modeTo('${m}')">${ic(i,'s')}${l}</button>`;
   const items = needsItems();
   const pid = CHECKOUTS[S.co].project || 'kumiko';
   let h = `<div class="modesw"><div class="seg">${mb('projects','Projects','projects')}${mb('agents','Agents','agents')}${mb('planning','Planning','plan')}</div></div><div class="left-scroll">`;
