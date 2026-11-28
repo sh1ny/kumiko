@@ -664,6 +664,12 @@ check("An answer in Direction C's chat and in Direction B's drawer keeps focus i
   const b = html().includes('data-fk="nb-chat-mori"') && answerIn('mori', 'nb-peek-mori');
   return c && b;
 });
+check("Direction B's drawer makes the chat and panel it covers inert, so a draft typed in the drawer is the only one", () => {
+  boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'mori'}); K.go({peek:'mori'})", ctx);
+  const covered = (html().match(/<div inert[ >]/g) || []).length === 2 && html().search(/<div inert[ >]/) < html().indexOf('<div class="drawer"');
+  vm.runInContext("K.go({peek:null})", ctx);
+  return covered && !/<div inert[ >]/.test(html());
+});
 check('Directions B and C answer a request by its id', () => ['b-left-rail.html', 'c-pane-switch.html'].every(name => {
   boot(name.startsWith('b') ? '#mode=agents&agent=null' : '#co=kumiko', sibling(name));
   const answer = controls().find(c => /K\.answer\('(\w+)','\1-/.test(c.code)); if (!answer) throw new Error(`no rendered answer in ${name}`);

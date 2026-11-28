@@ -1121,6 +1121,8 @@ function projectHead(co){
     <span class="sep"></span>${runN?`<span class="row"><span class="dot run"></span>${runN} agent${runN>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}
     <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes">${ic('moon','s')} ${c.pinned?'Kept awake':'Sleeps after 30 min hidden'}</span><button class="ibtn" title="${c.pinned?'Let the project sleep':'Keep the project awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }
+// The open drawer covers the centre and right side: they become inert, so the keyboard cannot reach a composer behind it.
+const cover = (S, h) => S.peek && h ? h.replace(/^<div(?=[ >])/, '<div inert') : h;
 function peek(S){
   if (!S.peek) return '';
   const a = agent(S.peek);
@@ -1154,7 +1156,7 @@ function rightSide(S){
   return `<div class="rside">${S.rpHidden ? '' : `<div class="rp" style="display:flex;flex-direction:column"><div class="rp-title">${titles[S.rp]}<span class="grow"></span><span class="mini">${esc(coTitle(S.co))}</span></div>${rightPanel(S.co, S.rp)}</div>`}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
 }
 K.noTasksView = true; K.drawerInAgents = true; K.render = S => `<div class="titlebar"><span class="brand"><span class="mark sm">組</span>Kumiko</span><div class="tsearch">${ic('search','s')}<span>Search projects, chats, tasks, agents…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div>
-  <div class="main">${rail(S)}${leftPane(S)}${centre(S)}${rightSide(S)}${peek(S)}</div>
+  <div class="main">${rail(S)}${leftPane(S)}${cover(S, centre(S))}${cover(S, rightSide(S))}${peek(S)}</div>
   <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('bolt','s')} ${(n => `${n} agent${n === 1 ? '' : 's'} working`)(PROJECTS.flatMap(p => p.checkouts).reduce((s, co) => s + working(co), 0))}</span><span>${ic('moon','s')} ${(n => `${n || 'No'} project${n === 1 ? '' : 's'} asleep`)(Object.keys(CHECKOUTS).filter(co => CHECKOUTS[co].asleep).length)}</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction B · left rail</span></div>`;
 K.init();
 </script>
