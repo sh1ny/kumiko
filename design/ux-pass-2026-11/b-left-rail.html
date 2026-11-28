@@ -194,7 +194,7 @@ pre.code .lang{position:absolute;top:5px;left:12px;font-size:10.5px;color:var(--
 .diff .a{background:var(--ok-soft);color:var(--status-ok)}.diff .d{background:var(--error-soft);color:var(--status-error)}.diff .h{color:var(--text-muted);background:var(--surface-raised)}
 .commit .row{flex-wrap:wrap}.commit textarea{width:100%;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:8px;height:56px;resize:none;color:var(--text-primary)}
 .tree div{padding:3px 6px;border-radius:var(--radius-sm);font-size:12px;display:flex;gap:6px;align-items:center;cursor:pointer}.tree div:hover{background:var(--hover)}
-.srow{display:flex;gap:10px;padding:8px 6px;border-radius:var(--radius-sm);cursor:pointer;align-items:flex-start}.srow:hover{background:var(--hover)}
+.srow{display:flex;gap:10px;padding:8px 6px;border-radius:var(--radius-sm);cursor:pointer;align-items:flex-start}.srow:hover{background:var(--hover)}button.srow{width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left}
 
 /* ===== tasks table ===== */
 .tasks{flex:1;display:flex;flex-direction:column;min-height:0;padding:var(--space-4) var(--space-5) 0}
@@ -841,8 +841,8 @@ const SAVED = {
   'mythspine':[['Board scroll repro','Codex','1d']],
 };
 function sessionsOf(co){
-  const live = (SURF[co]?.tabs || []).filter(t => chatsOf(t).length).flatMap(t => chatsOf(t).map((p, i, a) => [a.length > 1 ? `${t.title} (${i + 1})` : t.title, t.runtime || 'Claude Code', /wait/i.test(sessStatus(t, p)||'') ? 'waiting' : /run|stream|start/i.test(sessStatus(t, p)||'') ? 'live' : /idle/i.test(sessStatus(t, p)||'') ? 'idle' : 'saved', 'now']));
-  return live.concat((SAVED[co] || []).map(s => [s[0], s[1], 'saved', s[2]]));
+  const live = (SURF[co]?.tabs || []).filter(t => chatsOf(t).length).flatMap(t => chatsOf(t).map((p, i, a) => [a.length > 1 ? `${t.title} (${i + 1})` : t.title, t.runtime || 'Claude Code', /wait/i.test(sessStatus(t, p)||'') ? 'waiting' : /run|stream|start/i.test(sessStatus(t, p)||'') ? 'live' : /idle/i.test(sessStatus(t, p)||'') ? 'idle' : 'saved', 'now', `K.tab('${co}','${t.id}')`]));
+  return live.concat((SAVED[co] || []).map((s, i) => [s[0], s[1], 'saved', s[2], `K.resume('${co}',${i})`])); // each row opens its chat: a live one's tab, or a saved one resumed
 }
 function rightPanel(co, tab, opts={}){
   const c = CHECKOUTS[co];
@@ -862,7 +862,7 @@ function rightPanel(co, tab, opts={}){
     body = `<div class="tree">${(TREES[co] || ['README.md']).map(l => `<div style="padding-left:${6 + (l.length - l.trimStart().length)*5}px">${ic(l.trim().startsWith('▸')||l.trim().startsWith('▾')?'folder':'doc','s muted')}<span>${esc(l.trim().replace(/^[▸▾] /,''))}</span></div>`).join('')}</div>`;
   } else {
     const ss = sessionsOf(co);
-    body = (ss.length ? '' : `<div class="empty" style="padding:24px">No chats in ${esc(coTitle(co))} yet.</div>`) + ss.map(s => `<div class="srow">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]} · ${s[3]}</div></div><span class="chip ${s[2]==='live'?'acc':s[2]==='waiting'?'acc':''}">${s[2]}</span></div>`).join('') + `<div class="muted" style="font-size:11.5px;padding:8px 6px">Live and idle chats are running sessions. Saved chats come from each runtime's own history; Kumiko keeps no copy of transcripts.</div>`;
+    body = (ss.length ? '' : `<div class="empty" style="padding:24px">No chats in ${esc(coTitle(co))} yet.</div>`) + ss.map(s => `<button class="srow" onclick="${s[4]}">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]} · ${s[3]}</div></div><span class="chip ${s[2]==='live'?'acc':s[2]==='waiting'?'acc':''}">${s[2]}</span></button>`).join('') + `<div class="muted" style="font-size:11.5px;padding:8px 6px">Live and idle chats are running sessions. Saved chats come from each runtime's own history; Kumiko keeps no copy of transcripts.</div>`;
   }
   return `<div class="rp">${opts.head||''}<div class="rp-tabs">${tabs.map(t => `<button class="${t[0]===tab?'on':''}" onclick="K.go({rp:'${t[0]}'})">${ic(t[1],'s')}${t[2]}</button>`).join('')}<span class="grow"></span><button class="ibtn" title="Hide panel" onclick="K.go({rpHidden:true});focusCode('K.go({rpHidden:false})')">${ic('panel','s')}</button></div><div class="rp-body">${body}</div></div>`;
 }
@@ -1020,14 +1020,14 @@ const K = {
   modeTo(m){ const asleep = m === 'projects' && CHECKOUTS[this.state.co]?.asleep, was = this.state.view; this.go({mode:m, view: asleep ? 'wake' : 'surface'}); if (asleep && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(this.state.co); },  wakeRun(co){ clearInterval(this.wakeT); const t = this.wakeT = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); this.focusSess(); },
   keepAwake(co){ const k = CHECKOUTS[co].project || co, on = !CHECKOUTS[co].pinned; Object.entries(CHECKOUTS).forEach(([id, c]) => { if ((c.project || id) === k) c.pinned = on; }); this.paint(); this.note(on ? `<b>Kept awake.</b> ${esc(k)} and its worktrees will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(k)} and its worktrees sleep again after 30 minutes out of view.`); },
-  openReq(id){ const r = REQS.find(x => x.id === id); if (r) this.openSess(r.co, r.sess); }, openSess(co, sess){ const t = sessTab(co, sess); if (!t) return; t.fp = Math.max(0, t.panes.findIndex(p => p.k === 'chat' && (p.sess || p.id) === sess)); this.openChat(co, t.id); this.pend = {co, sess, tab:t.id}; this.focusSess(); }, focusSess(){ const f = this.pend, S = this.state; if (!f) return; if (S.co !== f.co || SURF[f.co].active !== f.tab || !['surface', 'wake'].includes(S.view)){ this.pend = null; return; } if (S.view === 'wake') return; this.pend = null; [...document.querySelectorAll('[data-draft]')].find(n => n.dataset.draft === `chat:${f.co}:${f.sess}`)?.focus({preventScroll:true}); }, openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`, true); },
+  openReq(id){ const r = REQS.find(x => x.id === id); if (r) this.openSess(r.co, r.sess); }, openSess(co, sess){ const t = sessTab(co, sess); if (!t) return; t.fp = Math.max(0, t.panes.findIndex(p => p.k === 'chat' && (p.sess || p.id) === sess)); this.openChat(co, t.id); this.pend = {co, sess, tab:t.id, ae: JSON.stringify(focusKey(document.activeElement))}; this.focusSess(); }, focusSess(){ const f = this.pend, S = this.state; if (!f) return; if (S.co !== f.co || SURF[f.co].active !== f.tab || !['surface', 'wake'].includes(S.view)){ this.pend = null; return; } if (S.view === 'wake') return; this.pend = null; const now = focusKey(document.activeElement); if (now && JSON.stringify(now) !== f.ae) return; [...document.querySelectorAll('[data-draft]')].find(n => n.dataset.draft === `chat:${f.co}:${f.sess}`)?.focus({preventScroll:true}); }, openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`, true); },
   startTask(p, title, ref){ const it = ref && PRS.concat(ISSUES).find(r => itemRef(r) === ref); if (it) title = it.t;
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
     if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
     const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id; if (it){ it.act = 'Resume'; it.co = co; it.sess = co + '/' + id; }
     this.go({co, view:'surface', mode:'projects'}); focusCode(`K.tab('${co}','${id}')`, true);
     this.note(`<b>Started.</b> A new chat tab opened in ${esc(p)}. In the product, Start also offers a fresh worktree.`);
-  },
+  }, resume(co, i){ const s = SAVED[co].splice(i, 1)[0], id = tabId(); SURF[co].tabs.push({id, title: s[0], kind:'chat', runtime: s[1], status:'Idle', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id; this.go({co, view:'surface', mode:'projects'}); focusCode(`K.tab('${co}','${id}')`, true); this.note(`<b>Resumed.</b> ${esc(s[0])} reopened in ${esc(coTitle(co))} through ${esc(s[1])}'s own resume.`); },
   note(html){ let n = document.getElementById('note'); if (!n){ n = document.createElement('div'); n.id='note'; n.className='note'; document.body.appendChild(n); } n.inert = !!document.getElementById('dlg'); n.innerHTML = `<button class="close" onclick="this.parentNode.remove()">${ic('x','s')}</button>${html}`; clearTimeout(this._nt); this._nt = setTimeout(() => n.remove(), 5200); },
 };
 // Fields a deep link may set, each with the values it accepts; anything else in the fragment is ignored.
@@ -1087,8 +1087,8 @@ function rail(S){ if (S.mode === 'agents') K.agentsSeen = true;
 function leftPane(S){
   if (S.mode === 'projects'){
     const pid = CHECKOUTS[S.co].project || 'kumiko';
-    const n = PRS.filter(p=>p.p===pid).length + ISSUES.filter(i=>i.p===pid).length;
-    let h = `<button class="pin-tasks" onclick="openTasksTab()">${ic('tasks')}<div><div style="font-weight:500">Tasks</div><div class="mini">issues and PRs · ${pid}</div></div><span class="badge dim" style="margin-left:auto">${n}</span></button>
+    const all = K.state.tasks.all, inS = r => !r.closed && (all || r.p === pid), n = PRS.filter(inS).length + ISSUES.filter(inS).length; // open records in the scope Tasks opens with
+    let h = `<button class="pin-tasks" onclick="openTasksTab()">${ic('tasks')}<div><div style="font-weight:500">Tasks</div><div class="mini">issues and PRs · ${all ? 'all projects' : pid}</div></div><span class="badge dim" style="margin-left:auto">${n}</span></button>
       <div class="sect">Projects<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>`;
     for (const p of PROJECTS){
       const main = p.checkouts[0], c = CHECKOUTS[main];
@@ -1153,7 +1153,7 @@ function centre(S){
 }
 function rightSide(S){
   if (S.mode !== 'projects' || S.view === 'wake') return '<div></div>';
-  const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" title="${t}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
+  const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" title="${t}" data-fk="strip-${id}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
   const titles = {changes:'Changes', files:'Files', sessions:'Sessions'};
   return `<div class="rside">${S.rpHidden ? '' : `<div class="rp" style="display:flex;flex-direction:column"><div class="rp-title">${titles[S.rp]}<span class="grow"></span><span class="mini">${esc(coTitle(S.co))}</span></div>${rightPanel(S.co, S.rp)}</div>`}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
 }

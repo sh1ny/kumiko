@@ -94,8 +94,8 @@ function rail(S){ if (S.mode === 'agents') K.agentsSeen = true;
 function leftPane(S){
   if (S.mode === 'projects'){
     const pid = CHECKOUTS[S.co].project || 'kumiko';
-    const n = PRS.filter(p=>p.p===pid).length + ISSUES.filter(i=>i.p===pid).length;
-    let h = `<button class="pin-tasks" onclick="openTasksTab()">${ic('tasks')}<div><div style="font-weight:500">Tasks</div><div class="mini">issues and PRs · ${pid}</div></div><span class="badge dim" style="margin-left:auto">${n}</span></button>
+    const all = K.state.tasks.all, inS = r => !r.closed && (all || r.p === pid), n = PRS.filter(inS).length + ISSUES.filter(inS).length; // open records in the scope Tasks opens with
+    let h = `<button class="pin-tasks" onclick="openTasksTab()">${ic('tasks')}<div><div style="font-weight:500">Tasks</div><div class="mini">issues and PRs · ${all ? 'all projects' : pid}</div></div><span class="badge dim" style="margin-left:auto">${n}</span></button>
       <div class="sect">Projects<span class="grow"></span><button class="ibtn">${ic('plus','s')}</button></div>`;
     for (const p of PROJECTS){
       const main = p.checkouts[0], c = CHECKOUTS[main];
@@ -160,7 +160,7 @@ function centre(S){
 }
 function rightSide(S){
   if (S.mode !== 'projects' || S.view === 'wake') return '<div></div>';
-  const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" title="${t}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
+  const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" title="${t}" data-fk="strip-${id}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
   const titles = {changes:'Changes', files:'Files', sessions:'Sessions'};
   return `<div class="rside">${S.rpHidden ? '' : `<div class="rp" style="display:flex;flex-direction:column"><div class="rp-title">${titles[S.rp]}<span class="grow"></span><span class="mini">${esc(coTitle(S.co))}</span></div>${rightPanel(S.co, S.rp)}</div>`}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
 }

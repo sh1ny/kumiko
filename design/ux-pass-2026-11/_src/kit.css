@@ -185,7 +185,7 @@ pre.code .lang{position:absolute;top:5px;left:12px;font-size:10.5px;color:var(--
 .diff .a{background:var(--ok-soft);color:var(--status-ok)}.diff .d{background:var(--error-soft);color:var(--status-error)}.diff .h{color:var(--text-muted);background:var(--surface-raised)}
 .commit .row{flex-wrap:wrap}.commit textarea{width:100%;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:8px;height:56px;resize:none;color:var(--text-primary)}
 .tree div{padding:3px 6px;border-radius:var(--radius-sm);font-size:12px;display:flex;gap:6px;align-items:center;cursor:pointer}.tree div:hover{background:var(--hover)}
-.srow{display:flex;gap:10px;padding:8px 6px;border-radius:var(--radius-sm);cursor:pointer;align-items:flex-start}.srow:hover{background:var(--hover)}
+.srow{display:flex;gap:10px;padding:8px 6px;border-radius:var(--radius-sm);cursor:pointer;align-items:flex-start}.srow:hover{background:var(--hover)}button.srow{width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left}
 
 /* ===== tasks table ===== */
 .tasks{flex:1;display:flex;flex-direction:column;min-height:0;padding:var(--space-4) var(--space-5) 0}

@@ -1037,6 +1037,25 @@ check("Direction C's Tasks link in Planning opens the selected plan's tasks", ()
   boot('#co=kumiko', sibling('c-pane-switch.html')); vm.runInContext("K.go({mode:'planning', plan:'blackgrid', psec:'overview'})", ctx);
   const t = controls().find(c => c.text.startsWith('Tasks') && c.code.includes("psec:'tasks'")); return !!t && t.code.includes("plan:'blackgrid'");
 });
+check("Direction A's Panel button hands keyboard focus to Hide panel", () => {
+  boot('#co=kumiko', sibling('a-titlebar-switch.html')); click('Hide panel', c => c.code.startsWith('K.go({rpHidden:true})'));
+  const hidden = K.state.rpHidden && ctx.document.activeElement?.getAttribute?.('onclick')?.startsWith('K.go({rpHidden:false})');
+  click('Panel', c => c.code.startsWith('K.go({rpHidden:false})')); return hidden && !K.state.rpHidden && !!ctx.document.activeElement?.getAttribute?.('onclick')?.startsWith('K.go({rpHidden:true})');
+});
+check("Directions B and C count the open records their Tasks lists open with", () => {
+  const want = all => vm.runInContext(`[...PRS, ...ISSUES].filter(r => !r.closed && (${all} || r.p === 'blackgrid')).length`, ctx);
+  boot('#co=blackgrid', sibling('b-left-rail.html')); const badge = () => html().match(/class="pin-tasks"[^]*?class="badge dim"[^>]*>(\d+)</)?.[1];
+  const b1 = badge() === String(want(false)); vm.runInContext('K.tasks({all:true})', ctx); const b2 = badge() === String(want(true)) && html().includes('issues and PRs · all projects');
+  boot('#co=kumiko', sibling('c-pane-switch.html')); vm.runInContext("K.go({mode:'planning', plan:'blackgrid', psec:'overview'})", ctx);
+  const row = () => (controls().find(c => c.code.startsWith("K.go({plan:'blackgrid',psec:'tasks'"))?.text.match(/(\d+)\s*$/) || [])[1];
+  const c1 = row() === String(want(false)); vm.runInContext('K.tasks({all:true})', ctx); const c2 = row() === String(want(true));
+  return want(false) < want(true) && b1 && b2 && c1 && c2;
+});
+check("Direction B's panel strip icon keeps keyboard focus when it toggles", () => {
+  boot('#co=kumiko', sibling('b-left-rail.html')); const icon = () => ctx.document.querySelectorAll('[onclick]').find(n => n.dataset?.fk === 'strip-changes');
+  const n = icon(); if (!n) return false; n.focus(); vm.runInContext(n.getAttribute('onclick'), ctx); const hid = K.state.rpHidden && ctx.document.activeElement?.dataset?.fk === 'strip-changes';
+  icon().focus(); vm.runInContext(icon().getAttribute('onclick'), ctx); return hid && !K.state.rpHidden && ctx.document.activeElement?.dataset?.fk === 'strip-changes';
+});
 check("Direction A's status bar names a worktree's own folder", () => {
   boot('#co=kumiko-git', sibling('a-titlebar-switch.html'));
   const i = html().indexOf('<div class="statusbar">'), bar = i < 0 ? '' : html().slice(i);
@@ -1750,6 +1769,18 @@ for (const f of ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.ht
   const badges = [...h.matchAll(/class="badge"[^>]*>(\d+)</g)].map(m => +m[1]), counted = f[0] === 'c' ? true : f[0] === 'a' ? badges.filter(n => n === want).length >= 3 : badges.includes(want);
   const foot = f[0] === 'c' ? true : h.includes(`${vm.runInContext("PROJECTS.flatMap(p => p.checkouts).reduce((s, co) => s + working(co), 0)", ctx)} agent`) && !h.includes('3 agents working');
   return after && dot && counted && foot;
+});
+check('A Sessions row opens its chat: a saved one resumes in its own checkout, a live one switches to its tab', () => {
+  boot('#co=blackgrid&rp=sessions'); click('saved Floor selector chat', c => c.code === "K.resume('blackgrid',0)");
+  const t = vm.runInContext("SURF.blackgrid.tabs.find(t => t.id === SURF.blackgrid.active)", ctx);
+  const resumed = K.state.co === 'blackgrid' && t?.title === 'Floor selector at 1280 px' && t.kind === 'chat' && !vm.runInContext("(SAVED.blackgrid || []).some(s => s[0] === 'Floor selector at 1280 px')", ctx);
+  const live = controls().find(c => c.tag === 'button' && c.code === `K.tab('blackgrid','${t?.id}')` && c.cls?.includes('srow'));
+  return resumed && !!live;
+});
+check('Resume into a sleeping checkout leaves focus where the user moved it during the wake', () => {
+  boot('#co=blackgrid'); CHECKOUTS['kumiko-git'].asleep = '2 h'; vm.runInContext("K.openSess('kumiko-git','gitpanel')", ctx);
+  const other = ctx.document.querySelectorAll('[onclick]').find(n => n.dataset?.fk === 'tasks-link'); if (!other) return false; other.focus(); tick(6);
+  return !CHECKOUTS['kumiko-git'].asleep && ctx.document.activeElement?.dataset?.draft !== 'chat:kumiko-git:gitpanel' && ctx.document.activeElement?.dataset?.fk === 'tasks-link';
 });
 check('Resume into a sleeping checkout focuses the chat composer once the wake finishes, and not after the user moved to another tab', () => {
   const draft = () => ctx.document.activeElement?.dataset?.draft;

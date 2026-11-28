@@ -2,18 +2,21 @@
 
 ## Metadata
 
-- Round: 93
-- Prior round: Round 92, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `2f1392c`. Static review. The reported 240 smoke checks and browser checks were not rerun.
+- Round: 94
+- Prior round: Round 93, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `4ddfdbc`. Static review. The reported 244 smoke checks and browser checks were not rerun.
 
 ## Findings
 
-**Round 92 follow-up**
+**Round 93 follow-up**
 
-- **Resolved. Direction B keeps focus after a personal-agent answer.** Personal-agent answers now focus the same Needs you heading as Allow once and Deny. The heading remains focusable when the inbox is empty. `design/ux-pass-2026-11/_src/b.html:150-152`.
-- **Resolved. The parked proposal distinguishes Scratch from personal-agent chats.** Both the first-launch and frame summaries put projectless terminals and notes in Scratch and projectless agent chats in Agents mode. `openspec/changes/document-kumiko-direction/proposal.md:11,27`.
-- **Resolved. The smoke checks exercise the reported flows.** They activate Allow once, Deny and a personal-agent answer, check focus after the inbox clears, select another plan with the crew drawer open, and compare the widened Tasks badges with the records rendered across Issues and Pull requests. `design/ux-pass-2026-11/_src/smoke.mjs:1593-1613`.
-- **Deferred to change 9 by owner decision.** D58 and the roadmap agree that an unanswered launch keeps the surface awake, leaves its pane Unknown and offers no second launch. After host loss, a shell offers Start shell only after confirmation that its own unit stopped. Change 9 owns how the host keeps and reports those outcomes. `openspec/changes/document-kumiko-direction/design.md:671,675-676`; `openspec/roadmap.md:22,40`.
+- **Resolved. Direction C's Tasks quick link opens the selected plan.** In Planning, the link takes its target from the selected plan rather than the last Projects checkout. The Tasks view uses that plan's listed repositories. `design/ux-pass-2026-11/_src/c.html:82-83,116`.
+- **Resolved. Direction A's Open plan focuses the plan row.** The menu action switches to Planning, then explicitly focuses the selected plan's row. `design/ux-pass-2026-11/_src/a.html:97,121`; `design/ux-pass-2026-11/_src/smoke.mjs:1022-1027`.
+- **Resolved. Direction A's Panel button no longer covers New tab.** Panel is a nonshrinking sibling of the scrolling tab strip, not an overlay. `design/ux-pass-2026-11/_src/a.html:51,136`.
+- **Resolved. The comparison table states D64's plan rule.** One plan per project by default, and a plan may list several projects. `design/ux-pass-2026-11/_src/index.html:232`; `openspec/changes/document-kumiko-direction/design.md:729-732`.
+- **Deferred to change 9 by owner decision.** D58 and the roadmap agree that an unanswered launch keeps the surface awake, leaves the pane Unknown and offers no second launch. After host loss, a shell with no result of its own offers Start shell only after confirmation that its own unit stopped. Change 9 owns how the host keeps and reports those outcomes. `openspec/changes/document-kumiko-direction/design.md:669-676`; `openspec/roadmap.md:22,40`.
+
+Round 103 also adds a no-PR checks assertion for Direction B, opens its crew drawer through a crew mark before switching plans, and checks that widened Planning Tasks includes open GitHub records outside the plan and excludes closed records in both tabs. `design/ux-pass-2026-11/_src/b.html:123-130`; `design/ux-pass-2026-11/_src/smoke.mjs:1032-1035,1620-1635`.
 
 ### Critical (blocking)
 
@@ -21,17 +24,16 @@ None.
 
 ### Moderate
 
-- **Direction C's Tasks quick link switches away from the selected plan.** [INFERENCE] Open the Blackgrid plan with Kumiko as the last selected checkout, then activate Tasks at the top of the left pane. The link takes its target from the hidden Projects selection and opens Kumiko's tasks. In Planning, use the selected plan, as the comparison page describes. `design/ux-pass-2026-11/_src/c.html:79-82,115`; `design/ux-pass-2026-11/_src/index.html:184`.
-- **Direction A loses keyboard focus after Open plan.** [INFERENCE] Activating Open plan from the project menu returns focus to the menu opener, then switches to Planning and removes that opener. Focus the selected plan row after the switch, as Final does. `design/ux-pass-2026-11/_src/a.html:97-105,121`; `design/ux-pass-2026-11/_src/final.html:287`.
-- **Direction A's Panel button can cover New tab.** [INFERENCE] Hide the right panel, fill the tab strip and scroll to its right edge. The floating Panel button sits over the end of the strip, where New tab is rendered. Give Panel its own space outside the scrolling strip. `design/ux-pass-2026-11/_src/a.html:51,136`; `design/ux-pass-2026-11/_src/kit.css:98,109`; `design/ux-pass-2026-11/_src/kit.js:445`.
+- **Direction A loses keyboard focus when reopening the right panel.** [INFERENCE] Hide panel transfers focus to Panel. Activating Panel removes that button, and the repaint cannot restore focus because no remaining control has its handler. Move focus to Hide panel after reopening, as Final does. `design/ux-pass-2026-11/_src/a.html:136`; `design/ux-pass-2026-11/_src/kit.js:534,644-647,654-665`; `design/ux-pass-2026-11/_src/final.html:381`.
+- **Directions B and C show Tasks counts that disagree with the lists they open.** [INFERENCE] Blackgrid shows three items on B's pinned card and C's plan Tasks row, but the default Open view has two across Issues and Pull requests. Both counts include closed issue #141. Widening the list also leaves both counts scoped to Blackgrid. Count open records using the scope the list will open with, as Final does. `design/ux-pass-2026-11/_src/b.html:95-98`; `design/ux-pass-2026-11/_src/c.html:98-102,116`; `design/ux-pass-2026-11/_src/kit.js:112,124-128,539-543`; `design/ux-pass-2026-11/_src/final.html:243-251,314-315`.
 
 ### Suggestions
 
-- **Put the settled plan rule in the comparison table.** The recommendation still says “See the first open question,” although the page marks those questions historical. State D64's rule there: one plan per project by default, and a plan may list several projects. `design/ux-pass-2026-11/_src/index.html:232,245-246`; `openspec/changes/document-kumiko-direction/design.md:729-732`.
+- **State the settled Tasks scopes in the comparison table.** Its recommendation retains “the selected project by default” without naming the exceptions. D63 defaults Planning to the selected plan and opens all projects directly from Agents, Scratch and folder projects without Git. `design/ux-pass-2026-11/_src/index.html:185`; `openspec/changes/document-kumiko-direction/design.md:723-725`.
 
 ## Verdict
 
-Fix the Tasks destination in Direction C and the keyboard focus and tab-strip issues in Direction A. The owner’s decisions on change 9, change 11’s Git indicators and M3 folder Start stand.
+Fix Direction A's panel focus and the Tasks counts in Directions B and C. The settled decisions on change 9, change 11's Git indicators and M3 folder Start stand.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

@@ -99,7 +99,7 @@ function leftPane(S){
       const P = PLANS[id], open = S.plan === id;
       const sub = (sec, label, icon, extra='', pms='') => `<button class="prow l2 ${open&&S.psec===sec&&(!pms||S.pms===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''}})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="r">${extra}</span></button>`;
       return `<button class="prow ${open&&S.psec==='overview'?'on':''}" onclick="K.go({plan:'${id}',psec:'overview'})">${ic(open?'chevd':'chev','s muted')}<span class="nm">${P.name}</span><span class="r"><span class="mini">${PLANS[id].repos.length} repo</span></span></button>`
-        + (open ? sub('tasks','Tasks · issues and PRs','tasks', `<span class="mini">${PRS.filter(p=>p.p===id).length+ISSUES.filter(i=>i.p===id).length}</span>`) + sub('cycle', P.cycle.split(' · ')[0],'cycle') + sub('changes','Changes','layers') + P.ms.map(m => sub('milestone', `${m.k} ${m.n}`, 'flag', `<span class="bar ${m.st==='done'?'ok':''}" style="width:34px"><i style="width:${m.pct}%"></i></span>`, m.k)).join('') : '');
+        + (open ? sub('tasks','Tasks · issues and PRs','tasks', `<span class="mini">${[...PRS, ...ISSUES].filter(r => !r.closed && (K.state.tasks.all || P.repos.includes(r.p))).length}</span>`) + sub('cycle', P.cycle.split(' · ')[0],'cycle') + sub('changes','Changes','layers') + P.ms.map(m => sub('milestone', `${m.k} ${m.n}`, 'flag', `<span class="bar ${m.st==='done'?'ok':''}" style="width:34px"><i style="width:${m.pct}%"></i></span>`, m.k)).join('') : '');
     }).join('');
   }
   return `<div class="left">${h}</div></div>`;
