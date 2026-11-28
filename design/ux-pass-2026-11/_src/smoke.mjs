@@ -79,7 +79,7 @@ function controls() {
   for (const src of [appHtml, ...added.filter(n => !n.removed).map(n => n.innerHTML)]) {
     // The extent of every inert element, matched by depth on its tag.
     const inert = [];
-    for (const m of src.matchAll(/<([a-z]+)\s+inert\b[^>]*>/g)) {
+    for (const m of src.matchAll(/<([a-z]+)\b(?:\s+[a-z-]+(?:="[^"]*")?)*?\s+inert(?=[\s>])[^>]*>/g)) {
       const re = new RegExp(`<(/?)${m[1]}\\b[^>]*>`, 'g'); re.lastIndex = m.index + m[0].length; let depth = 1, t;
       while (depth && (t = re.exec(src))) depth += t[1] ? -1 : 1;
       inert.push([m.index, t ? t.index : src.length]);
@@ -294,8 +294,8 @@ check('Closing every tab during wake still finishes waking', () => {
 });
 check("A plan's Done column holds only its own repositories' records", () => {
   click('Planning mode', modeBtn('planning'));
-  const cycle = id => { click(`${id} plan row`, c => c.code === `K.go({plan:'${id}',psec:'overview'})`);
-    click(`${id} cycle row`, c => c.code === `K.go({plan:'${id}',psec:'cycle'})`); };
+  const cycle = id => { click(`${id} plan row`, c => c.code.startsWith(`K.go({plan:'${id}',psec:'overview'`));
+    click(`${id} cycle row`, c => c.code.startsWith(`K.go({plan:'${id}',psec:'cycle'`)); };
   cycle('blackgrid');
   const bg = !html().includes('OMP history restore') && !html().includes('Composer keys');
   cycle('kumiko');
@@ -693,7 +693,7 @@ check('A folder project with no Git offers no worktree, and opens its own plan',
   const opts = controls().filter(c => c.code.startsWith("startIn('lattice-notes'"));
   key('Escape'); click('lattice-notes menu', c => c.code === "event.stopPropagation();openMenu(event,'lattice-notes')");
   click('Open plan', c => c.text === 'Open plan' && c.code.startsWith('closeMenu();'));
-  const plan = doc.activeElement?.getAttribute?.('onclick') === "K.go({plan:'lattice-notes',psec:'overview'})" && K.state.mode === 'planning' && K.state.plan === 'lattice-notes' && K.state.psec === 'overview' && html().includes('Lattice notes') && controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'lattice-notes'"));
+  const plan = /^K\.go\(\{plan:'lattice-notes',psec:'overview'[,}]/.test(doc.activeElement?.getAttribute?.('onclick') || '') && K.state.mode === 'planning' && K.state.plan === 'lattice-notes' && K.state.psec === 'overview' && html().includes('Lattice notes') && controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'lattice-notes'"));
   return noMenu && plan && opts.length === 1 && opts[0].code.endsWith("'')") && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
 });
 
@@ -749,7 +749,7 @@ check('Running test terminals keep their checkouts awake once the agent chat clo
 
 check("Planning lists every project's default plan, and Blackgrid's plan still lists blackgrid-site", () => {
   boot('#mode=planning&plan=blackgrid&psec=overview');
-  const rows = controls().filter(c => c.tag === 'button' && /^K\.go\(\{plan:'[^']+',psec:'overview'\}\)$/.test(c.code)).map(c => c.code.match(/plan:'([^']+)'/)[1]);
+  const rows = controls().filter(c => c.tag === 'button' && /^K\.go\(\{plan:'[^']+',psec:'overview'(,peek:null)?\}\)$/.test(c.code)).map(c => c.code.match(/plan:'([^']+)'/)[1]);
   const own = vm.runInContext("PROJECTS.every(p => PLANS[p.plan]) && PROJECTS.find(p => p.id === 'blackgrid-site').plan", ctx) === 'blackgrid-site';
   const lists = vm.runInContext("PLANS.blackgrid.repos.join()", ctx) === 'blackgrid,blackgrid-site';
   const want = vm.runInContext("[...new Set(PROJECTS.map(p => p.plan))]", ctx);
@@ -800,7 +800,7 @@ check("Planning lists a plan that is no project's default, and a deep link canno
   const noB = K.state.plan !== 'release' && !html().includes(vm.runInContext("PLANS.release.name", ctx));
   boot('#mode=planning&plan=kumiko&psec=overview');
   vm.runInContext("PLANS.extra = {name:'Extra plan', repos:['kumiko'], cycle:'No active cycle', ms:[{k:'M1',n:'One',st:'now',pct:0,when:'Now'}], changes:[]}; K.paint()", ctx);
-  const listed = controls().some(c => c.tag === 'button' && c.code === "K.go({plan:'extra',psec:'overview'})");
+  const listed = controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'extra',psec:'overview'"));
   return noB && listed && vm.runInContext("PROJECTS.every(p => p.plan !== 'extra') && K.parse('#plan=extra').state.plan === 'extra' && K.parse('#plan=release').state.plan === undefined", ctx);
 });
 
@@ -885,6 +885,31 @@ check('Wake messages count the tabs and terminals that are left, and name no oth
   const views = ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].map(f => { boot('#co=mythspine', sibling(f)); vm.runInContext('WAKE.mythspine = 4; K.state.view = "wake"', ctx); return vm.runInContext("wakeView('mythspine')", ctx); });
   return bar0.includes('layout and 4 tabs') && bar1.includes('layout and 0 tabs') && !note.includes('terminal') && note.includes('is awake')
     && views.every(v => !v.includes('#120') && v.includes('1 failing check on main') && v.includes('4 tabs'));
+});
+check("A waking checkout's saved terminal offers Start shell only once the wake finishes", () => {
+  boot('#co=mythspine'); click('pwsh tab', c => c.code === "K.tab('mythspine','t2')");
+  const waking = K.state.view === 'wake' && SURF.mythspine.active === 't2' && html().includes('Ended while asleep') && !controls().some(c => c.code === "K.restartTerm('pwsh-myth')");
+  vm.runInContext("K.finishWake('mythspine')", ctx);
+  return waking && K.state.view !== 'wake' && controls().some(c => c.code === "K.restartTerm('pwsh-myth')");
+});
+check('A shell opened during a wake is not counted as one that ended during sleep', () => {
+  boot('#co=mythspine');
+  for (const id of ['t2', 't3']) vm.runInContext(`K.closeTab('mythspine','${id}')`, ctx);
+  click('New tab', c => c.code === "K.newTab('mythspine')"); tick(6);
+  const note = vm.runInContext("document.getElementById('note').innerHTML", ctx);
+  boot('#co=mythspine', sibling('a-titlebar-switch.html'));
+  vm.runInContext("K.closeTab('mythspine','t2'); K.closeTab('mythspine','t3'); K.newTab('mythspine'); WAKE.mythspine = 4; K.state.view = 'wake'", ctx);
+  const view = vm.runInContext("wakeView('mythspine')", ctx);
+  return note.includes('is awake') && !note.includes('ended during sleep') && view.includes('None ended during sleep') && !view.includes('Each offers');
+});
+check("A plan's section rows close the agent drawer", () => {
+  boot('#mode=planning&plan=kumiko&psec=overview&peek=mori'); const drawer = K.state.peek === 'mori';
+  click('Tasks row', c => c.code.startsWith("K.go({plan:'kumiko',psec:'tasks'"));
+  return drawer && K.state.psec === 'tasks' && K.state.peek === null;
+});
+check('The direction pages show which projects are asleep from checkout state', () => {
+  const bars = ['a-titlebar-switch.html', 'b-left-rail.html'].map(f => { boot('#co=kumiko', sibling(f)); const before = html(); vm.runInContext("K.finishWake('mythspine')", ctx); return [before, html()]; });
+  return bars[0][0].includes('mythspine asleep') && bars[0][1].includes('None asleep') && bars[1][0].includes('1 project asleep') && bars[1][1].includes('No projects asleep');
 });
 
 process.exit(failed ? 1 : 0);

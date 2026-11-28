@@ -2,19 +2,18 @@
 
 ## Metadata
 
-- Round: 18
-- Prior round: Round 17, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `a6c90a6`. Static review. The 102 stub-DOM checks and Orca browser walks are recorded in `openspec/changes/replan-ux-direction/tasks.md:10`; neither was rerun.
+- Round: 19
+- Prior round: Round 18, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `1e870e9`. Static review. The smoke checks and browser walks recorded in `openspec/changes/replan-ux-direction/tasks.md:10` were not rerun.
 
 ## Findings
 
-**Round 17 follow-up**
+**Round 18 follow-up**
 
-- **Start item identity: resolved.** The key includes repository, kind and number. The All projects smoke check starts Blackgrid issue #55 and verifies that Kumiko issue #55 still offers Start. (`design/ux-pass-2026-11/_src/kit.js:566–569`; `design/ux-pass-2026-11/_src/final.html:209–213`; `design/ux-pass-2026-11/_src/smoke.mjs:839–846`)
-- **Empty worktree name: resolved.** If the title produces no slug, Start uses the item kind and number, or `task` when there is no item key. The smoke check chooses New worktree and checks that it creates `feat/issue-55`. (`design/ux-pass-2026-11/_src/final.html:183–191,200–210`; `design/ux-pass-2026-11/_src/smoke.mjs:847–854`)
-- **Project menu focus exit: resolved.** The menu handles focus leaving and checks the focus destination after Tab. The Orca walk records both Tab directions closing the menu without moving focus back to the opener. (`design/ux-pass-2026-11/_src/final.html:283–296`; `openspec/changes/replan-ux-direction/tasks.md:10`)
-- **Editable Changes during wake: resolved for the reported commit field.** The Changes body is inert while waking, and the checkout tab strip remains usable. The narrow-window panel controls are a separate gap below. (`design/ux-pass-2026-11/_src/final.html:378–391`; `design/ux-pass-2026-11/_src/smoke.mjs:826–830,874–878`)
-- **Strategy first-launch wording: resolved.** The strategy says Scratch opens empty and the user chooses New terminal, consistent with the collaboration spec. (`openspec/strategy.md:11`; `openspec/changes/document-kumiko-direction/specs/collaboration-deployment/spec.md:20–29`)
+- **Narrow right-panel controls during wake: resolved.** The final page puts `inert` on the right column, which contains both the panel body and the narrow icon strip. The checkout tab strip stays outside it. Smoke checks cover both the strip lockout and saved-tab access. (`design/ux-pass-2026-11/_src/final.html:81–87,378–390`; `design/ux-pass-2026-11/_src/smoke.mjs:826–830,876–879`)
+- **Wrong PR in the reference wake messages: resolved.** Directions A, B and C use the shared `wakeView`, which now reads the selected checkout. Mythspine's `main` no longer shows PR #120, which belongs to `add-ci-and-releases`. The smoke checks inspect the wake markup and read the rendered Changes panel for Kumiko's worktree and main checkout. (`design/ux-pass-2026-11/_src/a.html:126`; `design/ux-pass-2026-11/_src/b.html:154`; `design/ux-pass-2026-11/_src/c.html:130`; `design/ux-pass-2026-11/_src/kit.js:65,113,462–464`; `design/ux-pass-2026-11/_src/smoke.mjs:855–862,881–887`)
+- **Resume keyboard focus: resolved.** `openChat` selects the chat and focuses its tab after repaint. The smoke check starts on another tab and asserts the destination is `document.activeElement`. (`design/ux-pass-2026-11/_src/kit.js:690`; `design/ux-pass-2026-11/_src/smoke.mjs:177–182`)
+- **Settled Markdown definition and final-render parity: partly resolved.** D60's tests and the M2 exit criterion define settlement and require a finished message to match a full render. The implementation wording still conflicts with those tests, as noted below. (`openspec/changes/document-kumiko-direction/design.md:699–702`; `openspec/roadmap.md:19,37`)
 
 ### Critical (blocking)
 
@@ -22,17 +21,16 @@ None.
 
 ### Moderate
 
-- **The narrow layout still exposes right-panel controls during wake.** `rightCol` makes `.rp` inert but leaves `.rstrip` interactive. Below 1440 px, that strip replaces the panel tabs. [INFERENCE] On a 1280 px wake of Mythspine, the user can still switch or hide the right panel before Git status is ready. Make the whole right column inert during wake and keep the checkout tab strip usable. (`design/ux-pass-2026-11/_src/final.html:81–87,378–391`; `design/ux-pass-2026-11/_src/smoke.mjs:874–878`)
-- **The reference directions still report the wrong PR during wake.** Directions A, B and C use `wakeView`, which hard-codes a failing check on #120 for Mythspine. The checkout is on `main`, and PR #120 belongs to `add-ci-and-releases`. Render wake details from the selected checkout and check the displayed result. The new smoke check only validates stored `st.pr` values, so it misses this text. (`design/ux-pass-2026-11/_src/a.html:126`; `design/ux-pass-2026-11/_src/b.html:154`; `design/ux-pass-2026-11/_src/c.html:130`; `design/ux-pass-2026-11/_src/kit.js:65,114,462–471`; `design/ux-pass-2026-11/_src/smoke.mjs:855–858`)
-- **Resume selects the chat but drops keyboard focus.** [INFERENCE] Pressing Enter on Resume removes the focused Tasks button. The repaint tries to find that button again, and `openChat` never focuses the destination tab. The smoke check named “Resume focuses the item chat” checks selection, not focus. Focus the resumed tab as Start does, and assert the focus destination. (`design/ux-pass-2026-11/_src/kit.js:566–569,653–665,690`; `design/ux-pass-2026-11/_src/final.html:213–214`; `design/ux-pass-2026-11/_src/smoke.mjs:177–183`)
+- **The streaming plan still says only the last Markdown block may rebuild.** D60's choice and the `session-streaming` roadmap entry retain that rule. A later link reference definition can change an earlier paragraph even when another block follows it. The last-block rule would prevent updating that paragraph during streaming, even though it is not settled. Use the same rule in both places: settled blocks do not rebuild; any unsettled block may update when later text changes its rendering. (`openspec/changes/document-kumiko-direction/design.md:699–702`; `openspec/roadmap.md:19,37`)
+- **The final wake message counts a new shell as one that ended during sleep.** [INFERENCE] Close Mythspine's two saved terminal tabs during wake, then choose **New tab** before wake finishes. `newTab` creates a terminal with a live prompt, but `wakeCounts` counts every terminal pane. The completion toast says the new shell ended during sleep and offers **Start shell**, which the pane does not show. Count only remaining ended shells in the wake bar and toast. The new smoke check covers four saved tabs and no tabs, but misses this mixed state. (`design/ux-pass-2026-11/_src/final.html:174,335–337,378`; `design/ux-pass-2026-11/_src/kit.js:424–429,440–445,462,675`; `design/ux-pass-2026-11/_src/smoke.mjs:881–887`)
 
 ### Suggestions
 
-- **Define when a streamed Markdown block is settled.** A later link reference definition can change how an earlier paragraph renders. Add a final-render parity case for supported Markdown so the rebuild-count criterion does not reward leaving earlier text incorrect. (`openspec/roadmap.md:19,39`; `openspec/changes/document-kumiko-direction/design.md:699–702`)
+- **Keep the reference wake copy consistent with the state it shows.** The shared wake card says “Nothing was running” while its chat step says the session kept running. Directions A and B also hard-code an asleep status after **Open project** clears it. Say no work was active, and derive the sleep indicator from checkout state. (`design/ux-pass-2026-11/_src/kit.js:464–472,688`; `design/ux-pass-2026-11/_src/a.html:143`; `design/ux-pass-2026-11/_src/b.html:165`)
 
 ## Verdict
 
-FULL and `skip_specs: true` remain appropriate. Fix the wake controls, stale PR text and Resume focus before approval. None requires a new scope decision.
+FULL and `skip_specs: true` remain appropriate. Align the streaming plan with its parity criterion and correct the wake count before approval. Neither fix needs a new scope decision.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

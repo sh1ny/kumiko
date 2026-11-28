@@ -162,7 +162,7 @@ function rightSide(S){
 }
 K.render = S => `<div class="titlebar"><span class="brand"><span class="mark sm">組</span>Kumiko</span><div class="tsearch">${ic('search','s')}<span>Search projects, chats, tasks, agents…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div>
   <div class="main">${rail(S)}${leftPane(S)}${centre(S)}${rightSide(S)}${peek(S)}</div>
-  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('bolt','s')} 3 agents working</span><span>${ic('moon','s')} 1 project asleep</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction B · left rail</span></div>`;
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('bolt','s')} 3 agents working</span><span>${ic('moon','s')} ${(n => `${n || 'No'} project${n === 1 ? '' : 's'} asleep`)(Object.keys(CHECKOUTS).filter(co => CHECKOUTS[co].asleep).length)}</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction B · left rail</span></div>`;
 K.init();
 </script>
 </body>

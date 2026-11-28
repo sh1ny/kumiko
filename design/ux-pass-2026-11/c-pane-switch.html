@@ -782,15 +782,15 @@ function surfaceBody(co){
 }
 
 /* ---------- wake ---------- */
-const nOf = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, wakeCounts = co => { const tabs = SURF[co].tabs, panes = tabs.flatMap(t => t.panes); return {tabs: tabs.length, terms: panes.filter(p => p.k === 'term').length, chat: tabs.find(t => t.kind === 'chat')}; }; function wakeView(co){
+const nOf = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, wakeCounts = co => { const tabs = SURF[co].tabs, panes = tabs.flatMap(t => t.panes); return {tabs: tabs.length, terms: panes.filter(p => p.k === 'term' && /Ended while asleep/.test(TERM[p.id] || '')).length, chat: tabs.find(t => t.kind === 'chat')}; }; function wakeView(co){
   const s = SURF[co]; const c = CHECKOUTS[co];
-  const w = wakeCounts(co), steps = [[`Layout and ${nOf(w.tabs, 'tab')}`,'Restored from the saved layout'],[w.chat ? `Chat "${esc(w.chat.title)}"` : 'Chats',w.chat ? 'Reattached to its session, which kept running' : 'None open'],[nOf(w.terms, 'terminal'), w.terms ? `Ended during sleep. ${w.terms === 1 ? 'It offers' : 'Each offers'} Start shell` : 'None open'],['Git status and checks',`Refreshed: ${nOf(c.st.dirty, 'changed file')}${c.st.checks === 'err' ? `, 1 failing check on ${c.st.pr ? '#' + c.st.pr : esc(c.branch)}` : ''}`]];
+  const w = wakeCounts(co), steps = [[`Layout and ${nOf(w.tabs, 'tab')}`,'Restored from the saved layout'],[w.chat ? `Chat "${esc(w.chat.title)}"` : 'Chats',w.chat ? 'Reattached to its session, which kept running' : 'None open'],[nOf(w.terms, 'terminal'), w.terms ? `Ended during sleep. ${w.terms === 1 ? 'It offers' : 'Each offers'} Start shell` : 'None ended during sleep'],['Git status and checks',`Refreshed: ${nOf(c.st.dirty, 'changed file')}${c.st.checks === 'err' ? `, 1 failing check on ${c.st.pr ? '#' + c.st.pr : esc(c.branch)}` : ''}`]];
   const n = WAKE[co] ?? (K.state.wakeStep || 0);
   return `<div class="tabstrip">${s.tabs.map(t => `<div class="tab ghost-tab">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span></div>`).join('')}</div>
   <div class="wake"><div class="wake-card">
     <div class="row" style="margin-bottom:8px">${ic('moon')}<span class="muted">Asleep for ${esc(c.asleep)}</span></div>
     <h2>${n >= steps.length ? 'Mythspine is awake' : 'Waking mythspine'}</h2>
-    <div class="sec" style="margin-bottom:12px">Kumiko unloaded this project after 30 minutes out of view. Nothing was running, so nothing was lost. ${n >= steps.length ? '' : 'This takes a moment.'}</div>
+    <div class="sec" style="margin-bottom:12px">Kumiko unloaded this project after 30 minutes out of view. No agent was working and every terminal sat at its prompt, so no work was lost. ${n >= steps.length ? '' : 'This takes a moment.'}</div>
     ${steps.map((st,i) => `<div class="wstep">${i < n ? `<span class="ok">${ic('check')}</span>` : i === n ? '<span class="spin"></span>' : `<span class="dot"></span>`}<div><div style="color:var(--text-primary)">${st[0]}</div><div class="muted" style="font-size:12px">${st[1]}</div></div></div>`).join('')}
     <div class="row" style="margin-top:14px"><button class="btn pri" ${n < steps.length ? 'disabled style="opacity:.5"' : ''} onclick="K.finishWake('${co}')">Open project</button><button class="btn quiet" onclick="K.keepAwake('${co}')">${ic('pin','s')} Keep awake</button><span class="grow"></span><span class="muted" style="font-size:11.5px">Settings › Projects › Sleep after 30 min</span></div>
   </div></div>`;
