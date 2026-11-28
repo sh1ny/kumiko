@@ -1012,6 +1012,13 @@ check("Direction A's project menus are named, show on keyboard focus, take focus
   const outside = { sel: 'outside' }; ctx.document.activeElement = outside; key('Tab'); flush();
   return css && named && !!m1 && focused && esc && kept && !!m2.removed && ctx.document.activeElement === outside;
 });
+check("Direction A's project menu keeps the project awake and lets it sleep again", () => {
+  boot('#co=kumiko', sibling('a-titlebar-switch.html')); const menu = () => { click('kumiko menu', c => c.code === "event.stopPropagation();openMenu(event,'kumiko')"); return added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || ''; };
+  const m1 = menu(), pin = () => vm.runInContext("Object.values(CHECKOUTS).filter(c => (c.project || '') === 'kumiko' || c === CHECKOUTS.kumiko).every(c => c.pinned)", ctx);
+  if (m1.includes('Put to sleep now') || !m1.includes("K.keepAwake('kumiko')") || pin()) return false;
+  vm.runInContext("closeMenu();K.keepAwake('kumiko')", ctx); const on = pin(), m2 = menu();
+  return on && m2.includes('Let the project sleep');
+});
 check("Direction A's status bar names a worktree's own folder", () => {
   boot('#co=kumiko-git', sibling('a-titlebar-switch.html'));
   const i = html().indexOf('<div class="statusbar">'), bar = i < 0 ? '' : html().slice(i);
@@ -1583,19 +1590,26 @@ check("Direction B's OMP request offers Deny as well as Allow once", () => {
   boot('#mode=agents', sibling('b-left-rail.html')); vm.runInContext('K.go({agent:null})', ctx);
   const cs = controls(); return cs.some(c => c.code.startsWith("K.perm('review','Allowed once')")) && cs.some(c => c.code.startsWith("K.perm('review','Denied')"));
 });
-check("Direction B's Needs you inbox keeps focus on its heading after Allow or Deny", () => {
+check("Direction B's Needs you inbox keeps focus on its heading after Allow, Deny or an agent answer", () => {
+  const after = (desc, pred) => { boot('#mode=agents', sibling('b-left-rail.html')); vm.runInContext('K.go({agent:null})', ctx); click(desc, pred); return ctx.document.activeElement?.sel === '[data-fk=b-inbox-h]'; };
+  const allow = after('Allow once', c => c.code.startsWith("K.perm('review','Allowed once')")), deny = after('Deny', c => c.code.startsWith("K.perm('review','Denied')"));
+  const answer = after('first agent answer', c => c.code.startsWith('K.answer('));
   boot('#mode=agents', sibling('b-left-rail.html')); vm.runInContext('K.go({agent:null})', ctx);
-  click('Allow once', c => c.code.startsWith("K.perm('review','Allowed once')"));
-  return ctx.document.activeElement?.sel === '[data-fk=b-inbox-h]' && html().includes('data-fk="b-inbox-h" tabindex="-1"');
+  for (let i = 0; i < 20; i++) { const c = controls().find(c => c.code.startsWith('K.answer(') || c.code.startsWith('K.perm(')); if (!c) break; click('next answer', x => x.code === c.code); }
+  const last = !controls().some(c => c.code.startsWith('K.answer(') || c.code.startsWith('K.perm(')) && ctx.document.activeElement?.sel === '[data-fk=b-inbox-h]' && html().includes('data-fk="b-inbox-h" tabindex="-1"');
+  return allow && deny && answer && last;
 });
 check("Direction B's plan rows close an open crew drawer", () => {
   boot('#mode=planning', sibling('b-left-rail.html')); const rows = controls().filter(c => /^K\.go\(\{plan:'[^']+'/.test(c.code));
-  return rows.length > 0 && rows.every(c => c.code.includes('peek:null'));
+  const other = rows.find(c => !c.code.startsWith(`K.go({plan:'${K.state.plan}'`)); if (!other) return false;
+  vm.runInContext("K.go({peek:'mori'})", ctx); const opened = K.state.peek === 'mori'; click('another plan row', c => c.code === other.code);
+  return opened && K.state.peek == null && K.state.plan !== null && other.code.includes(`plan:'${K.state.plan}'`);
 });
 check('A widened Planning Tasks view and its plan row count the same records', () => {
   boot('#mode=planning&plan=blackgrid'); vm.runInContext("K.go({psec:'tasks'}); K.tasks({all:true})", ctx); const nums = c => (c.text.match(/(\d+)\s*$/) || [])[1];
   const ql = controls().find(c => c.text.startsWith('Tasks') && c.text.includes('all projects')), row = controls().find(c => c.code === "K.go({plan:'blackgrid',psec:'tasks',peek:null})");
-  return !!ql && !!row && nums(ql) === nums(row);
+  const shown = tab => { vm.runInContext(`K.tasks({tab:'${tab}'})`, ctx); return html().split('class="ttl"').length - 1; };
+  return !!ql && !!row && nums(ql) === nums(row) && String(shown('issues') + shown('prs')) === nums(row);
 });
 check('Each Run card shows output from its own command', () => {
   boot('#co=kumiko'); const card = a => vm.runInContext(`toolCard('Run', ${JSON.stringify(a)}, 'done', '')`, ctx);

@@ -2,18 +2,18 @@
 
 ## Metadata
 
-- Round: 91
-- Prior round: Round 90, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `48ddfa2`. Static review. The reported 235 smoke checks and browser checks were not rerun.
+- Round: 92
+- Prior round: Round 91, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `91bfa50`. Static review. The reported 239 smoke checks and browser checks were not rerun.
 
 ## Findings
 
-**Round 90 follow-up**
+**Round 91 follow-up**
 
-- **Resolved. Draft destinations are explicit.** D39 and the parked requirement and scenario name the checkout or folder row for a coding chat, or the personal agent and conversation in Agents mode for a chat outside a project. The recipient and explicit Send remain required. `openspec/changes/document-kumiko-direction/design.md:464-466`; `openspec/changes/document-kumiko-direction/specs/agent-sessions/spec.md:106-114`.
-- **Resolved. Direction B's Needs you row closes the drawer.** The handler clears `peek` as well as `agent`, so the drawer no longer makes the inbox inert. The smoke check covers this path. `design/ux-pass-2026-11/_src/b.html:110-111,134,168`; `design/ux-pass-2026-11/_src/smoke.mjs:468-478`.
-- **Resolved. The artifact descriptions match the change.** The proposal names all eight amended specs, including `agent-sessions`. The failure table says a missing include marker makes the build name the template and exit before writing that page, as `build.mjs` does. `openspec/changes/replan-ux-direction/proposal.md:34-36`; `openspec/changes/replan-ux-direction/design.md:232`; `design/ux-pass-2026-11/_src/build.mjs:11-17`.
-- **D58 remains consistent with the roadmap; host bookkeeping is deferred to change 9 by owner decision.** An unanswered launch keeps the surface awake, and a shell without its own result stays *Unknown*. An explicit unresolved-cleanup result does not offer *Start shell*; a confirmed stop does. `openspec/changes/document-kumiko-direction/design.md:671,675-676`; `openspec/roadmap.md:22,40`.
+- **Resolved. Projectless agent notifications and history identify the agent and conversation.** D56 limits the legacy “Personal” substitution to projectless terminals and notes. It explicitly applies the agent-and-conversation rule to D17, D37 and the parked workbench spec. `openspec/changes/document-kumiko-direction/design.md:210,443,654,665`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:51-56`.
+- **Resolved. Direction B plan selection closes the crew drawer.** Each plan row clears `peek`, so the selected plan is no longer covered by an inert centre pane. `design/ux-pass-2026-11/_src/b.html:114-116,134,168`.
+- **Resolved. Task 1.3 names the M5 inbox.** M2 change 10 adds Needs you. M5 adds Needs attention and notifications on top of it. `openspec/changes/replan-ux-direction/tasks.md:16`; `openspec/roadmap.md:41,55`.
+- **Deferred to change 9 by owner decision.** Host launch bookkeeping remains deferred. D58 and the roadmap agree on the visible rule: an unanswered launch keeps the surface awake, leaves its pane unknown and offers no second launch. After host loss, a shell needs its own confirmed stop before it offers Start shell. `openspec/changes/document-kumiko-direction/design.md:671,675-676`; `openspec/roadmap.md:22,40`.
 
 ### Critical (blocking)
 
@@ -21,16 +21,16 @@ None.
 
 ### Moderate
 
-- **The legacy wording still mislabels notifications for projectless agent chats.** D17, D37 and the parked workbench spec identify notification sources by project or Personal context. D56 tells readers to substitute Scratch for projectless Personal work, but D57 puts projectless agent chats in Agents mode. Qualify D56's substitution and identify a projectless agent notification by its agent and conversation, not Scratch. `openspec/changes/document-kumiko-direction/design.md:210,443,654,665`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:51-56`.
-- **Direction B leaves a newly selected plan behind the crew drawer.** [INFERENCE] In Planning, open a crew drawer and select another plan in the left pane. The row changes `plan` without clearing `peek`, so the new plan's controls remain inert until the drawer closes. Clear `peek` on plan selection, as the final mockup does. `design/ux-pass-2026-11/_src/b.html:90,115,134,168`; `design/ux-pass-2026-11/_src/final.html:313-321`.
+- **Direction B still drops keyboard focus when answering a personal agent from Needs you.** [INFERENCE] Activate Mori’s **Keep here** with the keyboard. `K.answer` removes the request and repaints, leaving no matching answer button to receive focus. Unlike Allow once and Deny in the same inbox, the personal-agent answer handler does not focus the heading. Apply the same focus rule to those answers, including when the last request clears. `design/ux-pass-2026-11/_src/b.html:150-152`; `design/ux-pass-2026-11/_src/kit.js:644-646,659-665,677-679`.
 
 ### Suggestions
 
-- **Name the M5 inbox correctly in task 1.3.** Needs you arrives in M2 change 10. M5 adds Needs attention and notifications. `openspec/changes/replan-ux-direction/tasks.md:16`; `openspec/roadmap.md:41,55`.
+- **Qualify the Scratch wording in the parked proposal.** Its updated frame summary says all “projectless work lives in Scratch,” and its first-launch bullet says to read Personal as Scratch without qualification. Limit both statements to projectless terminals and notes so a reader does not route personal-agent chats there. `openspec/changes/document-kumiko-direction/proposal.md:11,27`; `openspec/changes/document-kumiko-direction/design.md:654,664-665`.
+- **Make the round 101 smoke checks exercise the behavior they name.** The Allow-or-Deny check only activates Allow. The plan-row check inspects handler text without opening a drawer or selecting a plan. The widened Tasks check compares two badges without inspecting the table records. Drive both answers and the open-drawer path, and check the widened open records across both table tabs. `design/ux-pass-2026-11/_src/smoke.mjs:1586-1599`.
 
 ## Verdict
 
-Correct the notification context and make Direction B's plan selection usable with the drawer open. Neither correction changes the scope of change 9, change 11's Git indicators, or M3 folder Start.
+Keep keyboard focus in Direction B’s Needs you inbox after personal-agent answers. No change to the owner’s decisions on change 9, change 11’s Git indicators, or M3 folder Start is needed.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a
