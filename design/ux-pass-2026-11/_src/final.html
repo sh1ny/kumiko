@@ -171,7 +171,7 @@ K.wakeRun = function(co){
   const t = setInterval(() => {
     if (!CHECKOUTS[co].asleep){ clearInterval(t); delete WAKE[co]; return; }
     WAKE[co]++;
-    if (WAKE[co] >= 4){ clearInterval(t); delete WAKE[co]; this.finishWake(co); this.note(`<b>${esc(co)} is awake.</b> Layout and Git status are back, and its chats show their sessions, which kept running. Its 2 terminals ended during sleep; each offers Start shell.`); return; }
+    if (WAKE[co] >= 4){ clearInterval(t); delete WAKE[co]; this.finishWake(co); const w = wakeCounts(co); this.note(`<b>${esc(co)} is awake.</b> Layout and Git status are back${w.chat ? ', and its chats show their sessions, which kept running' : ''}.${w.terms ? ` Its ${nOf(w.terms, 'terminal')} ended during sleep; ${w.terms === 1 ? 'it offers' : 'each offers'} Start shell.` : ''}`); return; }
     if (this.state.view === 'wake' && this.state.co === co) this.paint();
   }, 550);
 };
@@ -333,7 +333,7 @@ function projectHead(co){
     <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes, never while an agent works, a permission waits or a terminal is not shown waiting at its prompt.">${ic('moon','s')} ${sleepText(co)}</span><button class="ibtn" title="${pinned(co)?'Let the project sleep':'Keep the project awake'}" style="${pinned(co)?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }
 function wakeBar(co){
-  const n = WAKE[co] || 0, steps = ['layout and 4 tabs', 'chats (their sessions kept running)', 'terminals (ended; each offers Start shell)', 'Git status and checks'];
+  const n = WAKE[co] || 0, w = wakeCounts(co), steps = [`layout and ${nOf(w.tabs, 'tab')}`, w.chat ? 'chats (their sessions kept running)' : 'chats (none open)', w.terms ? 'terminals (ended; each offers Start shell)' : 'terminals (none open)', 'Git status and checks'];
   return `<div class="wbar"><span class="spin"></span><span>Waking ${esc(co)} · ${steps[Math.min(n, 3)]}</span><span class="grow"></span><span class="mini">${Math.min(n + 1, 4)} of 4</span><button class="btn quiet sm" onclick="K.keepAwake('${co}')">${ic('pin','s')} ${pinned(co)?'Let the project sleep':'Keep the project awake'}</button><i style="width:${(n + 1) * 25}%"></i></div>`;
 }
 function peek(S){
@@ -387,7 +387,7 @@ function rightCol(S){
   if (S.mode === 'planning' || S.view === 'tasks') return '';
   if (S.co === 'scratch') return `<div class="right">${scratchPanel(S)}</div>`;
   const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" data-fk="rstrip-${id}" title="${t}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
-  return `<div class="right">${S.rpHidden ? '' : S.view === 'wake' ? rightPanel(S.co, S.rp).replace(/^<div /, '<div inert ') : rightPanel(S.co, S.rp)}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
+  return `<div ${S.view === 'wake' ? 'inert ' : ''}class="right">${S.rpHidden ? '' : rightPanel(S.co, S.rp)}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
 }
 K.render = S => {
   S.tasks = TASKS_BY[S.mode];

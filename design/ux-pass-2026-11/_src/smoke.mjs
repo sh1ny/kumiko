@@ -178,7 +178,7 @@ check('Resume focuses the item chat', () => {
   click('kumiko-git row', row('kumiko-git')); click('second tab', tabOf('kumiko-git', 't2'));
   click('Tasks link', tasksLink);
   click('Resume on the item', c => c.text.startsWith('Resume') && c.code.includes("'kumiko-git'"));
-  return K.state.co === 'kumiko-git' && SURF['kumiko-git'].active === 't1' && K.state.view === 'surface';
+  return K.state.co === 'kumiko-git' && SURF['kumiko-git'].active === 't1' && K.state.view === 'surface' && doc.activeElement?.getAttribute?.('onclick') === "K.tab('kumiko-git','t1')";
 });
 check('Selecting a sibling worktree keeps Tasks open', () => {
   click('Tasks link', tasksLink); click('stream-batching row', row('kumiko-stream'));
@@ -852,7 +852,9 @@ check('New worktree for a title with no ASCII letters or digits still creates a 
   return K.state.co === 'kumiko-issue-55' && CHECKOUTS['kumiko-issue-55']?.wt === true && CHECKOUTS['kumiko-issue-55'].branch === 'feat/issue-55';
 });
 check("A checkout shows a pull request only for its own branch", () => {
-  boot('#co=kumiko');
+  boot('#co=kumiko&rp=changes'); click('kumiko-git row', row('kumiko-git')); const wt = panel();
+  click('kumiko row', row('kumiko')); const main = panel();
+  if (!(wt.includes('#53') && !main.includes('#53') && main.includes('No pull request'))) return false;
   return vm.runInContext("Object.values(CHECKOUTS).filter(c => c.st.pr).every(c => PRS.some(r => r.n === c.st.pr && r.p === c.project && r.br === c.branch))", ctx)
     && vm.runInContext("Object.values(CHECKOUTS).filter(c => c.st.pr).length", ctx) >= 2;
 });
@@ -871,10 +873,18 @@ check('The project menu closes when focus leaves it, and the next Escape closes 
   const shut = !!m.removed && K.state.view === 'tasks'; key('Escape');
   return shut && K.state.view === 'surface';
 });
-check("A waking checkout's right panel is inert until the wake finishes", () => {
-  boot('#co=mythspine'); const waking = K.state.view === 'wake' && html().includes('<div inert class="rp">');
+check("A waking checkout's whole right column, its strip included, is inert until the wake finishes", () => {
+  boot('#co=mythspine'); const waking = K.state.view === 'wake' && html().includes('<div inert class="right">') && !controls().some(c => c.fk.startsWith('rstrip-'));
   vm.runInContext("K.finishWake('mythspine')", ctx);
-  return waking && K.state.view !== 'wake' && html().includes('<div class="rp">') && !html().includes('<div inert class="rp">');
+  return waking && K.state.view !== 'wake' && !html().includes('<div inert class="right">') && controls().some(c => c.fk.startsWith('rstrip-'));
+});
+check('Wake messages count the tabs and terminals that are left, and name no other branch\'s PR', () => {
+  boot('#co=mythspine'); const bar0 = html();
+  for (const t of SURF.mythspine.tabs.slice()) vm.runInContext(`K.closeTab('mythspine','${t.id}')`, ctx);
+  K.go({}); const bar1 = html(); tick(6); const note = vm.runInContext("document.getElementById('note').innerHTML", ctx);
+  const views = ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].map(f => { boot('#co=mythspine', sibling(f)); vm.runInContext('WAKE.mythspine = 4; K.state.view = "wake"', ctx); return vm.runInContext("wakeView('mythspine')", ctx); });
+  return bar0.includes('layout and 4 tabs') && bar1.includes('layout and 0 tabs') && !note.includes('terminal') && note.includes('is awake')
+    && views.every(v => !v.includes('#120') && v.includes('1 failing check on main') && v.includes('4 tabs'));
 });
 
 process.exit(failed ? 1 : 0);

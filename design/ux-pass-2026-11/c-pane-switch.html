@@ -782,9 +782,9 @@ function surfaceBody(co){
 }
 
 /* ---------- wake ---------- */
-function wakeView(co){
+const nOf = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, wakeCounts = co => { const tabs = SURF[co].tabs, panes = tabs.flatMap(t => t.panes); return {tabs: tabs.length, terms: panes.filter(p => p.k === 'term').length, chat: tabs.find(t => t.kind === 'chat')}; }; function wakeView(co){
   const s = SURF[co]; const c = CHECKOUTS[co];
-  const steps = [['Layout and 4 tabs','Restored from the saved layout'],['Chat "Board scroll bug"','Reattached to its session, which kept running'],['2 terminals','Ended during sleep. Each offers Start shell'],['Git status and checks','Refreshed: 1 changed file, 1 failing check on #120']];
+  const w = wakeCounts(co), steps = [[`Layout and ${nOf(w.tabs, 'tab')}`,'Restored from the saved layout'],[w.chat ? `Chat "${esc(w.chat.title)}"` : 'Chats',w.chat ? 'Reattached to its session, which kept running' : 'None open'],[nOf(w.terms, 'terminal'), w.terms ? `Ended during sleep. ${w.terms === 1 ? 'It offers' : 'Each offers'} Start shell` : 'None open'],['Git status and checks',`Refreshed: ${nOf(c.st.dirty, 'changed file')}${c.st.checks === 'err' ? `, 1 failing check on ${c.st.pr ? '#' + c.st.pr : esc(c.branch)}` : ''}`]];
   const n = WAKE[co] ?? (K.state.wakeStep || 0);
   return `<div class="tabstrip">${s.tabs.map(t => `<div class="tab ghost-tab">${ic(kindIcon(t.kind),'s')}<span class="t">${esc(t.title)}</span></div>`).join('')}</div>
   <div class="wake"><div class="wake-card">
@@ -1010,7 +1010,7 @@ const K = {
   wakeRun(co){ const t = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); },
   keepAwake(co){ CHECKOUTS[co].pinned = true; this.note('<b>Kept awake.</b> Mythspine will not sleep again until you unpin it.'); },
-  openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); },
+  openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`); },
   startTask(p, title){
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
     if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
