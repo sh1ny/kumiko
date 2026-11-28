@@ -2,20 +2,21 @@
 
 ## Metadata
 
-- Round: 77
-- Prior round: Round 76, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `3d2700b`. Static review. The reported 217 passing smoke checks and browser checks were not rerun.
+- Round: 78
+- Prior round: Round 77, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `d6381e4`. Static review. The reported 218 passing smoke checks and browser checks were not rerun.
 
 ## Findings
 
-**Round 76 follow-up**
+**Round 77 follow-up**
 
-- **Resolved.** Direction A's overview cards and Direction B's **Open in Agents** both select the destination agent's first chat. The smoke check starts from a different chat index in each direction. `design/ux-pass-2026-11/_src/a.html:121`; `design/ux-pass-2026-11/_src/b.html:137–138`; `design/ux-pass-2026-11/_src/smoke.mjs:698–706`.
-- **Resolved.** The right-panel requirement and its new folder-row scenario distinguish the containing checkout's Git state, the row's saved folder and the row's own session bindings. A separate requirement still needs the same distinction, as noted below. `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:479–488`.
-- **Resolved.** The agent and conversation rows in A and B are buttons. Conversation rows and chat tabs select the named conversation. Direction C's smoke check separately requires an agent row button and the board's **Open chat** button. `design/ux-pass-2026-11/_src/a.html:104–105,122`; `design/ux-pass-2026-11/_src/b.html:109,154`; `design/ux-pass-2026-11/_src/c.html:93,125`; `design/ux-pass-2026-11/_src/smoke.mjs:707–710`.
-- **Resolved.** Change 13 and the M3 entry both say Quick-open gains local tasks and app-owned documents in M3, consistent with D18. `openspec/roadmap.md:44,49`; `openspec/changes/document-kumiko-direction/design.md:217–220`.
-- **Resolved.** The proposal still lists `global-navigation` among the seven amended parked specs. Its file-search scenario excludes sibling-folder matches when a folder row is selected. `openspec/changes/replan-ux-direction/proposal.md:34–36`; `openspec/changes/document-kumiko-direction/specs/global-navigation/spec.md:46–55`.
-- **Resolved.** D58, the M2 exit criterion and change 9 all use one launch gate for the destination surface, whether it belongs to a checkout, a folder row or Scratch. `openspec/changes/document-kumiko-direction/design.md:675`; `openspec/roadmap.md:22,40`.
+- **Resolved.** The contextual-tools requirement now sends Changes and branch PRs to the containing checkout and Files to the selected row. The selection and right-panel requirements give the folder row its own surface and sessions, and roadmap change 11 preserves that split. `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:114–119,458–468,479–488`; `openspec/roadmap.md:42`.
+- **Resolved.** The base `button.prow` rules in A, B and C now reset the background without overriding the hover and selected rules. `design/ux-pass-2026-11/_src/a.html:30–33`; `design/ux-pass-2026-11/_src/b.html:34–37`; `design/ux-pass-2026-11/_src/c.html:36–39`.
+- **Resolved.** Direction B's smoke check clicks the Weekly plan tab and the third sidebar conversation separately, using different selectors and checking the selection after each click. `design/ux-pass-2026-11/_src/smoke.mjs:693–697`.
+- **Resolved.** Direction B's **Open in Agents** opens the first chat and focuses its tab. Direction A's overview cards still open the destination agent's first chat. `design/ux-pass-2026-11/_src/b.html:138,154`; `design/ux-pass-2026-11/_src/a.html:121–122`; `design/ux-pass-2026-11/_src/smoke.mjs:699–707`.
+- **Resolved.** A and B still use buttons for agent and conversation rows. C still has separate agent-row and board **Open chat** buttons. `design/ux-pass-2026-11/_src/a.html:104–105`; `design/ux-pass-2026-11/_src/b.html:109`; `design/ux-pass-2026-11/_src/c.html:93,126`.
+- **Resolved.** Quick-open gains local tasks and app-owned documents in M3. The proposal still includes `global-navigation` among the seven amended specs, and its folder-row scenario excludes sibling matches. `openspec/roadmap.md:44,49`; `openspec/changes/replan-ux-direction/proposal.md:34–36`; `openspec/changes/document-kumiko-direction/specs/global-navigation/spec.md:46–55`.
+- **Resolved.** D58, the M2 exit criterion and change 9 agree on one launch gate for the destination surface, including folder rows and Scratch. `openspec/changes/document-kumiko-direction/design.md:675`; `openspec/roadmap.md:22,40`.
 - **Deferred to change 9 by owner decision.** D58 and the roadmap agree that a launch without an explicit host outcome stays unknown, keeps its surface awake and offers no second launch. Change 9 owns how the host retains and reports that outcome. `openspec/changes/document-kumiko-direction/design.md:671,675`; `openspec/roadmap.md:22,40`.
 
 ### Critical (blocking)
@@ -24,17 +25,16 @@ None.
 
 ### Moderate
 
-- **The general contextual-tools requirement still points Files at the checkout.** It says Changes, Files and branch PRs all follow the selected checkout. The new right-panel scenario says Files follows the folder row's saved path, and D56 defines that row separately from the checkout. The selection requirement in the same spec still calls the folder row a checkout. Distinguish the selected row from its containing checkout and have the general requirement refer to the tab-specific rule. Keep Changes and branch PRs on the containing checkout. `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:114–119,458–459,479–488`; `openspec/changes/document-kumiko-direction/design.md:649–651`; `openspec/roadmap.md:13,42`.
-- **The agent and conversation buttons lose their selected background.** [INFERENCE] The inline `background:none` overrides both `.prow:hover` and `.prow.on` in A, B and C. In B and C, that removes the sidebar's selected-row highlight entirely. Move the background reset into the base row rule so the state rules can override it, and check the selected row in a browser. `design/ux-pass-2026-11/_src/a.html:30–33,104–105`; `design/ux-pass-2026-11/_src/b.html:34–38,109`; `design/ux-pass-2026-11/_src/c.html:36–38,93`.
+- **The general frame still puts the containing checkout's surface in view.** D57 says the visible surface belongs to the selected checkout, and the frame requirement assigns both the centre and right panel to that checkout. A folder row is not a checkout and has its own tabs, Files and Sessions. Make the selected row the owner of the visible surface in both general rules, and reserve the containing checkout for Git context. `openspec/changes/document-kumiko-direction/design.md:649,661–662`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:9–14,458–459,479–488`.
+- **The migration split rule still groups panes by checkout, not by destination surface.** D56 and roadmap change 8 say to split a mixed tab into one tab per checkout. They also say that a saved repository root and a saved subfolder in that repository become separate surfaces. For an old tab with panes bound to both, splitting by Git checkout puts the panes together even though their new surfaces differ. Specify one resulting tab per destination surface and cover a mixed tab containing both root-bound and subfolder-bound panes. `openspec/changes/document-kumiko-direction/design.md:649–651`; `openspec/roadmap.md:21,39`; `openspec/changes/document-kumiko-direction/specs/workbench-layout/spec.md:465–468`.
 
 ### Suggestions
 
-- Make the Direction B smoke check click the tab and sidebar row separately. Both use `K.go({achat:1})`, and the click helper takes the first match. The sidebar renders first, so the step named `Weekly plan tab` now clicks the sidebar row and would miss a broken tab handler. `design/ux-pass-2026-11/_src/smoke.mjs:115–119,688–706`; `design/ux-pass-2026-11/_src/b.html:109,154,166`.
-- Move keyboard focus to the opened chat tab after Direction B's **Open in Agents**. [INFERENCE] The repaint removes the focused drawer button, and the generic focus restore cannot find it. Final already focuses the destination tab explicitly. `design/ux-pass-2026-11/_src/b.html:137,154`; `design/ux-pass-2026-11/_src/kit.js:644–665`; `design/ux-pass-2026-11/_src/final.html:343`.
+- Include the agent in each Direction B conversation button's accessible name. The visible parent row names the agent, but the conversation buttons are siblings of that row and contain only the chat title and time. `design/ux-pass-2026-11/_src/b.html:109`.
 
 ## Verdict
 
-Align the general panel requirement with the folder-row scenario and restore the mockups' selected-row styling. The launch rule is consistent and host bookkeeping stays with change 9.
+The round 77 fixes are in place, and the launch rule is consistent. Align the general frame and migration split rules with the folder row's independent surface.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

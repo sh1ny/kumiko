@@ -7,11 +7,15 @@ Provide a project-optional desktop workbench whose personal working sets combine
 ## ADDED Requirements
 
 ### Requirement: The workbench separates navigation working views and contextual tools
-Kumiko SHALL provide a title-bar mode switch; a left pane with quick links above the checkout rows; a central area with the selected checkout's surface; and a right panel for that checkout. A mode or quick link SHALL appear only once it is built, never disabled; a built but empty one SHALL stay. Below 1440 px the right panel's tabs SHALL become an icon strip. Contextual tools MUST NOT replace full views with cramped sidebar editors. Source: D59.
+Kumiko SHALL provide a title-bar mode switch; a left pane with quick links above the checkout rows; a central area with the selected row's surface, a checkout's or a folder row's; and a right panel for that row. A mode or quick link SHALL appear only once it is built, never disabled; a built but empty one SHALL stay. Below 1440 px the right panel's tabs SHALL become an icon strip. Contextual tools MUST NOT replace full views with cramped sidebar editors. Source: D59.
 
 #### Scenario: Navigate and inspect contextual work
 - **WHEN** a user selects a project checkout in Projects mode in a window at least 1440 px wide
 - **THEN** the left pane identifies the project and checkout under the built quick links, the centre shows that checkout's surface, and the right panel's tabs show its changes, files and sessions.
+
+#### Scenario: Navigate to a folder row
+- **WHEN** a user selects a folder row under a checkout in Projects mode
+- **THEN** the centre shows the folder row's own surface, not the containing checkout's, and the right panel shows the folder row's files and sessions with the containing checkout's changes.
 
 #### Scenario: A mode is not built yet
 - **WHEN** the build has Projects and Agents modes but not Planning
@@ -403,7 +407,7 @@ Enabling a feature MUST NOT grant access to its project, records, sessions, or o
 - **THEN** only users already entitled to access those records can use them, and the switch grants no membership, record access, or operational authority.
 
 ### Requirement: Tabs contain panes and rearranging preserves sessions
-Kumiko SHALL show central tabs between the sidebars. Each tab SHALL hold horizontal and vertical splits of panes, each hosting one view of any supported type; a one-pane tab gives its view the whole central area. Panes SHALL move into their own tabs and tabs into splits; a checkout's tab MUST hold panes of only that checkout (D56). Moving a view or changing the split arrangement MUST preserve its associated session, workspace, and host and never replace or retarget it. Source: 2026-10-30, D56.
+Kumiko SHALL show central tabs between the sidebars. Each tab SHALL hold horizontal and vertical splits of panes, each hosting one view of any supported type; a one-pane tab gives its view the whole central area. Panes SHALL move into their own tabs and tabs into splits; a tab MUST hold panes of only its own surface (D56). Moving a view or changing the split arrangement MUST preserve its associated session, workspace, and host and never replace or retarget it. Source: 2026-10-30, D56.
 
 #### Scenario: A tab outside any checkout
 - **WHEN** a user opens a terminal in Scratch or a chat with a personal agent
@@ -466,6 +470,10 @@ Each checkout (a project's main folder or one of its git worktrees) and each fol
 - **WHEN** the saved workspaces before migration include a repository root and a folder inside it whose repository check resolves to that root, each with its own tabs and session targets
 - **THEN** after migration the root is the project's main checkout and the folder is a folder row listed under it, named by its path relative to the root, each with its own tabs, panes and session targets
 - **AND** the folder row shares the root's Git state and Changes, and no worktree row is added
+
+#### Scenario: A tab mixing a root and its saved subfolder splits by surface
+- **WHEN** one saved tab before migration holds a pane bound to a repository root and a pane bound to a saved folder inside it that becomes a folder row
+- **THEN** after migration the root's surface and the folder row's surface each have a tab holding only their own pane, and no pane is dropped, duplicated or rebound
 
 #### Scenario: A saved nested repository stays its own project
 - **WHEN** the saved workspaces before migration include a repository root and a submodule or other nested repository inside it, each with its own tabs and session targets

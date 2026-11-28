@@ -1269,6 +1269,14 @@ check("A local task whose title has an apostrophe starts and resumes", () => {
   vm.runInContext("K.go({mode:'planning', plan:'lattice-notes', psec:'tasks'})", ctx);
   return tab?.kind === 'chat' && tab.title === "Review Mori's notes" && controls().some(c => c.code === resumeCode('lattice-notes', tab.id));
 });
+check("Direction B's drawer keeps its own chat offset in Agents mode, whichever conversation is open behind it", () => {
+  const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = (...cs) => list().find(n => cs.every(c => n.cls.split(' ').includes(c)));
+  boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'mori', achat:0}); K.go({peek:'kura'})", ctx);
+  const d = find('chat-kura-0', 'at-peek'); if (!d) throw new Error('no drawer chat'); d.scrollTop = 70;
+  vm.runInContext("K.go({peek:null}); K.go({agent:'mori', achat:1}); K.go({peek:'kura'})", ctx); const kept = find('chat-kura-0', 'at-peek')?.scrollTop === 70;
+  vm.runInContext("K.go({peek:null}); K.go({agent:'kura', achat:0}); K.go({peek:'kura'})", ctx);
+  return kept && find('chat-kura-0', 'at-peek')?.scrollTop === 70 && find('chat-kura-0', 'at-chat')?.scrollTop !== 70;
+});
 check("A repaint keeps the tab strip's offset, and switching drawers does not hand one agent's chat offset to another", () => {
   const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
   boot('#co=mythspine'); vm.runInContext("K.go({co:'kumiko'})", ctx);
