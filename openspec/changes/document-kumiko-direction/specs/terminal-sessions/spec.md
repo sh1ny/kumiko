@@ -51,11 +51,15 @@ Kumiko SHALL support running installed Claude Code, Codex, OMP, and other CLI pr
 - **THEN** the user can still run it in a real terminal with either sidebar visible, without creating an adapter or changing application modes.
 
 ### Requirement: Closing terminals warns about affected running processes
-Kumiko SHALL warn before a tab, pane, or group closure terminates running terminal processes, identifying all affected sessions and process loss. Cancel SHALL preserve those sessions and processes; confirmation SHALL terminate the affected processes and close the selected views without implying that their applications can later resume.
+Kumiko SHALL warn before a tab, pane, or group closure terminates running terminal processes, identifying all affected sessions and process loss. A shell waiting at its prompt with no running program, and an ended terminal, SHALL close without a warning, as the built `terminal-sessions` spec requires. Cancel SHALL preserve those sessions and processes; confirmation SHALL terminate the affected processes and close the selected views without implying that their applications can later resume.
 
 #### Scenario: Confirm closing a terminal application
 - **WHEN** a user closes a terminal running vim or lazygit and confirms the process-loss warning
 - **THEN** Kumiko terminates that terminal's affected processes and closes its view rather than keeping the application running invisibly.
+
+#### Scenario: Close a terminal at its prompt
+- **WHEN** a user closes a terminal whose shell waits at its prompt with no running program
+- **THEN** no warning is shown, the shell ends, and the view closes.
 
 #### Scenario: Cancel closing a terminal
 - **WHEN** a user cancels the warning for a terminal with running work
