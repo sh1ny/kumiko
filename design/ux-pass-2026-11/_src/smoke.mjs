@@ -46,7 +46,7 @@ function boot(hash, src = script) {
     // Draft fields: a textarea starts empty, an input starts with its value attribute.
     // Controls: one element per reachable onclick, with its handler as the attribute and its text.
     // A tool card found by its data-tool: toggling its class rewrites the rendered HTML, as the browser's live DOM would.
-    querySelector: sel => { const m = sel.match(/^\[data-tool="([^"]+)"\]$/); if (!m || !appHtml.includes(`data-tool="${m[1]}"`)) return null;
+    querySelector: sel => { if (/^\.[\w-]+$/.test(sel)) return new RegExp(`class="${sel.slice(1)}"`).test(appHtml) ? { sel, focus(o) { document.activeElement = this; document.focusOpts = o; } } : null; const m = sel.match(/^\[data-tool="([^"]+)"\]$/); if (!m || !appHtml.includes(`data-tool="${m[1]}"`)) return null;
       return { classList: { toggle(c, on) { appHtml = appHtml.replace(new RegExp(`class="tool(?: ${c})?" data-tool="${m[1]}"`), `class="tool${on ? ' ' + c : ''}" data-tool="${m[1]}"`); } } }; },
     querySelectorAll: sel => /^\.[\w-]+(,\.[\w-]+)*$/.test(sel) ? scrollers(sel) : sel === '[onclick]' ? controls().map(c => ({ g: gen, get isConnected() { return gen === this.g; }, getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
         focus(o) { document.activeElement = this; document.focusOpts = o; }, scrollIntoView() { document.revealed = this; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
@@ -1311,7 +1311,7 @@ check('Answers inside agent cards in directions A and C answer in place without 
 }));
 check('A worktree request shows on the folded row, the bell and Needs you, and answering or withdrawing it leaves the main checkout request', () => {
   const add = id => vm.runInContext(`REQS.push({id:'${id}', co:'kumiko-git', sess:'gitpanel', min:4, what:'Claude Code wants to push from workspace-git-panel', chat:'Workspace Git panel', file:'origin feat/workspace-git-panel'}); K.paint()`, ctx);
-  const inbox = id => { vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); const has = controls().some(c => c.code === `K.perm('${id}','Denied')`); vm.runInContext("K.go({mode:'projects'})", ctx); return has; };
+  const inbox = id => { vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); const has = controls().some(c => c.code.startsWith(`K.perm('${id}','Denied')`)); vm.runInContext("K.go({mode:'projects'})", ctx); return has; };
   const badge = () => html().includes('title="Needs you in hidden worktrees">1<'), bell = () => +(html().match(/title="Everything that needs you"[^>]*>(?:(?!<\/button>)[\s\S])*?<span class="badge">(\d+)<\/span>/)?.[1] || 0), main = () => CHECKOUTS.kumiko.st.need === 1 && !vm.runInContext('PERM.review', ctx);
   boot('#co=blackgrid'); vm.runInContext('K.go({collapse_kumiko:true})', ctx); const n0 = bell(); add('wt1');
   const shown = badge() && bell() === n0 + 1 && inbox('wt1'); vm.runInContext("K.go({mode:'projects', co:'kumiko'})", ctx);
@@ -1554,6 +1554,15 @@ check("Answering from Direction C's Needs you list moves focus to its heading, t
   }
   const left = vm.runInContext('needsItems().length', ctx); if (left || seen.length < 2) throw new Error('list did not empty: ' + left);
   return seen.slice(0, -1).every(c => c === "K.go({mode:'agents',agent:null,agentTab:'board'})") && seen.at(-1) === "K.go({mode:'agents', agent:null})";
+});
+check("Answering in Final's Needs you moves focus to its heading, including when the last item clears", () => {
+  boot('#co=kumiko'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); const n = () => vm.runInContext('openReqs().length + AGENTS.reduce((s, a) => s + a.needs.length, 0)', ctx); let ok = true, steps = 0;
+  for (; steps < 40 && n(); steps++) {
+    const b = ctx.document.querySelectorAll('[onclick]').find(c => /^K\.(perm|answer)\(/.test(c.getAttribute('onclick')) && c.getAttribute('onclick').endsWith(";document.querySelector('.needs-h')?.focus()"));
+    if (!b) throw new Error('no answer button with ' + n() + ' left'); b.focus(); vm.runInContext(b.getAttribute('onclick'), ctx);
+    ok = ok && ctx.document.activeElement?.sel === '.needs-h';
+  }
+  return ok && steps > 1 && !n() && html().includes('<h1 class="needs-h" tabindex="-1">Needs you</h1>') && html().includes('Nothing waits for you.');
 });
 check("Direction C opens the personal-agent chat the link names", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
