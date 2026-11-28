@@ -340,11 +340,11 @@ button.ql,button.prow{width:calc(100% - 12px);text-align:left}
 .main.strip.rphid{grid-template-columns:var(--pane-left) minmax(0,1fr)}
 @media (max-width:1439px){
   .main.strip{grid-template-columns:var(--pane-left) minmax(0,1fr) calc(var(--pane-right) + 44px)}
-  .main.strip.rphid{grid-template-columns:var(--pane-left) minmax(0,1fr) 44px}
-  .main.strip.rphid .right{display:flex}
+  /* A hidden panel hides its icon strip too (the shared .rphid rules), */
+  /* and the centre's Panel button reopens the panel with its strip. */
   .main.strip .rstrip{display:flex}
   .main.strip .rp-tabs{display:none}
-  .main.strip .showrp{display:none}
+  .main.strip.rphid .showrp{display:inline-flex}
 }
 /* B: agent drawer over the project */
 .drawer{left:var(--pane-left)}
@@ -919,7 +919,7 @@ function tasksView(o){
   else if (T.who === 'review') rows = rows.filter(r => pr ? r.rev : r.lab.includes('review'));
   const head = pr ? '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>Checks</th><th>Merge</th><th>Updated</th><th></th></tr>'
                   : '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>State</th><th>Agent</th><th>Updated</th><th></th></tr>';
-  const loc = !pr && o.local && T.state !== 'closed' && T.who === 'everyone' ? o.local(scope) : '', gh = scope && scope.filter(r => CHECKOUTS[PROJECTS.find(p => p.id === r)?.checkouts[0]]?.git !== false); const body = loc + rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
+  const loc = !pr && o.local && T.state !== 'closed' && T.who === 'everyone' ? o.local(scope) : '', gh = K.state.first ? [] : scope && scope.filter(r => CHECKOUTS[PROJECTS.find(p => p.id === r)?.checkouts[0]]?.git !== false); const body = loc + rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
     : `<tr><td class="num">${ic('issue','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx">${r.lab.map(l => `<span class="chip ghost">${esc(l)}</span>`).join('')}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td><span class="chip ${r.state==='In progress'?'acc':r.state==='Review'?'ok':''}">${r.state}</span></td><td class="muted">${esc(r.who)}</td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`).join('');
   const segF = (k, v, l) => `<button class="${T[k]===v?'on':''}" onclick="K.tasks({${k}:'${v}'})">${l}</button>`;
   return `<div class="tasks">
@@ -927,7 +927,7 @@ function tasksView(o){
       <div class="seg">${segF('tab','issues', o.local ? 'Issues and local tasks' : 'Issues')}${segF('tab','prs','Pull requests')}</div>
       ${narrow ? `<button class="btn sm" onclick="K.tasks({all:${!T.all}})">${ic('folder','s')} ${T.all ? 'All projects' : esc(scopeName)} ${ic('chevd','s')}</button>
       ${T.all ? '' : `<button class="btn quiet sm" onclick="K.tasks({all:true})">Widen to all projects</button>`}` : `<span class="muted row" style="font-size:12px">${ic('folder','s')} All projects</span>`}
-      <span class="grow"></span>${gh && !gh.length ? '<span class="muted" style="font-size:11.5px">Local tasks from plans</span>' : `<span class="muted" style="font-size:11.5px">${o.local ? 'GitHub synced 1 min ago · local tasks from plans' : 'GitHub · synced 1 min ago'}</span><button class="ibtn" title="Refresh from GitHub">${ic('refresh','s')}</button>`}
+      <span class="grow"></span>${gh && !gh.length ? `<span class="muted" style="font-size:11.5px">${o.local ? 'Local tasks from plans' : 'No GitHub repositories yet'}</span>` : `<span class="muted" style="font-size:11.5px">${o.local ? 'GitHub synced 1 min ago · local tasks from plans' : 'GitHub · synced 1 min ago'}</span><button class="ibtn" title="Refresh from GitHub">${ic('refresh','s')}</button>`}
     </div>
     <div class="tasks-bar"><div class="seg">${segF('state','open','Open')}${segF('state','closed','Closed')}${segF('state','all','All')}</div><div class="seg">${segF('who','everyone','Everyone')}${segF('who','mine','Mine')}${segF('who','review','Reviewing')}</div>
       <button class="btn sm">${ic('filter','s')} Filters</button>${gh && !gh.length ? '<span class="muted" style="font-size:12px">No GitHub repository in scope</span>' : `<div class="search">${o.local ? '<span class="mini">GitHub</span>' : ''}${ic('search','s')}${queryInput(`is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${gh?gh.map(r=>' repo:'+r).join(''):''}`)}</div>`}</div>
@@ -966,7 +966,7 @@ function agentChat(a, idx = 0){
     : a.id==='mori' ? chatStatic('mori-home') + `<div class="msg-u">Review #53 when Codex marks it ready.</div><div class="msg-a"><div class="who"><span class="mark sm">森</span> Mori</div><div class="md">${md("Done. The change list drops stale replies correctly. Two notes: the panel refreshes on every focus change, which is more often than it needs, and the empty state says \"No repo\" where the spec says \"Working tree clean\".")}</div></div>${needBlock(a)}`
     : a.id==='kura' ? `<div class="msg-a"><div class="who"><span class="mark sm">蔵</span> Kura · scheduled run</div><div class="md">${md("Nightly audit, 27 Nov.\n\n- **kumiko**: clean.\n- **blackgrid**: clean.\n- **correlia**: 2 advisories, both in dev dependencies.")}</div></div>${toolCard('Run','mise run audit  (kaname)','run','2 of 5')}`
     : `<div class="msg-a"><div class="who"><span class="mark sm">飛</span> Tobi</div><div class="md">${md("Three new issues since 09:00. One looks like a duplicate.")}</div></div>${needBlock(a)}`;
-  return `<div class="chat"><div class="chat-scroll"><div class="chat-col">${c}</div></div><div class="composer"><div class="composer-in"><textarea data-draft="agent:${a.id}:${Number(idx) || 0}" placeholder="Ask ${a.name}…"></textarea><div class="cbar"><span>${a.runtime}</span><span class="grow"></span><button class="btn pri sm">Send</button></div></div></div></div>`;
+  return `<div class="chat"><div class="chat-scroll chat-${a.id}-${Number(idx) || 0}"><div class="chat-col">${c}</div></div><div class="composer"><div class="composer-in"><textarea data-draft="agent:${a.id}:${Number(idx) || 0}" placeholder="Ask ${a.name}…"></textarea><div class="cbar"><span>${a.runtime}</span><span class="grow"></span><button class="btn pri sm">Send</button></div></div></div></div>`;
 }
 
 /* ---------- planning ---------- */
@@ -1013,7 +1013,7 @@ function timeline(P){
 /* ---------- controller ---------- */
 const DRAFTS = {}; // composer and query text by field, kept across repaints
 let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
-const WAKE = {}, SCROLLERS = '.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; scrollKeys = (at, a) => a.map((n, i) => (/\b(left-scroll|rp-body|rp-plain)\b/.test(n.className) ? '' : at + '|') + n.className + ':' + a.slice(0, i).filter(m => m.className === n.className).length); // wake progress by checkout, for pages that wake several at once; scroll containers kept across a repaint of the same view
+const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; scrollKeys = (at, a) => a.map((n, i) => (/\b(tabstrip|left-scroll|rp-body|rp-plain)\b/.test(n.className) ? '' : at + '|') + n.className + ':' + a.slice(0, i).filter(m => m.className === n.className).length); // wake progress by checkout, for pages that wake several at once; scroll containers kept across a repaint of the same view
 // A control's identity across a repaint: its data-fk, otherwise its handler and text.
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
@@ -1117,7 +1117,7 @@ PLANS.blackgrid.repos.push('blackgrid-site');
 PLANS.blackgrid.changes.push({n:'blackgrid-site: landing-page', ms:'M3', st:'Proposed', tasks:[0,5], agent:'-', pr:'-'});
 // A folder with no repository is a project with one checkout and no Git; its Tasks link opens all projects (D56).
 // Like every project it gets a plan by default (D64; owner decision, 28 Nov).
-PLANS['lattice-notes'] = {name:'Lattice notes', repos:['lattice-notes'], cycle:'No active cycle', ms:[{k:'M1',n:'Notes index',st:'now',pct:10,when:'Now'}], changes:[]}; const LOCAL_TASKS = [{n:'L1', p:'lattice-notes', t:'Index the lattice notes', local:true, plan:'lattice-notes'}]; const localRows = (scope, plan) => LOCAL_TASKS.filter(r => !scope || (plan ? r.plan === plan : scope.includes(r.p))).map(r => { const live = r.act === 'Resume' && SURF[r.co]?.tabs.some(t => t.id === r.tab); return `<tr><td class="num">${ic('check','s')} ${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span class="chip ghost">local task · M3</span></div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td><span class="chip">Todo</span></td><td class="muted">-</td><td class="muted">1 d</td><td>${live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm" onclick="K.startTask('${r.p}','${esc(r.t)}','local:${r.plan}:${r.n}')">Start ${ic('chev','s')}</button>`}</td></tr>`; }).join('');
+PLANS['lattice-notes'] = {name:'Lattice notes', repos:['lattice-notes'], cycle:'No active cycle', ms:[{k:'M1',n:'Notes index',st:'now',pct:10,when:'Now'}], changes:[]}; const LOCAL_TASKS = [{n:'L1', p:'lattice-notes', t:'Index the lattice notes', local:true, plan:'lattice-notes'}]; const startLocal = ref => { const r = LOCAL_TASKS.find(x => `local:${x.plan}:${x.n}` === ref); K.startTask(r.p, r.t, ref); }, localRows = (scope, plan) => LOCAL_TASKS.filter(r => !scope || (plan ? r.plan === plan : scope.includes(r.p))).map(r => { const live = r.act === 'Resume' && SURF[r.co]?.tabs.some(t => t.id === r.tab); return `<tr><td class="num">${ic('check','s')} ${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span class="chip ghost">local task · M3</span></div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td><span class="chip">Todo</span></td><td class="muted">-</td><td class="muted">1 d</td><td>${live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm" onclick="startLocal('local:${r.plan}:${r.n}')">Start ${ic('chev','s')}</button>`}</td></tr>`; }).join('');
 PROJECTS.push({id:'lattice-notes', name:'lattice-notes', path:'F:\\Notes\\lattice', plan:'lattice-notes', checkouts:['lattice-notes']});
 CHECKOUTS['lattice-notes'] = {project:'lattice-notes', label:'main', branch:null, git:false, wt:false, st:{run:0,need:0,dirty:0,ahead:0}, last:'2d'};
 SURF['lattice-notes'] = {active:'t1', tabs:[{id:'t1', title:'pwsh', kind:'term', panes:[{k:'term', id:'pwsh@lattice-notes'}]}]};
@@ -1175,7 +1175,7 @@ K.keepAwake = function(co){
 K.startTask = function(p, title, ref){
   closeDlg();
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '') || (ref ? ref.split(':').slice(1).join('-') : 'task');
-  dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener); dlgItem = ref || null; if (CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false){ dlgOpener = dlgKey = null; startIn(p, title.replace(/'/g,''), ''); dlgItem = null; return; }
+  dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener); dlgItem = ref || null; if (CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false){ dlgOpener = dlgKey = null; startIn(p, title, ''); dlgItem = null; return; }
   const d = document.createElement('div'); d.className = 'dlg-wrap'; d.id = 'dlg'; d.onclick = e => { if (e.target === d) closeDlg(); };
   d.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h3 id="dlg-t">Start: ${esc(title)}</h3><div class="muted">Kumiko opens an agent chat for this item in ${esc(p)}. Where should it work?</div>
     ${CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false ? '' : `<button class="opt" onclick="startIn('${p}','${esc(title).replace(/'/g,'')}','${slug}')">${ic('branch')}<span><b>New worktree</b><span class="mono muted" style="font-size:11.5px">feat/${slug}</span></span></button>`}
@@ -1364,7 +1364,7 @@ function centre(S){
     return `<div class="center"><div class="tabstrip">${a.chats.map((c,i)=>`<button class="tab ${i===(S.achat||0)?'on':''}"${i===(S.achat||0)?' aria-current="true"':''} onclick="K.go({achat:${i}})" title="${esc(a.name + ' · ' + c.t)}">${ic('chat','s')}<span class="t">${a.name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</button>`).join('')}<button class="add">${ic('plus','s')}</button></div><div class="panes"><div class="pane focus">${agentChat(a, S.achat||0)}</div></div></div>`;
   }
   if (S.mode === 'planning'){
-    if (S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'});focusCode(&quot;K.go({psec:'tasks',peek:null})&quot;)", closeTitle:'Back to the plan (Esc)', scope: S.first ? null : PLANS[S.plan].repos, local: S.first ? null : sc => localRows(sc, S.plan), foot: sc => sc && sc.length > 1 ? 'This plan lists two repos, so its GitHub issues and pull requests come from both, each staying in its own repo; its local tasks are the ones the plan owns. ' + START_FOOT : START_FOOT})}</div>`;
+    if (S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'});focusCode(&quot;K.go({psec:'tasks',peek:null})&quot;)", closeTitle:'Back to the plan (Esc)', scope: S.first ? null : PLANS[S.plan].repos, local: S.first ? null : sc => localRows(sc, S.plan), foot: sc => sc && sc.length > 1 ? 'This plan lists several projects, so its GitHub issues and pull requests come from their repos, each staying in its own repo; its local tasks are the ones the plan owns. ' + START_FOOT : START_FOOT})}</div>`;
     return `<div class="center">${planView(S.plan, S.psec)}</div>`;
   }
   if (S.view === 'wake') return `<div class="center">${projectHead(S.co)}${wakeBar(S.co)}${tabStrip(S.co)}<div class="waking" inert>${surfaceBody(S.co)}</div></div>`;
@@ -1377,8 +1377,8 @@ function scratchPanel(S){
 function rightCol(S){
   if (S.mode === 'agents') return S.agent && S.view !== 'tasks' ? `<div class="right"><div class="rp-plain">${agentProfile(agent(S.agent))}</div></div>` : '';
   if (S.mode === 'planning' || S.view === 'tasks') return '';
-  if (S.co === 'scratch') return `<div class="right">${S.rpHidden ? '' : scratchPanel(S)}<div class="rstrip"><button class="${S.rpHidden?'':'on'}" data-fk="rstrip-scratch-files" title="${S.rpHidden?'Show':'Hide'} Files" onclick="K.go({rpHidden:${!S.rpHidden}})">${ic('files')}</button></div></div>`;
-  const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" data-fk="rstrip-${id}" title="${t}" onclick="K.go(${!S.rpHidden&&S.rp===id?'{rpHidden:true}':`{rp:'${id}',rpHidden:false}`})">${ic(icon)}</button>`;
+  if (S.co === 'scratch') return `<div class="right">${S.rpHidden ? '' : scratchPanel(S)}<div class="rstrip"><button class="${S.rpHidden?'':'on'}" data-fk="rstrip-scratch-files" title="${S.rpHidden?'Show':'Hide'} Files" onclick="${S.rpHidden ? 'K.go({rpHidden:false})' : 'K.go({rpHidden:true});focusCode(&quot;K.go({rpHidden:false})&quot;)'}">${ic('files')}</button></div></div>`;
+  const b = (id, icon, t) => `<button class="${!S.rpHidden&&S.rp===id?'on':''}" data-fk="rstrip-${id}" title="${t}" onclick="${!S.rpHidden&&S.rp===id?'K.go({rpHidden:true});focusCode(&quot;K.go({rpHidden:false})&quot;)':`K.go({rp:'${id}',rpHidden:false})`}">${ic(icon)}</button>`;
   return `<div ${S.view === 'wake' ? 'inert ' : ''}class="right">${S.rpHidden ? '' : rightPanel(S.co, S.rp)}<div class="rstrip">${b('changes','git','Changes')}${b('files','files','Files')}${b('sessions','hist','Sessions')}</div></div>`;
 }
 K.render = S => {

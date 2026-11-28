@@ -426,8 +426,9 @@ check("Only Kumiko's M2 page shows Kumiko's outcome, and only the current milest
 check('First launch shows no sample tasks', () => {
   boot(''); click('Tasks link', tasksLink);
   const none = K.state.view === 'tasks' && !html().includes('#51') && !controls().some(c => c.text.startsWith('Start') || c.text.startsWith('Resume'));
-  click('PRs', c => c.code === "K.tasks({tab:'prs'})");
-  return none && !html().includes('#51');
+  const quiet = h => !h.includes('GitHub · synced') && !h.includes('GitHub synced') && !h.includes('Refresh from GitHub') && !h.includes('repo:') && h.includes('No GitHub repositories yet');
+  const bar = quiet(html()); click('PRs', c => c.code === "K.tasks({tab:'prs'})");
+  return none && bar && quiet(html()) && !html().includes('#51');
 });
 
 check('First launch shows no sample agents, requests or plans in any mode', () => {
@@ -1076,7 +1077,7 @@ check("The wake screen's pin button names what it will do", () => ['a-titlebar-s
 }));
 check("Scratch's Files column hides and reopens", () => {
   boot('#co=scratch'); const shown = html().includes('todo-lattice.md');
-  click('Hide Files', c => c.code === 'K.go({rpHidden:true})'); const hidden = !html().includes('todo-lattice.md');
+  click('Hide Files', c => c.code.startsWith('K.go({rpHidden:true})')); const hidden = !html().includes('todo-lattice.md');
   click('Show Files', c => c.code === 'K.go({rpHidden:false})'); const again = html().includes('todo-lattice.md');
   boot('#co=scratch&rpHidden=true'); const linked = !html().includes('todo-lattice.md');
   return shown && hidden && again && linked;
@@ -1086,7 +1087,7 @@ check("Start in a folder project comes with M3's local tasks: the plan's local t
   boot('#co=kumiko&view=tasks&tab=issues'); const narrow = !html().includes('Index the lattice notes'); click('Widen to all projects', c => c.code === 'K.tasks({all:true})'); const m2 = every && narrow && html().includes('Index the lattice notes');
   boot('#mode=planning&plan=lattice-notes'); const counted = /Tasks<\/span><span class="st-in"><span class="mini">1</.test(html());
   boot('#mode=planning&plan=lattice-notes&psec=tasks'); const local = html().includes('local task · M3');
-  click('Start on the local task', c => c.code === "K.startTask('lattice-notes','Index the lattice notes','local:lattice-notes:L1')");
+  click('Start on the local task', c => c.code === "startLocal('local:lattice-notes:L1')");
   const s = SURF['lattice-notes'], tab = s.tabs.find(t => t.id === s.active);
   const direct = !added.some(n => n.id === 'dlg' && !n.removed) && K.state.mode === 'projects' && K.state.co === 'lattice-notes' && tab?.kind === 'chat' && tab.title === 'Index the lattice notes';
   vm.runInContext("K.go({mode:'planning', plan:'lattice-notes', psec:'tasks'})", ctx);
@@ -1169,21 +1170,43 @@ check('A Git project with no worktrees still shows New worktree, and a folder pr
 check("Two plans' local tasks with the same number start and resume separately", () => {
   boot('#mode=planning&plan=lattice-notes&psec=tasks');
   vm.runInContext("PLANS['notes-review'] = {name:'Notes review', repos:['lattice-notes'], cycle:'No active cycle', ms:[{k:'M1',n:'Review',st:'now',pct:0,when:'Now'}], changes:[]}; LOCAL_TASKS.push({n:'L1', p:'lattice-notes', t:'Draft the review notes', local:true, plan:'notes-review'}); K.go({plan:'notes-review', psec:'tasks'}); K.tasks({all:true})", ctx);
-  click("Start on the second plan's L1", c => c.code === "K.startTask('lattice-notes','Draft the review notes','local:notes-review:L1')");
+  click("Start on the second plan's L1", c => c.code === "startLocal('local:notes-review:L1')");
   const tab = SURF['lattice-notes'].active; vm.runInContext("K.go({mode:'planning', plan:'notes-review', psec:'tasks'})", ctx);
   const cs = controls();
-  return cs.some(c => c.code === "K.startTask('lattice-notes','Index the lattice notes','local:lattice-notes:L1')") && cs.some(c => c.code === `K.openChat('lattice-notes','${tab}')`) && cs.filter(c => c.code.startsWith("K.openChat('lattice-notes'")).length === 1;
+  return cs.some(c => c.code === "startLocal('local:lattice-notes:L1')") && cs.some(c => c.code === `K.openChat('lattice-notes','${tab}')`) && cs.filter(c => c.code.startsWith("K.openChat('lattice-notes'")).length === 1;
 });
 check("Repaints match scroll offsets by container: the roadmap timeline keeps its offset, and a tab switch does not hand one tab's offset to another", () => {
   const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
   boot('#co=mythspine'); vm.runInContext("K.go({mode:'planning', plan:'kumiko', psec:'roadmap'})", ctx);
   const tl = find('tl-scroll'); if (!tl) throw new Error('no timeline scroller'); tl.scrollLeft = 220; vm.runInContext("K.finishWake('mythspine')", ctx); const road = find('tl-scroll').scrollLeft === 220;
   boot('#co=kumiko-stream'); const s = SURF['kumiko-stream'], first = s.active, other = s.tabs.find(t => t.id !== first);
-  const panel = () => find('rp-body') || find('rp-plain'), centre = () => list().filter(n => !/left-scroll|rp-body|rp-plain/.test(n.cls));
+  const panel = () => find('rp-body') || find('rp-plain'), centre = () => list().filter(n => !/tabstrip|left-scroll|rp-body|rp-plain/.test(n.cls));
   centre().forEach(n => { n.scrollTop = 400; }); if (panel()) panel().scrollTop = 30;
   vm.runInContext(`K.tab('kumiko-stream','${other.id}')`, ctx);
   const fresh = centre().every(n => n.scrollTop !== 400), keptPanel = !panel() || panel().scrollTop === 30;
   return road && fresh && keptPanel;
+});
+check("A local task whose title has an apostrophe starts and resumes", () => {
+  boot('#mode=planning&plan=lattice-notes&psec=tasks');
+  vm.runInContext(`LOCAL_TASKS.push({n:'L2', p:'lattice-notes', t:"Review Mori's notes", local:true, plan:'lattice-notes'}); K.go({psec:'overview'}); K.go({psec:'tasks'})`, ctx);
+  click('Start on L2', c => c.code === "startLocal('local:lattice-notes:L2')");
+  const s = SURF['lattice-notes'], tab = s.tabs.find(t => t.id === s.active);
+  vm.runInContext("K.go({mode:'planning', plan:'lattice-notes', psec:'tasks'})", ctx);
+  return tab?.kind === 'chat' && tab.title === "Review Mori's notes" && controls().some(c => c.code === `K.openChat('lattice-notes','${tab.id}')`);
+});
+check("A repaint keeps the tab strip's offset, and switching drawers does not hand one agent's chat offset to another", () => {
+  const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
+  boot('#co=mythspine'); vm.runInContext("K.go({co:'kumiko'})", ctx);
+  const strip = find('tabstrip'); if (!strip) throw new Error('no tab strip scroller'); strip.scrollLeft = 180; vm.runInContext("K.finishWake('mythspine')", ctx);
+  const keptStrip = find('tabstrip').scrollLeft === 180;
+  vm.runInContext("K.go({peek:'mori'})", ctx); const mori = find('chat-mori-0'); if (!mori) throw new Error('no drawer chat'); mori.scrollTop = 70;
+  vm.runInContext("K.go({peek:'kura'})", ctx); const kura = find('chat-kura-0'); if (!kura) throw new Error('no Kura drawer chat');
+  return keptStrip && kura.scrollTop !== 70;
+});
+check('Hiding the right panel from its icon strip moves focus to the Panel button that reopens it', () => {
+  boot('#co=kumiko'); const hide = controls().find(c => c.fk === 'rstrip-changes'); if (!hide) throw new Error('no Changes icon');
+  vm.runInContext(hide.code, ctx); tick(50);
+  return K.state.rpHidden === true && hide.code.startsWith('K.go({rpHidden:true})') && ctx.document.activeElement?.getAttribute?.('onclick') === 'K.go({rpHidden:false})';
 });
 
 process.exit(failed ? 1 : 0);

@@ -22,8 +22,12 @@ Kumiko SHALL provide a title-bar mode switch; a left pane with quick links above
 - **THEN** Agents stays in the switch and its quick link stays, and Agents mode shows that nothing waits.
 
 #### Scenario: Narrow window
-- **WHEN** the window is narrower than 1440 px
+- **WHEN** the window is narrower than 1440 px and the right panel is open
 - **THEN** the right panel shows an icon strip, and choosing an icon opens that one panel for the selected checkout.
+
+#### Scenario: Hide the right panel in a narrow window
+- **WHEN** the window is narrower than 1440 px and the user hides the right panel
+- **THEN** the panel and its icon strip both hide, the centre gains that space, and a Panel button in the centre reopens the panel with its strip.
 
 #### Scenario: A tool selection needs a full editor
 - **WHEN** a user opens a task, document, file, or other editable work object from a contextual tool
@@ -120,7 +124,7 @@ Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch P
 
 #### Scenario: A plan lists several projects
 - **WHEN** a user who has not widened Planning Tasks opens it with a plan selected that lists two projects
-- **THEN** Tasks shows the items of both listed projects and none from projects the plan does not list.
+- **THEN** Tasks shows the GitHub records of both listed projects and none from projects the plan does not list.
 
 #### Scenario: Two plans list the same project
 - **WHEN** two plans list the same project and a user opens one plan's Tasks without widening it
