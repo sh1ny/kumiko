@@ -1311,7 +1311,7 @@ check('Answers inside agent cards in directions A and C answer in place without 
 check('A worktree request shows on the folded row, the bell and Needs you, and answering or withdrawing it leaves the main checkout request', () => {
   const add = id => vm.runInContext(`REQS.push({id:'${id}', co:'kumiko-git', tab:'t1', min:4, what:'Claude Code wants to push from workspace-git-panel', chat:'Workspace Git panel', file:'origin feat/workspace-git-panel'}); K.paint()`, ctx);
   const inbox = id => { vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); const has = controls().some(c => c.code === `K.perm('${id}','Denied')`); vm.runInContext("K.go({mode:'projects'})", ctx); return has; };
-  const badge = () => html().includes('title="Needs you in hidden worktrees">1<'), bell = () => vm.runInContext('needCount(K.state)', ctx), main = () => CHECKOUTS.kumiko.st.need === 1 && !vm.runInContext('PERM.review', ctx);
+  const badge = () => html().includes('title="Needs you in hidden worktrees">1<'), bell = () => +(html().match(/title="Everything that needs you"[^>]*>(?:(?!<\/button>)[\s\S])*?<span class="badge">(\d+)<\/span>/)?.[1] || 0), main = () => CHECKOUTS.kumiko.st.need === 1 && !vm.runInContext('PERM.review', ctx);
   boot('#co=blackgrid'); vm.runInContext('K.go({collapse_kumiko:true})', ctx); const n0 = bell(); add('wt1');
   const shown = badge() && bell() === n0 + 1 && inbox('wt1'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
   const card = controls().find(c => c.code === "K.perm('wt1','Denied')"); if (!card) throw new Error('no inbox card for the worktree request');
@@ -1325,8 +1325,9 @@ check('Open PR shows only beside a pull request', () => {
 });
 check("The agent drawer's chat keeps its offset when the checkout behind it changes", () => {
   const find = c => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes(c));
-  boot('#co=kumiko'); vm.runInContext("K.go({peek:'mori'})", ctx); const d = find('chat-mori-0'); if (!d) throw new Error('no drawer chat'); d.scrollTop = 70;
-  vm.runInContext("K.go({co:'blackgrid'})", ctx); return K.state.peek === 'mori' && find('chat-mori-0')?.scrollTop === 70;
+  boot('#co=kumiko'); const other = SURF.kumiko.tabs.find(t => t.id !== SURF.blackgrid.active); if (!other) throw new Error('no distinct tab');
+  vm.runInContext(`K.tab('kumiko','${other.id}'); K.go({peek:'mori'})`, ctx); const d = find('chat-mori-0'); if (!d) throw new Error('no drawer chat'); d.scrollTop = 70;
+  vm.runInContext("K.go({co:'blackgrid'})", ctx); return SURF.kumiko.active !== SURF.blackgrid.active && K.state.peek === 'mori' && find('chat-mori-0')?.scrollTop === 70;
 });
 check("An agent chat keeps its offset across a change of inbox tab", () => {
   const find = c => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes(c));
@@ -1349,6 +1350,13 @@ check('The permission card advertises no keyboard shortcut', () => { boot('#co=k
 check("Direction B's OMP request offers Deny as well as Allow once", () => {
   boot('#mode=agents', sibling('b-left-rail.html')); vm.runInContext('K.go({agent:null})', ctx);
   const cs = controls(); return cs.some(c => c.code === "K.perm('review','Allowed once')") && cs.some(c => c.code === "K.perm('review','Denied')");
+});
+check('A second Start of the same item previews the suffixed branch it creates', () => {
+  boot('#co=kumiko-stream&view=tasks&tab=issues'); const go = () => { vm.runInContext("K.go({view:'tasks'}); K.tasks({tab:'issues'})", ctx);
+    click('Start on #57', c => c.code === "K.startTask('kumiko','','kumiko:issue:57')");
+    const dlg = added.find(n => n.id === 'dlg' && !n.removed), shown = dlg?.innerHTML.match(/<span class="mono muted"[^>]*>([^<]+)<\/span>/)?.[1];
+    click('New worktree', c => c.code.startsWith("startIn('kumiko',null,'") && !c.code.endsWith("'')")); const co = K.state.co, b = CHECKOUTS[co].branch; vm.runInContext(`K.closeTab('${co}','${SURF[co].active}')`, ctx); return [shown, b]; };
+  const [s1, b1] = go(), [s2, b2] = go(); return s1 === b1 && s2 === b2 && b1 !== b2;
 });
 
 process.exit(failed ? 1 : 0);
