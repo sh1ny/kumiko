@@ -1422,15 +1422,21 @@ function newMenu(e, co){
 function newChat(co){ const id = tabId(); SURF[co].tabs.push({id, title:'New chat', kind:'chat', runtime:'Claude Code', status:'Idle', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id; K.go({co, view:'surface', mode:'projects'}); focusCode(`K.tab('${co}','${id}')`, true); }
 // D7 and workbench-layout: closing a tab asks first when it would stop a working agent, one waiting for approval included,
 // or end a terminal running a program, and names each; a shell at its prompt and an ended terminal close without asking.
-// A resumed saved chat goes back to Sessions when its tab closes, so it can be resumed again.
+// D7: a closed chat keeps its saved history, so every chat a tab closes goes to Sessions, and a resumed one returns to its place.
+// Resume reopens that same saved conversation through its own runtime, never a fresh task.
+const RESUMED = {}, chatBase = chatStatic;
+chatStatic = id => RESUMED[id] ? `<div class="turnline">${ic('chat','s')} Saved conversation · last active ${esc(RESUMED[id][2])}</div>
+      <div class="msg-a"><div class="who">${ic('chat','s')} ${esc(RESUMED[id][1])}</div><div class="md">${md(`Resumed **${RESUMED[id][0]}** through ${RESUMED[id][1]}'s own resume, in the same session. Its saved history shows above this line in the product; the mockup keeps no transcript for it.`)}</div></div>` : chatBase(id);
 const resumeBase = K.resume.bind(K);
-K.resume = (co, i) => { const s = SAVED[co][i]; resumeBase(co, i); SURF[co].tabs.at(-1).saved = {i, s}; };
+K.resume = (co, i) => { const s = SAVED[co][i]; resumeBase(co, i); const t = SURF[co].tabs.at(-1), rid = 'resumed-' + t.id; RESUMED[rid] = s; Object.assign(t.panes[0], {id: rid, sess: s[3] || co + '/saved/' + s[0]}); t.saved = {i, s}; K.go({}); };
+const keepHistory = (co, t) => { if (t.saved) return SAVED[co].splice(Math.min(t.saved.i, SAVED[co].length), 0, t.saved.s);
+  SAVED[co] = (SAVED[co] ||= []); chatsOf(t).forEach((p, n, a) => SAVED[co].unshift([a.length > 1 ? `${t.title} (${n + 1})` : t.title, t.runtime || 'Claude Code', 'now', p.sess || p.id])); };
 const closeBase = K.closeTab.bind(K);
 K.closeTab = (co, id, sure) => {
   const t = SURF[co]?.tabs.find(x => x.id === id); if (!t) return closeBase(co, id);
   const waits = chatsOf(t).some(p => /^Waiting/.test(sessStatus(t, p)) || openReqs().some(r => r.co === co && r.sess === (p.sess || p.id)));
   const agent = waits || chatsOf(t).some(p => LIVE.includes(sessStatus(t, p))), busy = t.panes.filter(p => p.k === 'term' && BUSY_TERMS[p.id]).map(p => BUSY_TERMS[p.id]);
-  if (sure || !(agent || busy.length)){ if (t.saved) SAVED[co].splice(Math.min(t.saved.i, SAVED[co].length), 0, t.saved.s); return closeBase(co, id); }
+  if (sure || !(agent || busy.length)){ keepHistory(co, t); return closeBase(co, id); }
   const says = [agent ? `Are you sure you want to stop the running agent?${waits ? ' It is waiting for your approval, and closing withdraws the request.' : ''} Its saved history and finished file changes stay.` : '', ...busy.map(b => `Closing ends <code>${esc(b)}</code>, running in its terminal.`)].filter(Boolean).join(' ');
   K.note(`<b>Close ${esc(t.title)}?</b> ${says}<div class="row" style="margin-top:8px"><button class="btn pri sm" data-fk="close-yes" onclick="this.closest('.note')?.remove();K.closeTab('${co}','${id}',true)">${agent ? 'Stop and close' : 'Close and end'}</button><button class="btn quiet sm" onclick="this.closest('.note')?.remove();focusCode(&quot;K.tab('${co}','${id}')&quot;)">Cancel</button></div>`);
   clearTimeout(K._nt); document.querySelector('#note [data-fk=close-yes]')?.focus();

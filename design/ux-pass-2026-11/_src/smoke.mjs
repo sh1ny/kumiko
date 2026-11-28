@@ -684,11 +684,16 @@ check("D7: closing a working or approval-waiting agent's tab, or a terminal runn
   const endedCloses = !!ended && !ask('mythspine', ended) && !SURF.mythspine.tabs.some(t => t.id === ended);
   return agentAsks && kept && stopped && devAsks && devKept && waitAsks && both && idleCloses && endedCloses;
 });
-check('A saved chat resumed from Sessions and then closed is offered in Sessions again', () => {
+check('D7: a closed chat, idle or stopped, stays in Sessions, and Resume reopens that same conversation through its own runtime', () => {
   boot('#co=blackgrid&rp=sessions'); click('saved Floor selector row', c => c.code === "K.resume('blackgrid',0)");
   const open = vm.runInContext("SURF.blackgrid.tabs.find(t => t.title === 'Floor selector at 1280 px')?.id", ctx); if (!open) throw new Error('resume opened no tab');
   vm.runInContext(`K.closeTab('blackgrid','${open}')`, ctx); const gone = !SURF.blackgrid.tabs.some(t => t.id === open);
-  return gone && vm.runInContext("SAVED.blackgrid.some(s => s[0] === 'Floor selector at 1280 px')", ctx) && html().includes("K.resume('blackgrid',0)");
+  const back = gone && vm.runInContext("SAVED.blackgrid.some(s => s[0] === 'Floor selector at 1280 px')", ctx) && html().includes("K.resume('blackgrid',0)");
+  boot('#co=blackgrid&rp=sessions'); vm.runInContext("K.closeTab('blackgrid','t1')", ctx); confirmClose();
+  const kept = !SURF.blackgrid.tabs.some(t => t.id === 't1') && vm.runInContext("SAVED.blackgrid.some(s => s[0] === 'Floor deck rail')", ctx) && html().includes('Floor deck rail');
+  boot('#co=kumiko&rp=sessions'); const i = vm.runInContext("SAVED.kumiko.findIndex(s => s[0] === 'Composer keys')", ctx); click('saved Composer keys row', c => c.code === `K.resume('kumiko',${i})`);
+  const page = html(), same = page.includes('Resumed <strong>Composer keys</strong> through Codex') && !page.includes('Pick this up') && vm.runInContext("SURF.kumiko.tabs.at(-1).panes[0].sess", ctx) === 'kumiko/saved/Composer keys';
+  return back && kept && same;
 });
 check("The tab strip's + opens a labelled menu of new views, while the empty state's New terminal stays direct", () => {
   boot('#co=kumiko'); const n0 = SURF.kumiko.tabs.length; click('+ in the kumiko tab strip', c => c.code === "newMenu(event,'kumiko')"); const m = added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || '';
