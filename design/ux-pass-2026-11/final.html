@@ -946,7 +946,7 @@ const itemRef = r => r.p + ':' + (PRS.includes(r) ? 'pr:' : 'issue:') + r.n; fun
 
 /* ---------- agents ---------- */
 function agentStateChip(a){ return a.state==='need' ? `<span class="chip acc">Needs you · ${a.needs.length}</span>` : a.state==='run' ? `<span class="chip acc"><span class="dot run" style="width:6px;height:6px"></span> Working</span>` : `<span class="chip">Idle</span>`; }
-function needBlock(a){ return a.needs.map(n => `<div class="need"><div class="q">${esc(n.q)}</div><div class="row">${n.a.map((b,j) => `<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}','${needId(a, n)}',${j});event.stopPropagation()">${esc(b)}</button>`).join('')}<span class="grow"></span><span class="muted" style="font-size:11px">${n.min}m ago</span></div></div>`).join(''); }
+function needBlock(a, where = 'chat'){ const fk = `nb-${where}-${a.id}`; return `<div class="needs" tabindex="-1" data-fk="${fk}">` + (a.needs.length || !a.asked ? '' : '<div class="muted" style="font-size:11.5px;padding:4px 0">No questions waiting</div>') + a.needs.map(n => `<div class="need"><div class="q">${esc(n.q)}</div><div class="row">${n.a.map((b,j) => `<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}','${needId(a, n)}',${j});event.stopPropagation();document.querySelector('[data-fk=${fk}]')?.focus()">${esc(b)}</button>`).join('')}<span class="grow"></span><span class="muted" style="font-size:11px">${n.min}m ago</span></div></div>`).join('') + '</div>'; }
 function permRows(a){
   const lv = v => `<span class="lvl"><span class="al ${v==='al'?'on':''}">Allow</span><span class="as ${v==='as'?'on':''}">Ask</span><span class="no ${v==='no'?'on':''}">Never</span></span>`;
   return `<div class="perm-grid">${a.may.map(m => `<div class="pr"><span>${esc(m[0])}</span>${lv(m[1])}</div>`).join('')}</div>`;
@@ -954,7 +954,7 @@ function permRows(a){
 function whoRows(a){ return `<div class="perm-grid">${a.who.map(w => `<div class="pr" style="grid-template-columns:1fr auto"><span>${esc(w[0])}</span><span class="muted" style="font-size:11.5px">${esc(w[1])}</span></div>`).join('')}</div>`; }
 function agentProfile(a, compact){
   return `<div class="row" style="gap:12px;margin-bottom:12px;flex-wrap:wrap"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:20px">${a.name}</div><div class="muted">${a.role} · ${a.runtime}</div></div><span class="grow"></span>${agentStateChip(a)}</div>
-    ${a.needs.length ? `<div class="sect" style="padding-left:0">Needs you</div>${needBlock(a)}` : ''}
+    ${a.needs.length ? `<div class="sect" style="padding-left:0">Needs you</div>` : ''}${needBlock(a, compact ? 'drawer' : 'profile')}
     <div class="sect" style="padding-left:0">Working on</div><div class="card row">${a.state==='run'?'<span class="dot run"></span>':a.state==='need'?'<span class="dot ask"></span>':'<span class="dot"></span>'}<span>${esc(a.working)}</span><span class="grow"></span><span class="muted">${a.since}</span></div>
     <div class="sect" style="padding-left:0">Wakes up when</div><div class="sec" style="font-size:12.5px">${a.wakes.map(w => `<div style="padding:2px 0">· ${esc(w)}</div>`).join('')}</div>
     <div class="sect" style="padding-left:0">Who can ask it</div>${whoRows(a)}
@@ -1049,7 +1049,7 @@ const K = {
   restartTerm(id){ let at; for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id){ p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; at = `K.tab('${co}','${t.id}')`; } this.paint(); if (at) focusCode(at); },
   newTab(co){ this.pend = null; const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-scratch' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   withdrawReq(id, status){ if (PERM[id]) return; PERM[id] = 'Withdrawn by the runtime'; const r = REQS.find(x => x.id === id), t = r && reqTab(r); if (t && status && !openReqs().some(x => x.co === r.co && x.sess === r.sess)) setSess(t, r.sess, status); this.paint(); }, perm(id, v){ if (PERM[id]) return; PERM[id] = v; const r = REQS.find(x => x.id === id); if (r){ const t = reqTab(r); if (t && !openReqs().some(x => x.co === r.co && x.sess === r.sess)) setSess(t, r.sess, 'Running'); } this.paint(); document.querySelector(`[data-fk=perm-${id}]`)?.focus(); },
-  answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0];
+  answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); a.asked = 1; const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0];
     if (r[2]?.close){ const [p, num] = r[2].close, is = ISSUES.find(x => x.p === p && x.n === num); if (is){ is.closed = true; is.state = 'Done'; } }
     this.paint(); this.note(`<b>${esc(a.name)}: ${esc(n.a[j])}.</b> ${esc(r[1])}.`); },
   tasks(p){ Object.assign(this.state.tasks, p); this.paint(); },
@@ -1304,7 +1304,7 @@ function leftPane(S){
     const ids = finalPlans();
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id], open = S.plan === id, now = P.ms.find(m=>m.st==='now');
-      const sub = (sec, label, icon, extra='', pms='') => `<button class="prow l2 ${open&&S.psec===sec&&(!pms||S.pms===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''},peek:null})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="st-in">${extra}</span></button>`;
+      const sub = (sec, label, icon, extra='', pms='') => `<button class="prow l2 ${open&&S.psec===sec&&(!pms||(P.ms.find(x => x.k === S.pms) || now)?.k===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''},peek:null})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="st-in">${extra}</span></button>`;
       const nT = PRS.filter(p=>P.repos.includes(p.p)).length + ISSUES.filter(i=>P.repos.includes(i.p)).length + LOCAL_TASKS.filter(r=>r.plan===id).length;
       return `<button class="prow ${open&&S.psec==='overview'?'on':''}" onclick="K.go({plan:'${id}',psec:'overview',peek:null})">${ic(open?'chevd':'chev','s muted')}<span class="nm">${P.name}</span><span class="st-in">${P.repos.length>1?`<span class="mini">${P.repos.length} repos</span>`:''}<span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></button>`
         + (open ? (P.repos.length > 1 ? `<div class="repos">${P.repos.map(r=>`<span class="chip">${ic('folder','s')}${r}</span>`).join('')}</div>` : '')

@@ -628,8 +628,11 @@ check('Answering a request never moves focus to another request, and a retired a
   if (!first) throw new Error('no answer button'); const code = first.getAttribute('onclick');
   first.focus(); vm.runInContext(code, ctx);
   const left = agent('tobi').needs.length, focus = ctx.document.activeElement?.getAttribute?.('onclick') || '';
-  vm.runInContext(code, ctx);
-  return left === 1 && !focus.startsWith("K.answer(") && agent('tobi').needs.length === 1;
+  const home = code.match(/data-fk=(nb-[\w-]+)\]/)?.[1], kept = home && ctx.document.activeElement?.dataset?.fk === home;
+  vm.runInContext(code, ctx); const retired = agent('tobi').needs.length === 1;
+  const quiet = !html().includes('No questions waiting'); vm.runInContext(ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').startsWith("K.answer('tobi',")).getAttribute('onclick'), ctx);
+  const cleared = agent('tobi').needs.length === 0 && html().includes('No questions waiting') && ctx.document.activeElement?.dataset?.fk?.startsWith('nb-');
+  return left === 1 && !focus.startsWith("K.answer(") && kept && retired && quiet && cleared;
 });
 check('Starting in the main checkout shows an agent working', () => {
   boot('#co=kumiko'); click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})");
@@ -1339,6 +1342,10 @@ check("An agent chat keeps its offset across a change of inbox tab", () => {
   const find = c => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes(c));
   boot('#mode=agents'); vm.runInContext("K.go({agent:'mori', view:'surface'})", ctx); const chat = find('chat-scroll'); if (!chat) throw new Error('no agent chat'); chat.scrollTop = 90;
   vm.runInContext("K.go({agent:null, agentTab:'perms'}); K.go({agent:'mori'})", ctx); return find('chat-scroll')?.scrollTop === 90;
+});
+check("Final's sidebar highlights the milestone the detail shows when the link names none of the plan's", () => {
+  boot('#mode=planning&plan=mythspine&psec=milestone');
+  return html().includes(`class="prow l2 on" onclick="K.go({plan:'mythspine',psec:'milestone',pms:'M6',peek:null})"`);
 });
 check('Roadmap milestone cards are buttons', () => {
   boot('#mode=planning&plan=kumiko&psec=roadmap');

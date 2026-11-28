@@ -311,7 +311,7 @@ function leftPane(S){
     const ids = finalPlans();
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id], open = S.plan === id, now = P.ms.find(m=>m.st==='now');
-      const sub = (sec, label, icon, extra='', pms='') => `<button class="prow l2 ${open&&S.psec===sec&&(!pms||S.pms===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''},peek:null})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="st-in">${extra}</span></button>`;
+      const sub = (sec, label, icon, extra='', pms='') => `<button class="prow l2 ${open&&S.psec===sec&&(!pms||(P.ms.find(x => x.k === S.pms) || now)?.k===pms)?'on':''}" onclick="K.go({plan:'${id}',psec:'${sec}'${pms?`,pms:'${pms}'`:''},peek:null})">${ic(icon,'s muted')}<span class="nm">${label}</span><span class="st-in">${extra}</span></button>`;
       const nT = PRS.filter(p=>P.repos.includes(p.p)).length + ISSUES.filter(i=>P.repos.includes(i.p)).length + LOCAL_TASKS.filter(r=>r.plan===id).length;
       return `<button class="prow ${open&&S.psec==='overview'?'on':''}" onclick="K.go({plan:'${id}',psec:'overview',peek:null})">${ic(open?'chevd':'chev','s muted')}<span class="nm">${P.name}</span><span class="st-in">${P.repos.length>1?`<span class="mini">${P.repos.length} repos</span>`:''}<span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></button>`
         + (open ? (P.repos.length > 1 ? `<div class="repos">${P.repos.map(r=>`<span class="chip">${ic('folder','s')}${r}</span>`).join('')}</div>` : '')
