@@ -181,9 +181,10 @@ check('Resume focuses the item chat', () => {
   click('Resume on the item', c => c.text.startsWith('Resume') && c.code.includes("'kumiko-git'"));
   return K.state.co === 'kumiko-git' && SURF['kumiko-git'].active === 't1' && K.state.view === 'surface' && doc.activeElement?.getAttribute?.('onclick') === "K.tab('kumiko-git','t1')";
 });
-check('Selecting a sibling worktree keeps Tasks open', () => {
-  click('Tasks link', tasksLink); click('stream-batching row', row('kumiko-stream'));
-  return K.state.view === 'tasks' && K.state.co === 'kumiko-stream';
+check('Selecting a sibling worktree keeps Tasks open and its scroll offset', () => {
+  const tbl = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes('tbl-wrap'));
+  click('Tasks link', tasksLink); if (!tbl()) throw new Error('no Tasks table'); tbl().scrollTop = 120; click('stream-batching row', row('kumiko-stream'));
+  return K.state.view === 'tasks' && K.state.co === 'kumiko-stream' && tbl()?.scrollTop === 120;
 });
 check('A started item turns into Resume for its chat', () => {
   click('Issues', c => c.code === "K.tasks({tab:'issues'})");
@@ -786,7 +787,7 @@ check('Start focuses the new chat tab, and closing a tab from its strip focuses 
   for (const t of ids){
     const x = [...doc.querySelectorAll('[onclick]')].find(n => n.getAttribute('onclick') === `event.stopPropagation();K.closeTab('mythspine','${t}')`); x.focus(); vm.runInContext(x.getAttribute('onclick'), ctx);
     const want = SURF.mythspine.active ? `K.tab('mythspine','${SURF.mythspine.active}')` : "K.newTab('mythspine')";
-    ok = ok && doc.activeElement?.getAttribute?.('onclick') === want;
+    ok = ok && doc.activeElement?.getAttribute?.('onclick') === want && (!SURF.mythspine.active || doc.revealed?.getAttribute?.('onclick') === want);
   }
   return onNew && ok && SURF.mythspine.tabs.length === 0;
 });
@@ -1251,10 +1252,13 @@ check('A repaint restores focus without scrolling, and GitHub Start rows pass on
   boot('#co=kumiko-stream&view=tasks&tab=issues'); const rows = controls().filter(c => c.code.startsWith('K.startTask('));
   return kept && rows.length > 0 && rows.every(c => /^K\.startTask\('[\w-]+','','[\w-]+:(issue|pr):\d+'\)$/.test(c.code));
 });
-check('GitHub Start in directions A, B and C gives the chat the item title', () => ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].every(f => {
+check('GitHub Start in directions A, B and C gives the chat the item title, and the row turns into Resume', () => ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].every(f => {
   if (f.startsWith('b-')) { boot('#co=kumiko', sibling(f)); click('pinned Tasks card', c => c.code === 'openTasksTab()'); vm.runInContext("K.tasks({tab:'issues'})", ctx); } else boot(f.startsWith('c-') ? '#mode=planning&plan=kumiko&psec=tasks' : '#co=kumiko-stream&view=tasks&tab=issues', sibling(f)); vm.runInContext("K.tasks({tab:'issues'})", ctx); const s = controls().find(c => /^K\.startTask\('kumiko','','kumiko:issue:\d+'\)$/.test(c.code)); if (!s) throw new Error('no Start in ' + f);
   const n = +s.code.match(/issue:(\d+)/)[1], title = vm.runInContext(`ISSUES.find(i => i.p === 'kumiko' && i.n === ${n}).t`, ctx);
-  vm.runInContext(s.code, ctx); const co = K.state.co, tab = SURF[co].tabs.find(t => t.id === SURF[co].active); return tab?.title === title;
+  vm.runInContext(s.code, ctx); const co = K.state.co, tab = SURF[co].tabs.find(t => t.id === SURF[co].active);
+  if (f.startsWith('b-')) { click('pinned Tasks card', c => c.code === 'openTasksTab()'); vm.runInContext("K.tasks({tab:'issues'})", ctx); } else vm.runInContext(f.startsWith('c-') ? "K.go({mode:'planning', plan:'kumiko', psec:'tasks'}); K.tasks({tab:'issues'})" : "K.go({view:'tasks'}); K.tasks({tab:'issues'})", ctx);
+  const resume = controls().find(c => c.code === `K.openChat('${co}','${tab?.id}')`);
+  return tab?.title === title && /^Resume/.test(resume?.text || '');
 }));
 check('Start reveals its new tab, and Resume reveals the chat it returns to', () => {
   boot('#co=kumiko-stream&view=tasks&tab=issues'); ctx.document.revealed = null;
@@ -1275,8 +1279,9 @@ check('Agent profiles keep their offset across a panel-tab switch in Projects, a
   return kept && prsFresh && issuesBack;
 });
 check('Needs you lists requests newest first', () => {
-  boot('#mode=agents'); const h = html(), ages = [...h.matchAll(/(\d+)m ago<\/div>/g)].map(m => +m[1]);
-  return ages.length >= 3 && ages.includes(9) && ages.every((x, i) => i === 0 || x >= ages[i - 1]);
+  boot('#mode=agents'); const asks = html().split('<div class="item">').slice(1).filter(s => /\d+m ago<\/div>/.test(s)).map(s => (s.match(/font-weight:500">([^<]*)/) || [])[1] || '');
+  const want = ['OMP wants to edit a file in kumiko', 'Label the 3 new mythspine issues', 'I finished the review of #53', 'blackgrid #212 looks like a duplicate'];
+  return asks.length === want.length && want.every((w, i) => asks[i].startsWith(w));
 });
 
 process.exit(failed ? 1 : 0);

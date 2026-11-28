@@ -454,7 +454,7 @@ const needId = (a, n) => n.id ||= `${a.id}-${++NEED_SEQ}`;
 const AGENTS = [
   {id:'mori', name:'Mori', ch:'森', role:'Personal assistant', runtime:'Claude Code · opus', state:'need',
    working:'Reviewing PR #53 (workspace Git panel) in kumiko', since:'14m',
-   needs:[{p:'kumiko', kind:'review', q:'I finished the review of #53. Post it as a PR comment, or keep it here for you to read first?', a:['Post comment','Keep here'], res:[['run','Posting the review of #53'],['idle','Holding the review of #53 here for you to read']]}],
+   needs:[{p:'kumiko', min:14, kind:'review', q:'I finished the review of #53. Post it as a PR comment, or keep it here for you to read first?', a:['Post comment','Keep here'], res:[['run','Posting the review of #53'],['idle','Holding the review of #53 here for you to read']]}],
    chats:[{t:'Home', last:'Review of #53 is ready.', when:'2m', live:true},{t:'Weekly plan', last:'Moved M2 change 7 after the streaming fix.', when:'1d'},{t:'Lattice tokens', last:'Wrote the contrast table.', when:'1d'}],
    wakes:['When you @mention it in any chat','Every weekday at 09:00 (morning brief)','When a PR you own gets a review'],
    who:[['You','always'],['Team members with maintainer role','ask in project chat'],['GitHub @kumiko-mori on kumiko, blackgrid','from collaborators only']],
@@ -469,8 +469,8 @@ const AGENTS = [
    scope:['kumiko','blackgrid','correlia','kaname','mythspine']},
   {id:'tobi', name:'Tobi', ch:'飛', role:'Issue triage', runtime:'OMP · sonnet', state:'need',
    working:'Waiting for you', since:'31m',
-   needs:[{p:'blackgrid', kind:'question', q:'blackgrid #212 looks like a duplicate of #198 (floor selector overlaps at 1280 px). Close it as a duplicate?', a:['Close as duplicate','Leave open'], res:[['idle','Closed blackgrid #212 as a duplicate of #198',{close:['blackgrid',212]}],['idle','Left blackgrid #212 open']]},
-          {p:'mythspine', kind:'question', q:'Label the 3 new mythspine issues as "board"?', a:['Apply labels','Show them'], res:[['idle','Labelled 3 mythspine issues "board"'],['idle','Listed the 3 new mythspine issues in its chat, unlabelled']]}],
+   needs:[{p:'blackgrid', min:31, kind:'question', q:'blackgrid #212 looks like a duplicate of #198 (floor selector overlaps at 1280 px). Close it as a duplicate?', a:['Close as duplicate','Leave open'], res:[['idle','Closed blackgrid #212 as a duplicate of #198',{close:['blackgrid',212]}],['idle','Left blackgrid #212 open']]},
+          {p:'mythspine', min:12, kind:'question', q:'Label the 3 new mythspine issues as "board"?', a:['Apply labels','Show them'], res:[['idle','Labelled 3 mythspine issues "board"'],['idle','Listed the 3 new mythspine issues in its chat, unlabelled']]}],
    chats:[{t:'Triage',last:'Two questions for you.',when:'31m',live:true}],
    wakes:['When an issue is opened in a watched repo','Every 4 hours'],
    who:[['You','always'],['GitHub issue authors','can ask it to re-check']],
@@ -1013,7 +1013,7 @@ function timeline(P){
 /* ---------- controller ---------- */
 const DRAFTS = {}; // composer and query text by field, kept across repaints
 let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
-const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; SCROLL_MEM = new Map(), scrollKeys = (S, at, a) => a.map((n, i) => { const c = n.className, k = c + ':' + a.slice(0, i).filter(m => m.className === c).length; const own = S.mode === 'agents' ? ['agents', S.agent] : S.mode === 'planning' ? ['planning', S.plan] : ['projects', S.co]; return (/\btabstrip\b/.test(c) ? own : /\b(rp-body|rp-plain)\b/.test(c) ? (S.mode === 'agents' ? own : own.concat(S.rp)) : /\btbl-wrap\b/.test(c) ? own.concat(S.view, S.psec, S.tasks && [S.tasks.tab, S.tasks.all, S.tasks.state, S.tasks.who].join(',')) : /\bleft-scroll\b/.test(c) ? [S.mode] : S.mode === 'agents' ? own.concat(S.view, S.achat, S.agentTab) : S.mode === 'planning' ? own.concat(S.psec, S.pms) : own.concat(S.view, at)).join('|') + '|' + k; }); // wake progress by checkout, for pages that wake several at once; scroll offsets remembered by what each view shows (SCROLL_MEM, design.md State & Ownership)
+const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; SCROLL_MEM = new Map(), scrollKeys = (S, at, a) => a.map((n, i) => { const c = n.className, k = c + ':' + a.slice(0, i).filter(m => m.className === c).length; const own = S.mode === 'agents' ? ['agents', S.agent] : S.mode === 'planning' ? ['planning', S.plan] : ['projects', S.co]; return (/\btabstrip\b/.test(c) ? own : /\b(rp-body|rp-plain)\b/.test(c) ? (S.mode === 'agents' ? own : own.concat(S.rp)) : /\btbl-wrap\b/.test(c) ? [S.mode, S.mode === 'planning' ? S.plan : '', S.tasks?.all ? 'all' : [].concat((typeof tasksScope === 'function' ? tasksScope(S) : CHECKOUTS[S.co]?.git === false ? null : CHECKOUTS[S.co]?.project) || 'all').join('+'), S.view, S.psec, S.tasks && [S.tasks.tab, S.tasks.state, S.tasks.who].join(',')] : /\bleft-scroll\b/.test(c) ? [S.mode] : S.mode === 'agents' ? own.concat(S.view, S.achat, S.agentTab) : S.mode === 'planning' ? own.concat(S.psec, S.pms) : own.concat(S.view, at)).join('|') + '|' + k; }); // wake progress by checkout, for pages that wake several at once; scroll offsets remembered by what each view shows (SCROLL_MEM, design.md State & Ownership)
 // A control's identity across a repaint: its data-fk, otherwise its handler and text.
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
@@ -1044,7 +1044,7 @@ const K = {
     s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id;
     const live = t => t.status === 'Starting' || t.status === 'Running' || t.status === 'Streaming';
     if (gone && live(gone) && !s.tabs.some(live)) CHECKOUTS[co].st.run = 0;
-    this.paint(); if (fromStrip) focusCode(s.active ? `K.tab('${co}','${s.active}')` : `K.newTab('${co}')`); },
+    this.paint(); if (fromStrip) focusCode(s.active ? `K.tab('${co}','${s.active}')` : `K.newTab('${co}')`, true); },
   restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
   newTab(co){ const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-scratch' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   perm(id, v){ if (PERM[id]) return; PERM[id] = v; if (id==='review'){ CHECKOUTS.kumiko.st.need = 0; const t = SURF.kumiko.tabs.find(x => x.id === 't1'); if (t) t.status = 'Running'; } this.paint(); },
@@ -1065,7 +1065,7 @@ const K = {
   startTask(p, title, ref){ const it = ref && PRS.concat(ISSUES).find(r => itemRef(r) === ref); if (it) title = it.t;
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
     if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
-    const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id;
+    const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new'}]}); SURF[co].active = id; if (it){ it.act = 'Resume'; it.co = co; it.tab = id; }
     this.go({co, view:'surface', mode:'projects'});
     this.note(`<b>Started.</b> A new chat tab opened in ${esc(p)}. In the product, Start also offers a fresh worktree.`);
   },
@@ -1348,7 +1348,7 @@ function needsYou(S){
   } else {
     const items = [];
     if (CHECKOUTS.kumiko.st.need) items.push([9, `<div class="item"><span class="mark" style="background-image:none;color:var(--text-secondary)">${ic('shield','s')}</span><div><div style="font-weight:500">OMP wants to edit a file in kumiko</div><div class="muted">Chat "Review PR #51 fix" · packages/host/test/it/terminal_close_test.dart (+9 −14) · 9m ago</div></div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow once</button><button class="btn sm" onclick="K.perm('review','Denied')">Deny</button><button class="btn quiet sm" onclick="K.openChat('kumiko','t1')">Open chat</button></div></div>`]);
-    AGENTS.forEach(a => a.needs.forEach(n => items.push([parseInt(a.since), `<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${a.since} ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}','${needId(a, n)}',${j})">${esc(b)}</button>`).join('')}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}'})">Open chat</button></div></div>`])));
+    AGENTS.forEach(a => a.needs.forEach(n => items.push([n.min, `<div class="item"><span class="mark">${a.ch}</span><div><div style="font-weight:500">${esc(n.q)}</div><div class="muted">${a.name} · ${n.min}m ago</div></div><div class="row">${n.a.map((b,j)=>`<button class="btn ${j===0?'pri':''} sm" onclick="K.answer('${a.id}','${needId(a, n)}',${j})">${esc(b)}</button>`).join('')}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}'})">Open chat</button></div></div>`])));
     body = `${items.sort((x, y) => x[0] - y[0]).map(x => x[1]).join('') || '<div class="empty">Nothing waits for you.</div>'}
       <h2 class="h">${ic('agents')} What the crew is doing</h2><div class="agrid">${AGENTS.map(a=>`<div class="acard" onclick="K.go({agent:'${a.id}'})"><div class="row"><span class="mark">${a.ch}</span><b>${a.name}</b><span class="muted" style="font-size:11.5px">${a.role}</span><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:8px">${esc(a.working)}</div></div>`).join('')}</div>`;
   }
