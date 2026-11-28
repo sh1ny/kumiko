@@ -668,18 +668,27 @@ check('A focused right-strip icon keeps focus when its action changes', () => {
   const now = ctx.document.activeElement;
   return now?.dataset?.fk === 'rstrip-files' && now.getAttribute('onclick') !== before;
 });
-check("D7: closing a working agent's tab or a running terminal asks first, Cancel keeps it, and idle or ended tabs close at once", () => {
+check("D7: closing a working or approval-waiting agent's tab, or a terminal running a program, asks first and names the program; Cancel keeps it; a shell at its prompt and an ended terminal close at once", () => {
   const ask = (co, id) => { vm.runInContext(`K.closeTab('${co}','${id}')`, ctx); return yesCode().includes(`K.closeTab('${co}','${id}',true)`); };
   const cancel = () => { const code = decode(closeNote()?.innerHTML?.match(/<button class="btn quiet sm" onclick="([^"]*)">Cancel</)?.[1] || ''); closeNote().innerHTML = ''; vm.runInContext(code.replace("this.closest('.note')?.remove();", ''), ctx); };
   boot('#co=kumiko-git'); const agentAsks = ask('kumiko-git', 't1') && closeNote().innerHTML.includes('Are you sure you want to stop the running agent?'); cancel();
   const kept = SURF['kumiko-git'].tabs.some(t => t.id === 't1') && CHECKOUTS['kumiko-git'].st.run > 0;
   ask('kumiko-git', 't1'); confirmClose(); const stopped = !SURF['kumiko-git'].tabs.some(t => t.id === 't1');
-  boot('#co=blackgrid'); const devAsks = ask('blackgrid', 't1') && closeNote().innerHTML.includes('ends the processes running'); cancel(); const devKept = SURF.blackgrid.tabs.some(t => t.id === 't1');
-  boot('#co=correlia'); closeNote().innerHTML = ''; const idle = vm.runInContext("SURF.correlia.tabs.find(t => t.kind === 'chat' && !LIVE.includes(t.status) && !t.panes.some(p => p.k === 'term'))?.id", ctx);
-  const idleCloses = !idle || (!ask('correlia', idle) && !SURF.correlia.tabs.some(t => t.id === idle));
+  boot('#co=blackgrid'); const dev = ask('blackgrid', 't1') ? closeNote().innerHTML : ''; cancel(); const devAsks = dev.includes('<code>bun run dev</code>') && !dev.includes('running agent'), devKept = SURF.blackgrid.tabs.some(t => t.id === 't1');
+  boot('#co=kumiko'); const wait = ask('kumiko', 't1') ? closeNote().innerHTML : ''; cancel();
+  const waitAsks = wait.includes('waiting for your approval') && SURF.kumiko.tabs.some(t => t.id === 't1') && vm.runInContext("openReqs().some(r => r.id === 'review')", ctx);
+  boot('#co=kumiko-stream'); vm.runInContext("SURF['kumiko-stream'].tabs[0].panes[1].id = 'cargo'", ctx); const mixed = ask('kumiko-stream', 't1') ? closeNote().innerHTML : ''; cancel();
+  const both = mixed.includes('running agent') && mixed.includes('<code>cargo test -p pipeline</code>');
+  boot('#co=kumiko-stream'); closeNote().innerHTML = ''; const idleCloses = !ask('kumiko-stream', 't3') && !SURF['kumiko-stream'].tabs.some(t => t.id === 't3');
   boot('#co=mythspine'); closeNote().innerHTML = ''; const ended = vm.runInContext("SURF.mythspine.tabs.find(t => t.panes.every(p => p.k === 'term' && (TERM[p.id] || '').includes('Ended while asleep')))?.id", ctx);
   const endedCloses = !!ended && !ask('mythspine', ended) && !SURF.mythspine.tabs.some(t => t.id === ended);
-  return agentAsks && kept && stopped && devAsks && devKept && idleCloses && endedCloses;
+  return agentAsks && kept && stopped && devAsks && devKept && waitAsks && both && idleCloses && endedCloses;
+});
+check('A saved chat resumed from Sessions and then closed is offered in Sessions again', () => {
+  boot('#co=blackgrid&rp=sessions'); click('saved Floor selector row', c => c.code === "K.resume('blackgrid',0)");
+  const open = vm.runInContext("SURF.blackgrid.tabs.find(t => t.title === 'Floor selector at 1280 px')?.id", ctx); if (!open) throw new Error('resume opened no tab');
+  vm.runInContext(`K.closeTab('blackgrid','${open}')`, ctx); const gone = !SURF.blackgrid.tabs.some(t => t.id === open);
+  return gone && vm.runInContext("SAVED.blackgrid.some(s => s[0] === 'Floor selector at 1280 px')", ctx) && html().includes("K.resume('blackgrid',0)");
 });
 check("The tab strip's + opens a labelled menu of new views, while the empty state's New terminal stays direct", () => {
   boot('#co=kumiko'); const n0 = SURF.kumiko.tabs.length; click('+ in the kumiko tab strip', c => c.code === "newMenu(event,'kumiko')"); const m = added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || '';
@@ -690,8 +699,9 @@ check("The tab strip's + opens a labelled menu of new views, while the empty sta
   const sm = added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || '';
   return menu && chat && !!empty && sm.includes('New terminal') && !sm.includes('New agent chat');
 });
-check("First launch's Open folder says a folder inside a known checkout becomes a folder row under it", () => {
-  boot(''); const c = controls().find(c => c.text.includes('Open folder')); return !!c && c.code.includes('becomes a folder row under that checkout') && !c.code.includes('Kumiko adds the folder as a project');
+check("First launch's Open folder follows D56's repository check: a folder inside a checkout becomes its folder row, and a nested repository its own project", () => {
+  boot(''); const c = controls().find(c => c.text.includes('Open folder'));
+  return !!c && c.code.includes('which repository the folder belongs to') && c.code.includes('which comes in too if it is not open yet') && c.code.includes('a nested repository such as a submodule') && !c.code.includes('a checkout Kumiko knows');
 });
 check('Closing the only running chat clears the checkout\'s working state', () => {
   boot('#co=kumiko-git');
