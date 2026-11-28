@@ -142,7 +142,7 @@ function rightCol(S){
 K.noTasksView = true; K.render = S => {
   const r = rightCol(S);
   const crumb = S.mode==='projects' ? `<b>${esc(coTitle(S.co))}</b>` : S.mode==='planning' ? `<b>${PLANS[S.plan].name}</b><span>plan</span>` : `<b>Agents</b>`;
-  const busy = PROJECTS.flatMap(p => p.checkouts).filter(co => CHECKOUTS[co].st.run).length;
+  const busy = PROJECTS.flatMap(p => p.checkouts).filter(co => working(co)).length;
   return `<div class="titlebar"><span class="brand"><span class="mark sm">組</span>Kumiko</span><span class="crumb">${crumb}</span><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div>
   <div class="main ${r ? (S.mode==='agents'?'wide-r':'') : 'norp'}">${leftPane(S)}${centre(S)}${r}</div>
   <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('bolt','s')} ${busy} checkouts with agents working</span>${S.mode==='projects'&&CHECKOUTS[S.co].st.dirty?`<span>${ic('git','s')} ${esc(CHECKOUTS[S.co].branch)} · ${CHECKOUTS[S.co].st.dirty} changed</span>`:''}<span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction C · pane switch</span></div>`;

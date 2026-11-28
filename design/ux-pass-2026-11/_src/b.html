@@ -76,13 +76,13 @@ function topDot(co){
   const c = CHECKOUTS[co], s = c.st;
   if (c.asleep) return `${ic('moon','s muted')}`;
   if (s.need) return '<span class="dot ask" title="Needs you"></span>';
-  if (s.run) return '<span class="dot run" title="Agent working"></span>';
+  if (working(co)) return '<span class="dot run" title="Agent working"></span>';
   if (s.checks === 'err') return '<span class="dot err" title="Checks failing"></span>';
   return '';
 }
 function rail(S){ if (S.mode === 'agents') K.agentsSeen = true;
   const rb = (m, label, icon, badge='') => `<button class="rbtn ${S.mode===m?'on':''}" onclick="K.go({mode:'${m}', peek:null${m === 'agents' && !K.agentsSeen ? ', agent:null' : ''}})">${ic(icon)}<span>${label}</span>${badge}</button>`;
-  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
   return `<div class="rail">${rb('projects','Projects','projects')}${rb('agents','Agents','agents', nNeed?`<span class="badge">${nNeed}</span>`:'')}${rb('planning','Planning','plan')}
     <div class="rsep"></div><div class="rlabel">Crew</div>
     ${AGENTS.map(a => `<button class="crew ${S.peek===a.id?'on':''}" title="${a.name}: ${esc(a.working)}" data-fk="mark-${a.id}" onclick="K.go({peek:${S.peek===a.id?'null':`'${a.id}'`}})"><span class="mark">${a.ch}</span><span class="st" style="background:${a.needs.length?'var(--accent)':a.state==='run'?'var(--status-ok)':'var(--text-muted)'}"></span></button>`).join('')}
@@ -104,7 +104,7 @@ function leftPane(S){
     return `<div class="left"><div class="lhead">Projects</div><div class="left-scroll">${h}</div></div>`;
   }
   if (S.mode === 'agents'){
-    const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+    const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
     let h = `<div class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null})">${ic('bell','s muted')}<span class="nm">Needs you</span><span class="r"><span class="badge">${nNeed}</span></span></div><div class="sect">Personal agents</div>`;
     h += AGENTS.map(a => `<div class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}'})"><span class="mark sm">${a.ch}</span><div style="min-width:0"><div class="nm">${a.name} <span class="muted" style="font-weight:400">· ${a.role}</span></div><div class="mini" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.working)}</div></div></div>` + (S.agent===a.id ? a.chats.map(c => `<div class="prow wt">${ic('chat','s muted')}<span class="nm" style="font-family:var(--font-body)">${esc(c.t)}</span><span class="r mini">${c.when}</span></div>`).join('') : '')).join('');
     return `<div class="left"><div class="lhead">Agents</div><div class="left-scroll">${h}</div></div>`;
@@ -121,7 +121,7 @@ function openTasksTab(){
 function projectHead(co){
   const c = CHECKOUTS[co], s = c.st;
   if (!c.project) return '';
-  const runN = SURF[co].tabs.filter(t => t.status==='Running'||t.status==='Streaming').length;
+  const runN = working(co);
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip">↑${s.ahead} to push</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
     ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}

@@ -1440,5 +1440,30 @@ for (const [f, open] of [['a-titlebar-switch.html', "K.go({mode:'agents', agent:
   const listed = html().includes('OMP wants to run a test in kumiko'); click('Open chat for the recorded request', c => c.code === "K.openReq('extra')");
   return listed && K.state.co === 'kumiko' && SURF.kumiko.active === 't1';
 });
+check('Resume follows the chat working on an item after it moves to another tab, and while the old tab is gone', () => {
+  boot('#co=kumiko-stream&view=tasks&tab=prs'); vm.runInContext("K.go({view:'tasks'}); K.tasks({tab:'prs'})", ctx);
+  const before = controls().some(c => c.text.startsWith('Resume') && c.code === "K.openChat('kumiko','t1')");
+  vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); SURF.kumiko.tabs.push({id:'t7', title:'Review PR #51 fix', kind:'chat', runtime:'OMP', status:t1.status, panes:[t1.panes[0]]}); t1.panes = [{k:'term', id:'tests'}]; t1.kind = 'term'; K.paint(); }", ctx);
+  const moved = controls().some(c => c.text.startsWith('Resume') && c.code === "K.openChat('kumiko','t7')") && !controls().some(c => c.code === "K.openChat('kumiko','t1')");
+  vm.runInContext("K.closeTab('kumiko','t1'); K.go({view:'tasks'})", ctx); click('Resume on #51 after the old tab closed', c => c.text.startsWith('Resume') && c.code === "K.openChat('kumiko','t7')");
+  return before && moved && K.state.co === 'kumiko' && SURF.kumiko.active === 't7';
+});
+check("Stream completion and replay move the streamed chat's own status while a sibling chat waits", () => {
+  boot('#co=kumiko-stream'); const t = SURF['kumiko-stream'].tabs.find(x => x.id === 't1');
+  vm.runInContext("{ const t = SURF['kumiko-stream'].tabs.find(x => x.id === 't1'); t.panes[1] = {k:'chat', id:'new', sess:'sib'}; REQS.push({id:'sib1', co:'kumiko-stream', sess:'sib', min:1, what:'Claude Code wants to run a test in kumiko-stream', chat:'Batch streamed text', file:'dart test'}); K.withdrawReq('none'); }", ctx);
+  vm.runInContext("setSess(SURF['kumiko-stream'].tabs.find(x => x.id === 't1'), 'sib', 'Waiting for approval'); K.paint()", ctx);
+  tick(400); const done = t.panes[0].status === 'Idle' && t.status === 'Waiting for approval' && vm.runInContext("working('kumiko-stream')", ctx) === 0;
+  vm.runInContext('streamRestart()', ctx); const replay = t.panes[0].status === 'Streaming' && t.status === 'Waiting for approval' && vm.runInContext("working('kumiko-stream')", ctx) === 1;
+  return done && replay;
+});
+for (const f of ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html']) check(`Direction ${f[0].toUpperCase()} shows the working chat after its request is allowed, and counts every recorded request`, () => {
+  boot('#co=blackgrid', sibling(f)); const before = vm.runInContext("working('kumiko')", ctx);
+  vm.runInContext("REQS.push({id:'extra', co:'kumiko-git', sess:'gitpanel', min:3, what:'Codex wants to push from workspace-git-panel', chat:'Git panel: change list', file:'origin feat/workspace-git-panel'}); K.perm('review','Allowed once')", ctx);
+  const after = vm.runInContext("working('kumiko')", ctx) === before + 1, h = html(), want = vm.runInContext('AGENTS.reduce((n, a) => n + a.needs.length, 0) + openReqs().length', ctx);
+  const row = h.split(`K.select('kumiko')"`)[1]?.split("K.select('")[0] || '', busy = vm.runInContext("PROJECTS.flatMap(p => p.checkouts).filter(co => working(co)).length", ctx);
+  const dot = f[0] === 'c' ? h.includes(`${busy} checkouts with agents working`) : row.includes('title="Agent working"');
+  const counted = f[0] === 'c' ? true : new RegExp(`class="badge"[^>]*>${want}<`).test(h);
+  return after && dot && counted;
+});
 
 process.exit(failed ? 1 : 0);

@@ -437,16 +437,16 @@ const AGENTS = [
 const agent = id => AGENTS.find(a => a.id === id);
 
 const PRS = [
-  {n:53, p:'kumiko', t:'Workspace Git panel and session history', br:'feat/workspace-git-panel', by:'KintsugiBot', checks:['run','3 of 5 running'], merge:'Draft', up:'12 min', act:'Resume', co:'kumiko-git', tab:'t1', risk:'high'},
-  {n:51, p:'kumiko', t:'Record Windows qualification for OMP RPC', br:'omp-rpc-qualification', by:'KintsugiBot', checks:['err','1 failing'], merge:'Blocked', up:'41 min', act:'Resume', co:'kumiko', tab:'t1'},
+  {n:53, p:'kumiko', t:'Workspace Git panel and session history', br:'feat/workspace-git-panel', by:'KintsugiBot', checks:['run','3 of 5 running'], merge:'Draft', up:'12 min', act:'Resume', co:'kumiko-git', sess:'gitpanel', risk:'high'},
+  {n:51, p:'kumiko', t:'Record Windows qualification for OMP RPC', br:'omp-rpc-qualification', by:'KintsugiBot', checks:['err','1 failing'], merge:'Blocked', up:'41 min', act:'Resume', co:'kumiko', sess:'review'},
   {n:148,p:'blackgrid', t:'Floor deck rail', br:'feat/floor-deck-rail', by:'KintsugiBot', checks:['ok','6 of 6 passed'], merge:'Ready', up:'2 h', act:'Start', rev:true},
-  {n:88, p:'correlia', t:'Bound pipeline queues and add dead-letter replay', br:'feat/dead-letter-replay', by:'KintsugiBot', checks:['ok','4 of 4 passed'], merge:'Ready', up:'54 min', act:'Resume', co:'correlia', tab:'t1'},
+  {n:88, p:'correlia', t:'Bound pipeline queues and add dead-letter replay', br:'feat/dead-letter-replay', by:'KintsugiBot', checks:['ok','4 of 4 passed'], merge:'Ready', up:'54 min', act:'Resume', co:'correlia', sess:'dlq'},
   {n:120,p:'mythspine', t:'Hosted Windows checks and owner releases', br:'add-ci-and-releases', by:'KintsugiBot', checks:['err','1 failing'], merge:'Draft', up:'2 d', act:'Start'},
   {n:31, p:'kaname', t:'Member accounts with main and linked alts', br:'feat/member-accounts', by:'sh1ny', checks:['ok','3 of 3 passed'], merge:'Review', up:'1 d', act:'Start'},
   {n:50, p:'kumiko', t:'OMP history restore and child activity', br:'omp-rpc-history-and-children', by:'KintsugiBot', checks:['ok','5 of 5 passed'], merge:'Merged', up:'1 d', act:'Start', closed:true},
 ];
 const ISSUES = [
-  {n:54, p:'kumiko', t:'Per-session notifier instead of whole-page rebuilds', lab:['streaming','M2'], who:'Claude Code', state:'In progress', up:'now', act:'Resume', co:'kumiko-stream', tab:'t1'},
+  {n:54, p:'kumiko', t:'Per-session notifier instead of whole-page rebuilds', lab:['streaming','M2'], who:'Claude Code', state:'In progress', up:'now', act:'Resume', co:'kumiko-stream', sess:'stream'},
   {n:55, p:'kumiko', t:'Right panel follows the selected project', lab:['workbench','M2'], who:'-', state:'Todo', up:'3 h', act:'Start', mine:true},
   {n:56, p:'kumiko', t:'Hidden project surfaces go to sleep', lab:['workbench'], who:'-', state:'Todo', up:'3 h', act:'Start'},
   {n:26, p:'kumiko', t:'Tests must not fail because the runner is slow', lab:['ci','flaky'], who:'-', state:'Review', up:'1 d', act:'Start', mine:true},
@@ -633,7 +633,7 @@ function toolCard(nm, arg, st, extra){
                nm==='Edit' ? `@@ -0,0 +1,84 @@\n+final class ChangeList {\n+  ChangeList(this._cache);\n+  ...` : `1  import 'package:test/test.dart';\n2  import 'package:kumiko_host/terminal.dart';\n3  ...`;
   return `<div class="tool${OPEN_TOOLS.has(id) ? '' : ' collapsed'}" data-tool="${id}"><div class="tool-h" onclick="toolToggle('${id}')">${icon}<span class="nm">${nm}</span><span class="arg">${esc(arg)}</span><span class="grow"></span>${right}${ic('chevd','s muted')}</div><div class="tool-b">${esc(body).replace(/^\$ (.*)$/m,'<span class="m">$ $1</span>')}</div></div>`;
 }
-const PERM = {}, REQS = [{id:'review', co:'kumiko', sess:'review', min:9, what:'OMP wants to edit a file in kumiko', chat:'Review PR #51 fix', file:'packages/host/test/it/terminal_close_test.dart (+9 −14)'}], openReqs = () => REQS.filter(r => !PERM[r.id]), reqTab = r => SURF[r.co]?.tabs.find(t => t.panes.some(p => p.k === 'chat' && (p.sess || p.id) === r.sess)), reqNeeds = () => Object.entries(CHECKOUTS).forEach(([k, c]) => Object.getOwnPropertyDescriptor(c.st, 'need')?.get || Object.defineProperty(c.st, 'need', {get: () => REQS.filter(r => r.co === k && !PERM[r.id]).length, set(){}, enumerable:true, configurable:true})); reqNeeds();
+const PERM = {}, REQS = [{id:'review', co:'kumiko', sess:'review', min:9, what:'OMP wants to edit a file in kumiko', chat:'Review PR #51 fix', file:'packages/host/test/it/terminal_close_test.dart (+9 −14)'}], openReqs = () => REQS.filter(r => !PERM[r.id]), sessTab = (co, sess) => SURF[co]?.tabs.find(t => t.panes.some(p => p.k === 'chat' && (p.sess || p.id) === sess)), reqTab = r => sessTab(r.co, r.sess), reqNeeds = () => Object.entries(CHECKOUTS).forEach(([k, c]) => Object.getOwnPropertyDescriptor(c.st, 'need')?.get || Object.defineProperty(c.st, 'need', {get: () => REQS.filter(r => r.co === k && !PERM[r.id]).length, set(){}, enumerable:true, configurable:true})); reqNeeds();
 /* OMP offers only one-shot choices (ADR 0018), so the session option shows only when a runtime supports it. */
 function permCard(id, title, detail, session = false){
   if (PERM[id]) return `<div class="perm done row">${ic('shield','s')}<span class="sec">${esc(title.replace(' wants to',''))}:</span> <span class="mono">${esc(detail.split('  ')[0])}</span><span class="grow"></span><span class="chip ok">${esc(PERM[id])}</span></div>`;
@@ -684,7 +684,7 @@ function streamPaint(){
 }
 function streamTick(){
   if (STREAM.pos >= STREAM_TEXT.length){ STREAM.done = true; streamPaint(); clearInterval(STREAM.timer); STREAM.timer = null;
-    const t = streamTab(); if (t && t.status === 'Streaming'){ t.status = 'Idle'; K.paint(); } return; }
+    const t = streamTab(); if (t && sessStatus(t, chatsOf(t).find(p => p.id === 'stream')) === 'Streaming'){ setSess(t, 'stream', 'Idle'); K.paint(); } return; }
   const step = 3 + Math.floor(Math.random()*7);
   const before = STREAM_TEXT.slice(0, STREAM.pos).split('\n').length;
   STREAM.pos = Math.min(STREAM_TEXT.length, STREAM.pos + step);
@@ -708,7 +708,7 @@ function streamMount(){
   if (!STREAM.timer && !STREAM.done) STREAM.timer = setInterval(streamTick, 70);
 }
 function streamJump(){ STREAM.pinned = true; STREAM.jumping = true; STREAM.unseen = 0; const sc = document.getElementById('stream-scroll'); sc.scrollTo({top: sc.scrollHeight, behavior:'smooth'}); document.getElementById('jump').classList.remove('show'); }
-function streamRestart(){ const t = streamTab(); if (t && t.status !== 'Streaming'){ t.status = 'Streaming'; K.paint(); }
+function streamRestart(){ const t = streamTab(); if (t && sessStatus(t, chatsOf(t).find(p => p.id === 'stream')) !== 'Streaming'){ setSess(t, 'stream', 'Streaming'); K.paint(); }
   STREAM.pos = 0; STREAM.done = false; STREAM.pinned = true; STREAM.unseen = 0; STREAM.settled = -2; const s = document.getElementById('stream-state'); if (s){ s.className='chip acc'; s.textContent='streaming'; } if (!STREAM.timer) STREAM.timer = setInterval(streamTick, 70); }
 
 function chatPane(id, key = id, sess = id){
@@ -894,9 +894,9 @@ function tasksView(o){
 // The query is a draft keyed by mode and by its default, so a repaint keeps typed text and a filter change resets it.
 const queryInput = q => `<input data-draft="tasksq:${K.state.mode}:${esc(q)}" value="${esc(q)}">`;
 const itemRef = r => r.p + ':' + (PRS.includes(r) ? 'pr:' : 'issue:') + r.n; function actBtn(r){
-  const live = r.act === 'Resume' && r.co && SURF[r.co]?.tabs.some(t => t.id === r.tab);
+  const lt = r.act === 'Resume' && r.co && sessTab(r.co, r.sess), live = !!lt;
   const closed = r.act === 'Resume' && !live ? ' title="Its chat was closed. Start opens a new one."' : '';
-  return live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${r.tab}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm"${closed} onclick="K.startTask('${r.p}','','${itemRef(r)}')">Start ${ic('chev','s')}</button>`;
+  return live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${lt.id}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm"${closed} onclick="K.startTask('${r.p}','','${itemRef(r)}')">Start ${ic('chev','s')}</button>`;
 }
 
 /* ---------- agents ---------- */
@@ -1021,7 +1021,7 @@ const K = {
   startTask(p, title, ref){ const it = ref && PRS.concat(ISSUES).find(r => itemRef(r) === ref); if (it) title = it.t;
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
     if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
-    const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id; if (it){ it.act = 'Resume'; it.co = co; it.tab = id; }
+    const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id; if (it){ it.act = 'Resume'; it.co = co; it.sess = co + '/' + id; }
     this.go({co, view:'surface', mode:'projects'}); focusCode(`K.tab('${co}','${id}')`, true);
     this.note(`<b>Started.</b> A new chat tab opened in ${esc(p)}. In the product, Start also offers a fresh worktree.`);
   },
@@ -1068,13 +1068,13 @@ function topDot(co){
   const c = CHECKOUTS[co], s = c.st;
   if (c.asleep) return `${ic('moon','s muted')}`;
   if (s.need) return '<span class="dot ask" title="Needs you"></span>';
-  if (s.run) return '<span class="dot run" title="Agent working"></span>';
+  if (working(co)) return '<span class="dot run" title="Agent working"></span>';
   if (s.checks === 'err') return '<span class="dot err" title="Checks failing"></span>';
   return '';
 }
 function rail(S){ if (S.mode === 'agents') K.agentsSeen = true;
   const rb = (m, label, icon, badge='') => `<button class="rbtn ${S.mode===m?'on':''}" onclick="K.go({mode:'${m}', peek:null${m === 'agents' && !K.agentsSeen ? ', agent:null' : ''}})">${ic(icon)}<span>${label}</span>${badge}</button>`;
-  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
   return `<div class="rail">${rb('projects','Projects','projects')}${rb('agents','Agents','agents', nNeed?`<span class="badge">${nNeed}</span>`:'')}${rb('planning','Planning','plan')}
     <div class="rsep"></div><div class="rlabel">Crew</div>
     ${AGENTS.map(a => `<button class="crew ${S.peek===a.id?'on':''}" title="${a.name}: ${esc(a.working)}" data-fk="mark-${a.id}" onclick="K.go({peek:${S.peek===a.id?'null':`'${a.id}'`}})"><span class="mark">${a.ch}</span><span class="st" style="background:${a.needs.length?'var(--accent)':a.state==='run'?'var(--status-ok)':'var(--text-muted)'}"></span></button>`).join('')}
@@ -1096,7 +1096,7 @@ function leftPane(S){
     return `<div class="left"><div class="lhead">Projects</div><div class="left-scroll">${h}</div></div>`;
   }
   if (S.mode === 'agents'){
-    const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
+    const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
     let h = `<div class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null})">${ic('bell','s muted')}<span class="nm">Needs you</span><span class="r"><span class="badge">${nNeed}</span></span></div><div class="sect">Personal agents</div>`;
     h += AGENTS.map(a => `<div class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}'})"><span class="mark sm">${a.ch}</span><div style="min-width:0"><div class="nm">${a.name} <span class="muted" style="font-weight:400">· ${a.role}</span></div><div class="mini" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.working)}</div></div></div>` + (S.agent===a.id ? a.chats.map(c => `<div class="prow wt">${ic('chat','s muted')}<span class="nm" style="font-family:var(--font-body)">${esc(c.t)}</span><span class="r mini">${c.when}</span></div>`).join('') : '')).join('');
     return `<div class="left"><div class="lhead">Agents</div><div class="left-scroll">${h}</div></div>`;
@@ -1113,7 +1113,7 @@ function openTasksTab(){
 function projectHead(co){
   const c = CHECKOUTS[co], s = c.st;
   if (!c.project) return '';
-  const runN = SURF[co].tabs.filter(t => t.status==='Running'||t.status==='Streaming').length;
+  const runN = working(co);
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip">↑${s.ahead} to push</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
     ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
