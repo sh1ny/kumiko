@@ -217,7 +217,7 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 | `CHECKOUTS[co].asleep` | sample data sets it; `finishWake`, `startTask` and `startIn` clear it (`design/ux-pass-2026-11/_src/kit.js:688`, `design/ux-pass-2026-11/_src/final.html:209`) | until woken | the wake interval stops on its next tick once cleared (`design/ux-pass-2026-11/_src/final.html:172`) | itself |
 | `WAKE[co]` (wake progress) | the wake interval for that checkout (`design/ux-pass-2026-11/_src/final.html:169-178`) | while waking | deleted when the wake ends or the checkout is woken another way | itself |
 | `SURF[co]` (tabs, active tab) | `K.tab`, `closeTab`, `newTab`, `openChat`, `startIn` | page load | none needed | itself |
-| `DRAFTS` (composer text by checkout, tab and pane) | `K.paint`, which saves before and restores after each repaint (`design/ux-pass-2026-11/_src/kit.js:653-666`) | page load | a draft key names its pane, so a new pane starts empty | the textarea while shown |
+| `DRAFTS` (composer text by checkout and chat session for a chat, so a draft follows a moved chat, and by checkout, tab and pane otherwise) | `K.paint`, which saves before and restores after each repaint (`design/ux-pass-2026-11/_src/kit.js:653-666`) | page load | a draft key names its chat session or pane, so a new chat or pane starts empty | the textarea while shown |
 | `SCROLL_MEM` (scroll offsets) | `K.paint`, which saves the offsets of the view it replaces and restores those of the view it draws (`design/ux-pass-2026-11/_src/kit.js:642,655,663`) | page load | none needed: a key names what its container shows (the tab strip and right panel by checkout, agent or plan and panel tab; the left pane by mode; the centre by its view), so a view never reads another's offset | the scroll containers in the page |
 | `RPS`, `TASKS_BY` (right panel per checkout, Tasks scope per mode) | the `K.go` override and `K.tasks` (`design/ux-pass-2026-11/_src/final.html:143-144`) | page load | none needed | itself |
 
@@ -243,7 +243,7 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 
 - **Out of order:** a wake that finishes while another view shows repaints it and keeps typed text and focus. Opening Tasks, another checkout or another mode while a checkout wakes leaves the wake running; coming back shows the wake bar again and does not restart it. Two checkouts wake at the same time, each with its own progress.
 - **Partial completion:** closing every tab during a wake still finishes it. Start in a sleeping project wakes it at once.
-- **Stale actions:** Resume shows only while its chat tab exists; after the tab closes, the item offers Start again. Closing the chat behind a permission request retires the request from Needs you, and its count.
+- **Stale actions:** Resume shows only while the item's chat is open, in whichever tab it now is, and focuses that chat's pane; after the chat closes, the item offers Start again. Closing the chat behind a permission request retires the request from Needs you, and its count.
 - **Restart mid-operation:** a reload drops every change and opens the first launch, or the deep link's view. The mockup does not model the stored layout; `project-surfaces` and `surface-sleep` design that.
 
 ## Mechanism Ledger (FULL)

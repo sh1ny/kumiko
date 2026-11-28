@@ -702,7 +702,7 @@ function chatPane(id, key = id, sess = id){
   return `<div class="chat">
     <div class="chat-scroll" ${live ? 'id="stream-scroll"' : ''}><div class="chat-col">${body}</div></div>
     ${live ? `<button class="jump" id="jump" onclick="streamJump()">${ic('chevd','s')} Jump to latest <span class="n"></span></button>` : ''}
-    <div class="composer"><div class="composer-in"><textarea data-draft="chat:${key}" placeholder="${live ? 'Queue a follow-up. Enter sends after this turn ends' : 'Message the agent. Enter to send, Shift+Enter for a new line'}"></textarea>
+    <div class="composer"><div class="composer-in"><textarea data-draft="chat:${String(key).includes(':') ? rco + ':' + sess : key}" placeholder="${live ? 'Queue a follow-up. Enter sends after this turn ends' : 'Message the agent. Enter to send, Shift+Enter for a new line'}"></textarea>
       <div class="cbar">${ic('plus','s')}<span>@ file</span><span>/ command</span><span class="grow"></span>${live ? `<button class="btn quiet sm" onclick="streamRestart()">${ic('refresh','s')} Replay stream</button><button class="btn sm">${ic('stop','s')} Stop</button>` : ''}<button class="btn pri sm">Send</button></div></div></div>
   </div>`;
 }
@@ -881,7 +881,7 @@ const queryInput = q => `<input data-draft="tasksq:${K.state.mode}:${esc(q)}" va
 const itemRef = r => r.p + ':' + (PRS.includes(r) ? 'pr:' : 'issue:') + r.n; function actBtn(r){
   const lt = r.act === 'Resume' && r.co && sessTab(r.co, r.sess), live = !!lt;
   const closed = r.act === 'Resume' && !live ? ' title="Its chat was closed. Start opens a new one."' : '';
-  return live ? `<button class="btn sm" onclick="K.openChat('${r.co}','${lt.id}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm"${closed} onclick="K.startTask('${r.p}','','${itemRef(r)}')">Start ${ic('chev','s')}</button>`;
+  return live ? `<button class="btn sm" onclick="K.openSess('${r.co}','${r.sess}')">Resume ${ic('chev','s')}</button>` : `<button class="btn pri sm"${closed} onclick="K.startTask('${r.p}','','${itemRef(r)}')">Start ${ic('chev','s')}</button>`;
 }
 
 /* ---------- agents ---------- */
@@ -1002,7 +1002,7 @@ const K = {
   modeTo(m){ const asleep = m === 'projects' && CHECKOUTS[this.state.co]?.asleep, was = this.state.view; this.go({mode:m, view: asleep ? 'wake' : 'surface'}); if (asleep && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(this.state.co); },  wakeRun(co){ clearInterval(this.wakeT); const t = this.wakeT = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); },
   keepAwake(co){ const k = CHECKOUTS[co].project || co, on = !CHECKOUTS[co].pinned; Object.entries(CHECKOUTS).forEach(([id, c]) => { if ((c.project || id) === k) c.pinned = on; }); this.paint(); this.note(on ? `<b>Kept awake.</b> ${esc(k)} and its worktrees will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(k)} and its worktrees sleep again after 30 minutes out of view.`); },
-  openReq(id){ const r = REQS.find(x => x.id === id), t = r && reqTab(r); if (!t) return; const i = Math.max(0, t.panes.findIndex(p => p.k === 'chat' && (p.sess || p.id) === r.sess)); t.fp = i; this.openChat(r.co, t.id); [...document.querySelectorAll('[data-draft]')].find(n => n.dataset.draft === `chat:${r.co}:${t.id}:${i}`)?.focus({preventScroll:true}); }, openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`, true); },
+  openReq(id){ const r = REQS.find(x => x.id === id); if (r) this.openSess(r.co, r.sess); }, openSess(co, sess){ const t = sessTab(co, sess); if (!t) return; t.fp = Math.max(0, t.panes.findIndex(p => p.k === 'chat' && (p.sess || p.id) === sess)); this.openChat(co, t.id); [...document.querySelectorAll('[data-draft]')].find(n => n.dataset.draft === `chat:${co}:${sess}`)?.focus({preventScroll:true}); }, openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`, true); },
   startTask(p, title, ref){ const it = ref && PRS.concat(ISSUES).find(r => itemRef(r) === ref); if (it) title = it.t;
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
     if (CHECKOUTS[co].asleep){ delete CHECKOUTS[co].asleep; }
@@ -1056,7 +1056,7 @@ function statusInline(co){
 function quickLinks(S){
   const pid = CHECKOUTS[S.co].project || 'kumiko';
   const nTasks = PRS.filter(p=>p.p===pid).length + ISSUES.filter(i=>i.p===pid).length;
-  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0);
+  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
   return `<div class="lsearch search">${ic('search','s')}<input placeholder="Filter projects"></div>
     <div class="ql ${S.view==='tasks'?'on':''}" onclick="K.go({view:'tasks', mode:'projects'})">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto">${pid} · ${nTasks}</span></div>
     <div class="ql ${S.mode==='agents'?'on':''}" onclick="K.go({mode:'agents'})">${ic('agents')}<span>Agents</span><span style="margin-left:auto" class="row">${AGENTS.map(a=>`<span class="mark sm" style="width:18px;height:18px;font-size:10px">${a.ch}</span>`).join('')}${nNeed?`<span class="badge">${nNeed}</span>`:''}</span></div>`;
@@ -1129,10 +1129,10 @@ K.render = S => {
   const modeBtn = (m, label, icon, extra='') => `<button class="${S.mode===m?'on':''}" onclick="K.modeTo('${m}')">${ic(icon,'s')}${label}${extra}</button>`;
   const crumb = S.mode==='projects' ? `<span>${ic('folder','s')}</span><b>${esc(coTitle(S.co))}</b>${CHECKOUTS[S.co].branch?`<span class="mono">${esc(CHECKOUTS[S.co].branch)}</span>`:''}` : S.mode==='planning' ? `<b>${PLANS[S.plan].name}</b><span>plan</span>` : `<b>${S.agent?agent(S.agent).name:'All agents'}</b>`;
   return `<div class="titlebar"><div class="l"><span class="brand"><span class="mark sm">組</span>Kumiko</span><span class="crumb">${crumb}</span></div>
-    <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', AGENTS.some(a=>a.needs.length)?' <span class="badge">'+AGENTS.reduce((n,a)=>n+a.needs.length,0)+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
+    <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', nNeed?' <span class="badge">'+nNeed+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
     <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
   <div class="main ${r?'':'norp'}">${leftPane(S)}${centre(S)}${r}</div>
-  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || 'Personal')}</span><span>${ic('bolt','s')} 3 agents working</span><span>${ic('moon','s')} ${(z => z.length ? z.join(', ') + ' asleep' : 'None asleep')(Object.keys(CHECKOUTS).filter(co => CHECKOUTS[co].asleep))} · sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction A · title bar switch</span></div>`;
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || 'Personal')}</span><span>${ic('bolt','s')} ${(n => `${n} agent${n === 1 ? '' : 's'} working`)(PROJECTS.flatMap(p => p.checkouts).reduce((s, co) => s + working(co), 0))}</span><span>${ic('moon','s')} ${(z => z.length ? z.join(', ') + ' asleep' : 'None asleep')(Object.keys(CHECKOUTS).filter(co => CHECKOUTS[co].asleep))} · sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction A · title bar switch</span></div>`;
 };
 K.init();
 </script>

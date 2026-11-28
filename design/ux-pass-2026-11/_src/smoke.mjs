@@ -67,6 +67,7 @@ function boot(hash, src = script) {
   ({ K, SURF, CHECKOUTS, PERM, agent } = ctx.__T);
 }
 const html = () => appHtml;
+const sessOf = (co, tab) => { const p = SURF[co]?.tabs.find(t => t.id === tab)?.panes.find(p => p.k === 'chat'); return p && (p.sess || p.id); }, resumeCode = (co, tab) => `K.openSess('${co}','${sessOf(co, tab)}')`;
 const tick = (n = 6) => { for (let i = 0; i < n; i++) timers.forEach(f => f && f()); };
 // Runs the timeouts the page has queued, as a browser would after their delay.
 const flush = () => { while (later.length) later.shift()(); };
@@ -179,7 +180,7 @@ check('Resume focuses the item chat', () => {
   click('kumiko-git row', row('kumiko-git')); click('second tab', tabOf('kumiko-git', 't2'));
   click('Tasks link', tasksLink);
   click('Resume on the item', c => c.text.startsWith('Resume') && c.code.includes("'kumiko-git'"));
-  return K.state.co === 'kumiko-git' && SURF['kumiko-git'].active === 't1' && K.state.view === 'surface' && doc.activeElement?.getAttribute?.('onclick') === "K.tab('kumiko-git','t1')";
+  return K.state.co === 'kumiko-git' && SURF['kumiko-git'].active === 't1' && K.state.view === 'surface' && doc.activeElement?.dataset?.draft === 'chat:kumiko-git:gitpanel';
 });
 check('Selecting a sibling worktree keeps Tasks open and its scroll offset', () => {
   const tbl = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes('tbl-wrap'));
@@ -192,7 +193,7 @@ check('A started item turns into Resume for its chat', () => {
   click('New worktree', c => c.text.startsWith('New worktree') && c.code.startsWith('startIn('));
   const co = K.state.co, tab = SURF[co].active;
   click('Tasks link', tasksLink);
-  return controls().some(c => c.text.startsWith('Resume') && c.code === `K.openChat('${co}','${tab}')`);
+  return controls().some(c => c.text.startsWith('Resume') && c.code === resumeCode(co, tab));
 });
 check('Two started chats keep separate drafts', () => {
   const start = re => { click('Tasks link', tasksLink); click('Issues', c => c.code === "K.tasks({tab:'issues'})"); click('Start', c => c.text.startsWith('Start') && re.test(c.code));
@@ -211,7 +212,7 @@ check('Resume gives way to Start after its chat is closed', () => {
   click('kumiko-git row', row('kumiko-git'));
   click('close the Git panel chat', c => c.code === "event.stopPropagation();K.closeTab('kumiko-git','t1')");
   click('Tasks link', tasksLink); click('PRs', c => c.code === "K.tasks({tab:'prs'})");
-  return !controls().some(c => c.code === "K.openChat('kumiko-git','t1')")
+  return !controls().some(c => c.code === "K.openSess('kumiko-git','gitpanel')")
     && controls().some(c => c.text.startsWith('Start') && /Its chat was closed/.test(c.title));
 });
 check('Open chat from Needs you focuses the requesting chat', () => {
@@ -364,14 +365,14 @@ check('New worktree twice for one item makes two worktrees', () => {
 });
 check('PR #51 resumes its waiting chat', () => {
   boot('#co=kumiko&view=tasks&tab=prs');
-  click('Resume on #51', c => c.text.startsWith('Resume') && c.code === "K.openChat('kumiko','t1')");
+  click('Resume on #51', c => c.text.startsWith('Resume') && c.code === "K.openSess('kumiko','review')");
   return K.state.co === 'kumiko' && SURF.kumiko.active === 't1' && SURF.kumiko.tabs.filter(t => /PR #51|Windows qualification/.test(t.title)).length === 1;
 });
 check('Closing the chat behind a request retires it from Needs you', () => {
   boot('#co=kumiko');
   click('close Review PR #51 fix', c => c.code === "event.stopPropagation();K.closeTab('kumiko','t1')");
   click('Agents link', agentsLink);
-  return !controls().some(c => c.code.startsWith("K.perm('review'") || c.code === "K.openChat('kumiko','t1')") && !CHECKOUTS.kumiko.st.need;
+  return !controls().some(c => c.code.startsWith("K.perm('review'") || c.code === "K.openReq('review')") && !CHECKOUTS.kumiko.st.need;
 });
 check('A wake that finishes behind Tasks keeps the typed query and its focus', () => {
   boot('#co=kumiko'); CHECKOUTS.mythspine.asleep = '3 h'; click('mythspine row', row('mythspine'));
@@ -434,7 +435,7 @@ check('First launch shows no sample tasks', () => {
 
 check('First launch shows no sample agents, requests or plans in any mode', () => {
   boot(''); click('Agents mode', modeBtn('agents'));
-  const agents = !html().includes('Mori') && !permOffers().length && !controls().some(c => c.code === "K.openChat('kumiko','t1')") && !/class="badge"[^>]*>[1-9]/.test(html());
+  const agents = !html().includes('Mori') && !permOffers().length && !controls().some(c => c.code === "K.openReq('review')") && !/class="badge"[^>]*>[1-9]/.test(html());
   click('bell', c => c.title === 'Everything that needs you');
   const bell = !html().includes('OMP wants to edit') && K.state.first === true;
   click('Planning mode', modeBtn('planning'));
@@ -1092,7 +1093,7 @@ check("Start in a folder project comes with M3's local tasks: the plan's local t
   const s = SURF['lattice-notes'], tab = s.tabs.find(t => t.id === s.active);
   const direct = !added.some(n => n.id === 'dlg' && !n.removed) && K.state.mode === 'projects' && K.state.co === 'lattice-notes' && tab?.kind === 'chat' && tab.title === 'Index the lattice notes';
   vm.runInContext("K.go({mode:'planning', plan:'lattice-notes', psec:'tasks'})", ctx);
-  const resume = controls().some(c => c.code === `K.openChat('lattice-notes','${tab.id}')`);
+  const resume = controls().some(c => c.code === resumeCode('lattice-notes', tab.id));
   return m2 && counted && local && direct && resume && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
 });
 check("Widening a plan's Tasks widens its local tasks too, and narrowing hides them again", () => {
@@ -1175,7 +1176,7 @@ check("Two plans' local tasks with the same number start and resume separately",
   const tab = SURF['lattice-notes'].active; vm.runInContext("K.go({mode:'planning', plan:'notes-review', psec:'tasks'})", ctx);
   const cs = controls();
   vm.runInContext('K.tasks({all:false})', ctx); const narrow = !html().includes('chip ghost">plan:'); vm.runInContext("LOCAL_TASKS.at(-1).t = 'Index the lattice notes'; K.tasks({all:true})", ctx); const wide = html();
-  return narrow && wide.includes('plan: Lattice notes') && wide.includes('plan: Notes review') && cs.some(c => c.code === "startLocal('local:lattice-notes:L1')") && cs.some(c => c.code === `K.openChat('lattice-notes','${tab}')`) && cs.filter(c => c.code.startsWith("K.openChat('lattice-notes'")).length === 1;
+  return narrow && wide.includes('plan: Lattice notes') && wide.includes('plan: Notes review') && cs.some(c => c.code === "startLocal('local:lattice-notes:L1')") && cs.some(c => c.code === resumeCode('lattice-notes', tab)) && cs.filter(c => c.code.startsWith("K.openSess('lattice-notes'")).length === 1;
 });
 check("Repaints match scroll offsets by container: the roadmap timeline keeps its offset, and a tab switch does not hand one tab's offset to another", () => {
   const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
@@ -1194,7 +1195,7 @@ check("A local task whose title has an apostrophe starts and resumes", () => {
   click('Start on L2', c => c.code === "startLocal('local:lattice-notes:L2')");
   const s = SURF['lattice-notes'], tab = s.tabs.find(t => t.id === s.active);
   vm.runInContext("K.go({mode:'planning', plan:'lattice-notes', psec:'tasks'})", ctx);
-  return tab?.kind === 'chat' && tab.title === "Review Mori's notes" && controls().some(c => c.code === `K.openChat('lattice-notes','${tab.id}')`);
+  return tab?.kind === 'chat' && tab.title === "Review Mori's notes" && controls().some(c => c.code === resumeCode('lattice-notes', tab.id));
 });
 check("A repaint keeps the tab strip's offset, and switching drawers does not hand one agent's chat offset to another", () => {
   const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
@@ -1259,7 +1260,7 @@ check('GitHub Start in directions A, B and C gives the chat the item title, and 
   ctx.document.revealed = null; vm.runInContext(s.code, ctx); const co = K.state.co, tab = SURF[co].tabs.find(t => t.id === SURF[co].active);
   const shown = ctx.document.revealed?.getAttribute?.('onclick') === `K.tab('${co}','${tab?.id}')` && ctx.document.activeElement?.getAttribute?.('onclick') === `K.tab('${co}','${tab?.id}')`;
   if (f.startsWith('b-')) { click('pinned Tasks card', c => c.code === 'openTasksTab()'); vm.runInContext("K.tasks({tab:'issues'})", ctx); } else vm.runInContext(f.startsWith('c-') ? "K.go({mode:'planning', plan:'kumiko', psec:'tasks'}); K.tasks({tab:'issues'})" : "K.go({view:'tasks'}); K.tasks({tab:'issues'})", ctx);
-  const resume = controls().find(c => c.code === `K.openChat('${co}','${tab?.id}')`), foot = !html().includes('Start opens a new worktree');
+  const resume = controls().find(c => c.code === resumeCode(co, tab?.id)), foot = !html().includes('Start opens a new worktree');
   if (resume) { ctx.document.revealed = null; vm.runInContext(resume.code, ctx); }
   return shown && foot && tab?.title === title && /^Resume/.test(resume?.text || '') && SURF[co].active === tab.id && ctx.document.revealed?.getAttribute?.('onclick') === `K.tab('${co}','${tab.id}')`;
 }));
@@ -1268,7 +1269,7 @@ check('Start reveals its new tab, and Resume reveals the chat it returns to', ()
   click('Start on #57', c => c.code === "K.startTask('kumiko','','kumiko:issue:57')"); click('Main checkout', c => c.code === "startIn('kumiko',null,'')");
   const id = SURF.kumiko.active, started = ctx.document.revealed?.getAttribute?.('onclick') === `K.tab('kumiko','${id}')`;
   vm.runInContext("K.go({view:'tasks'})", ctx); ctx.document.revealed = null;
-  const r = controls().find(c => c.code === `K.openChat('kumiko','${id}')`); if (!r) throw new Error('no Resume');
+  const r = controls().find(c => c.code === resumeCode('kumiko', id)); if (!r) throw new Error('no Resume');
   vm.runInContext(r.code, ctx); return started && ctx.document.revealed?.getAttribute?.('onclick') === `K.tab('kumiko','${id}')`;
 });
 check('Agent profiles keep their offset across a panel-tab switch in Projects, and Tasks result sets keep their own', () => {
@@ -1377,7 +1378,7 @@ check("Start on a local task assigned to a plan's second project opens it there,
   click('Start on L5', c => c.code === "startLocal('local:duo:L5')"); const dlg = added.find(n => n.id === 'dlg' && !n.removed)?.innerHTML || '';
   click('Main checkout', c => c.code === "startIn('blackgrid',null,'')"); const id = SURF.blackgrid.active, tab = SURF.blackgrid.tabs.find(t => t.id === id);
   const other = SURF.blackgrid.tabs.find(t => t.id !== id); if (other) vm.runInContext(`K.tab('blackgrid','${other.id}')`, ctx);
-  vm.runInContext("K.go({mode:'planning', plan:'duo', psec:'tasks'})", ctx); click('Resume on L5', c => c.code === `K.openChat('blackgrid','${id}')`);
+  vm.runInContext("K.go({mode:'planning', plan:'duo', psec:'tasks'})", ctx); click('Resume on L5', c => c.code === resumeCode('blackgrid', id));
   return dlg.includes('in blackgrid') && !!other && tab?.title === 'Check the floor docs' && K.state.mode === 'projects' && K.state.co === 'blackgrid' && SURF.blackgrid.active === id;
 });
 check('A runtime withdrawing the OMP request clears the waiting state its chat showed', () => {
@@ -1424,7 +1425,7 @@ check("Two chats in one split tab each show only their own session's request, an
   const panes = () => html().split(/<div class="pane(?=[ "])/).slice(1), own = (i, mine, other) => panes()[i]?.includes(`id="perm-${mine}"`) && !panes()[i].includes(`id="perm-${other}"`);
   const split = count('id="perm-review"') === 1 && count('id="perm-side1"') === 1 && own(0, 'review', 'side1') && own(1, 'side1', 'review');
   vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); click('Open chat for the second pane', c => c.code === "K.openReq('side1')");
-  const focused = SURF.kumiko.active === 't1' && /^ focus/.test(panes()[1] || '') && !/^ focus/.test(panes()[0] || '') && ctx.document.activeElement?.dataset?.draft === 'chat:kumiko:t1:1';
+  const focused = SURF.kumiko.active === 't1' && /^ focus/.test(panes()[1] || '') && !/^ focus/.test(panes()[0] || '') && ctx.document.activeElement?.dataset?.draft === 'chat:kumiko:side';
   const st = () => [vm.runInContext('working("kumiko")', ctx), SURF.kumiko.tabs.find(t => t.id === 't1').status, vm.runInContext("sessionsOf('kumiko').map(s => s[2]).join()", ctx)].join('|');
   vm.runInContext("K.perm('side1','Allowed once')", ctx); const perSession = st().startsWith('1|Waiting for approval|waiting,live');
   vm.runInContext("K.withdrawReq('review', 'Idle')", ctx); const resumed = st().startsWith('1|Running|idle,live');
@@ -1442,11 +1443,13 @@ for (const [f, open] of [['a-titlebar-switch.html', "K.go({mode:'agents', agent:
 });
 check('Resume follows the chat working on an item after it moves to another tab, and while the old tab is gone', () => {
   boot('#co=kumiko-stream&view=tasks&tab=prs'); vm.runInContext("K.go({view:'tasks'}); K.tasks({tab:'prs'})", ctx);
-  const before = controls().some(c => c.text.startsWith('Resume') && c.code === "K.openChat('kumiko','t1')");
-  vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); SURF.kumiko.tabs.push({id:'t7', title:'Review PR #51 fix', kind:'chat', runtime:'OMP', status:t1.status, panes:[t1.panes[0]]}); t1.panes = [{k:'term', id:'tests'}]; t1.kind = 'term'; K.paint(); }", ctx);
-  const moved = controls().some(c => c.text.startsWith('Resume') && c.code === "K.openChat('kumiko','t7')") && !controls().some(c => c.code === "K.openChat('kumiko','t1')");
-  vm.runInContext("K.closeTab('kumiko','t1'); K.go({view:'tasks'})", ctx); click('Resume on #51 after the old tab closed', c => c.text.startsWith('Resume') && c.code === "K.openChat('kumiko','t7')");
-  return before && moved && K.state.co === 'kumiko' && SURF.kumiko.active === 't7';
+  const before = controls().some(c => c.text.startsWith('Resume') && c.code === "K.openSess('kumiko','review')");
+  vm.runInContext("K.go({co:'kumiko', view:'surface'})", ctx); const field = () => ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === 'chat:kumiko:review');
+  if (!field()) throw new Error('the review chat has no session-keyed composer'); field().value = 'keep this';
+  vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); SURF.kumiko.tabs.push({id:'t7', title:'Review PR #51 fix', kind:'chat', runtime:'OMP', status:t1.status, split:'row', fp:0, panes:[{k:'chat', id:'new', sess:'other'}, t1.panes[0]]}); t1.panes = [{k:'term', id:'tests'}]; t1.kind = 'term'; K.go({view:'tasks'}); }", ctx);
+  vm.runInContext("K.closeTab('kumiko','t1'); K.go({view:'tasks'})", ctx); click('Resume on #51 after the move', c => c.text.startsWith('Resume') && c.code === "K.openSess('kumiko','review')");
+  const t7 = SURF.kumiko.tabs.find(t => t.id === 't7');
+  return before && K.state.co === 'kumiko' && SURF.kumiko.active === 't7' && t7.fp === 1 && ctx.document.activeElement?.dataset?.draft === 'chat:kumiko:review' && field()?.value === 'keep this';
 });
 check("Stream completion and replay move the streamed chat's own status while a sibling chat waits", () => {
   boot('#co=kumiko-stream'); const t = SURF['kumiko-stream'].tabs.find(x => x.id === 't1');
@@ -1462,8 +1465,9 @@ for (const f of ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.ht
   const after = vm.runInContext("working('kumiko')", ctx) === before + 1, h = html(), want = vm.runInContext('AGENTS.reduce((n, a) => n + a.needs.length, 0) + openReqs().length', ctx);
   const row = h.split(`K.select('kumiko')"`)[1]?.split("K.select('")[0] || '', busy = vm.runInContext("PROJECTS.flatMap(p => p.checkouts).filter(co => working(co)).length", ctx);
   const dot = f[0] === 'c' ? h.includes(`${busy} checkouts with agents working`) : row.includes('title="Agent working"');
-  const counted = f[0] === 'c' ? true : new RegExp(`class="badge"[^>]*>${want}<`).test(h);
-  return after && dot && counted;
+  const badges = [...h.matchAll(/class="badge"[^>]*>(\d+)</g)].map(m => +m[1]), counted = f[0] === 'c' ? true : f[0] === 'a' ? badges.filter(n => n === want).length >= 3 : badges.includes(want);
+  const foot = f[0] === 'c' ? true : h.includes(`${vm.runInContext("PROJECTS.flatMap(p => p.checkouts).reduce((s, co) => s + working(co), 0)", ctx)} agent`) && !h.includes('3 agents working');
+  return after && dot && counted && foot;
 });
 
 process.exit(failed ? 1 : 0);
