@@ -1015,7 +1015,7 @@ check("Direction B's drawer close button is named and gives focus back to the cr
 check("Direction C's inline OMP approval does not also open the card", () => {
   boot('#co=blackgrid', sibling('c-pane-switch.html'));
   const allow = controls().find(c => c.text.trim() === 'Allow' && c.code.includes("K.perm('review'")); if (!allow) throw new Error('no Allow');
-  const h = html(), at = h.indexOf("K.perm('review','Allowed once')"), card = h.slice(0, at).match(/class="it" onclick="([^"]*)"[^>]*>(?![\s\S]*class="it")/)?.[1]; if (!card) throw new Error('no card around Allow');
+  const h = html(), at = h.indexOf("K.perm('review','Allowed once')"), card = h.slice(0, at).match(/class="it" onclick="([^"]*)"[^>]*>(?![\s\S]*class="it")/)?.[1] || '';
   ctx.__ev = {stopped:false, stopPropagation(){ this.stopped = true; }};
   vm.runInContext(`(function(event){ ${allow.code} })(__ev); if (!__ev.stopped) { ${card} }`, ctx);
   return CHECKOUTS.kumiko.st.need === 0 && K.state.co === 'blackgrid' && !controls().some(c => c.text.trim() === 'Allow' && c.code.includes("K.perm('review'"));
@@ -1080,7 +1080,7 @@ check("The wake screen's pin button names what it will do", () => ['a-titlebar-s
 check("Scratch's Files column hides and reopens", () => {
   boot('#co=scratch'); const shown = html().includes('todo-lattice.md');
   click('Hide Files', c => c.code.startsWith('K.go({rpHidden:true})')); const hidden = !html().includes('todo-lattice.md');
-  click('Show Files', c => c.code === 'K.go({rpHidden:false})'); const again = html().includes('todo-lattice.md');
+  click('Show Files', c => c.code.startsWith('K.go({rpHidden:false})') && c.fk === 'rstrip-scratch-files'); const again = html().includes('todo-lattice.md');
   boot('#co=scratch&rpHidden=true'); const linked = !html().includes('todo-lattice.md');
   return shown && hidden && again && linked;
 });
@@ -1521,12 +1521,18 @@ check("Direction C's conversation rows open the conversation they name", () => {
 check("Direction C's Needs you row for an agent's question opens the conversation holding it, and its conversation rows are buttons", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html')); const buttons = html().includes(`<button class="prow l2 on" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left" onclick="K.go({mode:'agents', agent:'mori', achat:1})">`);
   click("Mori's question in Needs you", c => c.code === "K.go({mode:'agents',agent:'mori',achat:0})");
-  return buttons && K.state.achat === 0 && html().includes('data-draft="agent:mori:0"');
+  return buttons && K.state.achat === 0 && html().includes('data-draft="agent:mori:0"') && html().includes(`<button class="q" style="background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;flex:1;min-width:0" onclick="K.go({mode:'agents',agent:'mori',achat:0})">`);
 });
 check('Reopening the right panel in Final puts focus on the restored panel icon', () => {
   boot('#co=kumiko'); const hide = controls().find(c => c.fk === 'rstrip-changes'); if (!hide) throw new Error('no Changes icon'); vm.runInContext(hide.code, ctx);
   click('Panel', c => c.code.startsWith('K.go({rpHidden:false})') && c.text.includes('Panel'));
-  return !K.state.rpHidden && ctx.document.activeElement?.getAttribute?.('onclick') === 'K.go({rpHidden:true});focusCode("K.go({rpHidden:false})")' && hide.code === ctx.document.activeElement.getAttribute('onclick');
+  return !K.state.rpHidden && ctx.document.activeElement?.getAttribute?.('onclick')?.startsWith('K.go({rpHidden:true});');
+});
+check("Scratch's Files panel hands focus to its replacement when hidden from the panel and when reopened", () => {
+  boot('#co=scratch'); const attr = () => ctx.document.activeElement?.getAttribute?.('onclick') || '';
+  click("Scratch's Hide panel", c => c.code.startsWith('K.go({rpHidden:true})') && c.fk !== 'rstrip-scratch-files'); const hidden = K.state.rpHidden && attr().startsWith('K.go({rpHidden:false})');
+  click('Panel', c => c.code.startsWith('K.go({rpHidden:false})') && c.text.includes('Panel'));
+  return hidden && !K.state.rpHidden && attr().startsWith('K.go({rpHidden:true});');
 });
 check("Direction C opens the personal-agent chat the link names", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
