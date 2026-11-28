@@ -792,7 +792,7 @@ const nOf = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, wakeCounts = co => { con
     <h2>${n >= steps.length ? 'Mythspine is awake' : 'Waking mythspine'}</h2>
     <div class="sec" style="margin-bottom:12px">Kumiko unloaded this project after 30 minutes out of view. No agent was working and every terminal sat at its prompt, so no work was lost. ${n >= steps.length ? '' : 'This takes a moment.'}</div>
     ${steps.map((st,i) => `<div class="wstep">${i < n ? `<span class="ok">${ic('check')}</span>` : i === n ? '<span class="spin"></span>' : `<span class="dot"></span>`}<div><div style="color:var(--text-primary)">${st[0]}</div><div class="muted" style="font-size:12px">${st[1]}</div></div></div>`).join('')}
-    <div class="row" style="margin-top:14px"><button class="btn pri" ${n < steps.length ? 'disabled style="opacity:.5"' : ''} onclick="K.finishWake('${co}')">Open project</button><button class="btn quiet" onclick="K.keepAwake('${co}')">${ic('pin','s')} Keep awake</button><span class="grow"></span><span class="muted" style="font-size:11.5px">Settings › Projects › Sleep after 30 min</span></div>
+    <div class="row" style="margin-top:14px"><button class="btn pri" ${n < steps.length ? 'disabled style="opacity:.5"' : ''} onclick="K.finishWake('${co}')">Open project</button><button class="btn quiet" onclick="K.keepAwake('${co}')">${ic('pin','s')} ${(typeof pinned === 'function' ? pinned(co) : CHECKOUTS[co].pinned) ? 'Let it sleep' : 'Keep awake'}</button><span class="grow"></span><span class="muted" style="font-size:11.5px">Settings › Projects › Sleep after 30 min</span></div>
   </div></div>`;
 }
 
@@ -1050,8 +1050,8 @@ K.init = function(){
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return; if (typeof closeMenu === 'function' && closeMenu(true)) return;
   const dlg = document.getElementById('dlg'); if (dlg){ if (typeof closeDlg === 'function') closeDlg(); else dlg.remove(); return; }
-  if (K.state.peek && (K.state.mode !== 'agents' || K.drawerInAgents)){ const id = K.state.peek; K.go({peek:null}); refocus({fk:`mark-${id}`}); return; } if (K.state.mode === 'planning'){ if (K.state.psec === 'tasks') K.go({psec:'overview'}); }
-  else if (K.state.view === 'tasks') K.go({view:'surface'});
+  if (K.state.peek && (K.state.mode !== 'agents' || K.drawerInAgents)){ const id = K.state.peek; K.go({peek:null}); refocus({fk:`mark-${id}`}); return; } if (K.state.mode === 'planning'){ if (K.state.psec === 'tasks'){ K.go({psec:'overview'}); focusCode("K.go({psec:'tasks',peek:null})"); } }
+  else if (K.state.view === 'tasks'){ K.go({view:'surface'}); focusCode("K.go({view:'tasks',peek:null})"); }
 });
 
 

@@ -306,7 +306,7 @@ check("A plan's Done column holds only its own repositories' records", () => {
 check('Planning Tasks closes with its button and with Escape', () => {
   click('Planning mode', modeBtn('planning')); click('Tasks link', tasksLink);
   if (K.state.psec !== 'tasks') throw new Error('Planning Tasks did not open');
-  click('close Tasks', c => c.code === "K.go({psec:'overview'})" && c.title === 'Back to the plan (Esc)');
+  click('close Tasks', c => c.code.startsWith("K.go({psec:'overview'})") && c.title === 'Back to the plan (Esc)');
   const byButton = K.state.psec === 'overview' && K.state.mode === 'planning';
   click('Tasks link', tasksLink); key('Escape');
   return byButton && K.state.psec === 'overview' && !html().includes('tasks-bar');
@@ -774,7 +774,7 @@ check("Checkout tabs and their close controls are buttons, and so are an agent's
 check('Tasks opened from the left pane closes the agent drawer, so its table can be used', () => {
   boot('#co=kumiko&peek=mori'); const drawer = K.state.peek === 'mori';
   click('Tasks', tasksLink);
-  return drawer && K.state.view === 'tasks' && K.state.peek === null && controls().some(c => c.code === "K.go({view:'surface'})");
+  return drawer && K.state.view === 'tasks' && K.state.peek === null && controls().some(c => c.code.startsWith("K.go({view:'surface'})"));
 });
 check('Start focuses the new chat tab, and closing a tab from its strip focuses the tab shown next or New tab', () => {
   boot('#co=kumiko'); vm.runInContext("K.startTask('kumiko', 'Right panel follows the selected project')", ctx);
@@ -1012,7 +1012,10 @@ check("Direction B's drawer close button is named and gives focus back to the cr
 check("Direction C's inline OMP approval does not also open the card", () => {
   boot('#co=blackgrid', sibling('c-pane-switch.html'));
   const allow = controls().find(c => c.text.trim() === 'Allow' && c.code.includes("K.perm('review'")); if (!allow) throw new Error('no Allow');
-  return allow.code.startsWith('event.stopPropagation();');
+  const h = html(), at = h.indexOf("K.perm('review','Allowed once')"), card = h.slice(0, at).match(/class="it" onclick="([^"]*)"[^>]*>(?![\s\S]*class="it")/)?.[1]; if (!card) throw new Error('no card around Allow');
+  ctx.__ev = {stopped:false, stopPropagation(){ this.stopped = true; }};
+  vm.runInContext(`(function(event){ ${allow.code} })(__ev); if (!__ev.stopped) { ${card} }`, ctx);
+  return CHECKOUTS.kumiko.st.need === 0 && K.state.co === 'blackgrid' && !controls().some(c => c.text.trim() === 'Allow' && c.code.includes("K.perm('review'"));
 });
 check('The worktree fold toggle keeps keyboard focus through Hide and Show', () => {
   boot('#co=kumiko');
@@ -1053,6 +1056,30 @@ check('Scratch has the shared sleep status and a keep-awake pin, without Git fie
   click('Keep Scratch awake', c => c.code === "K.keepAwake('scratch')");
   const note = vm.runInContext("document.getElementById('note').innerHTML", ctx);
   return ok && html().includes('Kept awake') && note.includes('Scratch') && !note.includes('worktrees');
+});
+check('Closing Tasks from inside the view gives focus back to the Tasks link', () => {
+  const link = () => ctx.document.activeElement?.getAttribute?.('onclick') === "K.go({view:'tasks',peek:null})";
+  boot('#co=kumiko&view=tasks');
+  const x = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').startsWith("K.go({view:'surface'})")); if (!x) throw new Error('no Tasks close button');
+  x.focus(); vm.runInContext(x.getAttribute('onclick'), ctx); const byButton = K.state.view === 'surface' && link();
+  boot('#co=kumiko&view=tasks'); const q = ctx.document.querySelectorAll('[data-draft]')[0]; if (!q) throw new Error('no query field');
+  q.focus(); key('Escape'); const byEsc = K.state.view === 'surface' && link();
+  boot('#mode=planning&psec=tasks'); const p = ctx.document.querySelectorAll('[data-draft]')[0]; p?.focus(); key('Escape');
+  const plan = K.state.psec === 'overview' && ctx.document.activeElement?.getAttribute?.('onclick') === "K.go({psec:'tasks',peek:null})";
+  return byButton && byEsc && plan;
+});
+check("The wake screen's pin button names what it will do", () => ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html'].every(f => {
+  boot('#co=mythspine', sibling(f)); vm.runInContext("K.go({view:'wake'})", ctx);
+  const label = () => controls().find(c => c.code === "K.keepAwake('mythspine')" && c.tag === 'button' && /Keep awake|Let it sleep/.test(c.text))?.text.trim();
+  const before = label(); click('Keep awake', c => c.code === "K.keepAwake('mythspine')" && /Keep awake/.test(c.text));
+  return before === 'Keep awake' && label() === 'Let it sleep';
+}));
+check("Scratch's Files column hides and reopens", () => {
+  boot('#co=scratch'); const shown = html().includes('todo-lattice.md');
+  click('Hide Files', c => c.code === 'K.go({rpHidden:true})'); const hidden = !html().includes('todo-lattice.md');
+  click('Show Files', c => c.code === 'K.go({rpHidden:false})'); const again = html().includes('todo-lattice.md');
+  boot('#co=scratch&rpHidden=true'); const linked = !html().includes('todo-lattice.md');
+  return shown && hidden && again && linked;
 });
 
 process.exit(failed ? 1 : 0);
