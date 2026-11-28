@@ -1367,7 +1367,8 @@ check("Start's new worktree avoids an existing checkout's branch and folder whos
     click('New worktree', c => c.code.startsWith("startIn('kumiko',null,'") && !c.code.endsWith("'')")); return shown === want && CHECKOUTS[K.state.co].branch === want; };
   boot('#co=kumiko-stream&view=tasks&tab=issues');
   vm.runInContext("CHECKOUTS['kumiko-x1'] = {project:'kumiko', label:'other-folder', branch:'feat/alpha-task', wt:true, st:{run:0,dirty:0,ahead:0,checks:'none'}, last:'1h'}; CHECKOUTS['kumiko-x2'] = {project:'kumiko', label:'beta-task', branch:'feat/unrelated', wt:true, st:{run:0,dirty:0,ahead:0,checks:'none'}, last:'1h'}; PROJECTS.find(x => x.id === 'kumiko').checkouts.push('kumiko-x1', 'kumiko-x2'); SURF['kumiko-x1'] = {active:'t1', tabs:[]}; SURF['kumiko-x2'] = {active:'t1', tabs:[]}", ctx);
-  return one(977, 'Workspace Git panel', 'feat/workspace-git-panel-2') && one(978, 'Alpha task', 'feat/alpha-task-2') && one(979, 'Beta task', 'feat/beta-task-2');
+  vm.runInContext("CHECKOUTS['kumiko-x3'] = {project:'kumiko', label:'Gamma-Task', branch:'feat/unrelated-2', wt:true, st:{run:0,dirty:0,ahead:0,checks:'none'}, last:'1h'}; PROJECTS.find(x => x.id === 'kumiko').checkouts.push('kumiko-x3'); SURF['kumiko-x3'] = {active:'t1', tabs:[]}", ctx);
+  return one(977, 'Workspace Git panel', 'feat/workspace-git-panel-2') && one(978, 'Alpha task', 'feat/alpha-task-2') && one(979, 'Beta task', 'feat/beta-task-2') && one(980, 'Gamma task', 'feat/gamma-task-2') && CHECKOUTS[K.state.co].label.toLowerCase() !== 'gamma-task';
 });
 check("Start on a local task assigned to a plan's second project opens it there, and Resume returns to it", () => {
   boot('#mode=planning&plan=kumiko&psec=tasks');
@@ -1385,11 +1386,16 @@ check('A runtime withdrawing the OMP request clears the waiting state its chat s
   return waiting && stillWaiting && t1().status === 'Idle' && !html().includes('Waiting for approval') && CHECKOUTS.kumiko.st.need === 0;
 });
 check('The final page takes no link to the retired Personal surface; Direction A still does', () => {
-  boot('#co=personal'); const fin = K.state.co !== 'personal'; boot('#co=personal', sibling('a-titlebar-switch.html')); return fin && K.state.co === 'personal';
+  boot('#co=personal'); const fin = K.state.co === 'scratch' && controls().some(c => c.text.includes('New terminal')) && !SURF.scratch.tabs.length; boot('#co=personal', sibling('a-titlebar-switch.html')); return fin && K.state.co === 'personal';
 });
 check("Direction B links to the Release ops plan's second milestone, R2", () => {
-  boot('#mode=planning&plan=release&psec=milestone&pms=R2', sibling('b-left-rail.html')); const r2 = K.state.pms === 'R2';
+  boot('#mode=planning&plan=release&psec=milestone&pms=R2', sibling('b-left-rail.html')); const r2 = K.state.pms === 'R2' && html().includes('Shared release notes') && !html().includes('Signed Windows builds');
   return r2 && !('pms' in K.parse('#mode=planning&plan=release&psec=milestone&pms=M2').state) && K.parse('#plan=kumiko&pms=M2').state.pms === 'M2';
+});
+check('Answering one of two requests on a chat keeps it waiting until the second is answered', () => {
+  boot('#co=kumiko'); const t1 = () => SURF.kumiko.tabs.find(t => t.id === 't1');
+  vm.runInContext("REQS.push({id:'second', co:'kumiko', tab:'t1', min:1, what:'OMP wants to run a test', chat:'Review PR #51 fix', file:'dart test'}); K.perm('review','Allowed once')", ctx); const still = t1().status === 'Waiting for approval' && CHECKOUTS.kumiko.st.need === 1;
+  vm.runInContext("K.perm('second','Allowed once')", ctx); return still && t1().status === 'Running' && CHECKOUTS.kumiko.st.need === 0;
 });
 
 process.exit(failed ? 1 : 0);

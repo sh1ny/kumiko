@@ -2,17 +2,19 @@
 
 ## Metadata
 
-- Round: 45
-- Prior round: Round 44, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `1b753aa`. Static review. The 172 passing smoke checks were reported, not rerun.
+- Round: 46
+- Prior round: Round 45, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `0016282`. Static review. The 175 passing smoke checks were reported, not rerun.
 
 ## Findings
 
-**Round 44 follow-up**
+**Round 45 follow-up**
 
-- **Resolved: D58 protects a reopened layout after either kind of timeout.** A late admission or a late shell result after confirmed admission affects only the named shells. Neither unloads the reopened view or touches its drafts. D58 specifies the confirmed-admission, timeout, reopen, edit, and late-result test; roadmap change 9 carries the same rule. `openspec/changes/document-kumiko-direction/design.md:677`; `openspec/roadmap.md:40`.
-- **Resolved: Start checks checkout IDs, branch names, and worktree folder names.** The chooser skips the existing `kumiko-git` branch and folder even though its checkout ID differs. The smoke check verifies that the preview and created branch both use `feat/workspace-git-panel-2`. `design/ux-pass-2026-11/_src/kit.js:60,70`; `design/ux-pass-2026-11/_src/final.html:183–208`; `design/ux-pass-2026-11/_src/smoke.mjs:1363–1368`.
-- **Partly resolved: Start on a task assigned to a plan's second project.** The check starts the task in Blackgrid and finds a Resume button targeting the new chat. It does not click Resume or verify that the chat becomes active. Switch to another tab before clicking Resume so the check catches a failure to reactivate the chat. `design/ux-pass-2026-11/_src/smoke.mjs:1370–1377`.
+- **Resolved. The second-project Resume check activates the original chat.** The check starts the local task in Blackgrid, switches to another Blackgrid tab, then clicks Resume from Planning and verifies that the original chat is active in Projects. `design/ux-pass-2026-11/_src/smoke.mjs:1372–1379`.
+- **Resolved. Runtime withdrawal clears the stale approval status.** `K.withdrawReq` leaves the chat waiting while another request is open and applies the runtime-reported status after the last withdrawal. The check uses the sample OMP chat and verifies both transitions. `design/ux-pass-2026-11/_src/kit.js:676`; `design/ux-pass-2026-11/_src/smoke.mjs:1381–1385`.
+- **Resolved. The retired Personal link does not open Personal in Final.** The built page removes `personal` before validating the fragment, so `final.html#co=personal` opens empty Scratch. Direction A still accepts the historical link. `design/ux-pass-2026-11/final.html:1089,1127,1407–1409`; `design/ux-pass-2026-11/_src/smoke.mjs:1387–1389`.
+- **Resolved. The M2 exit criterion names the late shell result after confirmed admission.** It calls for reopening the saved layout and editing a draft before the late result. D58 and change 9 specify that only the named shell settles. `openspec/roadmap.md:22,40`; `openspec/changes/document-kumiko-direction/design.md:677`.
+- **Resolved. Branch-only and folder-only collisions are checked independently.** Both fixtures use a different checkout ID, and each asserts that the preview and created branch use the expected suffix. `design/ux-pass-2026-11/_src/smoke.mjs:1363–1370`.
 
 ### Critical (blocking)
 
@@ -20,17 +22,17 @@ None.
 
 ### Moderate
 
-- **The mockup still says “Waiting for approval” after the runtime withdraws the approval.** Withdrawing the sample OMP request retires its actionable card, but `K.withdrawReq` leaves the review tab's status unchanged. The new smoke check uses a worktree tab that was already `Running`, so it misses the stale label. Exercise withdrawal on the sample OMP chat and render the resulting runtime state without assuming every withdrawal returns to `Running`. `design/ux-pass-2026-11/_src/kit.js:190,306–310,440–445,676`; `design/ux-pass-2026-11/_src/smoke.mjs:1311–1322`; `openspec/specs/agent-sessions/spec.md:92–93,143–144`.
-- **The final mockup still opens the retired Personal surface through a deep link.** `final.html#co=personal` passes the shared checkout validator. It loads the old Personal tabs, including Mori's chat, under a Scratch header and routes the right panel through the generic Changes, Files, and Sessions panel instead of Scratch's Files-only panel. D57 replaces Personal with Scratch and moves projectless chats to Agents. Reject `personal` in the final page while preserving Direction A's historical link. `design/ux-pass-2026-11/_src/kit.js:66,207–211,514–518,715–723`; `design/ux-pass-2026-11/_src/final.html:324–326,385–390,411–417`; `design/ux-pass-2026-11/_src/index.html:263`; `openspec/changes/document-kumiko-direction/design.md:658–665`.
+- **D58 does not say who decides that the view can unload after shell cleanup.** Admission checks agent activity, but the final unload rule depends on whether activity started before the last shell result arrives. The text gives no ordering guarantee between agent activity and that result. OMP output backpressure can delay the host's observation of an approval, so the absence of a delivered activity event is not proof that the chat is idle. Define what host evidence authorizes unload at settlement, keep the view loaded when that evidence is missing, and test a shell result arriving before the activity notification. This does not change which shells admission commits to close. `openspec/changes/document-kumiko-direction/design.md:674–675,678`; `openspec/roadmap.md:40`; `docs/adr/0018-omp-approvals-and-private-host-tools.md:19`.
+- **Answering one approval shows `Running` while another approval still waits.** Unlike `K.withdrawReq`, `K.perm` sets `Running` without checking for another open request on the same chat. With the new two-request fixture, answering the first makes the tab and Sessions panel report live work while Needs you still shows the second approval. Keep `Waiting for approval` until the last request is resolved, and test answering the first request as well as withdrawing it. `design/ux-pass-2026-11/_src/kit.js:509–511,676`; `design/ux-pass-2026-11/_src/smoke.mjs:1381–1385`; `openspec/specs/agent-sessions/spec.md:92–93`.
+- **Start misses case-only worktree folder collisions on Windows.** The chooser lowercases the proposed slug but compares it to existing folder labels with exact equality. An existing `Beta-Task` folder and a proposed `beta-task` folder resolve to the same path on a default Windows filesystem, even with distinct checkout IDs and branch names. Match folder names using the target filesystem's case rules, and cover a case-only folder collision in the preview and creation check. `design/ux-pass-2026-11/_src/final.html:183–189,203–207`; `design/ux-pass-2026-11/_src/kit.js:70`; `openspec/roadmap.md:7–9`.
 
 ### Suggestions
 
-- Add the confirmed-admission, late-shell-result case to the M2 exit criterion. It still names only late admission after reopening; D58 and change 9 now distinguish the two paths. `openspec/roadmap.md:22,40`; `openspec/changes/document-kumiko-direction/design.md:677`.
-- Test branch-only and folder-only collisions separately. The current fixture collides on both, so the check would pass if either comparison were removed. `design/ux-pass-2026-11/_src/kit.js:60`; `design/ux-pass-2026-11/_src/final.html:185`; `design/ux-pass-2026-11/_src/smoke.mjs:1363–1368`.
+- Assert what the new deep links render. The Personal check would pass if Final landed on any checkout other than Personal; assert empty Scratch and **New terminal**. The R2 check reads `K.state.pms`; also assert that Direction B renders **Shared release notes**. `design/ux-pass-2026-11/_src/smoke.mjs:1387–1393`; `design/ux-pass-2026-11/_src/kit.js:173–175,621–624`.
 
 ## Verdict
 
-Fix the stale approval status and remove the retired Personal route from the final mockup. The round 44 sleep rule and worktree naming findings are resolved. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
+Specify the evidence that permits view unload after shell cleanup. Fix the pending-approval status and Windows folder collision in the mockup. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

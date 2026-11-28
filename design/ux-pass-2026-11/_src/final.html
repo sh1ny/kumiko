@@ -182,7 +182,7 @@ K.keepAwake = function(co){
 // Start asks each time whether to make a new worktree.
 K.startTask = function(p, title, ref){
   closeDlg(); const it = ref && PRS.concat(ISSUES, LOCAL_TASKS).find(r => (r.local ? `local:${r.plan}:${r.n}` : itemRef(r)) === ref); if (it) title = it.t;
-  const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '') || (ref ? ref.split(':').slice(1).join('-') : 'task'); const taken = s => CHECKOUTS[p + '-' + s] || PROJECTS.find(x => x.id === p).checkouts.some(k => CHECKOUTS[k].branch === 'feat/' + s || CHECKOUTS[k].label === s); let slug = base; for (let n = 2; taken(slug); n++) slug = `${base}-${n}`;
+  const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '') || (ref ? ref.split(':').slice(1).join('-') : 'task'); const taken = s => CHECKOUTS[p + '-' + s] || PROJECTS.find(x => x.id === p).checkouts.some(k => CHECKOUTS[k].branch?.toLowerCase() === 'feat/' + s || CHECKOUTS[k].label?.toLowerCase() === s); let slug = base; for (let n = 2; taken(slug); n++) slug = `${base}-${n}`;
   dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener); dlgItem = ref || null; dlgTitle = title; if (CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false){ dlgOpener = dlgKey = null; startIn(p, title, ''); dlgItem = null; return; }
   const d = document.createElement('div'); d.className = 'dlg-wrap'; d.id = 'dlg'; d.onclick = e => { if (e.target === d) closeDlg(); };
   d.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h3 id="dlg-t">Start: ${esc(title)}</h3><div class="muted">Kumiko opens an agent chat for this item in ${esc(p)}. Where should it work?</div>
