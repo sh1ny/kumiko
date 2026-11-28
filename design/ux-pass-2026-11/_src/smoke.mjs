@@ -1344,6 +1344,13 @@ check('Roadmap milestone cards are buttons', () => {
   boot('#mode=planning&plan=kumiko&psec=roadmap');
   return /<button class="ms[^"]*" style="[^"]*" onclick="K\.go\(\{psec:'milestone'/.test(html()) && !/<div class="ms[^>]*onclick/.test(html());
 });
+check('Opening a milestone focuses its detail, and Roadmap returns focus to that milestone card', () => {
+  boot('#mode=planning&plan=kumiko&psec=roadmap');
+  click('M1 card', c => c.code.startsWith("K.go({psec:'milestone',pms:'M1'})"));
+  const opened = K.state.psec === 'milestone' && ctx.document.activeElement?.dataset?.fk === 'ms-detail';
+  click('Roadmap', c => c.text.trim() === 'Roadmap' && c.code.startsWith("K.go({psec:'roadmap'})"));
+  return opened && K.state.psec === 'roadmap' && ctx.document.activeElement?.getAttribute?.('onclick')?.startsWith("K.go({psec:'milestone',pms:'M1'})");
+});
 check('Answering a permission card in the chat moves focus to its answered line', () => {
   boot('#co=kumiko');
   click('Allow once', c => c.text === 'Allow once' && c.code.startsWith("K.perm('review'"));
