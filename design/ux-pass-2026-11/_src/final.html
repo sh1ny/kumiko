@@ -268,7 +268,7 @@ function projectList(S){
   for (const p of (S.first ? [] : PROJECTS)){
     const main = p.checkouts[0], wts = p.checkouts.slice(1), folded = S['collapse_' + p.id];
     const more = `<button class="ibtn more" style="width:20px;height:20px" title="${esc(p.name)} menu" aria-label="${esc(p.name)} menu" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button>`;
-    const lead = wts.length ? `<button class="fold" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({'collapse_${p.id}':${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
+    const lead = wts.length ? `<button class="fold" data-fk="fold-${p.id}" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({'collapse_${p.id}':${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
     const foldNote = wts.length && folded ? `<span class="mini" title="${wts.length} worktrees hidden">+${wts.length}${wts.some(w=>working(w))?' ●':''}</span>` : '';
     h += rowFor(S, main, '', lead, p.name, foldNote, more);
     if (wts.length && !folded){
@@ -324,7 +324,7 @@ function leftPane(S){
 function projectHead(co){
   const c = CHECKOUTS[co], s = c.st;
   if (!c.project) return `<div class="phead"><span class="ttl">Scratch</span><span class="sep"></span><span class="mono muted">C:\\Users\\you\\Kumiko\\scratch</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted row" title="Never sleeps while a terminal is busy; idle shells end">${ic('moon','s')} Sleeps after 30 min hidden</span></div>`;
-  if (c.git === false) return `<div class="phead"><span class="ttl">${esc(c.project)}</span><span class="sep"></span><span class="mono muted">${esc(projOf(co).path)}</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted">${esc(sleepText(co))}</span></div>`;
+  if (c.git === false) return `<div class="phead"><span class="ttl">${esc(c.project)}</span><span class="sep"></span><span class="mono muted">${esc(projOf(co).path)}</span><span class="chip ghost">no repository</span><span class="sep"></span>${working(co)?`<span class="row"><span class="dot run"></span>${working(co)} agent${working(co)>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}<span class="grow"></span><span class="muted row">${ic('moon','s')} ${esc(sleepText(co))}</span><button class="ibtn" title="${pinned(co)?'Let the project sleep':'Keep the project awake'}" style="${pinned(co)?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
   const runN = working(co);
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip" title="Commits to push">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}

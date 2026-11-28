@@ -999,9 +999,40 @@ check("Escape closes Direction B's crew drawer in Agents and Projects, and focus
 }));
 check("Direction B's Open chat on the OMP request opens the requesting chat, not the Tasks tab", () => {
   boot('#co=kumiko', sibling('b-left-rail.html')); click('pinned Tasks card', c => c.code === 'openTasksTab()');
-  click('Agents', c => c.code.startsWith("K.go({mode:'agents'")); vm.runInContext('K.go({agent:null})', ctx);
+  click('Agents', c => c.code.startsWith("K.go({mode:'agents'")); if (K.state.agent !== null) return false;
   click('Open chat', c => c.text.trim() === 'Open chat' && c.code.includes("'kumiko'"));
   return K.state.mode === 'projects' && K.state.co === 'kumiko' && SURF.kumiko.active === 't1';
+});
+check("Direction B's drawer close button is named and gives focus back to the crew button", () => {
+  boot('#mode=agents&peek=mori', sibling('b-left-rail.html'));
+  const x = ctx.document.querySelectorAll('[onclick]').find(n => /^K\.go\(\{peek:null\}\);refocus\(/.test(n.getAttribute('onclick'))); if (!x) throw new Error('no close button that returns focus');
+  const named = /aria-label="Close Mori's chat"/.test(html()); x.focus(); vm.runInContext(x.getAttribute('onclick'), ctx);
+  return named && K.state.peek === null && ctx.document.activeElement?.dataset?.fk === 'mark-mori';
+});
+check("Direction C's inline OMP approval does not also open the card", () => {
+  boot('#co=blackgrid', sibling('c-pane-switch.html'));
+  const allow = controls().find(c => c.text.trim() === 'Allow' && c.code.includes("K.perm('review'")); if (!allow) throw new Error('no Allow');
+  return allow.code.startsWith('event.stopPropagation();');
+});
+check('The worktree fold toggle keeps keyboard focus through Hide and Show', () => {
+  boot('#co=kumiko');
+  const flip = () => { const b = ctx.document.querySelectorAll('[onclick]').find(n => n.dataset.fk === 'fold-kumiko'); if (!b) return false; b.focus(); vm.runInContext(b.getAttribute('onclick'), ctx); return ctx.document.activeElement?.dataset?.fk === 'fold-kumiko'; };
+  return flip() && K.state.collapse_kumiko === true && flip() && K.state.collapse_kumiko === false;
+});
+check("A folder project's header keeps session status and the keep-awake pin", () => {
+  boot('#co=lattice-notes'); const h = html(), head = h.slice(h.indexOf('class="phead"'), h.indexOf('</div>', h.indexOf('class="phead"')));
+  return head.includes('no repository') && head.includes('No agents working') && head.includes("K.keepAwake('lattice-notes')") && !head.includes('changed');
+});
+check("A stream tick during Jump's smooth scroll retargets the scroll instead of snapping to the bottom", () => {
+  boot('#co=kumiko-stream'); const sc = ctx.document.getElementById('stream-scroll'); if (!sc) throw new Error('no streaming chat');
+  scrollTo(sc, 700); scrollTo(sc, 200); click('Jump to latest', c => c.code.startsWith('streamJump('));
+  sc.scrolledTo = null; tick(1);
+  return vm.runInContext('STREAM.jumping', ctx) && sc.scrollTop === 200 && sc.scrolledTo === sc.scrollHeight;
+});
+check("Direction B's Keep awake names the selected project and repaints its header", () => {
+  boot('#co=kumiko', sibling('b-left-rail.html')); click('Keep awake', c => c.code === "K.keepAwake('kumiko')");
+  const note = vm.runInContext("document.getElementById('note').innerHTML", ctx);
+  return note.includes('kumiko') && !note.includes('Mythspine') && html().includes('Kept awake');
 });
 
 process.exit(failed ? 1 : 0);

@@ -722,7 +722,7 @@ function streamPaint(){
   tail.innerHTML = md(cut > 0 ? txt.slice(cut+2) : txt).replace(/<\/(p|li|code|h3)>(<\/(ul|ol|pre)>)?$/, m => '<span class="caret"></span>' + m) || '<span class="caret"></span>';
   if (STREAM.done){ tail.querySelectorAll('.caret').forEach(c => c.remove()); const s = document.getElementById('stream-state'); if (s){ s.className = 'chip ok'; s.textContent = 'turn complete'; } }
   const sc = document.getElementById('stream-scroll'); if (!sc) return;
-  if (STREAM.pinned){ sc.scrollTop = sc.scrollHeight; STREAM.lastTop = sc.scrollTop; }
+  if (STREAM.pinned){ if (STREAM.jumping) sc.scrollTo({top: sc.scrollHeight, behavior:'smooth'}); else { sc.scrollTop = sc.scrollHeight; STREAM.lastTop = sc.scrollTop; } }
   const j = document.getElementById('jump');
   if (j){ j.classList.toggle('show', !STREAM.pinned); j.querySelector('.n').textContent = STREAM.unseen ? `${STREAM.unseen} new` : ''; }
 }
@@ -1060,7 +1060,7 @@ const K = {
   },
   modeTo(m){ const asleep = m === 'projects' && CHECKOUTS[this.state.co]?.asleep, was = this.state.view; this.go({mode:m, view: asleep ? 'wake' : 'surface'}); if (asleep && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(this.state.co); },  wakeRun(co){ clearInterval(this.wakeT); const t = this.wakeT = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); },
-  keepAwake(co){ CHECKOUTS[co].pinned = true; this.note('<b>Kept awake.</b> Mythspine will not sleep again until you unpin it.'); },
+  keepAwake(co){ CHECKOUTS[co].pinned = true; this.paint(); this.note(`<b>Kept awake.</b> ${esc(CHECKOUTS[co].project || co)} will not sleep again until you unpin it.`); },
   openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`); },
   startTask(p, title){
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
@@ -1260,7 +1260,7 @@ function projectList(S){
   for (const p of (S.first ? [] : PROJECTS)){
     const main = p.checkouts[0], wts = p.checkouts.slice(1), folded = S['collapse_' + p.id];
     const more = `<button class="ibtn more" style="width:20px;height:20px" title="${esc(p.name)} menu" aria-label="${esc(p.name)} menu" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button>`;
-    const lead = wts.length ? `<button class="fold" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({'collapse_${p.id}':${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
+    const lead = wts.length ? `<button class="fold" data-fk="fold-${p.id}" title="${folded?'Show':'Hide'} worktrees" onclick="event.stopPropagation();K.go({'collapse_${p.id}':${!folded}})">${ic(folded?'chev':'chevd','s')}</button>` : `<span class="fold">${ic('folder','s')}</span>`;
     const foldNote = wts.length && folded ? `<span class="mini" title="${wts.length} worktrees hidden">+${wts.length}${wts.some(w=>working(w))?' ●':''}</span>` : '';
     h += rowFor(S, main, '', lead, p.name, foldNote, more);
     if (wts.length && !folded){
@@ -1316,7 +1316,7 @@ function leftPane(S){
 function projectHead(co){
   const c = CHECKOUTS[co], s = c.st;
   if (!c.project) return `<div class="phead"><span class="ttl">Scratch</span><span class="sep"></span><span class="mono muted">C:\\Users\\you\\Kumiko\\scratch</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted row" title="Never sleeps while a terminal is busy; idle shells end">${ic('moon','s')} Sleeps after 30 min hidden</span></div>`;
-  if (c.git === false) return `<div class="phead"><span class="ttl">${esc(c.project)}</span><span class="sep"></span><span class="mono muted">${esc(projOf(co).path)}</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted">${esc(sleepText(co))}</span></div>`;
+  if (c.git === false) return `<div class="phead"><span class="ttl">${esc(c.project)}</span><span class="sep"></span><span class="mono muted">${esc(projOf(co).path)}</span><span class="chip ghost">no repository</span><span class="sep"></span>${working(co)?`<span class="row"><span class="dot run"></span>${working(co)} agent${working(co)>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}<span class="grow"></span><span class="muted row">${ic('moon','s')} ${esc(sleepText(co))}</span><button class="ibtn" title="${pinned(co)?'Let the project sleep':'Keep the project awake'}" style="${pinned(co)?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
   const runN = working(co);
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip" title="Commits to push">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}

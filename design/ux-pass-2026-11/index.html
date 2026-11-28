@@ -278,10 +278,10 @@ h3{font-size:16px;margin:18px 0 6px}
 p{max-width:78ch;margin:0 0 12px;color:var(--text-secondary)}
 .lede{font-size:17px;color:var(--text-primary)}
 .meta{color:var(--text-muted);font-size:13px}
-nav.jump{display:block;position:sticky;top:0;z-index:5;background:var(--surface-base);border-bottom:1px solid var(--border-subtle)}
-nav.jump .wrap{display:flex;gap:6px;overflow-x:auto;padding-top:10px;padding-bottom:10px}
-nav.jump a{flex:none;color:var(--text-secondary);text-decoration:none;font-size:13px;padding:5px 11px;border:1px solid var(--border-subtle);border-radius:999px}
-nav.jump a:hover{border-color:var(--accent);color:var(--text-primary)}
+nav.secnav{display:block;position:sticky;top:0;z-index:5;background:var(--surface-base);border-bottom:1px solid var(--border-subtle)}
+nav.secnav .wrap{display:flex;gap:6px;overflow-x:auto;padding-top:10px;padding-bottom:10px}
+nav.secnav a{flex:none;color:var(--text-secondary);text-decoration:none;font-size:13px;padding:5px 11px;border:1px solid var(--border-subtle);border-radius:999px}
+nav.secnav a:hover{border-color:var(--accent);color:var(--text-primary)}
 section{padding:36px 0;border-bottom:1px solid var(--border-subtle)}
 .dirs{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin-top:18px}
 .dir{background:var(--surface-raised);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);overflow:hidden;display:flex;flex-direction:column}
@@ -338,7 +338,7 @@ footer{padding:28px 0 48px;color:var(--text-muted);font-size:13px}
   <p>The directions differ in four structural choices: where the mode switch sits, how the Tasks and Agents quick links relate to the Agents mode, how Planning takes over the left pane, and where each project shows its status. Colours, fonts and spacing are the same Lattice tokens in all three, written as CSS custom properties such as <code>--surface-raised</code> for <code>surface.raised</code>.</p>
   <p class="meta">All projects, agents, issues, PRs and numbers in the mockups are sample data. Project names match the owner's own repos so the lists look familiar.</p>
 </div></header>
-<nav class="jump"><div class="wrap"><a href="#final">Final</a><a href="#decisions">Decisions</a><a href="#directions">Directions</a><a href="#rec">Recommendation</a><a href="#modes">Mode switch</a><a href="#quick">Quick links</a><a href="#tasks">Tasks</a><a href="#surface">Project surface</a><a href="#status">Project status</a><a href="#sleep">Sleep</a><a href="#agents">Agents mode</a><a href="#planning">Planning</a><a href="#chat">Chat streaming</a><a href="#questions">First-pass questions</a><a href="#links">Deep links</a></div></nav>
+<nav class="secnav"><div class="wrap"><a href="#final">Final</a><a href="#decisions">Decisions</a><a href="#directions">Directions</a><a href="#rec">Recommendation</a><a href="#modes">Mode switch</a><a href="#quick">Quick links</a><a href="#tasks">Tasks</a><a href="#surface">Project surface</a><a href="#status">Project status</a><a href="#sleep">Sleep</a><a href="#agents">Agents mode</a><a href="#planning">Planning</a><a href="#chat">Chat streaming</a><a href="#questions">First-pass questions</a><a href="#links">Deep links</a></div></nav>
 
 <section id="final"><div class="wrap">
   <h2>Final mockup</h2>
