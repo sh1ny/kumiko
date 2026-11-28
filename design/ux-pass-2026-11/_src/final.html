@@ -62,7 +62,7 @@ button.ql,button.prow{width:calc(100% - 12px);text-align:left}
 .agents-over{padding:var(--space-6) var(--space-7);overflow:auto;flex:1}
 .agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 .rp-plain{flex:1;overflow:auto;padding:16px}
-.showrp{position:absolute;right:8px;top:46px;z-index:3}
+.phead .showrp{margin-left:auto}
 /* B: project header line above the tabs */
 .phead>*{flex:none}.phead{display:flex;flex-wrap:wrap;row-gap:4px;align-items:center;gap:10px;min-height:40px;padding:6px 12px 6px 16px;border-bottom:1px solid var(--border-subtle);background:var(--surface-base);flex:none;white-space:nowrap}
 .phead .ttl{font-family:var(--font-display);font-weight:700;font-size:15px}
@@ -376,7 +376,9 @@ function centre(S){
     return `<div class="center">${planView(S.plan, S.psec)}</div>`;
   }
   if (S.view === 'wake') return `<div class="center">${projectHead(S.co)}${wakeBar(S.co)}${tabStrip(S.co)}<div class="waking" inert>${surfaceBody(S.co)}</div></div>`;
-  return `<div class="center">${projectHead(S.co)}${tabStrip(S.co)}${surfaceBody(S.co)}${S.rpHidden?`<button class="btn sm showrp" onclick="K.go({rpHidden:false});focusCode('K.go({rpHidden:true})')">${ic('panel','s')} Panel</button>`:''}</div>`;
+  // The Panel button ends the project header line, so it never covers the tab strip's controls.
+  const head = projectHead(S.co), end = head.lastIndexOf('</div>'), panel = S.rpHidden ? `<button class="btn sm showrp" onclick="K.go({rpHidden:false});focusCode('K.go({rpHidden:true})')">${ic('panel','s')} Panel</button>` : '';
+  return `<div class="center">${head.slice(0, end) + panel + head.slice(end)}${tabStrip(S.co)}${surfaceBody(S.co)}</div>`;
 }
 function scratchPanel(S){
   return `<div class="rp"><div class="rp-tabs"><button class="on">${ic('files','s')}Files</button><span class="grow"></span><button class="ibtn" title="Hide panel" onclick="K.go({rpHidden:true});focusCode(&quot;K.go({rpHidden:false})&quot;)">${ic('panel','s')}</button></div><div class="rp-body"><div class="rp-plain"><div class="tree">${(S.first ? [] : ['scratch.md','todo-lattice.md','ultrawide-notes.md']).map(f=>`<div style="padding-left:6px">${ic('doc','s muted')}<span>${f}</span></div>`).join('') || '<div class="muted" style="padding-left:6px">No notes yet</div>'}</div>

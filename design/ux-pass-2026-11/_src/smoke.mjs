@@ -380,11 +380,14 @@ check('A wake that finishes behind Tasks keeps the typed query and its focus', (
   boot('#co=kumiko'); CHECKOUTS.mythspine.asleep = '3 h'; click('mythspine row', row('mythspine'));
   click('Tasks link', tasksLink);
   const [q] = draftKeys(/^tasksq:/); if (!q) throw new Error('Tasks query has no draft key');
-  const field = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q);
+  const field = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q), rowsOf = () => html().includes('Hosted Windows checks and owner releases'), before = rowsOf(); if (!before) throw new Error('mythspine PR row missing');
   field.value = 'is:pr board'; field.focus();
   tick();
-  const after = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q);
-  return !CHECKOUTS.mythspine.asleep && K.state.view === 'tasks' && after?.value === 'is:pr board' && ctx.document.activeElement?.dataset.draft === q;
+  const after = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q), held = rowsOf();
+  const code = decode(html().match(/<input data-draft="tasksq[^>]*onkeydown="([^"]*)"/)?.[1] || ''); if (!code) throw new Error('Tasks query has no Enter handler');
+  const kept = !CHECKOUTS.mythspine.asleep && K.state.view === 'tasks' && after?.value === 'is:pr board' && ctx.document.activeElement?.dataset.draft === q;
+  vm.runInContext('(function(event){' + code + '})', ctx).call(after, {key:'Enter'});
+  return kept && held && !rowsOf();
 });
 check('Sessions and the wake steps count a chat that sits in a terminal-led split', () => {
   boot('#co=kumiko'); vm.runInContext("SURF.kumiko.tabs.unshift({id:'tsplit', title:'pwsh + review', kind:'term', panes:[{k:'term', id:'pwsh@kumiko'}, {k:'chat', id:'split-chat', status:'idle'}]}); SURF.kumiko.tabs = SURF.kumiko.tabs.filter(t => t.id === 'tsplit')", ctx);
@@ -404,8 +407,18 @@ check('The Tasks query applies on Enter, and a repaint before then keeps the dra
   return held && applied && find()?.value.endsWith(' qualification');
 });
 check('A link that sets only options still opens Scratch on first launch', () => {
-  boot('#rpHidden=true'); const opts = K.state.first === true && K.state.co === 'scratch';
-  boot('#co=kumiko&rpHidden=true'); return opts && !K.state.first && K.state.co === 'kumiko';
+  const scratch = h => { boot(h); return K.state.first === true && K.state.co === 'scratch'; };
+  const opts = ['#rpHidden=true', '#all=1', '#tab=issues', '#scroll=1'].every(scratch);
+  boot('#view=tasks&tab=issues&all=1'); const tasks = !K.state.first && K.state.view === 'tasks' && K.state.tasks.tab === 'issues' && K.state.tasks.all === true;
+  boot('#co=kumiko&rpHidden=true'); return opts && tasks && !K.state.first && K.state.co === 'kumiko';
+});
+check("The index's Jump to latest link opens the streaming chat scrolled away from the latest text", () => {
+  const link = decode(readFileSync(join(dirname(pagePath), 'index.html'), 'utf8').match(/href="final\.html(#[^"]*)">Jump to latest/)?.[1] || ''); if (!link) throw new Error('no Jump to latest link');
+  boot(link); return !K.state.first && K.state.co === 'kumiko-stream' && /Jump to latest/.test(html());
+});
+check("Final's Panel button ends the project header line instead of covering the tab strip", () => {
+  boot('#co=kumiko&rpHidden=true'); const h = html(), head = h.indexOf('<div class="phead"'), strip = h.indexOf('<div class="tabstrip"'), btn = h.indexOf('class="btn sm showrp"');
+  return head >= 0 && btn > head && btn < strip;
 });
 check("The permissions matrix keeps each caller's restriction", () => {
   boot('#mode=agents'); vm.runInContext("K.go({agent:null, agentTab:'perms'})", ctx);

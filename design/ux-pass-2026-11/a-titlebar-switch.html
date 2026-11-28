@@ -1034,7 +1034,7 @@ K.parse = function(hash){
   const co = h.has('co') && Object.hasOwn(CHECKOUTS, h.get('co')) ? h.get('co') : undefined;
   const start = PROJECTS.some(p => p.id === h.get('start') && CHECKOUTS[p.checkouts[0]]?.git !== false) ? h.get('start') : undefined;
   const scroll = h.get('scroll') === '1';
-  return {state, tasks, co, start, scroll, any: Object.keys(state).length > 0 || Object.keys(tasks).length > 0 || !!co || !!start || scroll, dest: Object.keys(state).some(k => k !== 'rpHidden' && k !== 'rp' && !k.startsWith('collapse_')) || Object.keys(tasks).length > 0 || !!co || !!start};
+  return {state, tasks, co, start, scroll, any: Object.keys(state).length > 0 || Object.keys(tasks).length > 0 || !!co || !!start || scroll, dest: Object.keys(state).some(k => k !== 'rpHidden' && k !== 'rp' && !k.startsWith('collapse_')) || !!co || !!start};
 };
 K.init = function(){
   const f = this.parse(location.hash);
