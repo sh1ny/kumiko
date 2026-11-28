@@ -341,7 +341,7 @@ function peek(S){
   const a = agent(S.peek);
   return `<div class="scrim" style="left:var(--pane-left)" onclick="K.go({peek:null})"></div><div class="drawer">
     <div class="peek-h"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${esc(a.working)}</div></div><span class="grow"></span><button class="btn sm" onclick="K.go({mode:'agents',agent:'${a.id}',peek:null});focusCode(&quot;K.go({achat:0})&quot;)">Open in Agents ${ic('ext','s')}</button><button class="ibtn" title="Close ${a.name}'s chat" aria-label="Close ${a.name}'s chat" onclick="K.go({peek:null});focusCode(&quot;event.stopPropagation();K.go({peek:'${a.id}'})&quot;)">${ic('x')}</button></div>
-    ${agentChat(a)}</div>`;
+    ${agentChat(a, 0, 'peek')}</div>`;
 }
 function needsYou(S){
   const tabs = `<div class="seg">${[['needs','Needs you'],['perms','Permissions']].map(t=>`<button class="${S.agentTab===t[0]?'on':''}" onclick="K.go({agentTab:'${t[0]}'})">${t[1]}</button>`).join('')}</div>`;

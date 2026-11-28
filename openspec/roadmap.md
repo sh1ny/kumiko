@@ -10,7 +10,7 @@ Status is derived: a change is done when it is archived on main, and a milestone
 
 **Direction:** the owner's UX decisions of 26 and 27 November 2026, recorded as D56-D66 in [`document-kumiko-direction`](changes/document-kumiko-direction/design.md). The mockups are in [`design/ux-pass-2026-11/`](../design/ux-pass-2026-11/index.html); start with [`final.html`](../design/ux-pass-2026-11/final.html). Their sample data, sizes and incidental controls are not a frozen design.
 
-**Words:** a *project* is one repo, or a folder with no repository, which has one checkout and no Git. A *checkout* is a project's main folder or one of its git worktrees, and each checkout has its own surface. A *plan* is the planning container of M3 and M4. Older text says "workspace" for a checkout and "project" for a plan (D56).
+**Words:** a *project* is one repo, or a folder with no repository, which has one checkout and no Git. A *checkout* is a project's main folder or one of its git worktrees, and each checkout has its own surface. A saved folder inside a checkout, other than its root, becomes a *folder row* under that checkout: it has its own surface and pane bindings but shares the checkout's Git state and Changes, so it is not a second Git checkout (D56). A *plan* is the planning container of M3 and M4. Older text says "workspace" for a checkout and "project" for a plan (D56).
 
 **UI evidence rule (owner, 2026-11-27):** a change that alters what the window shows posts screenshots or a short clip to its Itsaplan issue before it is called ready. `AGENTS.md` states the same rule for every agent. A change entry below that ends with "UI evidence" is under this rule.
 

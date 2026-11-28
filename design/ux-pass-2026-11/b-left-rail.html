@@ -917,12 +917,12 @@ function agentProfile(a, compact){
     <div class="sect" style="padding-left:0">What it may do</div>${permRows(a)}
     <div class="sect" style="padding-left:0">Projects it can reach</div><div class="row" style="flex-wrap:wrap">${a.scope.map(p => `<span class="chip">${ic('folder','s')}${p}</span>`).join('')}</div>`;
 }
-function agentChat(a, idx = 0){
+function agentChat(a, idx = 0, where = 'chat'){
   const ch = a.chats[idx];
   const c = idx > 0 && ch ? `<div class="msg-u">${esc(ch.t)}</div><div class="msg-a"><div class="who"><span class="mark sm">${a.ch}</span> ${a.name}</div><div class="md">${md(ch.last)}</div></div>`
-    : a.id==='mori' ? chatStatic('mori-home') + `<div class="msg-u">Review #53 when Codex marks it ready.</div><div class="msg-a"><div class="who"><span class="mark sm">森</span> Mori</div><div class="md">${md("Done. The change list drops stale replies correctly. Two notes: the panel refreshes on every focus change, which is more often than it needs, and the empty state says \"No repo\" where the spec says \"Working tree clean\".")}</div></div>${needBlock(a)}`
+    : a.id==='mori' ? chatStatic('mori-home') + `<div class="msg-u">Review #53 when Codex marks it ready.</div><div class="msg-a"><div class="who"><span class="mark sm">森</span> Mori</div><div class="md">${md("Done. The change list drops stale replies correctly. Two notes: the panel refreshes on every focus change, which is more often than it needs, and the empty state says \"No repo\" where the spec says \"Working tree clean\".")}</div></div>${needBlock(a, where)}`
     : a.id==='kura' ? `<div class="msg-a"><div class="who"><span class="mark sm">蔵</span> Kura · scheduled run</div><div class="md">${md("Nightly audit, 27 Nov.\n\n- **kumiko**: clean.\n- **blackgrid**: clean.\n- **correlia**: 2 advisories, both in dev dependencies.")}</div></div>${toolCard('Run','mise run audit  (kaname)','run','2 of 5')}`
-    : `<div class="msg-a"><div class="who"><span class="mark sm">飛</span> Tobi</div><div class="md">${md("Three new issues since 09:00. One looks like a duplicate.")}</div></div>${needBlock(a)}`;
+    : `<div class="msg-a"><div class="who"><span class="mark sm">飛</span> Tobi</div><div class="md">${md("Three new issues since 09:00. One looks like a duplicate.")}</div></div>${needBlock(a, where)}`;
   return `<div class="chat"><div class="chat-scroll chat-${a.id}-${Number(idx) || 0}"><div class="chat-col">${c}</div></div><div class="composer"><div class="composer-in"><textarea data-draft="agent:${a.id}:${Number(idx) || 0}" placeholder="Ask ${a.name}…"></textarea><div class="cbar"><span>${a.runtime}</span><span class="grow"></span><button class="btn pri sm">Send</button></div></div></div></div>`;
 }
 
@@ -1126,7 +1126,7 @@ function peek(S){
   const a = agent(S.peek);
   return `<div class="scrim" style="left:calc(60px + var(--pane-left))" onclick="K.go({peek:null})"></div><div class="drawer" style="left:calc(60px + var(--pane-left))">
     <div class="peek-h"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${esc(a.working)}</div></div><span class="grow"></span><button class="btn sm" onclick="K.go({mode:'agents',agent:'${a.id}',peek:null})">Open in Agents ${ic('ext','s')}</button><button class="ibtn" title="Close ${a.name}'s chat" aria-label="Close ${a.name}'s chat" onclick="K.go({peek:null});refocus({fk:'mark-${a.id}'})">${ic('x')}</button></div>
-    ${agentChat(a)}</div>`;
+    ${agentChat(a, 0, 'peek')}</div>`;
 }
 function centre(S){
   if (S.mode === 'planning'){

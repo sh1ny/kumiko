@@ -133,7 +133,7 @@ function peek(S){
   const a = agent(S.peek);
   return `<div class="scrim" style="left:calc(60px + var(--pane-left))" onclick="K.go({peek:null})"></div><div class="drawer" style="left:calc(60px + var(--pane-left))">
     <div class="peek-h"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${esc(a.working)}</div></div><span class="grow"></span><button class="btn sm" onclick="K.go({mode:'agents',agent:'${a.id}',peek:null})">Open in Agents ${ic('ext','s')}</button><button class="ibtn" title="Close ${a.name}'s chat" aria-label="Close ${a.name}'s chat" onclick="K.go({peek:null});refocus({fk:'mark-${a.id}'})">${ic('x')}</button></div>
-    ${agentChat(a)}</div>`;
+    ${agentChat(a, 0, 'peek')}</div>`;
 }
 function centre(S){
   if (S.mode === 'planning'){

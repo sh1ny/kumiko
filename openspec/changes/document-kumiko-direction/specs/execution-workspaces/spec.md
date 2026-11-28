@@ -7,11 +7,15 @@ Keep freeform development in an explicit checkout and host context without turni
 ## ADDED Requirements
 
 ### Requirement: Work begins in the selected checkout
-Work a user asks for in an existing chat SHALL run in that chat's selected checkout by default. Start on a Tasks item is separate (D63): in a Git project it asks for the main checkout or a new worktree, and the selected checkout is not a third choice there; on a local task in a folder with no repository (M3) it opens the chat in the folder. Kumiko MUST NOT automatically create a branch, worktree, or separate workspace for every task.
+Work a user asks for in a coding chat bound to a checkout SHALL run in that checkout by default; a personal-agent chat (D57) has no such default. Start on a Tasks item is separate (D63): in a Git project it asks for the main checkout or a new worktree, and the selected checkout is not a third choice there; on a local task in a folder with no repository (M3) it opens the chat in the folder. Kumiko MUST NOT automatically create a branch, worktree, or separate workspace for every task.
 
 #### Scenario: Begin work in the current checkout
-- **WHEN** a user asks an agent in an existing chat to undertake work without requesting a separate workspace
+- **WHEN** a user asks an agent in an existing coding chat bound to a checkout to undertake work without requesting a separate workspace
 - **THEN** the chat's selected checkout is the default execution context.
+
+#### Scenario: A personal-agent chat has no checkout default
+- **WHEN** a user asks a personal agent in its chat to undertake work in a project
+- **THEN** no checkout is taken from the chat, and the work runs only in a project the agent can reach (D62); the personal agents change defines how the agent chooses where.
 
 #### Scenario: Start a local task in a folder project
 - **WHEN** a user chooses Start on a local task whose project is a folder with no repository

@@ -655,6 +655,15 @@ check('A wake that repaints behind the Start dialog still gives focus back to St
   return toast && replaced && now !== start && now?.isConnected && now.getAttribute('onclick') === code && ctx.document.getElementById('note').inert === false;
 });
 
+check("An answer in Direction C's chat and in Direction B's drawer keeps focus in that block, not in another block for the same agent", () => {
+  const answerIn = (who, fk) => { const b = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').startsWith(`K.answer('${who}',`) && n.getAttribute('onclick').includes(`[data-fk=${fk}]`));
+    if (!b) throw new Error('no answer in ' + fk); b.focus(); vm.runInContext(b.getAttribute('onclick'), ctx); return ctx.document.activeElement?.dataset?.fk === fk; };
+  boot('#co=kumiko', sibling('c-pane-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'tobi'})", ctx);
+  const c = html().includes('data-fk="nb-board-tobi"') && answerIn('tobi', 'nb-chat-tobi');
+  boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'mori'}); K.go({peek:'mori'})", ctx);
+  const b = html().includes('data-fk="nb-chat-mori"') && answerIn('mori', 'nb-peek-mori');
+  return c && b;
+});
 check('Directions B and C answer a request by its id', () => ['b-left-rail.html', 'c-pane-switch.html'].every(name => {
   boot(name.startsWith('b') ? '#mode=agents&agent=null' : '#co=kumiko', sibling(name));
   const answer = controls().find(c => /K\.answer\('(\w+)','\1-/.test(c.code)); if (!answer) throw new Error(`no rendered answer in ${name}`);
