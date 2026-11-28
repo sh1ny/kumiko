@@ -439,7 +439,7 @@ const ISSUES = [
   {n:90, p:'correlia', t:'Retention window for dead letters', lab:['pipeline'], who:'-', state:'Todo', up:'5 h', act:'Start'},
   {n:131,p:'mythspine', t:'Board view loses its scroll position on reopen', lab:['board'], who:'-', state:'Todo', up:'2 d', act:'Start'},
   {n:14, p:'kaname', t:'Invite flow for linked alts', lab:['accounts'], who:'-', state:'Backlog', up:'4 d', act:'Start'},
-  {n:49, p:'kumiko', t:'Composer keys: Enter sends', lab:['M2'], who:'Codex', state:'Done', up:'5 d', act:'Start', closed:true}, {n:141, p:'blackgrid', t:'Selector keeps focus after a drop', lab:['M1'], who:'Claude Code', state:'Done', up:'9 d', act:'Start', closed:true}, {n:84, p:'correlia', t:'Queue length metric', lab:['M1'], who:'Codex', state:'Done', up:'6 d', act:'Start', closed:true},
+  {n:48, p:'kumiko', t:'OMP history restore and child activity', lab:['M2'], who:'Claude Code', state:'Done', up:'1 d', act:'Start', closed:true}, {n:49, p:'kumiko', t:'Composer keys: Enter sends', lab:['M2'], who:'Codex', state:'Done', up:'5 d', act:'Start', closed:true}, {n:141, p:'blackgrid', t:'Selector keeps focus after a drop', lab:['M1'], who:'Claude Code', state:'Done', up:'9 d', act:'Start', closed:true}, {n:84, p:'correlia', t:'Queue length metric', lab:['M1'], who:'Codex', state:'Done', up:'6 d', act:'Start', closed:true},
 ];
 
 /* plans: one per project, plus a cross-repo plan used only by direction B */
@@ -912,7 +912,7 @@ function agentChat(a, idx = 0){
 
 /* ---------- planning ---------- */
 // Issues closed this cycle, each in its own repository.
-const CLOSED = [{n:50,p:'kumiko',t:'OMP history restore and child activity',lab:['M2'],who:'Claude Code'},{n:49,p:'kumiko',t:'Composer keys: Enter sends',lab:['M2'],who:'Codex'},
+const CLOSED = [{n:48,p:'kumiko',t:'OMP history restore and child activity',lab:['M2'],who:'Claude Code'},{n:49,p:'kumiko',t:'Composer keys: Enter sends',lab:['M2'],who:'Codex'},
   {n:141,p:'blackgrid',t:'Selector keeps focus after a drop',lab:['M1'],who:'Claude Code'},{n:84,p:'correlia',t:'Queue length metric',lab:['M1'],who:'Codex'}];
 // Outcome and exit criteria exist only for milestones the sample describes.
 const MS_DETAIL = {'kumiko:M2':{outcome:'the author uses Kumiko on Windows as the main place for agent work, source control, light editing and review.', passed:1, exit:['Codex and OMP stream replies, show tool activity, handle permissions and Stop','The Git panel follows the selected checkout','Files open in the lightweight editor; Save is explicit','Quick-open and review target the right checkout','Hidden surfaces sleep and wake without stopping work']}};
@@ -1028,7 +1028,7 @@ K.parse = function(hash){
   if (['prs','issues'].includes(h.get('tab'))) tasks.tab = h.get('tab');
   if (['1','true'].includes(h.get('all'))) tasks.all = true;
   const co = h.has('co') && Object.hasOwn(CHECKOUTS, h.get('co')) ? h.get('co') : undefined;
-  const start = PROJECTS.some(p => p.id === h.get('start')) ? h.get('start') : undefined;
+  const start = PROJECTS.some(p => p.id === h.get('start') && CHECKOUTS[p.checkouts[0]]?.git !== false) ? h.get('start') : undefined;
   const scroll = h.get('scroll') === '1';
   return {state, tasks, co, start, scroll, any: Object.keys(state).length > 0 || Object.keys(tasks).length > 0 || !!co || !!start || scroll};
 };
@@ -1109,7 +1109,7 @@ function leftPane(S){
 }
 function centre(S){
   if (S.mode === 'agents'){
-    if (!S.agent) return `<div class="center"><div class="agents-over"><div class="plan-h"><div><h1 class="display" style="font-size:26px;margin:0">Personal agents</h1><div class="sub">They act for you, inside the permissions you set. ${AGENTS.reduce((n,a)=>n+a.needs.length,0)} questions wait for you.</div></div></div>
+    if (!S.agent) return `<div class="center"><div class="agents-over"><div class="plan-h"><div><h1 class="display" style="font-size:26px;margin:0">Personal agents</h1><div class="sub">They act for you, inside the permissions you set. ${AGENTS.reduce((n,a)=>n+a.needs.length,0)} questions wait for you${CHECKOUTS.kumiko.st.need?', and one coding-agent request':''}.</div></div></div>${CHECKOUTS.kumiko.st.need?`<div class="need" style="margin:0 0 16px"><div class="q">OMP wants to edit terminal_close_test.dart in kumiko</div><div class="row"><button class="btn pri sm" onclick="K.perm('review','Allowed once')">Allow</button><button class="btn sm" onclick="K.openChat('kumiko','t1')">Open chat</button></div></div>`:''}
       <div class="agrid">${AGENTS.map(a => `<div class="acard" onclick="K.go({agent:'${a.id}'})"><div class="row" style="gap:10px"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${a.runtime}</div></div><span class="grow"></span>${agentStateChip(a)}</div><div class="sec" style="margin-top:10px">${esc(a.working)}</div>${needBlock(a)}<div class="row" style="margin-top:10px;flex-wrap:wrap">${a.may.filter(m=>m[1]==='al').slice(0,3).map(m=>`<span class="chip ok">${esc(m[0])}</span>`).join('')}<span class="chip">${a.who.length} kinds of caller</span></div></div>`).join('')}</div></div></div>`;
     return `<div class="center">${`<div class="tabstrip">${agent(S.agent).chats.map((c,i)=>`<div class="tab ${i===0?'on':''}">${ic('chat','s')}<span class="t">${agent(S.agent).name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</div>`).join('')}<button class="add">${ic('plus','s')}</button></div>`}<div class="panes"><div class="pane focus">${agentChat(agent(S.agent))}</div></div></div>`;
   }

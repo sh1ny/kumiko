@@ -737,7 +737,7 @@ check('Agents-mode Tasks lists all projects and cannot narrow to the last select
   click('Tasks link', tasksLink);
   const total = vm.runInContext("PRS.filter(r => !r.closed).length", ctx);
   const rows = (html().match(/<td class="num">/g) || []).length;
-  return K.state.view === 'tasks' && K.state.mode === 'agents' && html().includes('All projects</span>') && !controls().some(c => c.code.startsWith('K.tasks({all:') || c.text === 'Widen to all projects') && rows === total && link.text.includes(`· ${total + vm.runInContext("ISSUES.filter(r => !r.closed).length", ctx)}`);
+  return K.state.view === 'tasks' && K.state.mode === 'agents' && html().includes('All projects</span>') && !controls().some(c => c.code.startsWith('K.tasks({all:') || c.text === 'Widen to all projects') && rows === total && link.text.includes(`· ${total + vm.runInContext("ISSUES.filter(r => !r.closed).length + LOCAL_TASKS.length", ctx)}`);
 });
 check('Running test terminals keep their checkouts awake once the agent chat closes', () => {
   const after = co => { boot(`#co=${co}`); const tab = SURF[co].tabs.find(t => t.kind === 'chat').id;
@@ -1081,14 +1081,16 @@ check("Scratch's Files column hides and reopens", () => {
   return shown && hidden && again && linked;
 });
 check("Start in a folder project comes with M3's local tasks: the plan's local task opens the chat in the folder without asking", () => {
-  boot('#co=lattice-notes&view=tasks&tab=issues'); const m2 = !controls().some(c => c.code.startsWith("K.startTask('lattice-notes'"));
+  const every = ['#co=lattice-notes&view=tasks&tab=issues', '#mode=agents&view=tasks&tab=issues', '#co=scratch&view=tasks&tab=issues'].every(h => { boot(h); return html().includes('Index the lattice notes'); });
+  boot('#co=kumiko&view=tasks&tab=issues'); const narrow = !html().includes('Index the lattice notes'); click('Widen to all projects', c => c.code === 'K.tasks({all:true})'); const m2 = every && narrow && html().includes('Index the lattice notes');
+  boot('#mode=planning&plan=lattice-notes'); const counted = /Tasks<\/span><span class="st-in"><span class="mini">1</.test(html());
   boot('#mode=planning&plan=lattice-notes&psec=tasks'); const local = html().includes('local task · M3');
   click('Start on the local task', c => c.code === "K.startTask('lattice-notes','Index the lattice notes','lattice-notes:local:L1')");
   const s = SURF['lattice-notes'], tab = s.tabs.find(t => t.id === s.active);
   const direct = !added.some(n => n.id === 'dlg' && !n.removed) && K.state.mode === 'projects' && K.state.co === 'lattice-notes' && tab?.kind === 'chat' && tab.title === 'Index the lattice notes';
   vm.runInContext("K.go({mode:'planning', plan:'lattice-notes', psec:'tasks'})", ctx);
   const resume = controls().some(c => c.code === `K.openChat('lattice-notes','${tab.id}')`);
-  return m2 && local && direct && resume && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
+  return m2 && counted && local && direct && resume && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
 });
 check("Widening a plan's Tasks widens its local tasks too, and narrowing hides them again", () => {
   boot('#mode=planning&plan=blackgrid&psec=tasks'); const narrow = !html().includes('Index the lattice notes');
@@ -1101,8 +1103,18 @@ check("Scratch's Files column stacks its header above the list inside the panel 
   return /^<div class="right"><div class="rp"><div class="rp-tabs">[\s\S]*<div class="rp-body"><div class="rp-plain">/.test(r);
 });
 check('The Start shortcut opens the Git Start dialog and ignores a folder project', () => {
-  boot('#start=lattice-notes'); const folder = !SURF['lattice-notes'].tabs.some(t => t.kind === 'chat') && !added.some(n => n.id === 'dlg' && !n.removed);
+  boot(''); const bare = [K.state.co, K.state.first, K.state.mode].join();
+  boot('#start=lattice-notes'); const folder = !SURF['lattice-notes'].tabs.some(t => t.kind === 'chat') && !added.some(n => n.id === 'dlg' && !n.removed) && [K.state.co, K.state.first, K.state.mode].join() === bare;
   boot('#start=kumiko'); return folder && added.some(n => n.id === 'dlg' && !n.removed);
+});
+check("Kumiko's cycle board lists closed issues, not merged pull requests", () => {
+  boot('#mode=planning&plan=kumiko&psec=cycle'); const h = html();
+  return h.includes('OMP history restore') && vm.runInContext("CLOSED.every(x => ISSUES.some(i => i.closed && i.p === x.p && i.n === x.n))", ctx);
+});
+check("Direction A's bell opens an overview that shows every request it counts", () => {
+  boot('#co=kumiko', sibling('a-titlebar-switch.html')); click('bell', c => c.code === "K.go({mode:'agents',agent:null})" && c.title === 'Everything that needs you');
+  const h = html(), allow = controls().find(c => c.code === "K.perm('review','Allowed once')"); if (!allow) return false;
+  vm.runInContext(allow.code, ctx); return h.includes('OMP wants to edit terminal_close_test.dart') && CHECKOUTS.kumiko.st.need === 0;
 });
 
 process.exit(failed ? 1 : 0);
