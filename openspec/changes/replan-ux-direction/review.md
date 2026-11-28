@@ -2,17 +2,18 @@
 
 ## Metadata
 
-- Round: 61
-- Prior round: Round 60, REVISE
-- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `2336aad`. Static review. The 201 passing smoke checks and Direction C browser check were reported, not rerun.
+- Round: 62
+- Prior round: Round 61, REVISE
+- Reviewed: `replan-ux-direction` on `feat/replan-ux-direction`, revision `d220587`. Static review. The 201 passing smoke checks and Direction C browser check were reported, not rerun.
 
 ## Findings
 
-**Round 60 follow-up**
+**Round 61 follow-up**
 
-- **Resolved: D58 pending selection.** A selection waiting on *Going to sleep* does not count as showing the surface. An idle settlement unloads the view, then the selection runs the wake steps. A pin set after admission keeps the view loaded without stopping the admitted shell close. D58, the M2 exit criterion and change 9 agree. `openspec/changes/document-kumiko-direction/design.md:674–675,678`; `openspec/roadmap.md:22,40`.
-- **Resolved: Direction C's inbox expander is keyboard reachable.** The expander is a native button, and the new smoke check activates its rendered handler instead of setting `inboxOpen` directly. The reported browser check covered focus on the default third question. A separate focus bug remains below. `design/ux-pass-2026-11/_src/c.html:69–80`; `design/ux-pass-2026-11/_src/smoke.mjs:1537–1543`.
-- **Open, non-blocking: Final's narrow-width focus check.** The current hide and reopen checks exercise the handlers, but the stub does not model `offsetParent` or CSS visibility. Below 1440 px, verify that hiding from the visible strip moves focus to **Panel** and reopening moves it back to the visible strip control, in Scratch and a Git checkout. `design/ux-pass-2026-11/_src/final.html:75–88,379–390`; `design/ux-pass-2026-11/_src/kit.js:644–647`; `design/ux-pass-2026-11/_src/smoke.mjs:55–56,1526–1536`.
+- **Resolved. Held launches can fail after an idle settlement.** D58 now separates waking the view from starting a session. The M2 criterion and change 9 say that a held launch reports `cleanupUnresolved` and starts no session if shell cleanup remains unresolved. Change 9 names a test for that outcome. `openspec/changes/document-kumiko-direction/design.md:675,677`; `openspec/roadmap.md:22,40`.
+- **Resolved. Direction C focuses the question it reveals.** Each question has a request-specific `K.openNeed` handler. The smoke check removes Mori's question, verifies the remaining handlers are distinct, then checks that the expander focuses the first newly revealed question. The built page contains the same handlers. `design/ux-pass-2026-11/_src/c.html:68–80`; `design/ux-pass-2026-11/c-pane-switch.html:1061–1073`; `design/ux-pass-2026-11/_src/smoke.mjs:1537–1547`.
+- **Resolved. Direction C's Needs you heading is keyboard reachable.** It is a native button that opens the Agents board. `design/ux-pass-2026-11/_src/c.html:80`; `design/ux-pass-2026-11/c-pane-switch.html:1073`.
+- **Still open, non-blocking. Final's narrow-width focus evidence.** The stub does not model CSS visibility or `offsetParent`, so it cannot distinguish the visible strip control from the hidden panel control. The recorded round 69 focus walk was at 2125 px. Verify the focus round trip from the strip to **Panel** and back below 1440 px in Scratch and a Git checkout. `design/ux-pass-2026-11/_src/final.html:75–88,379–390`; `design/ux-pass-2026-11/_src/kit.js:644–647`; `design/ux-pass-2026-11/_src/smoke.mjs:55–56,1526–1536`; `openspec/changes/replan-ux-direction/tasks.md:10`.
 
 ### Critical (blocking)
 
@@ -20,16 +21,16 @@ None.
 
 ### Moderate
 
-- **The M2 exit criterion promises a launch that unresolved cleanup can block.** D58 allows an idle settlement to unload the view even when a shell's cleanup is unresolved. The roadmap then says a held chat or terminal opens after the wake. ADR 0001 and `UnitManager.launch` instead require the host to refuse new execution in that checkout. Separate releasing the gate and restoring the view from successfully starting a session, as the criterion already does for host loss. Add a change 9 case with a held launch, an idle settlement and one unresolved shell. The launch should report `cleanupUnresolved` and create no session. `openspec/changes/document-kumiko-direction/design.md:675,678`; `openspec/roadmap.md:22,40`; `docs/adr/0001-desktop-and-child-execution-host.md:36–38`; `packages/host/lib/src/unit_manager.dart:179–185`.
-- **Direction C can focus an already-visible question after expanding the inbox.** With the OMP request still open, answer Mori's question. Tobi's first question is then visible and Tobi's second is the first one hidden. Both buttons have the same chat-opening handler, so `focusCode` selects the first Tobi button rather than the one just revealed. The smoke check compares handlers and cannot distinguish those buttons. Focus by request ID and assert the focused question in this case. `design/ux-pass-2026-11/_src/kit.js:98–102,644–647`; `design/ux-pass-2026-11/_src/c.html:69–80`; `design/ux-pass-2026-11/_src/smoke.mjs:1537–1543`.
+- **D58 conflates a launch refused before spawn with a launch whose own cleanup is unresolved.** D58 says a failed launch adds nothing only after the host confirms its cleanup. But when an earlier shell has unresolved cleanup, `UnitManager.launch` rejects the new launch before inserting its pending ledger row. There is no unit under the new launch ID to reconcile. Apply the cleanup requirement only when the failed launch may have created a unit. In the held-terminal test, assert that only the original shell shows unresolved cleanup and that the refused launch leaves no new unresolved pane. `openspec/changes/document-kumiko-direction/design.md:675`; `packages/host/lib/src/unit_manager.dart:179–200`.
+- **The M2 criterion says a held launch keeps the view loaded.** “So does any new chat or terminal” follows the sentence saying a pin keeps the view. D58 and change 9 say the launch waits behind the gate while an idle settlement can still unload the view. Rewrite the criterion to say the **launch waits**, and the wake finishes before the launch runs if the view unloaded. `openspec/roadmap.md:22,40`; `openspec/changes/document-kumiko-direction/design.md:674–675`.
 
 ### Suggestions
 
-- Make Direction C's **Needs you** heading a button too. It opens the Agents board on click, but the heading itself is not reachable by Tab. `design/ux-pass-2026-11/_src/c.html:80`.
+- Give keyboard focus a stable destination after an inline answer removes its button. Direction C's answer repaints the app, and `refocus` has no match for the retired control. Focus the Needs you heading while it remains, or the Agents quick link when the inbox empties. This preserves the existing rule against focusing a different request's answer. `design/ux-pass-2026-11/_src/c.html:69–81`; `design/ux-pass-2026-11/_src/kit.js:643–665,676–679`; `design/ux-pass-2026-11/_src/smoke.mjs:623–632`.
 
 ## Verdict
 
-State what happens to a held launch when settlement leaves cleanup unresolved, and make Direction C focus the exact question it reveals. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
+Distinguish pre-spawn refusal from unresolved cleanup of the attempted launch, and align the M2 criterion with D58's gate. The settled change 11 Git indicators and M3 folder Start decisions remain unchanged.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

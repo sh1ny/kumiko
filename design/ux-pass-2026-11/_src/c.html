@@ -65,11 +65,11 @@
 
 /* ===== Direction C: mode switch on top of the left pane, a Needs-you block under it, quick links jump into modes,
    project status in a card at the top of the right panel, sleeping projects grouped apart ===== */
-K.state.agentTab = 'board'; K.openNeed = (aid, nid) => K.go({mode:'agents', agent:aid, achat:0});
+K.state.agentTab = 'board'; K.openNeed = (aid, nid) => K.go({mode:'agents', agent:aid, achat:0}); K.miniFocus = () => focusCode(needsItems().length ? "K.go({mode:'agents',agent:null,agentTab:'board'})" : "K.go({mode:'agents', agent:null})");
 function needsItems(){
   const it = [];
-  openReqs().forEach(r => it.push({mark:ic('shield','s'), q:r.what, btn:`<button class="btn pri sm" onclick="event.stopPropagation();K.perm('${r.id}','Allowed once')">Allow</button>`, go:`K.openReq('${r.id}')`}));
-  AGENTS.forEach(a => a.needs.forEach(n => it.push({mark:`<span class="mark sm">${a.ch}</span>`, q:n.q, btn:`<button class="btn pri sm" onclick="event.stopPropagation();K.answer('${a.id}','${needId(a, n)}',0)">${esc(n.a[0])}</button>`, go:`K.openNeed('${a.id}','${needId(a, n)}')`})));
+  openReqs().forEach(r => it.push({mark:ic('shield','s'), q:r.what, btn:`<button class="btn pri sm" onclick="event.stopPropagation();K.perm('${r.id}','Allowed once');K.miniFocus()">Allow</button>`, go:`K.openReq('${r.id}')`}));
+  AGENTS.forEach(a => a.needs.forEach(n => it.push({mark:`<span class="mark sm">${a.ch}</span>`, q:n.q, btn:`<button class="btn pri sm" onclick="event.stopPropagation();K.answer('${a.id}','${needId(a, n)}',0);K.miniFocus()">${esc(n.a[0])}</button>`, go:`K.openNeed('${a.id}','${needId(a, n)}')`})));
   return it;
 }
 function leftPane(S){

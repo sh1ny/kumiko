@@ -1546,6 +1546,15 @@ check("Direction C's Needs you expander is a button that reveals the next questi
   const heading = html().includes(`<button class="h" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer" onclick="K.go({mode:'agents',agent:null,agentTab:'board'})">`);
   return button && heading && K.state.inboxOpen && ctx.document.activeElement?.getAttribute?.('onclick') === third;
 });
+check("Answering from Direction C's Needs you list moves focus to its heading, then to the Agents link once the list is empty", () => {
+  boot('#co=blackgrid', sibling('c-pane-switch.html')); const at = () => ctx.document.activeElement?.getAttribute?.('onclick') || ''; const seen = [];
+  for (let i = 0; i < 30 && vm.runInContext('needsItems().length', ctx); i++) {
+    const b = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').startsWith('event.stopPropagation();K.') && n.getAttribute('onclick').endsWith(';K.miniFocus()'));
+    if (!b) throw new Error('no inline answer'); b.focus(); vm.runInContext(b.getAttribute('onclick'), ctx); seen.push(at());
+  }
+  const left = vm.runInContext('needsItems().length', ctx); if (left || seen.length < 2) throw new Error('list did not empty: ' + left);
+  return seen.slice(0, -1).every(c => c === "K.go({mode:'agents',agent:null,agentTab:'board'})") && seen.at(-1) === "K.go({mode:'agents', agent:null})";
+});
 check("Direction C opens the personal-agent chat the link names", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
   return html().includes('<span class="muted">Weekly plan</span>') && html().includes('data-draft="agent:mori:1"');
