@@ -969,7 +969,7 @@ function timeline(P){
 /* ---------- controller ---------- */
 const DRAFTS = {}; // composer and query text by field, kept across repaints
 let TABSEQ = 0; const tabId = () => 'n' + (++TABSEQ); // unique within a page load, whatever the clock does
-const WAKE = {}, SCROLLERS = '.plan,.tbl-wrap,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; // wake progress by checkout, for pages that wake several at once; scroll containers kept across a repaint of the same view
+const WAKE = {}, SCROLLERS = '.plan,.tbl-wrap,.clist,.chat-scroll,.left-scroll,.agents-over,.rp-body,.rp-plain,.doc,.term,.matrix'; // wake progress by checkout, for pages that wake several at once; scroll containers kept across a repaint of the same view
 // A control's identity across a repaint: its data-fk, otherwise its handler and text.
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
@@ -982,7 +982,7 @@ const K = {
   go(p){ const co = p.co ?? this.state.co, v = p.view ?? this.state.view, gate = (v === 'surface' || (v === 'tasks' && this.noTasksView)) && (p.mode ?? this.state.mode) === 'projects' && CHECKOUTS[co]?.asleep, was = this.state.view; if (gate) p = {...p, view:'wake'}; Object.assign(this.state, p); this.paint(); if (gate && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(co); },
   paint(){
     const fields = () => document.querySelectorAll('[data-draft]');
-    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; }); const S0 = this.state, vk = [S0.mode, S0.view, S0.psec, S0.plan, S0.co, S0.agent, S0.achat, S0.agentTab].join('|'), kept = vk === this.vk ? [...document.querySelectorAll(SCROLLERS)].map(n => n.scrollTop) : []; this.vk = vk;
+    fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; }); const S0 = this.state, vk = [S0.mode, S0.view, S0.psec, S0.plan, S0.co, S0.agent, S0.achat, S0.agentTab].join('|'), kept = vk === this.vk ? [...document.querySelectorAll(SCROLLERS)].map(n => [n.scrollTop, n.scrollLeft]) : []; this.vk = vk;
     const focused = document.activeElement?.dataset?.draft;
     const a0 = document.activeElement;
     const caret = focused && a0.selectionStart != null ? [a0.selectionStart, a0.selectionEnd, a0.selectionDirection] : null;
@@ -990,7 +990,7 @@ const K = {
     const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned && !STREAM.jumping ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus(); if (caret) t.setSelectionRange(...caret); } });
-    streamMount(); [...document.querySelectorAll(SCROLLERS)].forEach((n, i) => { if (kept[i]) n.scrollTop = kept[i]; });
+    streamMount(); [...document.querySelectorAll(SCROLLERS)].forEach((n, i) => { if (kept[i] && n.id !== 'stream-scroll') [n.scrollTop, n.scrollLeft] = kept[i]; });
     const sc1 = (!STREAM.pinned || STREAM.jumping) && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; if (STREAM.jumping) sc1.scrollTo({top: sc1.scrollHeight, behavior:'smooth'}); }
     refocus(ae);
   },

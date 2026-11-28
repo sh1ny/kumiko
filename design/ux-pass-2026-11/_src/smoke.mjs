@@ -1138,6 +1138,29 @@ check('A background repaint keeps the scroll position of the view in front, and 
   const kept = after !== before && after.scrollTop === 250;
   vm.runInContext("K.go({psec:'roadmap'})", ctx); return kept && plan().scrollTop === 0;
 });
+check('A background repaint keeps horizontal offsets, a change list and a personal-agent chat', () => {
+  const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)), find = c => list().find(n => n.cls.split(' ').includes(c));
+  boot('#co=mythspine'); vm.runInContext("K.go({mode:'planning', plan:'kumiko', psec:'cycle'})", ctx);
+  find('plan').scrollLeft = 300; vm.runInContext("K.finishWake('mythspine')", ctx); const board = find('plan').scrollLeft === 300;
+  boot('#co=mythspine'); vm.runInContext("K.go({mode:'planning', plan:'kumiko', psec:'changes'})", ctx);
+  find('clist').scrollLeft = 140; vm.runInContext("K.finishWake('mythspine')", ctx); const changes = find('clist').scrollLeft === 140;
+  boot('#co=mythspine'); vm.runInContext("K.go({mode:'agents', agent:'mori', view:'surface'})", ctx);
+  const c0 = find('chat-scroll'); if (!c0) throw new Error('no chat scroller'); c0.scrollTop = 90; vm.runInContext("K.finishWake('mythspine')", ctx);
+  return board && changes && find('chat-scroll') !== c0 && find('chat-scroll').scrollTop === 90;
+});
+check("The M2 milestone page lists M2's changes in the roadmap's order", () => {
+  boot('#mode=planning&plan=kumiko&psec=milestone&pms=M2'); const h = html(), cut = h.slice(h.indexOf('<h2 class="h">Changes'));
+  const names = ['session-streaming','theme-tokens','project-surfaces','surface-sleep','mode-switch-and-needs-you','project-git-and-session-history','files-and-source-editor','quick-open-and-review-to-chat','tasks-view'];
+  const at = names.map(n => cut.indexOf(`<span class="cn">${n}</span>`));
+  return h.includes('<h2 class="h">Changes') && at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1]));
+});
+check('A local task belongs to its plan: another plan listing the same project does not show it until widened', () => {
+  boot('#mode=planning&plan=lattice-notes&psec=tasks'); const own = html().includes('Index the lattice notes');
+  vm.runInContext("PLANS['notes-review'] = {name:'Notes review', repos:['lattice-notes'], cycle:'No active cycle', ms:[{k:'M1',n:'Review',st:'now',pct:0,when:'Now'}], changes:[]}; K.go({plan:'notes-review', psec:'tasks'})", ctx);
+  const other = !html().includes('Index the lattice notes'), count = /Notes review plan · 0</.test(html());
+  click('Widen to all projects', c => c.code === 'K.tasks({all:true})'); const widened = html().includes('Index the lattice notes');
+  return own && other && count && widened;
+});
 check('A Git project with no worktrees still shows New worktree, and a folder project does not', () => {
   boot('#co=kumiko'); const h = html();
   const rowsAfter = id => { const i = h.indexOf(`K.select('${id}')`); const j = h.indexOf("K.select('", i + 10); return h.slice(i, j < 0 ? undefined : j); };

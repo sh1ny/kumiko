@@ -108,7 +108,7 @@ Kumiko SHALL stack task properties above content in a narrow pane rather than sq
 - **THEN** the central creation view offers its title, description, and applicable properties without empty cycle, milestone, estimate, or other disabled sections.
 
 ### Requirement: Contextual tools preserve their project and workspace scopes
-Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL default to the selected project, in Planning to the plan's projects, and in Agents mode or with no repository to all projects; the user MAY widen it, and each mode SHALL keep its scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
+Kumiko SHALL identify the scope of contextual tools. Changes, Files and branch PRs SHALL follow the selected checkout and its repository and host. Tasks SHALL default to the selected project; in Projects mode with no repository (Scratch or a folder project) and in Agents mode, to all projects; in Planning, to GitHub records from the plan's projects and to the local tasks the plan owns; the user MAY widen it, and each mode SHALL keep its scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
 
 #### Scenario: Select another checkout
 - **WHEN** a user selects a different checkout and opens Changes, Files or branch PRs
