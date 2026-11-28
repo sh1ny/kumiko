@@ -410,11 +410,11 @@ check('The woken chat is a running idle session, and Sessions says where saved c
 check('An ended terminal offers Start shell, which starts one in its own folder', () => {
   const words = /new shell when (you )?focus|fresh shells/i.test(page);
   click('pwsh tab', tabOf('mythspine', 't2'));
-  click('Start shell', c => c.text === 'Start shell' && c.code === "K.restartTerm('pwsh-myth')");
-  const pwsh = SURF.mythspine.tabs[1].panes[0].id === 'pwsh@mythspine' && html().includes(`PS ${vm.runInContext("coPath('mythspine')", ctx).replace(/\\/g, '\\')}&gt;`) && !html().includes('Ended while asleep');
+  click('Start shell', c => c.text === 'Start shell' && c.code === "K.restartTerm('pwsh-myth')"); const focusPwsh = ctx.document.activeElement?.getAttribute?.('onclick') === "K.tab('mythspine','t2')";
+  const pwsh = focusPwsh && SURF.mythspine.tabs[1].panes[0].id === 'pwsh@mythspine' && html().includes(`PS ${vm.runInContext("coPath('mythspine')", ctx).replace(/\\/g, '\\')}&gt;`) && !html().includes('Ended while asleep');
   click('wsl tab', tabOf('mythspine', 't3'));
   click('Start shell', c => c.text === 'Start shell' && c.code === "K.restartTerm('wsl-myth')");
-  return !words && pwsh && SURF.mythspine.tabs[2].panes[0].id === 'wsl@mythspine' && /you@wsl:\/mnt\//.test(html());
+  return !words && pwsh && ctx.document.activeElement?.getAttribute?.('onclick') === "K.tab('mythspine','t3')" && SURF.mythspine.tabs[2].panes[0].id === 'wsl@mythspine' && /you@wsl:\/mnt\//.test(html());
 });
 check("Only Kumiko's M2 page shows Kumiko's outcome, and only the current milestone lists changes", () => {
   boot('#mode=planning&plan=blackgrid&psec=milestone');
@@ -502,9 +502,10 @@ check('An open tool card stays open after a repaint, so a restored offset is the
   boot('#co=kumiko-stream');
   const card = controls().find(c => c.code.startsWith('toolToggle(')); if (!card) throw new Error('no tool card');
   const id = card.code.match(/toolToggle\('([^']+)'\)/)[1];
+  const closedBtn = html().includes(`<div class="tool collapsed" data-tool="${id}"><button class="tool-h" aria-expanded="false" onclick="toolToggle('${id}')">`);
   vm.runInContext(card.code, ctx); const opened = html().includes(`<div class="tool" data-tool="${id}">`);
   click('design.md tab', tabOf('kumiko-stream', 't2')); click('chat tab', tabOf('kumiko-stream', 't1'));
-  return opened && html().includes(`<div class="tool" data-tool="${id}">`) && html().includes('<div class="tool collapsed" data-tool=');
+  return closedBtn && opened && html().includes(`<div class="tool" data-tool="${id}"><button class="tool-h" aria-expanded="true" onclick="toolToggle('${id}')">`) && html().includes('<div class="tool collapsed" data-tool=');
 });
 check('A background wake keeps keyboard focus on a Tasks button', () => {
   boot('#co=kumiko'); CHECKOUTS.mythspine.asleep = '3 h'; click('mythspine row', row('mythspine'));

@@ -294,14 +294,14 @@ function chatStatic(id){
 const OPEN_TOOLS = new Set();
 const toolId = (nm, arg) => { let h = 0; for (const ch of nm + ' ' + arg) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return 't' + h.toString(36); };
 function toolToggle(id){ if (OPEN_TOOLS.has(id)) OPEN_TOOLS.delete(id); else OPEN_TOOLS.add(id);
-  const n = document.querySelector(`[data-tool="${id}"]`); if (n) n.classList.toggle('collapsed', !OPEN_TOOLS.has(id)); }
+  const n = document.querySelector(`[data-tool="${id}"]`); if (n){ n.classList.toggle('collapsed', !OPEN_TOOLS.has(id)); n.querySelector?.('.tool-h')?.setAttribute('aria-expanded', String(OPEN_TOOLS.has(id))); } }
 function toolCard(nm, arg, st, extra){
   const id = toolId(nm, arg);
   const icon = st==='run' ? '<span class="spin"></span>' : `<span class="ok">${ic('check','s')}</span>`;
   const right = st==='run' ? `<span class="muted mono">${esc(extra)}</span><div class="prog"><i style="width:${Math.round(parseInt(extra)/parseInt(extra.split(' of ')[1]||100)*100)||40}%"></i></div>` : `<span class="muted mono">${esc(extra||'')}</span>`;
   const body = nm==='Run' ? `<span class="m">$ ${esc(arg)}</span>\n00:41 +118: test/git/change_list_test.dart: drops a reply for an old head\n00:42 +119: test/git/change_list_test.dart: paints the cached list first` :
                nm==='Edit' ? `@@ -0,0 +1,84 @@\n+final class ChangeList {\n+  ChangeList(this._cache);\n+  ...` : `1  import 'package:test/test.dart';\n2  import 'package:kumiko_host/terminal.dart';\n3  ...`;
-  return `<div class="tool${OPEN_TOOLS.has(id) ? '' : ' collapsed'}" data-tool="${id}"><div class="tool-h" onclick="toolToggle('${id}')">${icon}<span class="nm">${nm}</span><span class="arg">${esc(arg)}</span><span class="grow"></span>${right}${ic('chevd','s muted')}</div><div class="tool-b">${esc(body).replace(/^\$ (.*)$/m,'<span class="m">$ $1</span>')}</div></div>`;
+  return `<div class="tool${OPEN_TOOLS.has(id) ? '' : ' collapsed'}" data-tool="${id}"><button class="tool-h" aria-expanded="${OPEN_TOOLS.has(id)}" onclick="toolToggle('${id}')">${icon}<span class="nm">${nm}</span><span class="arg">${esc(arg)}</span><span class="grow"></span>${right}${ic('chevd','s muted')}</button><div class="tool-b">${esc(body).replace(/^\$ (.*)$/m,'<span class="m">$ $1</span>')}</div></div>`;
 }
 const PERM = {}, REQS = [{id:'review', co:'kumiko', sess:'review', min:9, what:'OMP wants to edit a file in kumiko', chat:'Review PR #51 fix', file:'packages/host/test/it/terminal_close_test.dart (+9 −14)'}], openReqs = () => REQS.filter(r => !PERM[r.id]), sessTab = (co, sess) => SURF[co]?.tabs.find(t => t.panes.some(p => p.k === 'chat' && (p.sess || p.id) === sess)), reqTab = r => sessTab(r.co, r.sess), reqNeeds = () => Object.entries(CHECKOUTS).forEach(([k, c]) => Object.getOwnPropertyDescriptor(c.st, 'need')?.get || Object.defineProperty(c.st, 'need', {get: () => REQS.filter(r => r.co === k && !PERM[r.id]).length, set(){}, enumerable:true, configurable:true})); reqNeeds();
 /* OMP offers only one-shot choices (ADR 0018), so the session option shows only when a runtime supports it. */
@@ -671,7 +671,7 @@ const K = {
     const live = t => t.status === 'Starting' || t.status === 'Running' || t.status === 'Streaming';
     if (gone && live(gone) && !s.tabs.some(live)) CHECKOUTS[co].st.run = 0;
     this.paint(); if (fromStrip) focusCode(s.active ? `K.tab('${co}','${s.active}')` : `K.newTab('${co}')`, true); },
-  restartTerm(id){ for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id) p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; this.paint(); },
+  restartTerm(id){ let at; for (const [co, s] of Object.entries(SURF)) for (const t of s.tabs) for (const p of t.panes) if (p.k === 'term' && p.id === id){ p.id = (id.startsWith('wsl') ? 'wsl@' : 'pwsh@') + co; at = `K.tab('${co}','${t.id}')`; } this.paint(); if (at) focusCode(at); },
   newTab(co){ this.pend = null; const s = SURF[co]; const id = tabId(); s.tabs.push({id, title: 'pwsh', kind:'term', panes:[{k:'term', id: co === 'scratch' ? 'pwsh-scratch' : 'pwsh@' + co}]}); s.active = id; this.paint(); },
   withdrawReq(id, status){ if (PERM[id]) return; PERM[id] = 'Withdrawn by the runtime'; const r = REQS.find(x => x.id === id), t = r && reqTab(r); if (t && status && !openReqs().some(x => x.co === r.co && x.sess === r.sess)) setSess(t, r.sess, status); this.paint(); }, perm(id, v){ if (PERM[id]) return; PERM[id] = v; const r = REQS.find(x => x.id === id); if (r){ const t = reqTab(r); if (t && !openReqs().some(x => x.co === r.co && x.sess === r.sess)) setSess(t, r.sess, 'Running'); } this.paint(); },
   answer(aid, nid, j){ const a = agent(aid); const i = a.needs.findIndex(n => needId(a, n) === nid); if (i < 0) return; const n = a.needs[i]; a.needs.splice(i,1); const r = n.res ? n.res[j] : ['idle', 'Idle until the next issue']; a.working = r[1]; a.state = a.needs.length ? 'need' : r[0];
