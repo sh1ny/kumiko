@@ -644,7 +644,7 @@ const WAKE = {}, SCROLLERS = '.tabstrip,.plan,.tl-scroll,.tbl-wrap,.clist,.chat-
 const focusKey = n => !n ? null : n.dataset?.fk ? {fk: n.dataset.fk} : n.getAttribute?.('onclick') ? {code: n.getAttribute('onclick'), text: n.textContent} : null;
 const refocus = ae => { if (!ae) return; const all = [...document.querySelectorAll('[onclick]')];
   const same = ae.fk ? all.filter(n => n.dataset?.fk === ae.fk) : all.filter(n => !n.dataset?.fk && n.getAttribute('onclick') === ae.code);
-  (same.find(n => ae.fk || n.textContent === ae.text) || same[0])?.focus({preventScroll:true}); }, focusCode = (code, reveal) => { const all = [...document.querySelectorAll('[onclick]')], c = [...all.filter(n => n.getAttribute('onclick') === code), ...all.filter(n => n.getAttribute('onclick')?.startsWith(code + ';'))], n = c.find(n => n.offsetParent !== null) || c[0]; n?.focus({preventScroll:true}); if (reveal) n?.scrollIntoView?.({block:'nearest', inline:'nearest'}); };
+  (same.find(n => ae.fk || n.textContent === ae.text) || same[0] || (ae.fk && document.querySelector(`[data-fk=${ae.fk}]`)))?.focus({preventScroll:true}); }, focusCode = (code, reveal) => { const all = [...document.querySelectorAll('[onclick]')], c = [...all.filter(n => n.getAttribute('onclick') === code), ...all.filter(n => n.getAttribute('onclick')?.startsWith(code + ';'))], n = c.find(n => n.offsetParent !== null) || c[0]; n?.focus({preventScroll:true}); if (reveal) n?.scrollIntoView?.({block:'nearest', inline:'nearest'}); };
 const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},

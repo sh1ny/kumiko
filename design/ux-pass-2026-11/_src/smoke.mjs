@@ -46,7 +46,7 @@ function boot(hash, src = script) {
     // Draft fields: a textarea starts empty, an input starts with its value attribute.
     // Controls: one element per reachable onclick, with its handler as the attribute and its text.
     // A tool card found by its data-tool: toggling its class rewrites the rendered HTML, as the browser's live DOM would.
-    querySelector: sel => { if (/^\.[\w-]+$/.test(sel)) return new RegExp(`class="${sel.slice(1)}"`).test(appHtml) ? { sel, focus(o) { document.activeElement = this; document.focusOpts = o; } } : null; const m = sel.match(/^\[data-tool="([^"]+)"\]$/); if (!m || !appHtml.includes(`data-tool="${m[1]}"`)) return null;
+    querySelector: sel => { const fk = sel.match(/^\[data-fk=([\w-]+)\]$/); if (fk) return appHtml.includes(`data-fk="${fk[1]}"`) && !new RegExp(`onclick="[^"]*"[^>]*data-fk="${fk[1]}"|data-fk="${fk[1]}"[^>]*onclick=`).test(appHtml) ? { sel, dataset: { fk: fk[1] }, focus(o) { document.activeElement = this; document.focusOpts = o; } } : null; if (/^\.[\w-]+$/.test(sel)) return new RegExp(`class="${sel.slice(1)}"`).test(appHtml) ? { sel, focus(o) { document.activeElement = this; document.focusOpts = o; } } : null; const m = sel.match(/^\[data-tool="([^"]+)"\]$/); if (!m || !appHtml.includes(`data-tool="${m[1]}"`)) return null;
       return { classList: { toggle(c, on) { appHtml = appHtml.replace(new RegExp(`class="tool(?: ${c})?" data-tool="${m[1]}"`), `class="tool${on ? ' ' + c : ''}" data-tool="${m[1]}"`); } } }; },
     querySelectorAll: sel => /^\.[\w-]+(,\.[\w-]+)*$/.test(sel) ? scrollers(sel) : sel === '[onclick]' ? controls().map(c => ({ g: gen, get isConnected() { return gen === this.g; }, getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
         focus(o) { document.activeElement = this; document.focusOpts = o; }, scrollIntoView() { document.revealed = this; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
@@ -1558,11 +1558,18 @@ check("Answering from Direction C's Needs you list moves focus to its heading, t
 check("Answering in Final's Needs you moves focus to its heading, including when the last item clears", () => {
   boot('#co=kumiko'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); const n = () => vm.runInContext('openReqs().length + AGENTS.reduce((s, a) => s + a.needs.length, 0)', ctx); let ok = true, steps = 0;
   for (; steps < 40 && n(); steps++) {
-    const b = ctx.document.querySelectorAll('[onclick]').find(c => /^K\.(perm|answer)\(/.test(c.getAttribute('onclick')) && c.getAttribute('onclick').endsWith(";document.querySelector('.needs-h')?.focus()"));
+    const b = ctx.document.querySelectorAll('[onclick]').find(c => /^K\.(perm|answer)\(/.test(c.getAttribute('onclick')) && c.getAttribute('onclick').endsWith(";document.querySelector('[data-fk=needs-h]')?.focus()"));
     if (!b) throw new Error('no answer button with ' + n() + ' left'); b.focus(); vm.runInContext(b.getAttribute('onclick'), ctx);
-    ok = ok && ctx.document.activeElement?.sel === '.needs-h';
+    ok = ok && ctx.document.activeElement?.dataset?.fk === 'needs-h';
   }
-  return ok && steps > 1 && !n() && html().includes('<h1 class="needs-h" tabindex="-1">Needs you</h1>') && html().includes('Nothing waits for you.');
+  return ok && steps > 1 && !n() && html().includes('<h1 class="needs-h" data-fk="needs-h" tabindex="-1">Needs you</h1>') && html().includes('Nothing waits for you.');
+});
+check("Final's Needs you heading keeps focus when a checkout finishes waking in the background", () => {
+  boot('#co=kumiko'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); if (!CHECKOUTS.mythspine.asleep) throw new Error('mythspine is awake');
+  const b = ctx.document.querySelectorAll('[onclick]').find(c => /^K\.(perm|answer)\(/.test(c.getAttribute('onclick')) && c.getAttribute('onclick').endsWith('?.focus()'));
+  if (!b) throw new Error('no answer button'); b.focus(); vm.runInContext(b.getAttribute('onclick'), ctx); const first = ctx.document.activeElement?.dataset?.fk === 'needs-h';
+  vm.runInContext("K.finishWake('mythspine')", ctx);
+  return first && !CHECKOUTS.mythspine.asleep && K.state.mode === 'agents' && ctx.document.activeElement?.dataset?.fk === 'needs-h';
 });
 check("Direction C opens the personal-agent chat the link names", () => {
   boot('#mode=agents&agent=mori&achat=1', sibling('c-pane-switch.html'));
