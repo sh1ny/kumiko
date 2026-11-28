@@ -477,11 +477,15 @@ Each checkout (a project's main folder, one of its git worktrees, or a folder ro
 - **THEN** the original sessions keep their checkouts and processes, they are not shown in the other checkout's tab strip, and selecting the other checkout does not duplicate them.
 
 ### Requirement: The right panel follows the selected checkout
-The right panel (Changes, Files, Sessions) SHALL show the selected checkout, which is the checkout whose surface is in view. A worktree's panel MUST NOT show its parent's main checkout. Source: D5 as amended by D57.
+The right panel (Changes, Files, Sessions) SHALL show the selected checkout, which is the checkout whose surface is in view. A worktree's panel MUST NOT show its parent's main checkout. When a folder row is selected, Changes SHALL show the containing checkout's Git state, Files SHALL show the row's saved folder, and Sessions SHALL show the folder row's own session bindings. Source: D5 as amended by D57, D56.
 
 #### Scenario: Select a worktree
 - **WHEN** a user selects a git worktree row under a project
 - **THEN** the right panel shows that worktree's changes, files and sessions, and the project header line names the worktree's branch.
+
+#### Scenario: Select a folder row
+- **WHEN** a user selects a folder row under a checkout
+- **THEN** Changes shows the containing checkout's Git state, Files shows only the row's saved folder, and Sessions shows only the sessions bound to the folder row, not the containing checkout's.
 
 #### Scenario: Selected checkout becomes unavailable
 - **WHEN** the selected worktree's folder is removed outside Kumiko
