@@ -252,7 +252,7 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 |---|---|---|---|
 | Fragment whitelist in `K.init` | Yes | A shared link could run script in the page (review 5, F1) | none |
 | Own-key checks on every fragment lookup | Yes | An inherited name such as `constructor` passed the whitelist and broke the page (design review, round 2) | none |
-| Draft keys by checkout, tab and pane | Yes | A draft showed up in another started chat (review 5, F2) | none |
+| Draft keys by checkout and chat session for a chat, and by checkout, tab and pane otherwise | Yes | A draft showed up in another started chat (review 5, F2) | none |
 | Tab ids from a page counter | Yes | Two tabs made in one clock tick shared an id and a draft (review 6, F11) | none |
 | The Tasks query kept as a draft with its focus | Yes | A background wake's repaint cleared what was typed (review 6, F12) | none |
 | One wake interval per checkout, progress per checkout | Yes | A second select restarted or mixed the wakes | none |

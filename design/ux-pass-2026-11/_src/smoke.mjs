@@ -1475,14 +1475,28 @@ check('Resume into a sleeping checkout focuses the chat composer once the wake f
   const waking = K.state.view === 'wake' && draft() !== 'chat:kumiko-git:gitpanel'; tick(6);
   const woke = !CHECKOUTS['kumiko-git'].asleep && K.state.view === 'surface' && draft() === 'chat:kumiko-git:gitpanel';
   boot('#co=blackgrid'); CHECKOUTS['kumiko-git'].asleep = '2 h'; vm.runInContext("K.openSess('kumiko-git','gitpanel')", ctx);
-  vm.runInContext("K.tab('kumiko-git','t2')", ctx); tick(6);
-  return waking && woke && !CHECKOUTS['kumiko-git'].asleep && draft() !== 'chat:kumiko-git:gitpanel';
+  vm.runInContext("K.tab('kumiko-git','t2')", ctx); tick(6); const moved = !CHECKOUTS['kumiko-git'].asleep && draft() !== 'chat:kumiko-git:gitpanel';
+  boot('#co=blackgrid'); CHECKOUTS['kumiko-git'].asleep = '2 h'; vm.runInContext("K.openSess('kumiko-git','gitpanel')", ctx);
+  vm.runInContext("K.tab('kumiko-git','t2'); K.tab('kumiko-git','t1')", ctx); tick(6);
+  return waking && woke && moved && !CHECKOUTS['kumiko-git'].asleep && draft() !== 'chat:kumiko-git:gitpanel';
 });
 check("Direction C's project card lists a just-started chat and each chat of a split tab by its own status", () => {
   boot('#co=kumiko', sibling('c-pane-switch.html'));
   vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); t1.split = 'row'; t1.panes.push({k:'chat', id:'new', sess:'side', status:'Running'}); SURF.kumiko.tabs.push({id:'t8', title:'Fresh chat', kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new', sess:'fresh'}]}); K.paint(); }", ctx);
   const card = html().split('class="pcard"')[1] || '';
-  return card.includes('Claude Code · Fresh chat') && card.includes('>Starting<') && card.includes('>Running<') && card.includes('>Waiting for approval<') && !card.includes('No agents working here');
+  const shown = card.includes('Claude Code · Fresh chat') && card.includes('Review PR #51 fix · chat 1') && card.includes('Review PR #51 fix · chat 2') && card.includes('>Starting<') && card.includes('>Running<') && card.includes('>Waiting for approval<') && !card.includes('No agents working here');
+  boot('#co=blackgrid', sibling('c-pane-switch.html'));
+  vm.runInContext("{ const t1 = SURF.kumiko.tabs.find(t => t.id === 't1'); t1.split = 'row'; t1.fp = 1; t1.panes.push({k:'chat', id:'new', sess:'side', status:'Running'}); K.go({co:'kumiko'}); }", ctx);
+  click('the waiting chat row', c => c.code === "K.openSess('kumiko','review')");
+  return shown && SURF.kumiko.tabs.find(t => t.id === 't1').fp === 0 && ctx.document.activeElement?.dataset?.draft === 'chat:kumiko:review';
+});
+const needBadge = {a: h => +(h.match(/title="Everything that needs you"[\s\S]*?class="badge">(\d+)</) || [])[1], b: h => +(h.match(/Needs you<\/span><span class="r"><span class="badge">(\d+)</) || [])[1], c: h => +(h.match(/Needs you <span class="badge">(\d+)</) || [])[1]};
+for (const f of ['a-titlebar-switch.html', 'b-left-rail.html', 'c-pane-switch.html']) check(`Direction ${f[0].toUpperCase()}'s Needs you count rises when a request is recorded and falls when one is answered`, () => {
+  boot('#co=blackgrid', sibling(f)); const read = () => { vm.runInContext("K.go({mode:'agents', agent:null})", ctx); return needBadge[f[0]](html()); }, start = read();
+  vm.runInContext("for (let i = 0; i < 10; i++) REQS.push({id:'many' + i, co:'kumiko-git', sess:'gitpanel', min:i, what:'Codex wants to run step ' + i + ' in workspace-git-panel', chat:'Git panel: change list', file:'step ' + i}); K.paint()", ctx);
+  const added = read(); vm.runInContext("K.perm('many0','Denied')", ctx); const answered = read();
+  let listed = true; if (f[0] === 'c'){ vm.runInContext("K.go({mode:'projects', co:'blackgrid', inboxOpen:true})", ctx); listed = [1,2,3,4,5,6,7,8,9].every(i => html().includes('run step ' + i + ' in')) && !html().includes('run step 0 in'); }
+  return Number.isFinite(start) && added === start + 10 && answered === start + 9 && listed;
 });
 
 process.exit(failed ? 1 : 0);

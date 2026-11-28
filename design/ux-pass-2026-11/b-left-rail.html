@@ -979,7 +979,7 @@ const K = {
   state:{mode:'projects', co:'kumiko-stream', view:'surface', rp:'changes', rpHidden:false, agent:'mori', plan:'kumiko', psec:'overview', pms:'M2',
          tasks:{tab:'prs', all:false, state:'open', who:'everyone'}, wakeStep:0},
   render:null,
-  go(p){ const co = p.co ?? this.state.co, v = p.view ?? this.state.view, gate = (v === 'surface' || (v === 'tasks' && this.noTasksView)) && (p.mode ?? this.state.mode) === 'projects' && CHECKOUTS[co]?.asleep, was = this.state.view; if (gate) p = {...p, view:'wake'}; Object.assign(this.state, p); this.paint(); if (gate && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(co); },
+  go(p){ const f = this.pend; if (f && ((p.co && p.co !== f.co) || (p.mode && p.mode !== 'projects') || (p.view && !['surface', 'wake'].includes(p.view)))) this.pend = null; const co = p.co ?? this.state.co, v = p.view ?? this.state.view, gate = (v === 'surface' || (v === 'tasks' && this.noTasksView)) && (p.mode ?? this.state.mode) === 'projects' && CHECKOUTS[co]?.asleep, was = this.state.view; if (gate) p = {...p, view:'wake'}; Object.assign(this.state, p); this.paint(); if (gate && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(co); },
   paint(){
     reqNeeds(); const fields = () => document.querySelectorAll('[data-draft]');
     fields().forEach(t => { DRAFTS[t.dataset.draft] = t.value; }); const sl = [...document.querySelectorAll(SCROLLERS)]; if (this.ps) scrollKeys(this.ps, this.at, sl).forEach((k, i) => SCROLL_MEM.set(k, [sl[i].scrollTop, sl[i].scrollLeft]));
@@ -994,7 +994,7 @@ const K = {
     const sc1 = (!STREAM.pinned || STREAM.jumping) && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; if (STREAM.jumping) sc1.scrollTo({top: sc1.scrollHeight, behavior:'smooth'}); }
     refocus(ae);
   },
-  tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
+  tab(co, id){ if (this.pend && (co !== this.pend.co || id !== this.pend.tab)) this.pend = null; SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
   closeTab(co, id){ const s = SURF[co], gone = s.tabs.find(t => t.id === id), fromStrip = /^(event\.stopPropagation\(\);)?K\.(tab|closeTab)\(/.test(document.activeElement?.getAttribute?.('onclick') || '');
     for (const r of REQS) if (r.co === co && reqTab(r) === gone && !PERM[r.id]) PERM[r.id] = 'Cancelled: its chat closed';
     s.tabs = s.tabs.filter(t => t.id !== id); if (s.active === id) s.active = s.tabs[0]?.id;

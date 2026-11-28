@@ -104,11 +104,11 @@ function leftPane(S){
 }
 function projectCard(co){
   const c = CHECKOUTS[co], s = c.st; const p = projOf(co);
-  const live = SURF[co].tabs.flatMap(t => chatsOf(t).map(p => ({id:t.id, runtime:t.runtime, title:t.title, status:sessStatus(t, p)}))).filter(x => LIVE.includes(x.status) || x.status === 'Waiting for approval');
+  const live = SURF[co].tabs.flatMap(t => chatsOf(t).map((p, i, cs) => ({sess:p.sess || p.id, runtime:t.runtime, title:cs.length > 1 ? `${t.title} · chat ${i + 1}` : t.title, status:sessStatus(t, p)}))).filter(x => LIVE.includes(x.status) || x.status === 'Waiting for approval');
   return `<div class="pcard"><div class="row"><h3>${esc(c.project)}</h3>${c.wt?`<span class="chip">worktree</span>`:''}<span class="grow"></span><span class="muted row" style="font-size:11.5px">${ic('moon','s')} ${c.pinned?'kept awake':'sleeps after 30 min'}</span></div>
     <div class="ln mono muted">${esc(p.path)}${c.wt?`-wt\\${esc(c.label)}`:''}</div>
     <div class="ln">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span>${s.ahead?`<span class="chip">↑${s.ahead}</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}${s.pr?`<span class="chip">${ic('pr','s')}#${s.pr}</span>${checksChip(s.checks)}`:''}</div>
-    ${live.length ? `<div class="ln" style="margin-top:8px;flex-direction:column;align-items:stretch;gap:4px">${live.map(t => `<div class="row" style="cursor:pointer" onclick="K.tab('${co}','${t.id}')">${t.status==='Waiting for approval'?'<span class="dot ask"></span>':'<span class="dot run"></span>'}<span>${esc(t.runtime)} · ${esc(t.title)}</span><span class="grow"></span><span class="${t.status==='Waiting for approval'?'warn':'muted'}" style="font-size:11.5px">${t.status}</span></div>`).join('')}</div>` : `<div class="ln muted">No agents working here</div>`}</div>`;
+    ${live.length ? `<div class="ln" style="margin-top:8px;flex-direction:column;align-items:stretch;gap:4px">${live.map(t => `<div class="row" style="cursor:pointer" onclick="K.openSess('${co}','${t.sess}')">${t.status==='Waiting for approval'?'<span class="dot ask"></span>':'<span class="dot run"></span>'}<span>${esc(t.runtime)} · ${esc(t.title)}</span><span class="grow"></span><span class="${t.status==='Waiting for approval'?'warn':'muted'}" style="font-size:11.5px">${t.status}</span></div>`).join('')}</div>` : `<div class="ln muted">No agents working here</div>`}</div>`;
 }
 function centre(S){
   if (S.mode === 'planning') return `<div class="center">${S.psec==='tasks' ? tasksView({scope: PLANS[S.plan].repos}) : planView(S.plan, S.psec)}</div>`;
