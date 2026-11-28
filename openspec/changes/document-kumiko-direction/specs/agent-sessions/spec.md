@@ -70,11 +70,15 @@ Kumiko SHALL retain execution-host ownership of live agent processes while the a
 - **THEN** Kumiko applies the working-agent close warning and decision instead of preserving hidden running work.
 
 ### Requirement: Sessions history resumes the original conversation
-Kumiko SHALL list local prior agent chats in the right-side Sessions history within their project/workspace or Personal context. Reopening SHALL use the original runtime and saved session identity through supported resume, not create a new conversation or rerun the original task. Missing history or unsupported or unavailable resume MUST be visible and MUST NOT be reported as successful continuation.
+Kumiko SHALL list local prior agent chats in the right-side Sessions history of the checkout or folder row they ran in. Sessions MUST NOT list chats outside a project. Reopening SHALL use the original runtime and saved session identity through supported resume, not create a new conversation or rerun the original task. Missing history or unsupported or unavailable resume MUST be visible and MUST NOT be reported as successful continuation.
 
 #### Scenario: Reopen a saved conversation
 - **WHEN** a user selects a prior chat in the right-side Sessions history and its original runtime supports resume for that saved session
-- **THEN** Kumiko reopens that conversation in its original project/workspace or Personal context using the original runtime and session identity without resubmitting the original task.
+- **THEN** Kumiko reopens that conversation in its original checkout or folder row using the original runtime and session identity without resubmitting the original task.
+
+#### Scenario: A chat outside any project
+- **WHEN** the user had a chat outside any project, which is a personal agent's chat in Agents mode (D57, D59)
+- **THEN** no checkout's or folder row's Sessions history lists it, and its history belongs to Agents mode, placed there by M3.
 
 #### Scenario: Saved conversation cannot resume
 - **WHEN** the selected history is missing or its runtime or adapter version cannot support or complete resume

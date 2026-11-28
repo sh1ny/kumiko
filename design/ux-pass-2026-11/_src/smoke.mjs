@@ -458,6 +458,13 @@ check("Final's status bar shows a checkout path only in Projects", () => {
   const path = () => { const bar = html().slice(html().indexOf('<div class="statusbar">')); const co = vm.runInContext('coPath(K.state.co) || SCRATCH_PATH', ctx); return bar.slice(0, bar.indexOf('</div>')).includes(co); };
   boot('#mode=agents&agent=mori'); const ag = !path(); boot('#mode=planning&plan=blackgrid'); const pl = !path(); boot('#co=kumiko'); return ag && pl && !!path();
 });
+check("Direction B's left pane opens an agent's chat with any drawer closed, and Direction A's Tasks link names the scope it opens", () => {
+  boot('#mode=agents&agent=mori', sibling('b-left-rail.html')); vm.runInContext("K.go({peek:'mori'})", ctx);
+  click('Tobi row', c => c.code.startsWith("K.go({agent:'tobi', achat:0")); const b = K.state.agent === 'tobi' && !K.state.peek;
+  const label = h => { boot(h, sibling('a-titlebar-switch.html')); return controls().find(c => c.fk === 'tasks-link' || c.code === "K.go({view:'tasks', mode:'projects'})")?.text || ''; };
+  const own = label('#co=kumiko'), wide = label('#co=kumiko&all=1'), scratch = label('#co=personal');
+  return b && /kumiko · \d+$/.test(own) && /all projects · \d+$/.test(wide) && /all projects · \d+$/.test(scratch);
+});
 check("The index's Jump to latest link opens the streaming chat scrolled away from the latest text", () => {
   const link = decode(readFileSync(join(dirname(pagePath), 'index.html'), 'utf8').match(/href="final\.html(#[^"]*)">Jump to latest/)?.[1] || ''); if (!link) throw new Error('no Jump to latest link');
   boot(link); const sc = () => ctx.document.getElementById('stream-scroll'), opened = !K.state.first && K.state.co === 'kumiko-stream' && !!sc();
@@ -774,22 +781,22 @@ check("A repaint in Direction B keeps focus on the drawer's tool header, not its
 check("Directions A and B open the conversation a chat row or tab names", () => {
   const on = i => html().includes(`<button class="tab on" aria-current="true" onclick="K.go({achat:${i}})">`);
   boot('#co=kumiko', sibling('a-titlebar-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'kura'})", ctx);
-  click("Mori's Weekly plan row", c => c.code === "K.go({agent:'mori', achat:1})"); const a = K.state.agent === 'mori' && on(1) && html().includes('Moved M2 change 7');
+  click("Mori's Weekly plan row", c => c.code.replace(', peek:null', '') === "K.go({agent:'mori', achat:1})"); const a = K.state.agent === 'mori' && on(1) && html().includes('Moved M2 change 7');
   click('Home tab', c => c.code === 'K.go({achat:0})'); const aTab = on(0);
   boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'mori'})", ctx);
   click('Weekly plan tab', c => c.code === 'K.go({achat:1})' && /\btab\b/.test(c.cls)); const b = on(1);
-  click('Mori\'s third sidebar conversation', c => c.code === "K.go({agent:'mori', achat:2})" && /\bprow\b/.test(c.cls)); const bRow = on(2);
-  click("Kura's row", c => c.code === "K.go({agent:'kura', achat:0})");
+  click('Mori\'s third sidebar conversation', c => c.code.replace(', peek:null', '') === "K.go({agent:'mori', achat:2})" && /\bprow\b/.test(c.cls)); const bRow = on(2);
+  click("Kura's row", c => c.code.replace(', peek:null', '') === "K.go({agent:'kura', achat:0})");
   return a && aTab && b && bRow && K.state.agent === 'kura' && on(0);
 });
 check("Direction A's overview card and Direction B's Open in Agents start at the first chat, and their conversation rows are buttons", () => {
   boot('#co=kumiko', sibling('a-titlebar-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'mori', achat:2}); K.go({agent:null})", ctx);
   const aRows = controls().filter(c => /^K\.go\(\{agent:'\w+', achat:\d\}\)$/.test(c.code) && /\bprow\b/.test(c.cls)).every(c => c.tag === 'button');
-  click("Kura's overview card's Open chat", c => c.text === 'Open chat' && c.code === "K.go({agent:'kura', achat:0})"); const a = K.state.agent === 'kura' && K.state.achat === 0;
+  click("Kura's overview card's Open chat", c => c.text === 'Open chat' && c.code.replace(', peek:null', '') === "K.go({agent:'kura', achat:0})"); const a = K.state.agent === 'kura' && K.state.achat === 0;
   boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'kura', achat:1}); K.go({peek:'mori'})", ctx);
   click('Open in Agents', c => c.code.startsWith("K.go({mode:'agents',agent:'mori',achat:0,peek:null})")); const f = ctx.document.activeElement;
   const b = K.state.agent === 'mori' && K.state.achat === 0 && f?.getAttribute?.('onclick') === 'K.go({achat:0})' && controls().filter(c => c.code === 'K.go({achat:0})').every(c => /\btab\b/.test(c.cls));
-  const bRows = controls().filter(c => /\bwt\b/.test(c.cls) && /^K\.go\(\{agent:'mori', achat:\d\}\)$/.test(c.code));
+  const bRows = controls().filter(c => /\bwt\b/.test(c.cls) && /^K\.go\(\{agent:'mori', achat:\d(, peek:null)?\}\)$/.test(c.code));
   return aRows && a && b && bRows.length === 3 && bRows.every(c => c.tag === 'button');
 });
 check("Sidebar row buttons in Directions A, B and C leave the hover and selected backgrounds to the row styles", () => {
@@ -811,12 +818,12 @@ check("Every click control in Directions A, B and C is a button or link, a drawe
 });
 check("Direction C's agent rows and board cards open the chat from a button", () => {
   boot('#co=kumiko', sibling('c-pane-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'mori'})", ctx);
-  const kura = controls().filter(c => c.code === "K.go({agent:'kura', achat:0})");
+  const kura = controls().filter(c => c.code.replace(', peek:null', '') === "K.go({agent:'kura', achat:0})");
   return kura.some(c => c.tag === 'button' && /\bprow\b/.test(c.cls)) && kura.some(c => c.tag === 'button' && c.text === 'Open chat') && kura.every(c => c.tag === 'button');
 });
 check("Direction C opens another agent at its first chat, not the previous agent's chat index", () => {
   boot('#co=kumiko', sibling('c-pane-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'mori', achat:1})", ctx);
-  click("Kura's card", c => c.text === 'Open chat' && c.code === "K.go({agent:'kura', achat:0})");
+  click("Kura's card", c => c.text === 'Open chat' && c.code.replace(', peek:null', '') === "K.go({agent:'kura', achat:0})");
   return K.state.agent === 'kura' && K.state.achat === 0;
 });
 check('Directions B and C answer a request by its id', () => ['b-left-rail.html', 'c-pane-switch.html'].every(name => {
