@@ -669,7 +669,7 @@ function chatStatic(id){
 const OPEN_TOOLS = new Set();
 const toolId = (nm, arg) => { let h = 0; for (const ch of nm + ' ' + arg) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return 't' + h.toString(36); };
 function toolToggle(id){ if (OPEN_TOOLS.has(id)) OPEN_TOOLS.delete(id); else OPEN_TOOLS.add(id);
-  const n = document.querySelector(`[data-tool="${id}"]`); if (n){ n.classList.toggle('collapsed', !OPEN_TOOLS.has(id)); n.querySelector?.('.tool-h')?.setAttribute('aria-expanded', String(OPEN_TOOLS.has(id))); } }
+  document.querySelectorAll(`[data-tool="${id}"]`).forEach(n => { n.classList.toggle('collapsed', !OPEN_TOOLS.has(id)); n.querySelector?.('.tool-h')?.setAttribute('aria-expanded', String(OPEN_TOOLS.has(id))); }); }
 function toolCard(nm, arg, st, extra){
   const id = toolId(nm, arg);
   const icon = st==='run' ? '<span class="spin"></span>' : `<span class="ok">${ic('check','s')}</span>`;
