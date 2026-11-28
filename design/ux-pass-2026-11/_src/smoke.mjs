@@ -1308,10 +1308,24 @@ check('Answers inside agent cards in directions A and C answer in place without 
   vm.runInContext(`(function(event){ ${ans.code} })(__ev); if (!__ev.stopped) K.go({agent:'tobi'})`, ctx);
   return K.state.agent === before && !vm.runInContext(`AGENTS.find(a => a.id === 'tobi').needs.some(n => n.id === '${nid}')`, ctx);
 }));
-check('A folded project row shows a request waiting in a hidden worktree until it clears', () => {
-  boot('#co=blackgrid'); vm.runInContext("CHECKOUTS['kumiko-git'].st.need = 1; K.go({collapse_kumiko:true})", ctx);
-  const shown = html().includes('title="Needs you in hidden worktrees">1<');
-  vm.runInContext("CHECKOUTS['kumiko-git'].st.need = 0; K.paint()", ctx); return shown && !html().includes('Needs you in hidden worktrees');
+check('A worktree request shows on the folded row, the bell and Needs you, and answering or withdrawing it leaves the main checkout request', () => {
+  const add = id => vm.runInContext(`REQS.push({id:'${id}', co:'kumiko-git', tab:'t1', min:4, what:'Claude Code wants to push from workspace-git-panel', chat:'Workspace Git panel', file:'origin feat/workspace-git-panel'}); CHECKOUTS['kumiko-git'].st.need = 1; K.paint()`, ctx);
+  const badge = () => html().includes('title="Needs you in hidden worktrees">1<'), bell = () => vm.runInContext('needCount(K.state)', ctx), main = () => CHECKOUTS.kumiko.st.need === 1 && !vm.runInContext('PERM.review', ctx);
+  boot('#co=blackgrid'); vm.runInContext('K.go({collapse_kumiko:true})', ctx); const n0 = bell(); add('wt1');
+  const shown = badge() && bell() === n0 + 1; vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
+  const card = controls().find(c => c.code === "K.perm('wt1','Denied')"); if (!card) throw new Error('no inbox card for the worktree request');
+  vm.runInContext(card.code, ctx); vm.runInContext("K.go({mode:'projects'})", ctx); const answered = !badge() && bell() === n0 && main();
+  add('wt2'); const again = badge(); vm.runInContext("K.closeTab('kumiko-git','t1')", ctx); const withdrawn = !badge() && bell() === n0 && main() && vm.runInContext('PERM.wt2', ctx)?.startsWith('Cancelled');
+  return shown && answered && again && withdrawn;
+});
+check('Open PR shows only beside a pull request', () => {
+  boot('#co=kumiko-stream&rp=changes'); const none = !html().includes('<button class="btn sm">Open PR</button>') && html().includes('No pull request');
+  boot('#co=kumiko-git&rp=changes'); return none && html().includes('<button class="btn sm">Open PR</button>');
+});
+check("An agent chat keeps its offset across a change of inbox tab", () => {
+  const find = c => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes(c));
+  boot('#mode=agents'); vm.runInContext("K.go({agent:'mori', view:'surface'})", ctx); const chat = find('chat-scroll'); if (!chat) throw new Error('no agent chat'); chat.scrollTop = 90;
+  vm.runInContext("K.go({agent:null, agentTab:'perms'}); K.go({agent:'mori'})", ctx); return find('chat-scroll')?.scrollTop === 90;
 });
 check("Returning to the roadmap from a milestone keeps the roadmap's offset", () => {
   boot('#mode=planning&plan=kumiko&psec=roadmap'); const list = () => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx));
