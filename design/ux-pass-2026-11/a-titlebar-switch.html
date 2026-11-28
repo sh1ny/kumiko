@@ -864,7 +864,7 @@ function tasksView(o){
   else if (T.who === 'review') rows = rows.filter(r => pr ? r.rev : r.lab.includes('review'));
   const head = pr ? '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>Checks</th><th>Merge</th><th>Updated</th><th></th></tr>'
                   : '<tr><th>ID</th><th>Title / context</th><th>Project</th><th>State</th><th>Agent</th><th>Updated</th><th></th></tr>';
-  const loc = !pr && o.local && T.state !== 'closed' && T.who === 'everyone' ? o.local(scope) : '', gh = K.state.first ? [] : scope && scope.filter(r => CHECKOUTS[PROJECTS.find(p => p.id === r)?.checkouts[0]]?.git !== false), gq = `is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${gh?gh.map(r=>' repo:'+r).join(''):''}`; const words = (DRAFTS[`applied:tasksq:${K.state.mode}:${gq}`] ?? gq).split(/\s+/).filter(w => w && !w.includes(':')).map(w => w.toLowerCase()); rows = rows.filter(r => words.every(w => r.t.toLowerCase().includes(w))); const body = loc + rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
+  const loc = !pr && o.local && T.state !== 'closed' && T.who === 'everyone' ? o.local(scope) : '', gh = K.state.first ? [] : scope && scope.filter(r => CHECKOUTS[PROJECTS.find(p => p.id === r)?.checkouts[0]]?.git !== false), gq = `is:${pr?'pr':'issue'}${T.state==='all'?'':' is:'+T.state}${T.who==='mine'?(pr?' author:@me':' assignee:@me'):T.who==='review'?(pr?' review-requested:@me':' label:review'):''}${gh?gh.map(r=>' repo:'+r).join(''):''}`; const words = (DRAFTS[`applied:tasksq:${K.state.mode}:${gq}`] ?? '').split(/\s+/).filter(w => w && !w.includes(':')).map(w => w.toLowerCase()); rows = rows.filter(r => words.every(w => r.t.toLowerCase().includes(w))); const body = loc + rows.map(r => pr ? `<tr><td class="num">${ic('pr','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx"><span>${esc(r.by)}</span>${ic('branch','s')}<span class="mono" style="font-size:11px">${esc(r.br)}</span>${r.risk?'<span class="chip ghost">risk:high</span>':''}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td>${r.checks[0]==='ok'?`<span class="chip ok">${ic('check','s')} ${r.checks[1]}</span>`:r.checks[0]==='err'?`<span class="chip err">${r.checks[1]}</span>`:`<span class="chip acc">${r.checks[1]}</span>`}</td><td><span class="chip">${ic('git','s')}${r.merge}</span></td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`
     : `<tr><td class="num">${ic('issue','s')} #${r.n}</td><td><div class="ttl">${esc(r.t)}</div><div class="ctx">${r.lab.map(l => `<span class="chip ghost">${esc(l)}</span>`).join('')}</div></td><td><span class="chip">${ic('folder','s')}${r.p}</span></td><td><span class="chip ${r.state==='In progress'?'acc':r.state==='Review'?'ok':''}">${r.state}</span></td><td class="muted">${esc(r.who)}</td><td class="muted">${r.up} ago</td><td style="text-align:right">${actBtn(r)}</td></tr>`).join('');
   const segF = (k, v, l) => `<button class="${T[k]===v?'on':''}" onclick="K.tasks({${k}:'${v}'})">${l}</button>`;
   return `<div class="tasks">
@@ -881,7 +881,7 @@ function tasksView(o){
   </div>`;
 }
 // The query is a draft keyed by mode and by its default, so a repaint keeps typed text and a filter change resets it.
-const queryInput = q => `<input data-draft="tasksq:${K.state.mode}:${esc(q)}" value="${esc(q)}" title="Enter applies the query; words without a colon match titles" onkeydown="if (event.key === 'Enter'){ DRAFTS['applied:' + this.dataset.draft] = this.value; K.paint(); }">`;
+const queryInput = q => `<span class="mono muted" title="Set by the scope, state and author controls" style="white-space:nowrap">${esc(q)}</span><input data-draft="tasksq:${K.state.mode}:${esc(q)}" value="" placeholder="Search titles" aria-label="Search titles" title="Enter searches titles" onkeydown="if (event.key === 'Enter'){ DRAFTS['applied:' + this.dataset.draft] = this.value; K.paint(); }">`;
 const itemRef = r => r.p + ':' + (PRS.includes(r) ? 'pr:' : 'issue:') + r.n; function actBtn(r){
   const lt = r.act === 'Resume' && r.co && sessTab(r.co, r.sess), live = !!lt;
   const closed = r.act === 'Resume' && !live ? ' title="Its chat was closed. Start opens a new one."' : '';
@@ -1038,9 +1038,9 @@ K.parse = function(hash){
 };
 K.init = function(){
   const f = this.parse(location.hash);
-  Object.assign(this.state, f.state); Object.assign(typeof TASKS_BY === 'object' ? TASKS_BY[this.state.mode] : this.state.tasks, f.tasks);
+  const fm = f.state.mode ?? this.state.mode; for (const [m, ks] of [['agents', ['agent','achat','agentTab']], ['planning', ['plan','psec','pms']]]) if (fm !== m) ks.forEach(k => delete f.state[k]); Object.assign(this.state, f.state); Object.assign(typeof TASKS_BY === 'object' ? TASKS_BY[this.state.mode] : this.state.tasks, f.tasks);
   if (f.co) { this.state.co = f.co; if (CHECKOUTS[f.co].asleep && this.state.mode === 'projects'){ if (this.state.view !== 'tasks' || this.noTasksView) this.state.view = 'wake'; this.paint(); this.wakeRun(f.co); return; } }
-  if (f.scroll) { this.paint(); setTimeout(() => { const sc = document.getElementById('stream-scroll'); if (!sc) return; STREAM.pinned = false; sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); }, 400); return; }
+  if (f.scroll) { this.paint(); const at = [this.state.mode, this.state.co, SURF[this.state.co]?.active].join(); if (!document.getElementById('stream-scroll')) return; setTimeout(() => { const sc = document.getElementById('stream-scroll'); if (!sc || [this.state.mode, this.state.co, SURF[this.state.co]?.active].join() !== at) return; STREAM.pinned = false; sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); }, 400); return; }
   this.paint();
 };
 document.addEventListener('keydown', e => {
@@ -1107,11 +1107,11 @@ function leftPane(S){
   }
   if (S.mode === 'planning'){
     const ids = ['kumiko','blackgrid','correlia','kaname','mythspine'];
-    const secs = [['overview','Overview'],['roadmap','Roadmap'],['milestone','Milestone M2'],['changes','Changes'],['cycle','Current cycle'],['issues','Issues']];
+    const secs = [['overview','Overview'],['roadmap','Roadmap'],['milestone','Milestone'],['changes','Changes'],['cycle','Current cycle'],['issues','Issues']];
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id]; const now = P.ms.find(m=>m.st==='now');
       return `<button class="prow ${S.plan===id?'on':''}" onclick="K.go({plan:'${id}',psec:'overview'})">${ic('plan','s muted')}<span class="nm">${P.name}</span><span class="st-in"><span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></button>`
-        + (S.plan===id ? `<div class="plansub">${secs.map(s => `<button class="ql ${S.psec===s[0]?'on':''}" onclick="K.go({psec:'${s[0]}'})">${s[1]}</button>`).join('')}</div>` : '');
+        + (S.plan===id ? `<div class="plansub">${secs.map(s => { const mk = s[0] === 'milestone' ? (now || P.ms[0])?.k : ''; return `<button class="ql ${S.psec===s[0]?'on':''}" onclick="K.go({psec:'${s[0]}'${mk ? `,pms:'${mk}'` : ''}})">${mk ? `Milestone ${mk}` : s[1]}</button>`; }).join('')}</div>` : '');
     }).join('');
   }
   return `<div class="left"><div class="left-scroll">${body}</div></div>`;

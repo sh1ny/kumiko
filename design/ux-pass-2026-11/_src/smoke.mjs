@@ -381,11 +381,11 @@ check('A wake that finishes behind Tasks keeps the typed query and its focus', (
   click('Tasks link', tasksLink);
   const [q] = draftKeys(/^tasksq:/); if (!q) throw new Error('Tasks query has no draft key');
   const field = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q), rowsOf = () => html().includes('Hosted Windows checks and owner releases'), before = rowsOf(); if (!before) throw new Error('mythspine PR row missing');
-  field.value = 'is:pr board'; field.focus();
+  field.value = 'board'; field.focus();
   tick();
   const after = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q), held = rowsOf();
   const code = decode(html().match(/<input data-draft="tasksq[^>]*onkeydown="([^"]*)"/)?.[1] || ''); if (!code) throw new Error('Tasks query has no Enter handler');
-  const kept = !CHECKOUTS.mythspine.asleep && K.state.view === 'tasks' && after?.value === 'is:pr board' && ctx.document.activeElement?.dataset.draft === q;
+  const kept = !CHECKOUTS.mythspine.asleep && K.state.view === 'tasks' && after?.value === 'board' && ctx.document.activeElement?.dataset.draft === q;
   vm.runInContext('(function(event){' + code + '})', ctx).call(after, {key:'Enter'});
   return kept && held && !rowsOf();
 });
@@ -414,6 +414,18 @@ check('A link that sets only options still opens Scratch on first launch', () =>
   boot('#peek=mori'); const peek = !K.state.first && K.state.peek === 'mori';
   boot('#view=tasks&tab=issues&all=1'); const tasks = !K.state.first && K.state.view === 'tasks' && K.state.tasks.tab === 'issues' && K.state.tasks.all === true;
   boot('#co=kumiko&rpHidden=true'); return opts && perms && plan && peek && tasks && !K.state.first && K.state.co === 'kumiko';
+});
+check('A link field for another mode does not change that mode, and the scroll option moves only the chat the link opened', () => {
+  boot('#co=kumiko&agentTab=perms&plan=blackgrid'); const kept = K.state.co === 'kumiko' && K.state.agentTab !== 'perms' && K.state.plan !== 'blackgrid';
+  vm.runInContext("K.go({mode:'agents', agent:null, view:'surface'})", ctx); const needs = K.state.agentTab !== 'perms' && !html().includes('from collaborators only');
+  boot('#co=kumiko&scroll=1'); click('stream-batching row', row('kumiko-stream')); flush();
+  return kept && needs && vm.runInContext('STREAM.pinned', ctx) === true;
+});
+check("Direction A's milestone link names and opens each plan's own milestone, and Agents Tasks closes back to Agents", () => {
+  boot('#mode=planning&plan=kaname', sibling('a-titlebar-switch.html')); const ms = vm.runInContext("(PLANS.kaname.ms.find(m => m.st === 'now') || PLANS.kaname.ms[0]).k", ctx);
+  const link = controls().find(c => c.text === `Milestone ${ms}`); if (!link) throw new Error('no Milestone ' + ms + ' link');
+  click('milestone link', c => c === link || c.code === link.code); const a = K.state.psec === 'milestone' && K.state.pms === ms && !controls().some(c => c.text === 'Milestone M2');
+  boot('#mode=agents&view=tasks'); return a && /title="Back to Agents \(Esc\)"/.test(html());
 });
 check("The index's Jump to latest link opens the streaming chat scrolled away from the latest text", () => {
   const link = decode(readFileSync(join(dirname(pagePath), 'index.html'), 'utf8').match(/href="final\.html(#[^"]*)">Jump to latest/)?.[1] || ''); if (!link) throw new Error('no Jump to latest link');

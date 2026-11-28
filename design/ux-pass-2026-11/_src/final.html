@@ -364,7 +364,7 @@ function needsYou(S){
 }
 function centre(S){
   if (S.first && S.mode === 'planning' && S.psec === 'tasks') return `<div class="center">${tasksView({close:"K.go({psec:'overview'});focusCode(&quot;K.go({psec:'tasks',peek:null})&quot;)", closeTitle:'Back to the plan (Esc)', scope: null, foot: START_FOOT})}</div>`;
-  if (S.view === 'tasks' && S.mode !== 'planning') return `<div class="center">${tasksView({close:"K.go({view:'surface'});focusCode(&quot;K.go({view:'tasks',peek:null})&quot;)", local: S.first ? null : localRows, scope: S.mode==='projects' ? tasksScope(S) : null, foot: START_FOOT})}</div>`;
+  if (S.view === 'tasks' && S.mode !== 'planning') return `<div class="center">${tasksView({close:"K.go({view:'surface'});focusCode(&quot;K.go({view:'tasks',peek:null})&quot;)", local: S.first ? null : localRows, scope: S.mode==='projects' ? tasksScope(S) : null, closeTitle: S.mode === 'agents' ? 'Back to Agents (Esc)' : '', foot: START_FOOT})}</div>`;
   if (S.first && S.mode !== 'projects') return `<div class="center"><div class="empty" style="padding:48px">${S.mode === 'agents' ? 'Nothing waits for you.' : 'No plans yet.'} Open a folder in Projects, or show the sample projects.</div></div>`;
   if (S.mode === 'agents'){
     if (!S.agent) return needsYou(S);

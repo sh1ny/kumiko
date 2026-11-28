@@ -564,14 +564,14 @@ Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and
 - **THEN** Tasks lists every project's issues and pull requests, offers no narrower scope or widening control, and closes back to that project; its Changes tab says the folder is not a repository.
 
 ### Requirement: Personal working layouts stay on the user's PC
-Kumiko MUST keep personal tabs, split arrangements, selected tools, and project or Personal working-set restoration state on the user's PC. These records MUST NOT be uploaded, synchronized, indexed, or exposed through the team server, including to administrators.
+Kumiko MUST keep personal tabs, split arrangements, selected tools, and the restoration state of each checkout, folder row and Scratch surface on the user's PC. These records MUST NOT be uploaded, synchronized, indexed, or exposed through the team server, including to administrators.
 
 #### Scenario: Restore an owner's local layout
-- **WHEN** the owner returns to a project or Personal working set on their PC
+- **WHEN** the owner returns to a checkout, a folder row or Scratch on their PC
 - **THEN** Kumiko can restore the owner-local layout without publishing that layout to the team server.
 
 #### Scenario: Administrator requests another user's layout
-- **WHEN** a team administrator requests another user's open tabs, splits, or personal working-set state through the team service
+- **WHEN** a team administrator requests another user's open tabs, splits, or surface restoration state through the team service
 - **THEN** that personal state is not available from the team server.
 
 ### Requirement: App reopening restores the open layout and saved session identities

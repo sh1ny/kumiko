@@ -114,11 +114,11 @@ function leftPane(S){
   }
   if (S.mode === 'planning'){
     const ids = ['kumiko','blackgrid','correlia','kaname','mythspine'];
-    const secs = [['overview','Overview'],['roadmap','Roadmap'],['milestone','Milestone M2'],['changes','Changes'],['cycle','Current cycle'],['issues','Issues']];
+    const secs = [['overview','Overview'],['roadmap','Roadmap'],['milestone','Milestone'],['changes','Changes'],['cycle','Current cycle'],['issues','Issues']];
     body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
       const P = PLANS[id]; const now = P.ms.find(m=>m.st==='now');
       return `<button class="prow ${S.plan===id?'on':''}" onclick="K.go({plan:'${id}',psec:'overview'})">${ic('plan','s muted')}<span class="nm">${P.name}</span><span class="st-in"><span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></button>`
-        + (S.plan===id ? `<div class="plansub">${secs.map(s => `<button class="ql ${S.psec===s[0]?'on':''}" onclick="K.go({psec:'${s[0]}'})">${s[1]}</button>`).join('')}</div>` : '');
+        + (S.plan===id ? `<div class="plansub">${secs.map(s => { const mk = s[0] === 'milestone' ? (now || P.ms[0])?.k : ''; return `<button class="ql ${S.psec===s[0]?'on':''}" onclick="K.go({psec:'${s[0]}'${mk ? `,pms:'${mk}'` : ''}})">${mk ? `Milestone ${mk}` : s[1]}</button>`; }).join('')}</div>` : '');
     }).join('');
   }
   return `<div class="left"><div class="left-scroll">${body}</div></div>`;
