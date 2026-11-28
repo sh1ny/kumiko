@@ -413,7 +413,7 @@ K.render = S => {
 function finalPlans(){ return [...new Set([...PROJECTS.map(p => p.plan), ...Object.keys(PLANS)])].filter(id => PLANS[id] && !PLANS[id].cross); }
 FRAGMENT.plan = v => finalPlans().includes(v) ? v : undefined;
 const LINK = K.parse(location.hash);
-if (!LINK.any){ Object.assign(K.state, {first:true, co:'scratch', view:'surface', mode:'projects', peek:null}); SURF.scratch = {active:null, tabs:[]}; }
+if (!LINK.dest){ Object.assign(K.state, {first:true, co:'scratch', view:'surface', mode:'projects', peek:null}); SURF.scratch = {active:null, tabs:[]}; }
 K.init();
 // A linked right panel belongs to the linked checkout, so leaving and coming back keeps it.
 if ('rp' in LINK.state || 'rpHidden' in LINK.state) RPS[K.state.co] = {rp:K.state.rp, rpHidden:!!K.state.rpHidden};

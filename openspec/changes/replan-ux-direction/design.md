@@ -56,7 +56,7 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 
 ### D4: Scratch replaces Personal
 
-- **Choice:** Terminals and notes outside any project live in Scratch, listed under "Outside projects". Scratch is a surface like a checkout, with no Git, no plan and no project Tasks; its Tasks link opens Tasks for all projects (owner decision), and it follows the same sleep rules. A first launch opens Scratch, empty, with **New terminal**, so D41's "work without creating anything" still holds. Agent chats outside a project live in Agents mode.
+- **Choice:** Terminals and notes outside any project live in Scratch, listed under "Outside projects". Scratch is a surface like a checkout, with no Git, no plan and no project Tasks; its Tasks link opens Tasks for all projects (owner decision), and it follows the same sleep rules. A first launch opens Scratch, empty, with **New terminal**, so D41's "work without creating anything" still holds. A deep link that names a destination opens that destination instead; a link that sets only display options, such as a hidden right panel, still opens Scratch. Agent chats outside a project live in Agents mode.
 - **Rejected:** A terminal and notes tab inside Agents mode, and opening the home folder as an ordinary project (the other two options in the design pass). The first mixes terminals into the agents' view; the second puts Git and Tasks on a folder that is not a repo.
 - **Reversal cost:** medium (the first-launch behaviour and the stored layout follow from it)
 - **Important:** yes (changes what users see)
@@ -129,7 +129,7 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 | D1 | Order after change 5 | Streaming, theme tokens, surfaces | Theme with or after surfaces | low | no | agent |
 | D2 | Surfaces split | Three changes | One change | low | no | agent |
 | D3 | Mode switch in M2 | Projects and Agents (Needs you); no empty modes | All three segments now; no switch until M3 | low | yes | agent |
-| D4 | Work outside projects | Scratch under "Outside projects"; first launch opens it empty, with New terminal | Agents-mode tab; home folder as project | medium | yes | user |
+| D4 | Work outside projects | Scratch under "Outside projects"; first launch opens it empty, with New terminal, unless a deep link names a destination | Agents-mode tab; home folder as project | medium | yes | user |
 | D5 | Naming | Project = repo, checkout = folder or worktree, plan = planning container | Keep old words; rewrite all D-entries | medium | yes | user, agent |
 | D6 | M3 | Personal agents, then Planning mode; Next as a paragraph | Separate milestone, renumbering | low | yes | agent |
 | D7 | Tasks view | Last M2 change, GitHub via the PR connection | Move to M5 | low | no | user, agent |

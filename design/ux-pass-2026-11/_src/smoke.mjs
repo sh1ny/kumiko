@@ -391,14 +391,21 @@ check('Sessions and the wake steps count a chat that sits in a terminal-led spli
   const ss = vm.runInContext("sessionsOf('kumiko')", ctx), w = vm.runInContext("wakeCounts('kumiko')", ctx);
   return JSON.stringify(ss).includes('pwsh + review') && w.chat?.id === 'tsplit';
 });
-check('Pressing Enter in the Tasks query filters the rows by the words it adds', () => {
+check('The Tasks query applies on Enter, and a repaint before then keeps the draft without filtering', () => {
   boot('#co=kumiko'); click('Tasks link', tasksLink);
   const [q] = draftKeys(/^tasksq:/); if (!q) throw new Error('Tasks query has no draft key');
-  const before = html().split('<tr>').length, field = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q);
-  field.value = field.value + ' qualification'; field.focus(); vm.runInContext('K.paint()', ctx);
-  const rows = html().split('<tr>').length, has = html().includes('Record Windows qualification') && !html().includes('Workspace Git panel');
-  const kept = ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q)?.value.endsWith(' qualification');
-  return rows < before && has && kept && /onkeydown="if \(event\.key === 'Enter'\) K\.paint\(\)"/.test(html().replace(/&#39;|&apos;/g, "'"));
+  const find = () => ctx.document.querySelectorAll('[data-draft]').find(f => f.dataset.draft === q);
+  const before = html().split('<tr>').length, field = find();
+  field.value = field.value + ' qualification'; field.focus(); vm.runInContext('K.paint()', ctx); tick();
+  const held = html().split('<tr>').length === before && find()?.value.endsWith(' qualification') && html().includes('Workspace Git panel');
+  const code = decode(html().match(/<input data-draft="tasksq[^>]*onkeydown="([^"]*)"/)?.[1] || ''); if (!code) throw new Error('Tasks query has no Enter handler');
+  vm.runInContext('(function(event){' + code + '})', ctx).call(find(), {key:'Enter'});
+  const applied = html().split('<tr>').length < before && html().includes('Record Windows qualification') && !html().includes('Workspace Git panel');
+  return held && applied && find()?.value.endsWith(' qualification');
+});
+check('A link that sets only options still opens Scratch on first launch', () => {
+  boot('#rpHidden=true'); const opts = K.state.first === true && K.state.co === 'scratch';
+  boot('#co=kumiko&rpHidden=true'); return opts && !K.state.first && K.state.co === 'kumiko';
 });
 check("The permissions matrix keeps each caller's restriction", () => {
   boot('#mode=agents'); vm.runInContext("K.go({agent:null, agentTab:'perms'})", ctx);

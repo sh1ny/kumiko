@@ -500,6 +500,14 @@ Each checkout (a project's main folder or one of its git worktrees) and each fol
 - **THEN** the repository's main folder comes in as the project's main checkout and the worktree as its child row, both with empty surfaces, and the folder becomes a folder row under the worktree with its own tabs, panes and session targets
 - **AND** opening the worktree later selects that worktree row rather than promoting it or adding a second one, and the folder row keeps its panes and session targets
 
+#### Scenario: A saved subfolder of a linked worktree whose main checkout is already open
+- **WHEN** a folder picked with Open folder is inside a linked worktree that was never opened, and that repository's main checkout is already open
+- **THEN** Kumiko reuses the open main checkout, leaving its surface, tabs and panes as they are, adds the worktree as its child row with an empty surface, and makes the folder a folder row under the worktree.
+
+#### Scenario: Migration with panes in a main checkout and a subfolder of its never-saved worktree
+- **WHEN** the saved workspaces before migration include a repository's main folder with panes and a folder inside one of its linked worktrees with panes, and the worktree itself was never saved
+- **THEN** the main folder becomes the main checkout and keeps its panes, the worktree comes in as its child row with an empty surface, and the folder becomes a folder row under the worktree with its own panes and session targets.
+
 #### Scenario: A tab mixing a root and its saved subfolder splits by surface
 - **WHEN** one saved tab before migration holds a pane bound to a repository root and a pane bound to a saved folder inside it that becomes a folder row
 - **THEN** after migration the root's surface and the folder row's surface each have a tab holding only their own pane, and no pane is dropped, duplicated or rebound
@@ -538,10 +546,6 @@ Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and
 #### Scenario: First launch from a deep link
 - **WHEN** a user opens Kumiko for the first time through a deep link that names a destination
 - **THEN** Kumiko opens the destination the link names instead of Scratch, and Scratch stays available under "Outside projects".
-
-#### Scenario: A saved subfolder of a linked worktree whose main checkout is already open
-- **WHEN** a folder picked with Open folder is inside a linked worktree that was never opened, and that repository's main checkout is already open
-- **THEN** Kumiko reuses the open main checkout, leaving its surface, tabs and panes as they are, adds the worktree as its child row with an empty surface, and makes the folder a folder row under the worktree.
 
 #### Scenario: Scratch has no repository
 - **WHEN** the user opens the right panel while Scratch is selected
