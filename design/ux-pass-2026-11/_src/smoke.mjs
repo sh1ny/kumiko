@@ -48,7 +48,9 @@ function boot(hash, src = script) {
     // A tool card found by its data-tool: toggling its class rewrites the rendered HTML, as the browser's live DOM would.
     querySelector: sel => { const fk = sel.match(/^\[data-fk=([\w-]+)\]$/); if (fk) return appHtml.includes(`data-fk="${fk[1]}"`) && !new RegExp(`onclick="[^"]*"[^>]*data-fk="${fk[1]}"|data-fk="${fk[1]}"[^>]*onclick=`).test(appHtml) ? { sel, dataset: { fk: fk[1] }, focus(o) { document.activeElement = this; document.focusOpts = o; } } : null; if (/^\.[\w-]+$/.test(sel)) return new RegExp(`class="${sel.slice(1)}"`).test(appHtml) ? { sel, focus(o) { document.activeElement = this; document.focusOpts = o; } } : null; const m = sel.match(/^\[data-tool="([^"]+)"\]$/); if (!m || !appHtml.includes(`data-tool="${m[1]}"`)) return null;
       return { classList: { toggle(c, on) { appHtml = appHtml.replace(new RegExp(`class="tool(?: ${c})?" data-tool="${m[1]}"`), `class="tool${on ? ' ' + c : ''}" data-tool="${m[1]}"`); } } }; },
-    querySelectorAll: sel => /^\[data-tool="[^"]+"\]$/.test(sel) ? (m => !appHtml.includes(`data-tool="${m}"`) ? [] : [{ classList: { toggle(c, on) { appHtml = appHtml.replace(new RegExp(`class="tool(?: ${c})?" data-tool="${m}"`, 'g'), `class="tool${on ? ' ' + c : ''}" data-tool="${m}"`); } } }])(sel.slice(12, -2)) : /^\.[\w-]+(,\.[\w-]+)*$/.test(sel) ? scrollers(sel) : sel === '[onclick]' ? controls().map(c => ({ g: gen, get isConnected() { return gen === this.g; }, getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
+    querySelectorAll: sel => /^\[data-tool="[^"]+"\]$/.test(sel) ? (m => { const nth = (re, i, s) => { let k = 0; appHtml = appHtml.replace(re, x => k++ === i ? s : x); };
+      return [...Array(appHtml.split(`data-tool="${m}"`).length - 1)].map((_, i) => ({ classList: { toggle(c, on) { nth(new RegExp(`class="tool(?: ${c})?" data-tool="${m}"`, 'g'), i, `class="tool${on ? ' ' + c : ''}" data-tool="${m}"`); } },
+        querySelector: q => q === '.tool-h' ? { setAttribute(a, v) { nth(new RegExp(`data-tool="${m}"><button class="tool-h" ${a}="[^"]*"`, 'g'), i, `data-tool="${m}"><button class="tool-h" ${a}="${v}"`); } } : null })); })(sel.slice(12, -2)) : /^\.[\w-]+(,\.[\w-]+)*$/.test(sel) ? scrollers(sel) : sel === '[onclick]' ? controls(true).map(c => ({ g: gen, closest: s => s === '[inert]' && c.covered ? {} : null, get isConnected() { return gen === this.g; }, getAttribute: a => a === 'onclick' ? c.code : null, textContent: c.text, dataset: c.fk ? { fk: c.fk } : {},
         focus(o) { document.activeElement = this; document.focusOpts = o; }, scrollIntoView() { document.revealed = this; } })) : !/^(textarea)?\[data-draft\]$/.test(sel) ? [] :
       [...appHtml.matchAll(/<(textarea|input) data-draft="([^"]*)"(?: value="([^"]*)")?/g)]
         .filter(m => sel === '[data-draft]' || m[1] === 'textarea').map(m => ({ dataset: { draft: decode(m[2]) },
@@ -76,7 +78,7 @@ const permOffers = () => controls().filter(c => c.code.startsWith("K.perm('revie
 
 // Every reachable element with an onclick, in the app and in open dialogs, with its text and title.
 const decode = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-function controls() {
+function controls(withInert = false) {
   const out = [];
   for (const src of [appHtml, ...added.filter(n => !n.removed).map(n => n.innerHTML)]) {
     // The extent of every inert element, matched by depth on its tag.
@@ -87,13 +89,13 @@ function controls() {
       inert.push([m.index, t ? t.index : src.length]);
     }
     for (const m of src.matchAll(/<([a-z]+)\b([^>]*?)\sonclick="([^"]*)"([^>]*)>/g)) {
-      if (inert.some(([a, b]) => m.index > a && m.index < b)) continue;
+      const covered = inert.some(([a, b]) => m.index > a && m.index < b); if (covered && !withInert) continue;
       const tag = m[1], start = m.index + m[0].length, re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'g');
       re.lastIndex = start; let depth = 1, t;
       while (depth && (t = re.exec(src))) depth += t[1] ? -1 : 1;
       const inner = src.slice(start, t ? t.index : start + 400);
       const attrs = m[2] + m[4];
-      out.push({ tag, code: decode(m[3]), cls: (attrs.match(/class="([^"]*)"/) || [])[1] || '', fk: (attrs.match(/data-fk="([^"]*)"/) || [])[1] || '',
+      out.push({ tag, covered, code: decode(m[3]), cls: (attrs.match(/class="([^"]*)"/) || [])[1] || '', fk: (attrs.match(/data-fk="([^"]*)"/) || [])[1] || '',
         title: decode((attrs.match(/title="([^"]*)"/) || [])[1] || ''),
         text: inner.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() });
     }
@@ -675,7 +677,18 @@ check("A tool card in Direction B's drawer opens the visible card, and the copy 
   const card = controls().find(c => c.code.startsWith('toolToggle(')); if (!card) throw new Error('no reachable tool card in the drawer');
   const id = card.code.match(/toolToggle\('([^']+)'\)/)[1]; const copies = html().split(`data-tool="${id}"`).length - 1;
   vm.runInContext(card.code, ctx);
-  return copies === 2 && html().split(`<div class="tool" data-tool="${id}">`).length - 1 === 2;
+  return copies === 2 && html().split(`<div class="tool" data-tool="${id}"><button class="tool-h" aria-expanded="true"`).length - 1 === 2;
+});
+check("A repaint in Direction B keeps focus on the drawer's tool header, not its inert copy behind the drawer", () => {
+  boot('#co=kumiko', sibling('b-left-rail.html')); vm.runInContext("K.go({mode:'agents', agent:'kura'}); K.go({peek:'kura'})", ctx);
+  const h = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').startsWith('toolToggle(') && !n.closest('[inert]')); if (!h) throw new Error('no drawer tool header');
+  h.focus(); vm.runInContext('K.paint()', ctx); const a = ctx.document.activeElement;
+  return a?.getAttribute?.('onclick')?.startsWith('toolToggle(') && !a.closest('[inert]');
+});
+check("Direction C opens another agent at its first chat, not the previous agent's chat index", () => {
+  boot('#co=kumiko', sibling('c-pane-switch.html')); vm.runInContext("K.go({mode:'agents', agent:'mori', achat:1})", ctx);
+  click("Kura's card", c => c.code === "K.go({agent:'kura', achat:0})");
+  return K.state.agent === 'kura' && K.state.achat === 0;
 });
 check('Directions B and C answer a request by its id', () => ['b-left-rail.html', 'c-pane-switch.html'].every(name => {
   boot(name.startsWith('b') ? '#mode=agents&agent=null' : '#co=kumiko', sibling(name));

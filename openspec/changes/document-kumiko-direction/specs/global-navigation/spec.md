@@ -44,11 +44,15 @@ Kumiko SHALL identify a navigation result's project, repository or workspace, an
 - **THEN** their relevant context distinguishes them and selection does not silently open the other target.
 
 ### Requirement: File search stays within the selected workspace
-Kumiko SHALL scope file search to the selected execution workspace rather than silently searching all checkouts or machines.
+Kumiko SHALL scope file search to the selected execution workspace rather than silently searching all checkouts or machines. When a folder row is selected, file search SHALL be scoped to that row's saved folder, not the checkout that contains it.
 
 #### Scenario: Find a file in the selected workspace
 - **WHEN** a user searches files with an execution workspace selected
 - **THEN** file results identify matching files in that workspace and their relevant host context.
+
+#### Scenario: A folder row searches only its own folder
+- **WHEN** a user searches files with a folder row selected and the same name matches a file in a sibling folder of the containing checkout
+- **THEN** that sibling file is not included in the folder row's results.
 
 #### Scenario: Matching filename exists only elsewhere
 - **WHEN** the same search matches a file only in a different checkout or host
