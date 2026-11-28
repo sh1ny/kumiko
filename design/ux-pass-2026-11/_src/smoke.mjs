@@ -1027,7 +1027,7 @@ check('The worktree fold toggle keeps keyboard focus through Hide and Show', () 
 check("A folder project's header keeps session status and the keep-awake pin", () => {
   const headOf = () => { const h = html(); return h.slice(h.indexOf('class="phead"'), h.indexOf('</div>', h.indexOf('class="phead"'))); };
   boot('#co=lattice-notes'); const idle = headOf();
-  vm.runInContext("SURF['lattice-notes'].tabs.push({id:'w1', title:'Tidy', kind:'chat', runtime:'Claude Code', status:'Running', panes:[{k:'chat', id:'new'}]}); CHECKOUTS['lattice-notes'].st.need = 1; K.paint()", ctx); const busy = headOf();
+  vm.runInContext("SURF['lattice-notes'].tabs.push({id:'w1', title:'Tidy', kind:'chat', runtime:'Claude Code', status:'Running', panes:[{k:'chat', id:'new'}]}); REQS.push({id:'ln1', co:'lattice-notes', tab:'w1', min:2, what:'Claude Code wants to edit a note', chat:'Tidy', file:'index.md'}); K.paint()", ctx); const busy = headOf();
   return idle.includes('no repository') && idle.includes('No agents working') && idle.includes("K.keepAwake('lattice-notes')") && !idle.includes('changed') && busy.includes('1 agent working') && busy.includes('1 needs you') && !busy.includes('changed');
 });
 check("A stream tick during Jump's smooth scroll retargets the scroll instead of snapping to the bottom", () => {
@@ -1309,18 +1309,24 @@ check('Answers inside agent cards in directions A and C answer in place without 
   return K.state.agent === before && !vm.runInContext(`AGENTS.find(a => a.id === 'tobi').needs.some(n => n.id === '${nid}')`, ctx);
 }));
 check('A worktree request shows on the folded row, the bell and Needs you, and answering or withdrawing it leaves the main checkout request', () => {
-  const add = id => vm.runInContext(`REQS.push({id:'${id}', co:'kumiko-git', tab:'t1', min:4, what:'Claude Code wants to push from workspace-git-panel', chat:'Workspace Git panel', file:'origin feat/workspace-git-panel'}); CHECKOUTS['kumiko-git'].st.need = 1; K.paint()`, ctx);
+  const add = id => vm.runInContext(`REQS.push({id:'${id}', co:'kumiko-git', tab:'t1', min:4, what:'Claude Code wants to push from workspace-git-panel', chat:'Workspace Git panel', file:'origin feat/workspace-git-panel'}); K.paint()`, ctx);
+  const inbox = id => { vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx); const has = controls().some(c => c.code === `K.perm('${id}','Denied')`); vm.runInContext("K.go({mode:'projects'})", ctx); return has; };
   const badge = () => html().includes('title="Needs you in hidden worktrees">1<'), bell = () => vm.runInContext('needCount(K.state)', ctx), main = () => CHECKOUTS.kumiko.st.need === 1 && !vm.runInContext('PERM.review', ctx);
   boot('#co=blackgrid'); vm.runInContext('K.go({collapse_kumiko:true})', ctx); const n0 = bell(); add('wt1');
-  const shown = badge() && bell() === n0 + 1; vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
+  const shown = badge() && bell() === n0 + 1 && inbox('wt1'); vm.runInContext("K.go({mode:'agents', agent:null, agentTab:'needs'})", ctx);
   const card = controls().find(c => c.code === "K.perm('wt1','Denied')"); if (!card) throw new Error('no inbox card for the worktree request');
-  vm.runInContext(card.code, ctx); vm.runInContext("K.go({mode:'projects'})", ctx); const answered = !badge() && bell() === n0 && main();
-  add('wt2'); const again = badge(); vm.runInContext("K.closeTab('kumiko-git','t1')", ctx); const withdrawn = !badge() && bell() === n0 && main() && vm.runInContext('PERM.wt2', ctx)?.startsWith('Cancelled');
+  vm.runInContext(card.code, ctx); vm.runInContext("K.go({mode:'projects'})", ctx); const answered = !badge() && bell() === n0 && main() && !inbox('wt1');
+  add('wt2'); const again = badge() && inbox('wt2'); vm.runInContext("K.closeTab('kumiko-git','t1')", ctx); const withdrawn = !badge() && bell() === n0 && main() && !inbox('wt2') && vm.runInContext('PERM.wt2', ctx)?.startsWith('Cancelled');
   return shown && answered && again && withdrawn;
 });
 check('Open PR shows only beside a pull request', () => {
   boot('#co=kumiko-stream&rp=changes'); const none = !html().includes('<button class="btn sm">Open PR</button>') && html().includes('No pull request');
   boot('#co=kumiko-git&rp=changes'); return none && html().includes('<button class="btn sm">Open PR</button>');
+});
+check("The agent drawer's chat keeps its offset when the checkout behind it changes", () => {
+  const find = c => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes(c));
+  boot('#co=kumiko'); vm.runInContext("K.go({peek:'mori'})", ctx); const d = find('chat-mori-0'); if (!d) throw new Error('no drawer chat'); d.scrollTop = 70;
+  vm.runInContext("K.go({co:'blackgrid'})", ctx); return K.state.peek === 'mori' && find('chat-mori-0')?.scrollTop === 70;
 });
 check("An agent chat keeps its offset across a change of inbox tab", () => {
   const find = c => ctx.document.querySelectorAll(vm.runInContext('SCROLLERS', ctx)).find(n => n.cls.split(' ').includes(c));

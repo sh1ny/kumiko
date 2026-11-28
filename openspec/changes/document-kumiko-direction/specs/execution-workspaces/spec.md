@@ -7,11 +7,11 @@ Keep freeform development in an explicit checkout and host context without turni
 ## ADDED Requirements
 
 ### Requirement: Work begins in the selected checkout
-Kumiko SHALL use the currently selected checkout for task execution by default. It MUST NOT automatically create a branch, worktree, or separate workspace for every task.
+Work a user asks for in an existing chat SHALL run in that chat's selected checkout by default. Start on a Tasks item is separate: it asks for the project's main checkout or a new worktree (D63), and the selected checkout is not a third choice there. Kumiko MUST NOT automatically create a branch, worktree, or separate workspace for every task.
 
 #### Scenario: Begin work in the current checkout
-- **WHEN** a user asks an agent to undertake work without requesting a separate workspace
-- **THEN** the selected checkout is the default execution context.
+- **WHEN** a user asks an agent in an existing chat to undertake work without requesting a separate workspace
+- **THEN** the chat's selected checkout is the default execution context.
 
 #### Scenario: Another task uses the same checkout
 - **WHEN** a user starts a different task without a request or identified need for separation
