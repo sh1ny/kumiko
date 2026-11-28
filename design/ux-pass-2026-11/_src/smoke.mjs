@@ -690,11 +690,11 @@ check('A folder project with no Git offers no worktree, and opens its own plan',
   const menu = added.find(n => n.id === 'menu' && !n.removed)?.innerHTML || '';
   const noMenu = menu.includes('Keep the project awake') && !menu.includes('New git worktree') && menu.includes("plan:'lattice-notes'") && menu.includes('Open plan');
   vm.runInContext("closeMenu(); K.startTask('lattice-notes', 'Tidy the notes')", ctx);
-  const opts = controls().filter(c => c.code.startsWith("startIn('lattice-notes'"));
-  key('Escape'); click('lattice-notes menu', c => c.code === "event.stopPropagation();openMenu(event,'lattice-notes')");
+  const direct = !added.some(n => n.id === 'dlg' && !n.removed) && SURF['lattice-notes'].tabs.some(t => t.kind === 'chat' && t.title === 'Tidy the notes' && SURF['lattice-notes'].active === t.id);
+  click('lattice-notes menu', c => c.code === "event.stopPropagation();openMenu(event,'lattice-notes')");
   click('Open plan', c => c.text === 'Open plan' && c.code.startsWith('closeMenu();'));
   const plan = /^K\.go\(\{plan:'lattice-notes',psec:'overview'[,}]/.test(doc.activeElement?.getAttribute?.('onclick') || '') && K.state.mode === 'planning' && K.state.plan === 'lattice-notes' && K.state.psec === 'overview' && html().includes('Lattice notes') && controls().some(c => c.tag === 'button' && c.code.startsWith("K.go({plan:'lattice-notes'"));
-  return noMenu && plan && opts.length === 1 && opts[0].code.endsWith("'')") && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
+  return noMenu && plan && direct && Object.keys(CHECKOUTS).filter(k => CHECKOUTS[k].project === 'lattice-notes').length === 1;
 });
 
 check('The open drawer makes the covered checkout inert and leaves the left pane and the drawer reachable', () => {
@@ -993,8 +993,8 @@ check('Reviewing lists only rows that match its query', () => {
 });
 check("Escape closes Direction B's crew drawer in Agents and Projects, and focus returns to the crew button", () => ['#mode=agents&peek=mori', '#co=kumiko&peek=mori'].every(hash => {
   boot(hash, sibling('b-left-rail.html'));
-  const btn = ctx.document.querySelectorAll('[onclick]').find(n => n.dataset.fk === 'mark-mori'); if (!btn) throw new Error('no crew button with a focus key');
-  btn.focus(); const mode = K.state.mode; key('Escape');
+  const x = ctx.document.querySelectorAll('[onclick]').find(n => n.getAttribute('onclick').startsWith('K.go({peek:null});refocus(')); if (!x) throw new Error("no close button inside the drawer");
+  x.focus(); const mode = K.state.mode; key('Escape');
   return K.state.peek === null && K.state.mode === mode && ctx.document.activeElement?.dataset?.fk === 'mark-mori';
 }));
 check("Direction B's Open chat on the OMP request opens the requesting chat, not the Tasks tab", () => {
@@ -1020,19 +1020,39 @@ check('The worktree fold toggle keeps keyboard focus through Hide and Show', () 
   return flip() && K.state.collapse_kumiko === true && flip() && K.state.collapse_kumiko === false;
 });
 check("A folder project's header keeps session status and the keep-awake pin", () => {
-  boot('#co=lattice-notes'); const h = html(), head = h.slice(h.indexOf('class="phead"'), h.indexOf('</div>', h.indexOf('class="phead"')));
-  return head.includes('no repository') && head.includes('No agents working') && head.includes("K.keepAwake('lattice-notes')") && !head.includes('changed');
+  const headOf = () => { const h = html(); return h.slice(h.indexOf('class="phead"'), h.indexOf('</div>', h.indexOf('class="phead"'))); };
+  boot('#co=lattice-notes'); const idle = headOf();
+  vm.runInContext("SURF['lattice-notes'].tabs.push({id:'w1', title:'Tidy', kind:'chat', runtime:'Claude Code', status:'Running', panes:[{k:'chat', id:'new'}]}); CHECKOUTS['lattice-notes'].st.need = 1; K.paint()", ctx); const busy = headOf();
+  return idle.includes('no repository') && idle.includes('No agents working') && idle.includes("K.keepAwake('lattice-notes')") && !idle.includes('changed') && busy.includes('1 agent working') && busy.includes('1 needs you') && !busy.includes('changed');
 });
 check("A stream tick during Jump's smooth scroll retargets the scroll instead of snapping to the bottom", () => {
   boot('#co=kumiko-stream'); const sc = ctx.document.getElementById('stream-scroll'); if (!sc) throw new Error('no streaming chat');
   scrollTo(sc, 700); scrollTo(sc, 200); click('Jump to latest', c => c.code.startsWith('streamJump('));
   sc.scrolledTo = null; tick(1);
-  return vm.runInContext('STREAM.jumping', ctx) && sc.scrollTop === 200 && sc.scrolledTo === sc.scrollHeight;
+  const ticked = vm.runInContext('STREAM.jumping', ctx) && sc.scrollTop === 200 && sc.scrolledTo === sc.scrollHeight;
+  click('Files tab', rpTab('files')); const sc2 = ctx.document.getElementById('stream-scroll');
+  return ticked && sc2 !== sc && sc2.scrollTop === 200 && sc2.scrolledTo === sc2.scrollHeight;
 });
 check("Direction B's Keep awake names the selected project and repaints its header", () => {
-  boot('#co=kumiko', sibling('b-left-rail.html')); click('Keep awake', c => c.code === "K.keepAwake('kumiko')");
+  boot('#co=kumiko-stream', sibling('b-left-rail.html')); click('Keep awake', c => c.code === "K.keepAwake('kumiko-stream')");
   const note = vm.runInContext("document.getElementById('note').innerHTML", ctx);
-  return note.includes('kumiko') && !note.includes('Mythspine') && html().includes('Kept awake');
+  const on = note.includes('kumiko') && !note.includes('Mythspine') && html().includes('Kept awake') && CHECKOUTS.kumiko.pinned && CHECKOUTS['kumiko-stream'].pinned && !CHECKOUTS.mythspine.pinned;
+  click('Let the project sleep', c => c.code === "K.keepAwake('kumiko-stream')");
+  return on && !CHECKOUTS.kumiko.pinned && !CHECKOUTS['kumiko-stream'].pinned && !html().includes('Kept awake');
+});
+check("Direction B's Agents keeps the selected agent on return from Projects", () => {
+  boot('#co=kumiko', sibling('b-left-rail.html'));
+  click('Agents', c => c.code.startsWith("K.go({mode:'agents'")); const first = K.state.agent === null;
+  const other = vm.runInContext("AGENTS[1].id", ctx); vm.runInContext(`K.go({agent:'${other}'})`, ctx);
+  click('Projects', c => c.code.startsWith("K.go({mode:'projects'")); click('Agents', c => c.code.startsWith("K.go({mode:'agents'"));
+  return first && K.state.mode === 'agents' && K.state.agent === other;
+});
+check('Scratch has the shared sleep status and a keep-awake pin, without Git fields', () => {
+  boot('#co=scratch'); const h = html(), head = h.slice(h.indexOf('class="phead"'), h.indexOf('</div>', h.indexOf('class="phead"')));
+  const ok = head.includes("K.keepAwake('scratch')") && !head.includes('changed') && !head.includes('branch');
+  click('Keep Scratch awake', c => c.code === "K.keepAwake('scratch')");
+  const note = vm.runInContext("document.getElementById('note').innerHTML", ctx);
+  return ok && html().includes('Kept awake') && note.includes('Scratch') && !note.includes('worktrees');
 });
 
 process.exit(failed ? 1 : 0);

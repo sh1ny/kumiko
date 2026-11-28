@@ -1031,11 +1031,11 @@ const K = {
     const a0 = document.activeElement;
     const caret = focused && a0.selectionStart != null ? [a0.selectionStart, a0.selectionEnd, a0.selectionDirection] : null;
     const ae = focused ? null : focusKey(a0);
-    const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned ? null : sc0.scrollTop;
+    const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned && !STREAM.jumping ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus(); if (caret) t.setSelectionRange(...caret); } });
     streamMount();
-    const sc1 = !STREAM.pinned && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; }
+    const sc1 = (!STREAM.pinned || STREAM.jumping) && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; if (STREAM.jumping) sc1.scrollTo({top: sc1.scrollHeight, behavior:'smooth'}); }
     refocus(ae);
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
@@ -1060,7 +1060,7 @@ const K = {
   },
   modeTo(m){ const asleep = m === 'projects' && CHECKOUTS[this.state.co]?.asleep, was = this.state.view; this.go({mode:m, view: asleep ? 'wake' : 'surface'}); if (asleep && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(this.state.co); },  wakeRun(co){ clearInterval(this.wakeT); const t = this.wakeT = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); },
-  keepAwake(co){ CHECKOUTS[co].pinned = true; this.paint(); this.note(`<b>Kept awake.</b> ${esc(CHECKOUTS[co].project || co)} will not sleep again until you unpin it.`); },
+  keepAwake(co){ const k = CHECKOUTS[co].project || co, on = !CHECKOUTS[co].pinned; Object.entries(CHECKOUTS).forEach(([id, c]) => { if ((c.project || id) === k) c.pinned = on; }); this.paint(); this.note(on ? `<b>Kept awake.</b> ${esc(k)} and its worktrees will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(k)} and its worktrees sleep again after 30 minutes out of view.`); },
   openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`); },
   startTask(p, title){
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
@@ -1169,13 +1169,13 @@ K.wakeRun = function(co){
 };
 K.keepAwake = function(co){
   const k = pinKey(co); PINS[k] = !PINS[k]; this.paint();
-  this.note(PINS[k] ? `<b>Kept awake.</b> ${esc(pinName(co))} and its worktrees will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(pinName(co))} and its worktrees sleep again after 30 minutes out of view.`);
+  this.note(PINS[k] ? `<b>Kept awake.</b> ${esc(pinName(co))}${CHECKOUTS[co].project ? ' and its worktrees' : ''} will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(pinName(co))}${CHECKOUTS[co].project ? ' and its worktrees' : ''} sleeps again after 30 minutes out of view.`);
 };
 // Start asks each time whether to make a new worktree.
 K.startTask = function(p, title, ref){
   closeDlg();
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26).replace(/-$/, '') || (ref ? ref.split(':').slice(1).join('-') : 'task');
-  dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener); dlgItem = ref || null;
+  dlgOpener = document.activeElement; dlgKey = focusKey(dlgOpener); dlgItem = ref || null; if (CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false){ dlgOpener = dlgKey = null; startIn(p, title.replace(/'/g,''), ''); dlgItem = null; return; }
   const d = document.createElement('div'); d.className = 'dlg-wrap'; d.id = 'dlg'; d.onclick = e => { if (e.target === d) closeDlg(); };
   d.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h3 id="dlg-t">Start: ${esc(title)}</h3><div class="muted">Kumiko opens an agent chat for this item in ${esc(p)}. Where should it work?</div>
     ${CHECKOUTS[PROJECTS.find(x=>x.id===p).checkouts[0]].git === false ? '' : `<button class="opt" onclick="startIn('${p}','${esc(title).replace(/'/g,'')}','${slug}')">${ic('branch')}<span><b>New worktree</b><span class="mono muted" style="font-size:11.5px">feat/${slug}</span></span></button>`}
@@ -1315,7 +1315,7 @@ function leftPane(S){
 }
 function projectHead(co){
   const c = CHECKOUTS[co], s = c.st;
-  if (!c.project) return `<div class="phead"><span class="ttl">Scratch</span><span class="sep"></span><span class="mono muted">C:\\Users\\you\\Kumiko\\scratch</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted row" title="Never sleeps while a terminal is busy; idle shells end">${ic('moon','s')} Sleeps after 30 min hidden</span></div>`;
+  if (!c.project) return `<div class="phead"><span class="ttl">Scratch</span><span class="sep"></span><span class="mono muted">C:\\Users\\you\\Kumiko\\scratch</span><span class="chip ghost">no repository</span><span class="grow"></span><span class="muted row" title="Never sleeps while a terminal is busy; idle shells end">${ic('moon','s')} ${esc(sleepText(co))}</span><button class="ibtn" title="${pinned(co)?'Let Scratch sleep':'Keep Scratch awake'}" style="${pinned(co)?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
   if (c.git === false) return `<div class="phead"><span class="ttl">${esc(c.project)}</span><span class="sep"></span><span class="mono muted">${esc(projOf(co).path)}</span><span class="chip ghost">no repository</span><span class="sep"></span>${working(co)?`<span class="row"><span class="dot run"></span>${working(co)} agent${working(co)>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}<span class="grow"></span><span class="muted row">${ic('moon','s')} ${esc(sleepText(co))}</span><button class="ibtn" title="${pinned(co)?'Let the project sleep':'Keep the project awake'}" style="${pinned(co)?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
   const runN = working(co);
   return `<div class="phead"><span class="ttl">${esc(c.project)}</span>${c.wt?`<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(c.label)}</span>`:''}<span class="sep"></span>

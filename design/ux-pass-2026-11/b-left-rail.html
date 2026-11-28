@@ -987,11 +987,11 @@ const K = {
     const a0 = document.activeElement;
     const caret = focused && a0.selectionStart != null ? [a0.selectionStart, a0.selectionEnd, a0.selectionDirection] : null;
     const ae = focused ? null : focusKey(a0);
-    const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned ? null : sc0.scrollTop;
+    const sc0 = document.getElementById('stream-scroll'); if (sc0) STREAM.readAt = STREAM.pinned && !STREAM.jumping ? null : sc0.scrollTop;
     document.getElementById('app').innerHTML = this.render(this.state);
     fields().forEach(t => { if (DRAFTS[t.dataset.draft] != null) t.value = DRAFTS[t.dataset.draft]; if (focused && t.dataset.draft === focused){ t.focus(); if (caret) t.setSelectionRange(...caret); } });
     streamMount();
-    const sc1 = !STREAM.pinned && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; }
+    const sc1 = (!STREAM.pinned || STREAM.jumping) && STREAM.readAt != null && document.getElementById('stream-scroll'); if (sc1){ sc1.scrollTop = STREAM.readAt; STREAM.lastTop = sc1.scrollTop; if (STREAM.jumping) sc1.scrollTo({top: sc1.scrollHeight, behavior:'smooth'}); }
     refocus(ae);
   },
   tab(co, id){ SURF[co].active = id; if (this.state.view === 'wake' && this.state.co === co){ this.paint(); return; } this.go({co, view:'surface'}); },
@@ -1016,7 +1016,7 @@ const K = {
   },
   modeTo(m){ const asleep = m === 'projects' && CHECKOUTS[this.state.co]?.asleep, was = this.state.view; this.go({mode:m, view: asleep ? 'wake' : 'surface'}); if (asleep && was !== 'wake' && (this.state.wakeStep || 0) < 4) this.wakeRun(this.state.co); },  wakeRun(co){ clearInterval(this.wakeT); const t = this.wakeT = setInterval(() => { if (this.state.view !== 'wake' || this.state.co !== co){ clearInterval(t); return; } this.state.wakeStep++; this.paint(); if (this.state.wakeStep >= 4) clearInterval(t); }, 650); },
   finishWake(co){ delete CHECKOUTS[co].asleep; CHECKOUTS[co].last = 'now'; if (this.state.view === 'wake' && this.state.co === co) this.go({view:'surface'}); else this.paint(); },
-  keepAwake(co){ CHECKOUTS[co].pinned = true; this.paint(); this.note(`<b>Kept awake.</b> ${esc(CHECKOUTS[co].project || co)} will not sleep again until you unpin it.`); },
+  keepAwake(co){ const k = CHECKOUTS[co].project || co, on = !CHECKOUTS[co].pinned; Object.entries(CHECKOUTS).forEach(([id, c]) => { if ((c.project || id) === k) c.pinned = on; }); this.paint(); this.note(on ? `<b>Kept awake.</b> ${esc(k)} and its worktrees will not sleep until you unpin it.` : `<b>Unpinned.</b> ${esc(k)} and its worktrees sleep again after 30 minutes out of view.`); },
   openChat(co, tab){ if (SURF[co].tabs.some(t => t.id === tab)) SURF[co].active = tab; if (this.state.view === 'tasks') this.state.view = 'surface'; this.select(co); focusCode(`K.tab('${co}','${SURF[co].active}')`); },
   startTask(p, title){
     const pr = PROJECTS.find(x => x.id === p); const co = pr.checkouts[0];
@@ -1072,8 +1072,8 @@ function topDot(co){
   if (s.checks === 'err') return '<span class="dot err" title="Checks failing"></span>';
   return '';
 }
-function rail(S){
-  const rb = (m, label, icon, badge='') => `<button class="rbtn ${S.mode===m?'on':''}" onclick="K.go({mode:'${m}', peek:null${m === 'agents' ? ', agent:null' : ''}})">${ic(icon)}<span>${label}</span>${badge}</button>`;
+function rail(S){ if (S.mode === 'agents') K.agentsSeen = true;
+  const rb = (m, label, icon, badge='') => `<button class="rbtn ${S.mode===m?'on':''}" onclick="K.go({mode:'${m}', peek:null${m === 'agents' && !K.agentsSeen ? ', agent:null' : ''}})">${ic(icon)}<span>${label}</span>${badge}</button>`;
   const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
   return `<div class="rail">${rb('projects','Projects','projects')}${rb('agents','Agents','agents', nNeed?`<span class="badge">${nNeed}</span>`:'')}${rb('planning','Planning','plan')}
     <div class="rsep"></div><div class="rlabel">Crew</div>
@@ -1118,7 +1118,7 @@ function projectHead(co){
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip">↑${s.ahead} to push</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
     ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
     <span class="sep"></span>${runN?`<span class="row"><span class="dot run"></span>${runN} agent${runN>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}
-    <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes">${ic('moon','s')} ${c.pinned?'Kept awake':'Sleeps after 30 min hidden'}</span><button class="ibtn" title="Keep awake" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
+    <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes">${ic('moon','s')} ${c.pinned?'Kept awake':'Sleeps after 30 min hidden'}</span><button class="ibtn" title="${c.pinned?'Let the project sleep':'Keep the project awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }
 function peek(S){
   if (!S.peek) return '';

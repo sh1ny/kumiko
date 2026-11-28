@@ -80,8 +80,8 @@ function topDot(co){
   if (s.checks === 'err') return '<span class="dot err" title="Checks failing"></span>';
   return '';
 }
-function rail(S){
-  const rb = (m, label, icon, badge='') => `<button class="rbtn ${S.mode===m?'on':''}" onclick="K.go({mode:'${m}', peek:null${m === 'agents' ? ', agent:null' : ''}})">${ic(icon)}<span>${label}</span>${badge}</button>`;
+function rail(S){ if (S.mode === 'agents') K.agentsSeen = true;
+  const rb = (m, label, icon, badge='') => `<button class="rbtn ${S.mode===m?'on':''}" onclick="K.go({mode:'${m}', peek:null${m === 'agents' && !K.agentsSeen ? ', agent:null' : ''}})">${ic(icon)}<span>${label}</span>${badge}</button>`;
   const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + (CHECKOUTS.kumiko.st.need||0);
   return `<div class="rail">${rb('projects','Projects','projects')}${rb('agents','Agents','agents', nNeed?`<span class="badge">${nNeed}</span>`:'')}${rb('planning','Planning','plan')}
     <div class="rsep"></div><div class="rlabel">Crew</div>
@@ -126,7 +126,7 @@ function projectHead(co){
     <span class="row">${ic('branch','s muted')}<span class="mono">${esc(c.branch)}</span></span>${s.ahead?`<span class="chip">↑${s.ahead} to push</span>`:''}${s.dirty?`<span class="chip">${s.dirty} changed</span>`:'<span class="chip ghost">clean</span>'}
     ${s.pr?`<span class="sep"></span><span class="row">${ic('pr','s muted')}#${s.pr}</span>${checksChip(s.checks)}`:''}
     <span class="sep"></span>${runN?`<span class="row"><span class="dot run"></span>${runN} agent${runN>1?'s':''} working</span>`:'<span class="muted">No agents working</span>'}${s.need?`<span class="chip acc">${s.need} needs you</span>`:''}
-    <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes">${ic('moon','s')} ${c.pinned?'Kept awake':'Sleeps after 30 min hidden'}</span><button class="ibtn" title="Keep awake" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
+    <span class="grow"></span><span class="muted row" title="Hidden projects sleep after 30 minutes">${ic('moon','s')} ${c.pinned?'Kept awake':'Sleeps after 30 min hidden'}</span><button class="ibtn" title="${c.pinned?'Let the project sleep':'Keep the project awake'}" style="${c.pinned?'color:var(--accent)':''}" onclick="K.keepAwake('${co}')">${ic('pin','s')}</button></div>`;
 }
 function peek(S){
   if (!S.peek) return '';
