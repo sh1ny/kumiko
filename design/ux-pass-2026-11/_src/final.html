@@ -164,6 +164,17 @@ K.go = function(p){
   baseGo.call(this, p);
   if (wake) this.wakeRun(target);
 };
+// D58: a new chat or terminal for a sleeping checkout waits until its wake steps finish, then opens in the loaded view.
+const HELD = {};
+function held(co, what, run){
+  if (!CHECKOUTS[co]?.asleep) return false;
+  (HELD[co] ||= []).push(run); K.go({co, view:'surface', mode:'projects', peek:null});
+  K.note(`<b>Waking ${esc(coTitle(co))} first.</b> ${esc(what)} opens once the wake steps finish.`); return true;
+}
+const finishBase = K.finishWake.bind(K);
+K.finishWake = co => { finishBase(co); (HELD[co] || []).splice(0).forEach(run => run()); };
+const newTabBase = K.newTab.bind(K);
+K.newTab = co => held(co, 'The new terminal', () => newTabBase(co)) || newTabBase(co);
 // Waking: nothing in mythspine needs attention, so the project opens at once under a thin bar.
 // Waking runs on its own clock: opening Tasks or another view meanwhile neither stops nor restarts it.
 K.wakeRun = function(co){
@@ -206,7 +217,10 @@ function startIn(p, title, slug){
     if (n > 1) slug = `${slug}-${n}`;
     { TREES[co] = (TREES[pr.checkouts[0]] || []).slice(); CHECKOUTS[co] = {project:p, label:slug, branch:'feat/' + slug, wt:true, st:{run:1,need:0,dirty:0,ahead:0,checks:'none'}, last:'now'}; pr.checkouts.push(co); SURF[co] = {active:'t1', tabs:[]}; }
   }
-  delete CHECKOUTS[co].asleep;
+  if (held(co, `The chat for ${title}`, () => launchIn(p, co, title, slug, ref))) return;
+  launchIn(p, co, title, slug, ref);
+}
+function launchIn(p, co, title, slug, ref){
   const id = tabId(); SURF[co].tabs.push({id, title, kind:'chat', runtime:'Claude Code', status:'Starting', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id;
   const item = PRS.concat(ISSUES, LOCAL_TASKS).find(r => ref ? (r.local ? `local:${r.plan}:${r.n}` : itemRef(r)) === ref : r.p === p && esc(r.t).replace(/'/g,'') === title);
   if (item){ item.act = 'Resume'; item.co = co; item.sess = co + '/' + id; }
@@ -426,7 +440,7 @@ function newMenu(e, co){
   menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
   document.body.appendChild(m); m.querySelector?.('button')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
 }
-function newChat(co){ const id = tabId(); SURF[co].tabs.push({id, title:'New chat', kind:'chat', runtime:'Claude Code', status:'Idle', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id; K.go({co, view:'surface', mode:'projects'}); focusCode(`K.tab('${co}','${id}')`, true); }
+function newChat(co){ if (held(co, 'The new chat', () => newChat(co))) return; const id = tabId(); SURF[co].tabs.push({id, title:'New chat', kind:'chat', runtime:'Claude Code', status:'Idle', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id; K.go({co, view:'surface', mode:'projects'}); focusCode(`K.tab('${co}','${id}')`, true); }
 // D7 and workbench-layout: closing a tab asks first when it would stop a working agent, one waiting for approval included,
 // or end a terminal running a program, and names each; a shell at its prompt and an ended terminal close without asking.
 // D7: a closed chat keeps its saved history, so every chat a tab closes goes to Sessions, and a resumed one returns to its place.

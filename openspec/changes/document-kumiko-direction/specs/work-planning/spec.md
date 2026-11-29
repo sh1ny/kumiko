@@ -33,15 +33,19 @@ Kumiko SHALL provide native tasks containing descriptions, status, responsible h
 - **THEN** its description, responsibility, acceptance criteria, and discussion remain usable without starting an agent.
 
 ### Requirement: New tasks require explicit creation
-Kumiko SHALL open New task in a full central tab with its owning plan and the project it runs in visibly identified and, for Add subtask, the initiating task visibly identified as parent. When the plan lists one project, the task SHALL run there and title SHALL be the only required input; when the plan lists several, the user SHALL also choose the project the task runs in from them, and a subtask SHALL inherit its parent's project (D63). Other properties and description SHALL be available but optional. Opening or editing this tab SHALL NOT create or publish a task; only explicit Create task SHALL do so, subject to access and availability.
+Kumiko SHALL open New task in a full central tab with its owning plan and the project it runs in visibly identified and, for Add subtask, the initiating task visibly identified as parent. When the plan lists one project, the task SHALL run there and title SHALL be the only required input; when the plan lists several, the user SHALL also choose the project a top-level task runs in from them (D63). A subtask SHALL show and inherit its parent's project and SHALL need no project choice. Other properties and description SHALL be available but optional. Opening or editing this tab SHALL NOT create or publish a task; only explicit Create task SHALL do so, subject to access and availability.
 
 #### Scenario: Create with only a title
 - **WHEN** an authorized user enters a title in New task for a plan that lists one project and selects Create task while the required storage is available
 - **THEN** the task is created in that plan, runs in its project, and needs no other properties or description.
 
 #### Scenario: Create in a plan that lists several projects
-- **WHEN** a user opens New task for a plan that lists several projects
+- **WHEN** a user opens New task for a top-level task in a plan that lists several projects
 - **THEN** Create task stays unavailable until the user picks the project the task runs in from the plan's projects, and the created task names that project.
+
+#### Scenario: Add a subtask in a plan that lists several projects
+- **WHEN** a user selects Add subtask on a task in a plan that lists several projects
+- **THEN** New task shows the parent's project as the one the subtask runs in, and a title alone is enough for Create task.
 
 #### Scenario: Add a subtask in context
 - **WHEN** a user selects Add subtask on an existing task

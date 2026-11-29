@@ -184,7 +184,7 @@ stateDiagram-v2
   [*] --> Awake
   Awake --> Asleep: sample data only (the mockup has no sleep timer)
   Asleep --> Waking: select, deep link, or a mode change back to Projects
-  Waking --> Awake: fourth step, or Start in that project
+  Waking --> Awake: fourth step
   state Waking {
     [*] --> WakeBar: selected, shown with the thin bar
     WakeBar --> Elsewhere: Tasks, another mode or checkout
@@ -254,7 +254,7 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 ## Flow & State Gaps (FULL)
 
 - **Out of order:** a wake that finishes while another view shows repaints it and keeps typed text and focus. Opening Tasks, another checkout or another mode while a checkout wakes leaves the wake running; coming back shows the wake bar again and does not restart it. Two checkouts wake at the same time, each with its own progress.
-- **Partial completion:** closing every tab during a wake still finishes it. Start in a sleeping project wakes it at once.
+- **Partial completion:** closing every tab during a wake still finishes it. Start, a new chat or a new terminal in a sleeping checkout starts its wake and waits for the wake steps, then opens in the loaded view (D58).
 - **Stale actions:** Resume shows only while the item's chat is open, in whichever tab it now is, and focuses that chat's pane; after the chat closes, the item offers Start again. Closing the chat behind a permission request retires the request from Needs you, and its count.
 - **Restart mid-operation:** a reload drops every change and opens the first launch, or the deep link's view. The mockup does not model the stored layout; `project-surfaces` and `surface-sleep` design that.
 
