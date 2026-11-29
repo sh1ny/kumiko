@@ -124,7 +124,7 @@ Changes and branch PRs SHALL follow the selected checkout (a folder row's contai
 
 #### Scenario: Multiple checkouts belong to one project
 - **WHEN** the selected checkout changes within a project while the Tasks view is open
-- **THEN** Tasks remains scoped to that project rather than becoming only the newly selected checkout's task list.
+- **THEN** Tasks keeps its current scope: that project when narrowed, or all projects when the user widened it, and never becomes only the newly selected checkout's task list.
 
 #### Scenario: A plan lists several projects
 - **WHEN** a user who has not widened Planning Tasks opens it with a plan selected that lists two projects
