@@ -50,7 +50,7 @@ jobs:
           workspaces: third_party/rust_lib_flutter_alacritty/rust
 
       - name: Resolve workspace
-        run: mise exec -- flutter pub get
+        run: mise exec -- flutter pub get --enforce-lockfile
 
       - name: Audit dependencies
         run: mise run audit

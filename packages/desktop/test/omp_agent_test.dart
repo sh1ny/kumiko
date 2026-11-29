@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:desktop/src/agent/agent_controller.dart' show agentCloseWarning;
 import 'package:domain/domain.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 

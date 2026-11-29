@@ -7,7 +7,7 @@ import 'package:desktop/src/host_controller.dart';
 import 'package:desktop/src/host_status_page.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:desktop/src/workbench_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 

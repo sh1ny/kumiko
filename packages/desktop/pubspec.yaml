@@ -19,6 +19,7 @@ dependencies:
   # (rust_lib_flutter_alacritty 0.2.2) is built against exactly 2.12.0, and
   # RustLib.init() refuses any other runtime version.
   flutter_rust_bridge: 2.12.0
+  material_ui: 1.11.1
 
 dev_dependencies:
   ffi: ^2.1.0
@@ -28,7 +29,7 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   sqlite3: ^3.8.0
-  test: ^1.26.0
+  test: 1.32.0
 
 flutter:
   uses-material-design: true

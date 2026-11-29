@@ -10,6 +10,7 @@ schema: specwright
 #     Write all artifacts in Spanish
 
 context: |
+  Use Flutter 3.50.1 and its bundled Dart 3.14.0 through mise for desktop and host work. Do not install or use a separate Dart SDK.
   Product backlog: openspec/changes/document-kumiko-direction/ is a parked change (VERDICT: DEFERRED) holding the reviewed product direction. Its specs are intent, not built behaviour. When proposing or designing a change, read the capability specs it touches there, plus the decisions it cites (D1-D55 in its design.md). Carry the requirements the change delivers into its own specs, citing the source requirement or decision. Never contradict an agreed decision without saying so in the proposal. Never apply, archive or sync that change.
   MANDATORY: Invoke the 'specwright-branch' skill immediately when a new OpenSpec change is started (/opsx:new, /opsx:propose, /opsx:ff, openspec-new-change, openspec-propose, openspec-ff-change) — BEFORE 'openspec new change' runs or any change file is created.
   MANDATORY: Invoke the 'specwright-commit' skill immediately when the OpenSpec apply phase begins (/opsx:apply, openspec-apply-change, 'openspec instructions apply').

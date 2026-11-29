@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:desktop/src/terminal/alacritty_surface.dart';
 import 'package:domain/domain.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:host_protocol/host_protocol.dart';

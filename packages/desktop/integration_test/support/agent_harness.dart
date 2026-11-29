@@ -10,7 +10,7 @@ import 'package:desktop/src/launcher_link.dart';
 import 'package:desktop/src/terminal/alacritty_surface.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:desktop/src/workbench_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;

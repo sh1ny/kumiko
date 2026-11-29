@@ -2,7 +2,7 @@
 # Flutter only: its bundled Dart runs the pure-Dart packages too. A separate
 # `dart` pin is a different SDK, and build hooks compiled by one are refused
 # by the other ("Invalid SDK hash").
-flutter = "3.47.9"
+flutter = "3.50.1" # Bundles Dart 3.14.0.
 # The terminal engine's native crate builds through cargokit, which always
 # runs `rustup run stable`; an exact version here would not reach that build.
 rust = { version = "stable", profile = "minimal" }
