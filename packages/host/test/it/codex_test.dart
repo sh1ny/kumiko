@@ -2085,6 +2085,9 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     final a = await f.start();
     await a.prompt();
     await a.wait(Method.agentTurnEnded);
+    // The transcript arrives on its own channel, after the control
+    // notification: wait for its turn end (AGENTS.md, rule 2).
+    await eventually(() => a.events.any((e) => e['kind'] == 'turn'));
     expect(a.events.toString(), isNot(contains('child secret content')));
     expect(a.events.toString(), contains('unknown child'));
     expect(a.events.toString(), contains('root text'));
