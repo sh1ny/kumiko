@@ -7,7 +7,7 @@ Add permissioned Kumiko context and tools to existing agent setups without repla
 ## ADDED Requirements
 
 ### Requirement: Native agent setup is preserved
-Kumiko MUST preserve native credentials, model settings, personal and repository instructions, skills, MCP entries, extensions, and hooks. Kumiko session, project, workspace, and task context and explicit optional project guidance SHALL be additive rather than silently replacing native setup or requiring a universal skill or plugin manager.
+Kumiko MUST preserve native credentials, model settings, personal and repository instructions, skills, MCP entries, extensions, and hooks. Kumiko session, project, workspace, and task context and explicit optional project guidance SHALL be additive rather than silently replacing native setup or requiring a universal skill or plugin manager. Preserving saved setup is not activating it: a personal-agent session MAY leave an entry inactive to enforce D62.
 
 #### Scenario: Launch with existing native configuration
 - **WHEN** a user starts an agent with existing native settings and optional Kumiko project guidance
@@ -137,14 +137,14 @@ Kumiko SHALL expose the connected runtime's supported model and effort options a
 - **THEN** Kumiko indicates that limitation rather than presenting fabricated choices or silently substituting another runtime's commands.
 
 ### Requirement: Kumiko tool authority is authenticated and scoped
-Kumiko SHALL provide a local host-owned MCP service with project and repository enablement and authenticated session authority. Selected project, repository, workspace, or task identifiers MUST NOT themselves authorize access. A repository SHALL be able to participate in multiple Kumiko projects without merging their access scopes.
+Kumiko SHALL provide a local host-owned MCP service with project, plan and repository enablement and authenticated session authority. Selected project, plan, repository, checkout or task identifiers MUST NOT themselves authorize access. Several plans SHALL be able to list the same repository without merging their access scopes, and execution grants for a checkout SHALL stay with the one local project that owns it.
 
 #### Scenario: Authorized session selects project context
 - **WHEN** an authenticated agent session selects an enabled project and repository within its owner's access
 - **THEN** Kumiko tools operate within that authorized context.
 
 #### Scenario: Session supplies an unauthorized project identifier
-- **WHEN** a session selects an identifier for a project it cannot access, including another project using the same repository
+- **WHEN** a session selects an identifier for a plan or project it cannot access, including another plan that lists the same repository
 - **THEN** the service denies unauthorized access rather than treating the identifier or shared repository as authority.
 
 ### Requirement: Tool text writes share human conflict protections
@@ -163,19 +163,23 @@ Authenticated API and agent-tool writes to document bodies, note bodies, and pro
 - **THEN** the save is denied without changing content, disclosing newly inaccessible current text, or automatically retrying if access later returns.
 
 ### Requirement: Tool operations respect the session role
-Kumiko MUST enforce role-appropriate operations and local/shared privacy boundaries through its tools. A discussion session MUST NOT gain command execution, code modification, or Git mutation through indirect paths. Team-facing tools MUST NOT expose private coding history, terminals, local working-copy content, or personal layouts, including to project administrators.
+Kumiko MUST enforce role-appropriate operations and local/shared privacy boundaries through its tools. A personal agent MUST perform an action only under that action's permission; for an action the host cannot enforce, every path MUST be disabled or the configuration MUST NOT run (D62). D54's read-only discussion role is historical. Team-facing tools MUST NOT expose private coding history, terminals, local working-copy content, or personal layouts, including to project administrators.
 
-#### Scenario: Discussion session reads authorized context
-- **WHEN** an owner's discussion session requests content the owner can access
+#### Scenario: Personal agent reads authorized context
+- **WHEN** an owner's personal agent requests content the owner can access
 - **THEN** role-appropriate reads can return content within the applicable local/shared boundary without exposing private coding work to a shared conversation or granting execution authority.
 
 #### Scenario: Administrator queries another person's local work
 - **WHEN** a team administrator supplies project or workspace identifiers to a team-facing tool to request another person's private session, terminal output, local files, or layout
 - **THEN** the tool neither returns nor uploads that private material, regardless of the administrator's project access.
 
-#### Scenario: Discussion session invokes a mutation path
-- **WHEN** a discussion session requests a code, execution, or Git write through Kumiko tools or an indirect tool path
-- **THEN** the prohibited operation is denied rather than delegated or executed under another role.
+#### Scenario: Personal agent follows its per-action permissions
+- **WHEN** a personal agent requests an action the host can enforce
+- **THEN** the host applies that action's permission, and the privacy clauses above still hold.
+
+#### Scenario: Personal agent reaches an action the host cannot enforce
+- **WHEN** a personal agent requests a code, execution, or Git write that the host cannot enforce, through Kumiko tools or an indirect tool path
+- **THEN** that path is disabled and the operation is denied rather than delegated or executed under another role, and a configuration that cannot disable the path does not run.
 
 ### Requirement: Automatic connection uses supported native mechanisms
 Kumiko SHALL set up its tool connection for Kumiko-launched agents using the known runtime, adapter, and version: qualified session injection when supported, otherwise additive stable repository registration in that runtime's supported native format. It MUST NOT assume universal discovery of a file named `.mcp.json` or treat host-owned tools as proof of MCP registration.

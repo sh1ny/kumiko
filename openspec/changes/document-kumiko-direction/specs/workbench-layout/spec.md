@@ -7,11 +7,31 @@ Provide a project-optional desktop workbench whose personal working sets combine
 ## ADDED Requirements
 
 ### Requirement: The workbench separates navigation working views and contextual tools
-Kumiko SHALL provide left navigation with global My tasks and Needs attention above member projects, workspaces, and project chat; a central working area; and right-side Files, Sessions, SCM, current-branch PRs, and Tasks tool selectors. Contextual tools MUST NOT replace full working views with cramped sidebar editors.
+Kumiko SHALL provide a title-bar mode switch; a left pane with quick links above the checkout rows; a central area with the selected row's surface, a checkout's or a folder row's; and a right panel for that row. A mode or quick link SHALL appear only once it is built, never disabled; a built but empty one SHALL stay. Below 1440 px the right panel's tabs SHALL become an icon strip. Contextual tools MUST NOT replace full views with cramped sidebar editors. Source: D59.
 
 #### Scenario: Navigate and inspect contextual work
-- **WHEN** a user opens a project workspace in the workbench
-- **THEN** left navigation identifies the project and workspace, global My tasks and Needs attention remain above project navigation, and right-side selectors expose contextual tools for the active work.
+- **WHEN** a user selects a project checkout in Projects mode in a window at least 1440 px wide
+- **THEN** the left pane identifies the project and checkout under the built quick links, the centre shows that checkout's surface, and the right panel's tabs show its changes, files and sessions.
+
+#### Scenario: Navigate to a folder row
+- **WHEN** a user selects a folder row under a checkout in Projects mode
+- **THEN** the centre shows the folder row's own surface, not the containing checkout's, and the right panel shows the folder row's files and sessions with the containing checkout's changes.
+
+#### Scenario: A mode is not built yet
+- **WHEN** the build has Projects and Agents modes but not Planning
+- **THEN** the switch shows only Projects and Agents, with no disabled or "coming soon" Planning segment.
+
+#### Scenario: A built mode is empty
+- **WHEN** the last waiting request in Needs you is answered
+- **THEN** Agents stays in the switch and its quick link stays, and Agents mode shows that nothing waits.
+
+#### Scenario: Narrow window
+- **WHEN** the window is narrower than 1440 px and the right panel is open
+- **THEN** the right panel shows an icon strip, and choosing an icon opens that one panel for the selected row, a checkout or a folder row.
+
+#### Scenario: Hide the right panel in a narrow window
+- **WHEN** the window is narrower than 1440 px and the user hides the right panel
+- **THEN** the panel and its icon strip both hide, the centre gains that space, and a Panel button in the centre reopens the panel with its strip.
 
 #### Scenario: A tool selection needs a full editor
 - **WHEN** a user opens a task, document, file, or other editable work object from a contextual tool
@@ -96,15 +116,27 @@ Kumiko SHALL stack task properties above content in a narrow pane rather than sq
 - **THEN** the central creation view offers its title, description, and applicable properties without empty cycle, milestone, estimate, or other disabled sections.
 
 ### Requirement: Contextual tools preserve their project and workspace scopes
-Kumiko SHALL identify the current scope of contextual tools. Files, SCM, and current-branch PRs SHALL follow the focused workspace and its applicable repository and host. Tasks SHALL remain project-scoped. Tool focus MUST NOT retarget existing sessions or present another workspace's state as the selected workspace's state.
+Changes and branch PRs SHALL follow the selected checkout (a folder row's containing checkout) and its repository and host; Files SHALL follow the selected row. Tasks SHALL default to the selected project, in Planning to the selected plan, and to all projects in Agents mode and from Scratch or a folder project in Projects mode; each mode SHALL keep its widened or default scope. Selection MUST NOT retarget sessions or show another checkout's state as the selected checkout's. Source: D57, D63.
 
-#### Scenario: Focus changes to another workspace
-- **WHEN** a user focuses a pane for a different workspace and opens Files, SCM, or branch PRs
-- **THEN** the tool identifies and displays that workspace's applicable repository and host context without changing either pane's existing session identity.
+#### Scenario: Select another checkout
+- **WHEN** a user selects a different checkout and opens Changes, Files or branch PRs
+- **THEN** the right panel identifies and displays that checkout's repository and host context without changing any session's identity.
 
-#### Scenario: Multiple workspaces belong to one project
-- **WHEN** the focused workspace changes within a project while the Tasks tool is selected
-- **THEN** Tasks remains scoped to that project rather than silently becoming only the newly focused workspace's task list.
+#### Scenario: Multiple checkouts belong to one project
+- **WHEN** the selected checkout changes within a project while the Tasks view is open
+- **THEN** Tasks keeps its current scope: that project when narrowed, or all projects when the user widened it, and never becomes only the newly selected checkout's task list.
+
+#### Scenario: A plan lists several projects
+- **WHEN** a user who has not widened Planning Tasks opens it with a plan selected that lists two projects
+- **THEN** Tasks shows the GitHub records of both listed projects and none from projects the plan does not list.
+
+#### Scenario: Two plans list the same project
+- **WHEN** two plans list the same project and a user opens one plan's Tasks without widening it
+- **THEN** Tasks shows GitHub records from that project and only the local tasks this plan owns, not the other plan's local tasks.
+
+#### Scenario: A widened scope is remembered per mode
+- **WHEN** a user widens Planning Tasks to all projects, leaves it, and opens it again
+- **THEN** Tasks shows all projects, marks the scope as widened and offers to narrow it back to the plan's projects, while Projects-mode Tasks keeps its own scope.
 
 ### Requirement: A Tasks-only project provides complete basic task use
 Kumiko SHALL support a project with Tasks enabled and all other planning features disabled. Its basic task list and full task detail SHALL remain usable without enabling boards, timelines, calendars, milestones, roadmaps, cycles, dashboards, documents, notes, estimates, or time logging.
@@ -118,10 +150,10 @@ Kumiko SHALL support a project with Tasks enabled and all other planning feature
 - **THEN** Kumiko does not require those features or fabricate their records to support basic task use.
 
 ### Requirement: Tasks has a full central view and compact contextual entry point
-Kumiko SHALL provide a full central Tasks main view, with the right Tasks tool remaining a compact entry point. List SHALL be the basic default; Board, Timeline, and Calendar SHALL appear only when enabled. The main-view toolbar SHALL offer search, filters, grouping, sorting, visible fields, and saved-view controls without making optional views prerequisites for task use.
+Kumiko SHALL provide a full central Tasks main view, with the Tasks quick link at the top of the left pane as its entry point (D59). List SHALL be the basic default; Board, Timeline, and Calendar SHALL appear only when enabled. The main-view toolbar SHALL offer search, filters, grouping, sorting, visible fields, and saved-view controls without making optional views prerequisites for task use.
 
 #### Scenario: Open the main Tasks view
-- **WHEN** a user follows the compact right Tasks entry point in a Tasks-only project
+- **WHEN** a user follows the Tasks quick link in a Tasks-only project
 - **THEN** a full central List opens with its toolbar, without Board, Timeline, or Calendar choices.
 
 #### Scenario: An optional view is disabled
@@ -375,15 +407,27 @@ Enabling a feature MUST NOT grant access to its project, records, sessions, or o
 - **THEN** only users already entitled to access those records can use them, and the switch grants no membership, record access, or operational authority.
 
 ### Requirement: Tabs contain panes and rearranging preserves sessions
-Kumiko SHALL show central tabs between the sidebars. Each tab SHALL hold a horizontal and vertical split arrangement of panes, each hosting one view of any supported type; a one-pane tab gives its view the whole central area. Panes SHALL move into their own tabs and tabs into splits. Moving a view or changing the split arrangement MUST preserve its associated session, workspace, and host rather than starting a replacement or retargeting it. Source: user decision 2026-10-30.
+Kumiko SHALL show central tabs between the sidebars. Each tab SHALL hold horizontal and vertical splits of panes, each hosting one view of any supported type; a one-pane tab gives its view the whole central area. Panes SHALL move into their own tabs and tabs into splits; a tab MUST hold panes of only its own surface (D56). Moving a view or changing the split arrangement MUST preserve its associated session, workspace, and host and never replace or retarget it. Source: 2026-10-30, D56.
+
+#### Scenario: A tab outside any checkout
+- **WHEN** a user opens a terminal in Scratch or a chat with a personal agent
+- **THEN** its tab belongs to no checkout and needs none, and the one-checkout rule does not apply to it.
 
 #### Scenario: Move a pane into its own tab
 - **WHEN** a user moves an existing chat or terminal pane out of a split into its own tab
 - **THEN** that same view fills the new tab with its existing session, workspace, and host unchanged.
 
 #### Scenario: Mix view types in one tab
-- **WHEN** a user places a chat view in a pane beside a terminal in one tab
+- **WHEN** a user places a chat view in a pane beside a terminal of the same surface in one tab
 - **THEN** both views share the tab, each keeps its own session, workspace, and host, and either can later fill a tab of its own.
+
+#### Scenario: Refuse a move across checkouts
+- **WHEN** a user tries to move a pane or tab into a split in another checkout's surface
+- **THEN** Kumiko refuses the move and says a tab holds one checkout's panes, and neither pane changes its checkout, session, workspace, or host.
+
+#### Scenario: Refuse a move between a checkout and its folder row
+- **WHEN** a user tries to move a pane from a checkout's surface into a split in one of its folder rows' surfaces, or the other way
+- **THEN** Kumiko refuses the move, and neither pane changes its surface, session, workspace, or host.
 
 #### Scenario: Rearrange a running terminal
 - **WHEN** a terminal has a running process while its pane, tab, or split is rearranged
@@ -408,6 +452,21 @@ The central tab strip SHALL provide a visible + control, also with no tab open, 
 - **WHEN** a user clicks the tab strip's + control without first hovering over it
 - **THEN** the same labeled choices are available without requiring a hover-only submenu or discovery step.
 
+### Requirement: New views start in the selected row's own folder
+A new terminal or coding chat opened from a folder row SHALL start in the row's saved folder, and Kumiko's Changes panel and Git tools SHALL use the containing checkout. A terminal opened in Scratch SHALL start in Scratch's own folder. A terminal profile's working directory SHALL override a terminal's starting folder, and a shell runs the Git commands typed in it in its own working directory. Source: D56, D57.
+
+#### Scenario: Open a new view from a folder row
+- **WHEN** a user with a folder row selected opens a new terminal or coding chat, with a terminal profile that sets no working directory
+- **THEN** it starts in the folder row's saved folder, not the containing checkout's root, and Kumiko's Changes panel shows the containing checkout's Git state.
+
+#### Scenario: A terminal profile sets its own working directory
+- **WHEN** a user with a folder row selected opens a new terminal whose profile sets a working directory
+- **THEN** the shell starts in the profile's directory, and a coding chat opened from the same row still starts in the row's saved folder.
+
+#### Scenario: Open a terminal in Scratch
+- **WHEN** a user opens a new terminal in Scratch with a profile that sets no working directory
+- **THEN** the shell starts in Scratch's folder, not the user's home directory.
+
 ### Requirement: Opening an existing item focuses it by default
 Kumiko SHALL focus an already-open item rather than create another view of the same item by default, including when it is in a pane of another tab. This focus operation MUST NOT launch duplicate sessions or processes.
 
@@ -419,48 +478,104 @@ Kumiko SHALL focus an already-open item rather than create another view of the s
 - **WHEN** a user selects a chat or terminal session already represented by an open pane
 - **THEN** Kumiko focuses the existing session view without launching another agent or terminal process.
 
-### Requirement: Direct project navigation restores its personal working set
-A direct project click SHALL activate that project's owner-local working set, restoring its open tabs, splits, selected contextual tool, and last active workspace and pane. Switching projects MUST NOT stop processes, silently retarget existing terminals or chats, or launch duplicate work.
+### Requirement: Selecting a checkout shows its own surface
+Each checkout (a project's main folder or one of its git worktrees) and each folder row (a saved folder inside a checkout) SHALL have its own surface: tab strip, active tab, split trees and right panel. A folder row is never a second worktree row (D56). Selecting a checkout or a folder row SHALL show its surface as the user left it. Selection MUST NOT stop processes, silently retarget existing terminals or chats, or launch duplicate work. Source: D57.
 
-#### Scenario: Return to a project's work
-- **WHEN** a user clicks a project previously used with multiple tabs and splits
-- **THEN** Kumiko restores that project's tabs, split arrangement, selected tool, and last active workspace.
+#### Scenario: Return to a checkout's work
+- **WHEN** a user selects a checkout previously used with multiple tabs and splits, after working in another project
+- **THEN** Kumiko shows that checkout's tabs, split arrangement, active tab and right panel tab as they were left.
+
+#### Scenario: Return to a folder row's work
+- **WHEN** a user selects a folder row previously used with multiple tabs, splits and a running terminal or chat, after working in another checkout
+- **THEN** Kumiko shows that folder row's tabs, split arrangement, active tab and right panel tab as they were left, and the terminal or chat is still running in its original target, not restarted or duplicated.
+
+#### Scenario: A saved subfolder survives migration as a folder row
+- **WHEN** the saved workspaces before migration include a repository root and a folder inside it whose repository check resolves to that root, each with its own tabs and session targets
+- **THEN** after migration the root is the project's main checkout and the folder is a folder row listed under it, named by its path relative to the root, each with its own tabs, panes and session targets
+- **AND** the folder row shares the root's Git state and Changes, and no worktree row is added
+
+#### Scenario: A saved subfolder whose root was never opened
+- **WHEN** the saved workspaces before migration, or a folder picked with Open folder, include a folder inside a repository's main folder that was never opened
+- **THEN** that main folder comes in as the project's main checkout with an empty surface, and the folder becomes its folder row with its own tabs, panes and session targets
+- **AND** opening the main folder later selects that main checkout rather than adding a second one, and the folder row keeps its panes and session targets
+
+#### Scenario: A saved subfolder of a linked worktree that was never opened
+- **WHEN** the saved workspaces before migration, or a folder picked with Open folder, include a folder inside a linked worktree whose repository was never opened
+- **THEN** the repository's main folder comes in as the project's main checkout and the worktree as its child row, both with empty surfaces, and the folder becomes a folder row under the worktree with its own tabs, panes and session targets
+- **AND** opening the worktree later selects that worktree row rather than promoting it or adding a second one, and the folder row keeps its panes and session targets
+
+#### Scenario: A saved subfolder of a linked worktree whose main checkout is already open
+- **WHEN** a folder picked with Open folder is inside a linked worktree that was never opened, and that repository's main checkout is already open
+- **THEN** Kumiko reuses the open main checkout, leaving its surface, tabs and panes as they are, adds the worktree as its child row with an empty surface, and makes the folder a folder row under the worktree.
+
+#### Scenario: Migration with panes in a main checkout and a subfolder of its never-saved worktree
+- **WHEN** the saved workspaces before migration include a repository's main folder with panes and a folder inside one of its linked worktrees with panes, and the worktree itself was never saved
+- **THEN** the main folder becomes the main checkout and keeps its panes, the worktree comes in as its child row with an empty surface, and the folder becomes a folder row under the worktree with its own panes and session targets.
+
+#### Scenario: A tab mixing a root and its saved subfolder splits by surface
+- **WHEN** one saved tab before migration holds a pane bound to a repository root and a pane bound to a saved folder inside it that becomes a folder row
+- **THEN** after migration the root's surface and the folder row's surface each have a tab holding only their own pane, and no pane is dropped, duplicated or rebound
+
+#### Scenario: A saved nested repository stays its own project
+- **WHEN** the saved workspaces before migration include a repository root and a submodule or other nested repository inside it, each with its own tabs and session targets
+- **THEN** after migration the nested repository is a separate project with its own main checkout, Git state and Changes, each keeping its own tabs, panes and session targets
+- **AND** no folder row is added under the containing root, and neither project's rows show or act on the other's repository
 
 #### Scenario: Switch away from running work
-- **WHEN** a user clicks another project while the current project has running terminals or chats
-- **THEN** the original sessions keep their existing contexts and processes, and activating the other project does not duplicate them.
+- **WHEN** a user selects another checkout while the current one has running terminals or chats
+- **THEN** the original sessions keep their checkouts and processes, they are not shown in the other checkout's tab strip, and selecting the other checkout does not duplicate them.
 
-### Requirement: Direct workspace navigation activates its parent context
-A direct workspace click SHALL activate its parent project and focus that workspace's existing work. It MUST NOT silently retarget another workspace's open terminal or chat, stop processes, or create duplicate sessions as a consequence of navigation.
+### Requirement: The right panel follows the selected checkout
+The right panel (Changes, Files, Sessions) SHALL show the selected row, the checkout or folder row whose surface is in view. A worktree's panel MUST NOT show its parent's main checkout. When a folder row is selected, Changes SHALL show the containing checkout's Git state, Files SHALL show the row's saved folder, and Sessions SHALL show the folder row's own session bindings. Source: D5 as amended by D57, D56.
 
-#### Scenario: Select a workspace under another project
-- **WHEN** a user clicks a workspace belonging to a different project from the active one
-- **THEN** Kumiko activates that parent project and focuses the selected workspace's existing work.
+#### Scenario: Select a worktree
+- **WHEN** a user selects a git worktree row under a project
+- **THEN** the right panel shows that worktree's changes, files and sessions, and the project header line names the worktree's branch.
 
-#### Scenario: Another workspace has a running terminal
-- **WHEN** a user selects a different workspace while an existing terminal is running in the current workspace
-- **THEN** the terminal retains its original workspace and process rather than being retargeted, stopped, or duplicated.
+#### Scenario: Select a folder row
+- **WHEN** a user selects a folder row under a checkout
+- **THEN** Changes shows the containing checkout's Git state, Files shows only the row's saved folder, and Sessions shows only the sessions bound to the folder row, not the containing checkout's.
 
-### Requirement: Personal work does not require a project
-Kumiko SHALL provide a local Personal working set alongside project working sets for projectless chat, terminals, and local development. Starting such work MUST NOT require a project, repository, team account, or fabricated scratch project.
+#### Scenario: Selected checkout becomes unavailable
+- **WHEN** the selected worktree's folder is removed outside Kumiko
+- **THEN** its surface and right panel show the checkout as unavailable rather than switching to another checkout's data.
+
+### Requirement: Work outside projects lives in Scratch
+Kumiko SHALL provide Scratch, listed under "Outside projects", for terminals and notes that belong to no project. Starting such work MUST NOT require a project, repository or team account. Scratch has no Git, plan or project Tasks; its Tasks quick link SHALL open Tasks for all projects. A first launch SHALL open Scratch, empty, with New terminal, unless a deep link names a destination. Source: D41, D57 (owner decisions, 2026-11-27).
 
 #### Scenario: Start projectless daily work
-- **WHEN** a user without a team account or project opens Kumiko to start a local terminal or supported private chat
-- **THEN** the user can work in Personal without first creating a project or repository.
+- **WHEN** a user without a team account or any project opens Kumiko for the first time, with no deep link
+- **THEN** Kumiko opens Scratch with nothing in it and offers New terminal, and a terminal opens there, starting in Scratch's folder, without creating a project or repository.
 
-#### Scenario: Personal work has no repository
-- **WHEN** a Personal working set has no repository or project association
-- **THEN** its applicable local views remain usable without inventing a scratch project or requiring team sign-in.
+#### Scenario: First launch from a deep link
+- **WHEN** a user opens Kumiko for the first time through a deep link that names a destination
+- **THEN** Kumiko opens the destination the link names instead of Scratch, and Scratch stays available under "Outside projects".
+
+#### Scenario: Scratch has no repository
+- **WHEN** the user opens the right panel while Scratch is selected
+- **THEN** no Changes tab is offered for it, and its terminals and notes remain usable.
+
+#### Scenario: Tasks from Scratch shows all projects
+- **WHEN** the user opens Tasks while Scratch is selected
+- **THEN** Tasks lists every project's issues and pull requests, offers no narrower scope or widening control, and closes back to Scratch.
+
+#### Scenario: Tasks in Agents mode shows all projects
+- **WHEN** the user opens Tasks in Agents mode
+- **THEN** Tasks lists every project's issues and pull requests, offers no narrower scope or widening control, and closes back to Agents mode.
+
+#### Scenario: Tasks from a folder project without Git shows all projects
+- **WHEN** the user opens Tasks while a project whose folder has no repository is selected
+- **THEN** Tasks lists every project's issues and pull requests, offers no narrower scope or widening control, and closes back to that project; its Changes tab says the folder is not a repository.
 
 ### Requirement: Personal working layouts stay on the user's PC
-Kumiko MUST keep personal tabs, split arrangements, selected tools, and project or Personal working-set restoration state on the user's PC. These records MUST NOT be uploaded, synchronized, indexed, or exposed through the team server, including to administrators.
+Kumiko MUST keep personal tabs, split arrangements, selected tools, and the restoration state of each checkout, folder row and Scratch surface on the user's PC. These records MUST NOT be uploaded, synchronized, indexed, or exposed through the team server, including to administrators.
 
 #### Scenario: Restore an owner's local layout
-- **WHEN** the owner returns to a project or Personal working set on their PC
+- **WHEN** the owner returns to a checkout, a folder row or Scratch on their PC
 - **THEN** Kumiko can restore the owner-local layout without publishing that layout to the team server.
 
 #### Scenario: Administrator requests another user's layout
-- **WHEN** a team administrator requests another user's open tabs, splits, or personal working-set state through the team service
+- **WHEN** a team administrator requests another user's open tabs, splits, or surface restoration state through the team service
 - **THEN** that personal state is not available from the team server.
 
 ### Requirement: App reopening restores the open layout and saved session identities

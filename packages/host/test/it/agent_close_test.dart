@@ -53,9 +53,11 @@ void main() {
     await b.start(agentRows(profile).single['workspace_id'] as String);
     await b.attach();
     final records = agentRows(profile);
-    final clock = Stopwatch()..start();
+    // No elapsed-time bound on the reply (AGENTS.md, rule 1). Nor an order
+    // check: the reply and the exit can arrive in one input chunk, so the
+    // order of the close cannot be observed at the receive boundary from
+    // here. A teardown barrier for it belongs to #28.
     await a.call(Method.agentClose);
-    expect(clock.elapsed, lessThan(const Duration(milliseconds: 250)));
     await a.wait(Method.agentExited, where: (p) => p['reason'] == 'closed');
     await a.call(Method.agentRelease);
     await expectLater(
@@ -86,9 +88,11 @@ void main() {
     await a.wait(Method.agentPermissionRequested);
     final tree = await waitReports(work, 4);
     final before = agentRows(profile).single;
-    final clock = Stopwatch()..start();
+    // No elapsed-time bound on the reply (AGENTS.md, rule 1). Nor an order
+    // check: the reply and the exit can arrive in one input chunk, so the
+    // order of the close cannot be observed at the receive boundary from
+    // here. A teardown barrier for it belongs to #28.
     await a.call(Method.agentClose);
-    expect(clock.elapsed, lessThan(const Duration(milliseconds: 250)));
     await a.wait(Method.agentExited, where: (p) => p['reason'] == 'closed');
     final reports = fixtureReports(report);
     expect(

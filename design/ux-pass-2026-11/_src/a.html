@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kumiko UX · A · Title bar switch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Shippori+Mincho:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/*@include kit.css*/
+/* ===== Direction A layout ===== */
+#app{height:100vh;display:grid;grid-template-rows:40px minmax(0,1fr) 24px}
+.titlebar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 0 0 12px;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle)}
+.titlebar .l,.titlebar .r{display:flex;align-items:center;gap:10px}
+.titlebar .r{justify-content:flex-end}
+.brand{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:700;font-size:15px}
+.crumb{color:var(--text-muted);display:flex;gap:6px;align-items:center;font-size:12px}
+.crumb b{color:var(--text-primary);font-weight:500}
+.tsearch{display:flex;align-items:center;gap:8px;height:26px;width:clamp(200px,18vw,340px);padding:0 10px;background:var(--surface-base);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);color:var(--text-muted);font-size:12px}
+.wc{display:flex}.wc span{width:44px;height:40px;display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
+.modeswitch .seg{padding:3px}.modeswitch .seg button{height:26px;padding:0 16px}
+.main{display:grid;grid-template-columns:var(--pane-left) minmax(0,1fr) var(--pane-right);min-height:0}
+.main.norp{grid-template-columns:var(--pane-left) minmax(0,1fr)}
+.left{border-right:1px solid var(--border-subtle);display:flex;flex-direction:column;min-height:0;background:var(--surface-base)}
+.left-scroll{flex:1;overflow-y:auto;padding-bottom:12px}
+.ql{display:flex;align-items:center;gap:9px;margin:0 6px;padding:6px 8px;border-radius:var(--radius-sm);color:var(--text-secondary);cursor:pointer}
+:where(button.ql,button.pin-tasks){background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}button.ql,button.pin-tasks{width:-webkit-fill-available;width:stretch}
+.ql:hover{background:var(--hover);color:var(--text-primary)}
+.ql.on{background:var(--surface-selected);color:var(--text-primary)}
+.lsearch{margin:10px 10px 6px}
+.prow{display:flex;align-items:center;gap:7px;margin:0 6px;padding:5px 8px;border-radius:var(--radius-sm);cursor:pointer;position:relative}
+button.prow{width:calc(100% - 12px);background:none;border:0;color:inherit;font:inherit;text-align:left}
+.prow .go{display:flex;align-items:center;gap:7px;flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.prow:hover{background:var(--hover)}
+.prow.on{background:var(--surface-selected)}
+.prow.on::before{content:"";position:absolute;left:-6px;top:6px;bottom:6px;width:2px;border-radius:2px;background:var(--accent)}
+.prow .nm{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow.wt{padding-left:26px}
+.prow.wt .nm{font-weight:400;font-family:var(--font-mono);font-size:11.5px}
+.prow.asleep{opacity:.55}
+.prow.asleep:hover{opacity:.85}
+.prow .more{opacity:0}.prow:hover .more,.prow .more:focus-visible,.prow:focus-within .more{opacity:1}
+.mini{font:10.5px var(--font-mono);color:var(--text-muted)}
+.st-in{display:flex;gap:6px;align-items:center;margin-left:auto}
+.center{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative}
+.right{border-left:1px solid var(--border-subtle);min-height:0;display:flex;flex-direction:column}
+.right>.rp{flex:1}
+.agents-over{padding:var(--space-6) var(--space-7);overflow:auto;flex:1}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.rp-plain{flex:1;overflow:auto;padding:16px}
+.tsrow{display:flex;align-items:center;flex:none;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle)}.tsrow>.tabstrip{flex:1;min-width:0;border-bottom:0}.showrp{flex:none;margin:0 8px}
+.plansub{margin:0 6px 4px 30px;border-left:1px solid var(--border-subtle);padding-left:4px}
+.plansub .ql{margin:0;padding:4px 8px;font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="frozen-banner" role="note" style="position:fixed;left:50%;bottom:30px;transform:translateX(-50%);z-index:50;background:var(--surface-raised,#2a2a2a);border:1px solid var(--border-subtle,#444);border-radius:6px;padding:6px 12px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.3)">Earlier option, kept for history and not maintained. Superseded by <a href="final.html" style="color:inherit">final.html</a>.</div>
+<div id="app"></div>
+<script>
+//@include kit.js
+
+/* ===== Direction A: mode switch in the title bar; quick links open full views; per-project status inline in the list ===== */
+function statusInline(co){
+  const c = CHECKOUTS[co], s = c.st;
+  if (c.asleep) return `<span class="st-in">${ic('moon','s')}<span class="mini">${c.asleep}</span></span>`;
+  return `<span class="st-in">${working(co)?'<span class="dot run" title="Agent working"></span>':''}${s.need?`<span class="badge" title="Needs you">${s.need}</span>`:''}${s.dirty?`<span class="mini" title="Changed files">±${s.dirty}</span>`:''}${s.ahead?`<span class="mini" title="Commits to push">↑${s.ahead}</span>`:''}${s.checks==='err'?'<span class="dot err" title="Checks failing"></span>':''}${!s.run&&!s.need&&!s.dirty&&!s.ahead&&s.checks!=='err'?`<span class="mini">${c.last}</span>`:''}</span>`;
+}
+function quickLinks(S){
+  const pid = CHECKOUTS[S.co].project || 'kumiko';
+  const own = CHECKOUTS[S.co].git === false ? null : CHECKOUTS[S.co].project, scope = K.state.tasks.all || !own ? null : own; // the scope the Tasks table opens with
+  const nTasks = PRS.concat(ISSUES).filter(r => !r.closed && (!scope || r.p === scope)).length;
+  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
+  return `<div class="lsearch search">${ic('search','s')}<input placeholder="Filter projects"></div>
+    <button class="ql ${S.view==='tasks'?'on':''}" data-fk="tasks-link" onclick="K.go({view:'tasks', mode:'projects'})">${ic('tasks')}<span>Tasks</span><span class="mini" style="margin-left:auto;white-space:nowrap">${scope || 'all projects'} · ${nTasks}</span></button>
+    <button class="ql ${S.mode==='agents'?'on':''}" onclick="K.go({mode:'agents'})">${ic('agents')}<span>Agents</span><span style="margin-left:auto" class="row">${AGENTS.map(a=>`<span class="mark sm" style="width:18px;height:18px;font-size:10px">${a.ch}</span>`).join('')}${nNeed?`<span class="badge">${nNeed}</span>`:''}</span></button>`;
+}
+function projectList(S){
+  let h = `<div class="sect">Projects<span class="grow"></span><button class="ibtn" title="Add project">${ic('plus','s')}</button></div>`;
+  h += `<button class="prow ${S.co==='personal'&&S.view!=='tasks'?'on':''}" onclick="K.select('personal')">${ic('home','s muted')}<span class="nm">Personal</span><span class="st-in"><span class="mini">no repo</span></span></button>`;
+  for (const p of PROJECTS){
+    const multi = p.checkouts.length > 1;
+    const main = p.checkouts[0];
+    if (!multi){
+      h += `<div class="prow ${S.co===main&&S.view!=='tasks'?'on':''} ${CHECKOUTS[main].asleep?'asleep':''}">${ic('folder','s muted')}<button class="go" onclick="K.select('${main}')" title="${CHECKOUTS[main].asleep?'Asleep: click to wake':''}"><span class="nm">${p.name}</span>${statusInline(main)}</button><button class="ibtn more" style="width:20px;height:20px" title="${p.name} menu" aria-label="${p.name} menu" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button></div>`;
+    } else {
+      h += `<div class="prow" style="cursor:default">${ic('folder','s muted')}<span class="nm">${p.name}</span><span class="st-in"><span class="mini">${p.checkouts.length} checkouts</span></span><button class="ibtn more" style="width:20px;height:20px" title="${p.name} menu" aria-label="${p.name} menu" onclick="event.stopPropagation();openMenu(event,'${p.id}')">${ic('dots','s')}</button></div>`;
+      for (const co of p.checkouts){
+        const c = CHECKOUTS[co];
+        h += `<button class="prow wt ${S.co===co&&S.view!=='tasks'?'on':''}" onclick="K.select('${co}')">${ic(c.wt?'branch':'git','s muted')}<span class="nm">${c.label}</span>${statusInline(co)}</button>`;
+      }
+    }
+  }
+  return h;
+}
+function openMenu(e, pid){
+  closeMenu(); const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu';
+  const r = e.currentTarget.getBoundingClientRect(); m.style.left = (r.right + 6) + 'px'; m.style.top = r.top + 'px'; const co = PROJECTS.find(x => x.id === pid).checkouts[0];
+  m.innerHTML = `<button onclick="closeMenu();K.note('<b>New worktree.</b> Kumiko asks for a branch, creates the worktree beside the repo and opens an empty surface for it.')">${ic('branch','s')} New git worktree…</button><button disabled>${ic('layers','s')} New jj workspace <span class="mini" style="margin-left:auto">later</span></button><button onclick="closeMenu();K.keepAwake('${co}')">${ic('pin','s')} ${CHECKOUTS[co].pinned?'Let the project sleep':'Keep the project awake'}</button><button onclick="closeMenu();K.go({mode:'planning',plan:'${pid}',psec:'overview'});focusCode(&quot;K.go({plan:'${pid}',psec:'overview'})&quot;)">${ic('plan','s')} Open plan</button>`;
+  menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
+  document.body.appendChild(m); const mh = m.getBoundingClientRect?.().height || 0, vh = globalThis.innerHeight || 0; if (vh && r.top + mh > vh - 8) m.style.top = Math.max(8, vh - mh - 8) + 'px'; m.querySelector?.('button:not([disabled])')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
+}
+// As in Final: the menu takes focus when it opens, Tab or a click elsewhere closes it, and closing from inside or with Escape returns focus to the menu button.
+let menuOpener = null, menuKey = null, menuOpen = false;
+document.addEventListener('keydown', e => { if (e.key === 'Tab' && menuOpen) setTimeout(() => { const m = document.getElementById('menu'); if (m && !m.contains?.(document.activeElement)) closeMenu(); }, 0); });
+function closeMenu(back){ if (!menuOpen) return false; menuOpen = false; const m = document.getElementById('menu'); const inside = !!m?.contains?.(document.activeElement); m?.remove();
+  if (back || inside){ if (menuOpener?.isConnected) menuOpener.focus(); else refocus(menuKey); } return true; }
+
+function leftPane(S){
+  let body = quickLinks(S);
+  if (S.mode === 'projects') body += projectList(S);
+  if (S.mode === 'agents'){
+    body += `<div class="sect">Personal agents<span class="grow"></span><button class="ibtn" title="New agent">${ic('plus','s')}</button></div>
+      <button class="prow ${!S.agent?'on':''}" onclick="K.go({agent:null})">${ic('projects','s muted')}<span class="nm">Overview</span></button>`
+      + AGENTS.map(a => `<button class="prow ${S.agent===a.id?'on':''}" onclick="K.go({agent:'${a.id}', achat:0})"><span class="mark sm">${a.ch}${a.needs.length?'<span class="nd"></span>':''}</span><div style="min-width:0"><div class="nm">${a.name}</div><div class="mini" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.working)}</div></div>${a.needs.length?`<span class="badge" style="margin-left:auto">${a.needs.length}</span>`:''}</button>`).join('')
+      + `<div class="sect">Chats</div>` + AGENTS.flatMap(a => a.chats.map((c, i) => `<button class="prow ${S.agent===a.id&&(S.achat||0)===i?'on':''}" onclick="K.go({agent:'${a.id}', achat:${i}})" style="padding-left:12px">${ic('chat','s muted')}<span class="nm" style="font-weight:400">${a.name} · ${esc(c.t)}</span><span class="mini" style="margin-left:auto">${c.when}</span></button>`)).join('');
+  }
+  if (S.mode === 'planning'){
+    const ids = ['kumiko','blackgrid','correlia','kaname','mythspine'];
+    const secs = [['overview','Overview'],['roadmap','Roadmap'],['milestone','Milestone'],['changes','Changes'],['cycle','Current cycle'],['issues','Issues']];
+    body += `<div class="sect">Plans<span class="grow"></span><span class="mini" style="text-transform:none;letter-spacing:0">one per project</span></div>` + ids.map(id => {
+      const P = PLANS[id]; const now = P.ms.find(m=>m.st==='now');
+      return `<button class="prow ${S.plan===id?'on':''}" onclick="K.go({plan:'${id}',psec:'overview'})">${ic('plan','s muted')}<span class="nm">${P.name}</span><span class="st-in"><span class="mini">${now?now.k:''}</span><span class="bar" style="width:36px"><i style="width:${now?now.pct:0}%"></i></span></span></button>`
+        + (S.plan===id ? `<div class="plansub">${secs.map(s => { const mk = s[0] === 'milestone' ? (now || P.ms[0])?.k : ''; return `<button class="ql ${S.psec===s[0]?'on':''}" onclick="K.go({psec:'${s[0]}'${mk ? `,pms:'${mk}'` : ''}})">${mk ? `Milestone ${mk}` : s[1]}</button>`; }).join('')}</div>` : '');
+    }).join('');
+  }
+  return `<div class="left"><div class="left-scroll">${body}</div></div>`;
+}
+function centre(S){
+  if (S.mode === 'agents'){
+    if (!S.agent) return `<div class="center"><div class="agents-over"><div class="plan-h"><div><h1 class="display" style="font-size:26px;margin:0">Personal agents</h1><div class="sub">They act for you, inside the permissions you set. ${AGENTS.reduce((n,a)=>n+a.needs.length,0)} questions wait for you${openReqs().length ? `, and ${openReqs().length} coding-agent request${openReqs().length > 1 ? 's' : ''}` : ''}.</div></div></div>${openReqs().map(r => `<div class="need" style="margin:0 0 16px"><div class="q">${esc(r.what)}</div><div class="row"><button class="btn pri sm" onclick="K.perm('${r.id}','Allowed once')">Allow</button><button class="btn sm" onclick="K.openReq('${r.id}')">Open chat</button></div></div>`).join('')}
+      <div class="agrid">${AGENTS.map(a => `<div class="acard"><div class="row" style="gap:10px"><span class="mark lg">${a.ch}</span><div><div class="display" style="font-size:18px">${a.name}</div><div class="muted">${a.role} · ${a.runtime}</div></div><span class="grow"></span>${agentStateChip(a)}<button class="btn quiet sm" onclick="K.go({agent:'${a.id}', achat:0})">Open chat</button></div><div class="sec" style="margin-top:10px">${esc(a.working)}</div>${needBlock(a, 'card')}<div class="row" style="margin-top:10px;flex-wrap:wrap">${a.may.filter(m=>m[1]==='al').slice(0,3).map(m=>`<span class="chip ok">${esc(m[0])}</span>`).join('')}<span class="chip">${a.who.length} kinds of caller</span></div></div>`).join('')}</div></div></div>`;
+    return `<div class="center">${`<div class="tabstrip">${agent(S.agent).chats.map((c,i)=>`<button class="tab ${i===(S.achat||0)?'on':''}"${i===(S.achat||0)?' aria-current="true"':''} onclick="K.go({achat:${i}})">${ic('chat','s')}<span class="t">${agent(S.agent).name} · ${esc(c.t)}</span>${c.live?'<span class="st">live</span>':''}</button>`).join('')}<button class="add">${ic('plus','s')}</button></div>`}<div class="panes"><div class="pane focus">${agentChat(agent(S.agent), S.achat||0)}</div></div></div>`;
+  }
+  if (S.mode === 'planning') return `<div class="center">${planView(S.plan, S.psec)}</div>`;
+  if (S.view === 'tasks') return `<div class="center">${tasksView({close:"K.go({view:'surface'});tasksBack(&quot;K.go({view:'tasks', mode:'projects'})&quot;)"})}</div>`;
+  if (S.view === 'wake') return `<div class="center">${wakeView(S.co)}</div>`;
+  return `<div class="center">${S.rpHidden?`<div class="tsrow">${tabStrip(S.co)}<button class="btn sm showrp" onclick="K.go({rpHidden:false});focusCode('K.go({rpHidden:true})')">${ic('panel','s')} Panel</button></div>`:tabStrip(S.co)}${surfaceBody(S.co)}</div>`; // Panel sits beside the scrolling strip, never over New tab
+}
+function rightCol(S){
+  if (S.mode === 'agents') return S.agent ? `<div class="right"><div class="rp-plain">${agentProfile(agent(S.agent))}</div></div>` : '';
+  if (S.mode === 'planning' || S.view === 'tasks' || S.view === 'wake' || S.rpHidden) return '';
+  return `<div class="right">${rightPanel(S.co, S.rp)}</div>`;
+}
+K.render = S => {
+  const nNeed = AGENTS.reduce((n,a)=>n+a.needs.length,0) + openReqs().length;
+  const r = rightCol(S);
+  const modeBtn = (m, label, icon, extra='') => `<button class="${S.mode===m?'on':''}" onclick="K.modeTo('${m}')">${ic(icon,'s')}${label}${extra}</button>`;
+  const crumb = S.mode==='projects' ? `<span>${ic('folder','s')}</span><b>${esc(coTitle(S.co))}</b>${CHECKOUTS[S.co].branch?`<span class="mono">${esc(CHECKOUTS[S.co].branch)}</span>`:''}` : S.mode==='planning' ? `<b>${PLANS[S.plan].name}</b><span>plan</span>` : `<b>${S.agent?agent(S.agent).name:'All agents'}</b>`;
+  return `<div class="titlebar"><div class="l"><span class="brand"><span class="mark sm">組</span>Kumiko</span><span class="crumb">${crumb}</span></div>
+    <div class="modeswitch"><div class="seg">${modeBtn('projects','Projects','projects')}${modeBtn('agents','Agents','agents', nNeed?' <span class="badge">'+nNeed+'</span>':'')}${modeBtn('planning','Planning','plan')}</div></div>
+    <div class="r"><div class="tsearch">${ic('search','s')}<span>Search or jump to…</span><span class="grow"></span><kbd>Ctrl K</kbd></div><button class="btn quiet sm" title="Everything that needs you" onclick="K.go({mode:'agents',agent:null})">${ic('bell','s')}<span class="badge">${nNeed}</span></button><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div></div>
+  <div class="main ${r?'':'norp'}">${leftPane(S)}${centre(S)}${r}</div>
+  <div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(coPath(S.co) || 'Personal')}</span><span>${ic('bolt','s')} ${(n => `${n} agent${n === 1 ? '' : 's'} working`)(PROJECTS.flatMap(p => p.checkouts).reduce((s, co) => s + working(co), 0))}</span><span>${ic('moon','s')} ${(z => z.length ? z.join(', ') + ' asleep' : 'None asleep')(Object.keys(CHECKOUTS).filter(co => CHECKOUTS[co].asleep))} · sleep after 30 min</span><span class="grow"></span><span class="sample-tag">Sample data</span><span>Lattice</span><span>Direction A · title bar switch</span></div>`;
+};
+K.init();
+</script>
+</body>
+</html>

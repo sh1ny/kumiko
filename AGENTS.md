@@ -98,3 +98,5 @@ When fixing a flaky test, say which rule it broke in the commit or PR.
 
 - Never copy code from studied open-source projects; see `ACKNOWLEDGEMENTS.md`.
 - Clean up the temporary files, worktrees and processes you create.
+- A change that alters what the window shows posts screenshots or a short clip
+  to its Itsaplan item before it is called ready.

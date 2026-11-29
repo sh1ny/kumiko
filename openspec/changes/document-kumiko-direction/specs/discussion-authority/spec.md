@@ -2,6 +2,8 @@
 
 ## Purpose
 
+Superseded by direction D62 (2026-11-26): personal agents can act under per-action permissions, and the personal agents change rewrites this capability. The requirements below describe the earlier read-only role and are kept as history.
+
 Define each user's personal, locally running, read-only chat agent for private analysis of accessible code and authorized project context, without creating a shared agent or expanding execution, publishing, or hosting authority.
 
 ## ADDED Requirements

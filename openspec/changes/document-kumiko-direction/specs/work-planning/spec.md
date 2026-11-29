@@ -33,11 +33,19 @@ Kumiko SHALL provide native tasks containing descriptions, status, responsible h
 - **THEN** its description, responsibility, acceptance criteria, and discussion remain usable without starting an agent.
 
 ### Requirement: New tasks require explicit creation
-Kumiko SHALL open New task in a full central tab with its project visibly identified and, for Add subtask, the initiating task visibly identified as parent. Title SHALL be the only required input; other properties and description SHALL be available but optional. Opening or editing this tab SHALL NOT create or publish a task; only explicit Create task SHALL do so, subject to access and availability.
+Kumiko SHALL open New task in a full central tab with its owning plan and the project it runs in visibly identified and, for Add subtask, the initiating task visibly identified as parent. When the plan lists one project, the task SHALL run there and title SHALL be the only required input; when the plan lists several, the user SHALL also choose the project a top-level task runs in from them (D63). A subtask SHALL show and inherit its parent's project and SHALL need no project choice. Other properties and description SHALL be available but optional. Opening or editing this tab SHALL NOT create or publish a task; only explicit Create task SHALL do so, subject to access and availability.
 
 #### Scenario: Create with only a title
-- **WHEN** an authorized user enters a title in New task and selects Create task while the required storage is available
-- **THEN** the task is created in the visibly identified project without requiring other properties or a description.
+- **WHEN** an authorized user enters a title in New task for a plan that lists one project and selects Create task while the required storage is available
+- **THEN** the task is created in that plan, runs in its project, and needs no other properties or description.
+
+#### Scenario: Create in a plan that lists several projects
+- **WHEN** a user opens New task for a top-level task in a plan that lists several projects
+- **THEN** Create task stays unavailable until the user picks the project the task runs in from the plan's projects, and the created task names that project.
+
+#### Scenario: Add a subtask in a plan that lists several projects
+- **WHEN** a user selects Add subtask on a task in a plan that lists several projects
+- **THEN** New task shows the parent's project as the one the subtask runs in, and a title alone is enough for Create task.
 
 #### Scenario: Add a subtask in context
 - **WHEN** a user selects Add subtask on an existing task
@@ -447,12 +455,16 @@ Kumiko SHALL let a task have direct child tasks and itself be a child, without a
 - **WHEN** a user adds a child below an already deeply nested task without creating a cycle
 - **THEN** the relationship is not rejected solely because it crosses a fixed product depth limit.
 
-### Requirement: Within-project reparenting preserves the subtree
-Moving a task under another parent in the same project SHALL keep its descendant subtree attached. The move SHALL preserve every affected task's identity, content, status, assignee, dates, milestone associations, and history. Circular moves and stale moves against changed hierarchy SHALL be rejected without changing the existing hierarchy.
+### Requirement: Within-plan reparenting preserves the subtree
+Moving a task under another parent in the same plan SHALL keep its descendant subtree attached, whichever projects the moved task and the new parent run in. The move SHALL preserve every affected task's identity, content, status, assignee, dates, milestone associations, history, and the project it runs in (D63). Circular moves and stale moves against changed hierarchy SHALL be rejected without changing the existing hierarchy.
 
 #### Scenario: Move a multilevel subtree
-- **WHEN** a user moves a task with children and grandchildren under another parent in the same project
+- **WHEN** a user moves a task with children and grandchildren under another parent in the same plan
 - **THEN** only the moved task's parent relationship changes; its children and grandchildren remain attached through their existing relationships, and every affected task retains its identity, content, status, assignee, dates, milestone associations, and history.
+
+#### Scenario: Move a task under a parent that runs in another project
+- **WHEN** a plan lists projects A and B, and a user moves a task that runs in A, with a subtask that runs in A and a subtask that runs in B after an earlier move, under a parent that runs in B
+- **THEN** the subtree stays attached as for any move within the plan, every moved task keeps the project it ran in before the move, and Start on each opens its chat in that task's own project: A for the moved task and its first subtask, B for the second.
 
 #### Scenario: Move would create a cycle
 - **WHEN** a user attempts to move a task under itself or one of its descendants
