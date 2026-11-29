@@ -8,14 +8,15 @@ issue_tracker: https://github.com/hhoao/flutter_alacritty/issues
 homepage: https://github.com/hhoao/flutter_alacritty
 
 environment:
-  sdk: ^3.11.5
-  flutter: ">=3.3.0"
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
     sdk: flutter
   flutter_rust_bridge: ^2.12.0
   rust_lib_flutter_alacritty: ^0.2.2
+  material_ui: 1.11.1
   flutter_pty_new: ^1.0.0
   freezed_annotation: ^3.0.0
   path: ^1.9.0

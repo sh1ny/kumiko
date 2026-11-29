@@ -12,6 +12,11 @@ beside it (`../rust_lib_flutter_alacritty/KUMIKO.md`).
 
 ## Patch
 
+**Material uses the standalone Flutter package.** The Dart files import
+`material_ui`, and `pubspec.yaml` pins it to 1.11.1. The manifest now requires Flutter 3.47 or later and Dart `^3.13.0`
+to meet that dependency's minimums. The terminal and desktop share Material
+types and inherited widgets. The generator and its output are unchanged.
+
 **Cell backgrounds are drawn as one triangle batch**
 (`lib/render/terminal_painter.dart`, `_RectBatch`). The painter drew each
 background run, selection run and dirty-row clear as its own `drawRect`

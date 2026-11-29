@@ -19,7 +19,7 @@ Much of the maintainers' own work is done with AI coding agents, and an automate
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/). It provides the pinned Flutter and Dart; don't use a `dart` or `flutter` from elsewhere on your `PATH`.
+Install [mise](https://mise.jdx.dev/). It provides Flutter 3.50.1 and its bundled Dart 3.14.0; don't use a `dart` or `flutter` from elsewhere on your `PATH`.
 
 ```sh
 mise install

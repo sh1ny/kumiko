@@ -106,18 +106,10 @@ void main() {
 
   test('OMP: Only a private copy exists', () async {
     final private = Directory(p.join(bin.path, 'Tern', 'private'));
-    final privateBin = Directory(p.join(private.path, 'bin'))
-      ..createSync(recursive: true);
-    final source = File(testHostExecutable());
-    final copy = source.copySync(
-      p.join(privateBin.path, Platform.isWindows ? 'omp.exe' : 'omp'),
+    final copy = copyTestHostBundle(
+      private,
+      executableName: Platform.isWindows ? 'omp.exe' : 'omp',
     );
-    if (!Platform.isWindows) chmodPath(copy.path, 0x1c0);
-    final sourceLib = Directory(p.join(source.parent.parent.path, 'lib'));
-    final targetLib = Directory(p.join(private.path, 'lib'))..createSync();
-    for (final asset in sourceLib.listSync().whereType<File>()) {
-      asset.copySync(p.join(targetLib.path, p.basename(asset.path)));
-    }
     final fixture = OmpFixture(profile, bin);
     await fixture.open(
       environment: {'KUMIKO_TEST_RUNTIME_PATH': bin.path},

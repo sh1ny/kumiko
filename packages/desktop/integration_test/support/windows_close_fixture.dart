@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:desktop/src/folder_picker.dart';
 import 'package:desktop/src/terminal/alacritty_surface.dart';
 import 'package:desktop/src/workbench_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'agent_harness.dart';
 import 'windows_close_records.dart';

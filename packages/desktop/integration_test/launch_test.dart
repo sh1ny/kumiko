@@ -4,7 +4,7 @@ import 'package:desktop/main.dart';
 import 'package:desktop/src/host_link.dart';
 import 'package:desktop/src/host_location.dart';
 import 'package:desktop/src/launcher_link.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:integration_test/integration_test.dart';
