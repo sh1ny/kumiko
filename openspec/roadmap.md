@@ -25,7 +25,7 @@ Status is derived: a change is done when it is archived on main, and a milestone
 - Files open in the lightweight editor; Save is explicit, clean files refresh, dirty files are protected from external changes, and recovery drafts survive reopen. A sleeping surface stores its editor edits and recovery drafts first and stays awake when one cannot be stored. (agent; user: Windows walk)
 - Quick-open, Open in, and local diff review target the correct checkout; a review revision request reaches the intended chat. (agent; user: Windows walk)
 - The Tasks view lists the selected project's GitHub issues and pull requests and widens to all projects; from Scratch, from a folder project with no repository and in Agents mode it lists all projects. In a Git project, Start asks each time whether to create a new worktree or use the main checkout, then opens a chat there. A folder with no repository has no GitHub items to start, so Start in a folder comes with M3's local tasks (owner decision, 2026-11-28, Itsaplan item 106). (agent: tests against a fake GitHub; user: Windows walk)
-- Every UI change of this milestone posted screenshots or a clip to its Itsaplan issue before it was called ready. (user: checked at close)
+- Every UI change of this milestone started after the rule was added on 27 November 2026 (changes 6 to 14) posted screenshots or a clip to its Itsaplan issue before it was called ready; changes 1 to 5 predate the rule. (user: checked at close)
 - Main CI builds the Windows desktop with bundled host, the dependency audit passes, and the author completes an ordinary development task in Kumiko. (agent for CI/audit; user for daily use)
 
 **Changes** (in order; each about one PR):

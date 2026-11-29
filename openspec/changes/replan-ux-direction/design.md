@@ -278,6 +278,7 @@ Review findings that D12 puts out of scope for this change. They describe the mo
 
 - The mockups restore keyboard focus after a repaint by matching a control's handler text or its `data-fk` key. The product needs its own focus model; the mockup's behaviour shows intent, not a design.
 - A Start held while a sleeping checkout wakes closes an agent drawer opened meanwhile when the chat opens (pre-ship review 105); the product leaves the drawer open and opens the chat in the restored checkout, as it already does for Tasks and another mode.
+- A project menu dismissed with Escape leaves its outside-click listener behind, so the opening click of the tab strip's + menu closes that menu at once (pre-ship review 112, P2). The + menu already closes only on clicks meant for itself; the product dismisses every menu the same way.
 - Final's Tasks title search filters GitHub rows only; a local task that does not match stays listed (pre-ship review 104). The product applies one query to both sources.
 - The sample data (projects, pull requests, issues, agents, saved chats) is illustrative. Counts and names need not agree across pages, and the product reads them from GitHub, the host and the runtimes.
 - Directions A, B and C keep flows that were never finished, such as focus after some menu actions and per-checkout right panel state. Read `final.html` for the decided behaviour.
