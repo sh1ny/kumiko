@@ -1,5 +1,8 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+import 'package:process_containment/process_containment.dart' show chmodPath;
+
 /// Builds the test host once per run (design D10, ADR 0008):
 /// `dart build cli -t tool/kumiko_host_test.dart -o build/host-test` from
 /// `packages/host`. `dart compile exe` cannot build the sqlite3 hooks.
@@ -40,6 +43,30 @@ String terminalFixtureExecutable() =>
 /// The built test host executable. Call it from `setUpAll`.
 String testHostExecutable() =>
     _built ?? (throw StateError('call buildTestHost() in setUpAll first'));
+
+/// Copies the test host into a private bundle, optionally under a new name.
+File copyTestHostBundle(Directory bundle, {String? executableName}) {
+  final source = File(testHostExecutable());
+  final sourceName = p.basename(source.path);
+  final targetName = executableName ?? sourceName;
+  final bin = Directory(p.join(bundle.path, 'bin'))
+    ..createSync(recursive: true);
+  final executable = source.copySync(p.join(bin.path, targetName));
+  if (!Platform.isWindows) chmodPath(executable.path, 0x1c0);
+
+  final sourceLib = Directory(p.join(source.parent.parent.path, 'lib'));
+  final targetLib = Directory(p.join(bundle.path, 'lib'))..createSync();
+  for (final asset in sourceLib.listSync().whereType<File>()) {
+    final name = p.basename(asset.path);
+    // Dart 3.14 on Linux looks up the AOT library by launcher basename
+    // (https://github.com/dart-lang/sdk/issues/64915).
+    final target = Platform.isLinux && name == 'libdartaot$sourceName.so'
+        ? 'libdartaot$targetName.so'
+        : name;
+    asset.copySync(p.join(targetLib.path, target));
+  }
+  return executable;
+}
 
 /// Built only by the native runtime-environment tests, not every host test.
 Future<String> buildNodeAgentFixture() => _compile(

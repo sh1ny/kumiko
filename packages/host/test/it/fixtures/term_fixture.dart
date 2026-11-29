@@ -199,13 +199,15 @@ Future<void> _command(String text) async {
           'escapee',
         ], mode: ProcessStartMode.detachedWithStdio);
       } else {
+        // The shim calls setsid. Dart 3.14's detached spawn on macOS
+        // would already make the child a session leader, so setsid fails.
         child = await Process.start(host, [
           '--unit-exec',
           marker,
           '--',
           Platform.resolvedExecutable,
           'escapee',
-        ], mode: ProcessStartMode.detachedWithStdio);
+        ]);
       }
       _out('ESCAPEE:${child.pid};');
     case 'args':

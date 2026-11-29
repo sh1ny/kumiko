@@ -349,19 +349,11 @@ void main() {
     expect(peer.started.tools?.status, AgentToolsStatus.notYetUsed);
   });
 
-  // Keep the copy beside its bundled libraries. Never change the shared host.
+  // Change only the private copy, never the shared test host.
   test('OMP: Executable replaced after the probe', () async {
-    final source = File(testHostExecutable());
-    final stamp = tempDir('omp_executable');
-    addTearDown(() => deleteTree(stamp));
-    final suffix = Platform.isWindows ? '.exe' : '';
-    final executable = source.copySync(
-      joinPath(
-        source.parent.path,
-        '${stamp.uri.pathSegments.where((s) => s.isNotEmpty).last}$suffix',
-      ),
-    );
-    addTearDown(executable.deleteSync);
+    final bundle = tempDir('omp_executable');
+    addTearDown(() => deleteTree(bundle));
+    final executable = copyTestHostBundle(bundle);
     final fixture = await openFixture(
       script: {'probeDelayMs': 1500},
       executable: executable.path,
