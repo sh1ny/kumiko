@@ -2,34 +2,58 @@
 
 ## Metadata
 
-- **Round:** 2
-- **Prior round:** 1 (openspec/changes/upgrade-flutter-3-50/review.md, VERDICT: APPROVE_WITH_CHANGES, two required changes)
-- **Reviewer:** fresh-context Claude worker (Claude Code, Opus 5.5) dispatched by Orca, task task_93d549d6c9b7, session orca_session_id:2da93307-5146-440d-9704-44919d349d2b
-- **Scope:** recheck of the round 1 required changes only. Reviewed: review.md, proposal.md and design.md of the change; openspec/roadmap.md line 29 (round 1 suggestion 3); CONTRIBUTING.md; openspec/config.yaml; mise.toml; `git ls-files` for README/CONTRIBUTING; `git grep '3\.47'` outside archived changes and installed skills. No builds or tests were run and the checkout was not changed.
+- **Round:** 3
+- **Prior round:** 2 (VERDICT: APPROVE_WITH_CHANGES, CHANGES_APPLIED: yes; both round 1 required changes confirmed in proposal.md)
+- **Reviewer:** fresh-context subagent (Claude Code, Opus 5.5), dispatched by Orca as task task_3e828985f339; route `claude` from the select output `20261129T131105000399Z.selection.json`
+- **Reviewed:** openspec/changes/upgrade-flutter-3-50/{proposal.md, design.md, review.md, tasks.md}; `git diff 2fa6ba9c32 -- openspec docs`; openspec/schemas/specwright/schema.yaml (design Carried constraints rule lines 309-325, review rules 430-545, tasks CARRIED CONSTRAINTS rule 653-662) and templates/review.md and templates/design.md; the four cited sources `docs/adr/0008-sqlite-binding-for-the-local-store.md:19-26`, `docs/adr/0010-terminal-engine.md:50`, `docs/adr/0017-tests-never-gate-on-elapsed-time.md:21-41`, `openspec/specs/product-telemetry/spec.md:9-18`. Project skills dart-run-static-analysis and dart-resolve-package-conflicts were not needed: this round reviews no code and runs no analysis or Pub resolution. No builds, tests or implementation review.
 
-## Prior findings
+This verdict covers only the contents reviewed. Editing proposal, specs or design afterward (other than applying Required Changes, or an edit confined to the proposal's `## Release Notes` section) voids it.
 
-1. **Moderate 1: the CI resolution change was outside the proposal's scope.** Required change 1 asked the What Changes first bullet to state that CI resolves with `flutter pub get --enforce-lockfile` (design D1) and that the matrix and step order are unchanged.
-   - **Status: resolved.** proposal.md What Changes, first bullet, now reads: "CI uses that pin and resolves the workspace with `flutter pub get --enforce-lockfile` (design D1); the matrix and step order stay the same." This matches design D1 and the Mechanism Ledger row "Pin and enforce the targeted workspace graph", and the T3 triage row.
+## Scope of the clarification
 
-2. **Moderate 2: "Update the active contributor and OpenSpec toolchain guidance" named no files, and the only candidates were ones that must not be edited.** Required change 2 asked the bullet to name where version guidance lives and to protect history and installed skills.
-   - **Status: resolved, in a form that differs from the round 1 wording but meets its intent.** The bullet now reads: "`mise.toml` is the only active file with the old pin. Record the new versions in `CONTRIBUTING.md` (this repo has no README) and `openspec/config.yaml`; do not rewrite historical evidence or installed skills."
-   - Checked: `git grep '3\.47'` outside archived changes and installed skills finds only `mise.toml:5` (`flutter = "3.47.9"`) and the generated `pubspec.lock:935` SDK floor, so "the only active file with the old pin" holds for hand-edited files. No README is tracked; `CONTRIBUTING.md` exists and its setup section (line 22) says mise provides the pinned Flutter and Dart without naming versions. `openspec/config.yaml` has a `context:` block (line 12) that names no SDK version. The task this change implements asked for updated contributor and OpenSpec guidance, so naming these two files gives the implementer exact destinations, and the closing clause rules out editing archives, evidence and the installed skills under `.claude/skills/` and `.agents/skills/` (AGENTS.md). The ambiguity round 1 flagged is gone.
+Against 2fa6ba9c32 the planning edit is:
 
-### Suggestions from round 1 (not required)
+- design.md: one new Context paragraph naming the four preserved rules with their citations; `## Carried constraints` changes from C1-C4 to `None` with a one-line reason.
+- tasks.md: the Test map says "ADR 0017" instead of "C3"; task 1.2 says "Check the terminal adapter boundary against ADR 0010" instead of "Check C2 against ADR 0010 …"; task 1.3 names the four checks (host entry points and bundle layout, terminal search and rendering, existing assertions and test rules, dependency audit) instead of C1-C4, and keeps "the corresponding ADRs and product-telemetry spec stay unchanged".
+- proposal.md, review.md, every ADR under docs/adr/ and every spec under openspec/specs/ are byte-identical to 2fa6ba9c32 (`git diff --quiet` passes).
 
-- Suggestion 3 (roadmap M2 exit criterion): applied. openspec/roadmap.md line 29 now reads "changes 7 to 15, plus change 6 if it alters what the window shows", which aligns with the design's second risk and the AGENTS.md screenshot rule.
-- Suggestions 1, 2 and 4 were not rechecked; they stay optional.
+The other diffs (the ticks on tasks 1.1 and 1.2, `openspec/config.yaml` context line, the evidence folder and the code changes) are apply work under tasks 1.1 and 1.2. They are outside this design review and were not reviewed.
 
-## Outcome
+## Verification
 
-Both required changes from round 1 are confirmed in proposal.md. No new blocking or moderate findings in the rechecked scope.
+1. **Citations match their claims.**
+   - ADR 0008:19-26 gives the release entry (`bin/kumiko_host.dart`, line 21), the separate test entry (`tool/kumiko_host_test.dart`, line 22), the `bundle/` → `host/` layout (line 24) and test-only code selected by entry point (line 26). This covers old C1.
+   - ADR 0010:50 is the `TerminalSurface` boundary and "nothing outside the adapter imports the engine package". This covers old C2.
+   - ADR 0017:21-41 is the Decision section: no elapsed-time assertions, fake or explicit deadlines, real time only as a hang guard, performance measured not gated, plus a pointer to the ten AGENTS.md rules, which include no retries to get green. This covers old C3, including "do not weaken tests to pass on slow runners".
+   - product-telemetry spec:9-18 is the requirement "Shipped dependencies exclude telemetry and reporting packages" with its clean-set and added-package scenarios. Old C4 named that requirement as its destination.
+2. **`None` is the right Carried constraints value.** The schema (lines 309-325) asks for facts that outlive the change, each with one destination where a task will write it, and adds a task per entry (653-662). C1-C4 named destinations that already held the fact, so the old entries would have meant tasks to write text that is already there. This change creates no new enduring fact: S1-S3 and D1-D3 are version and procedure choices that end with the change. The four existing rules are still visible to the implementer through Context, the `## ADRs` "in force" line (0008, 0010, 0017, unchanged) and task 1.3's checks. The review rule (529-534) flags a constraint a future change could break that has no home; these four do have homes, so there is no gap.
+3. **No new requirement or policy.** The new Context paragraph restates only what the cited sources say, and adds "this change does not amend them". No ADR or spec text changed. The tasks still require the same four verifications and still forbid editing those ADRs and the spec.
+4. **Decisions and scope unchanged.** Triage (T1, T4, T6 apply; TIER: FULL), Decisions D1-D3, the Decision summary (S1-S3, D1-D3), Assumptions A1-A3 and every FULL section (Diagrams, State & Ownership, Failure & Visibility, Resource Bounds, Flow & State Gaps, Mechanism Ledger, Risks, ADRs) match 2fa6ba9c32 exactly. The proposal's What Changes, Capabilities (none modified, no spec delta), Impact, dependency vetting and S1-S3 are unchanged. Task 1.3 keeps the gaming gate, the owner stop on non-mechanical regressions, the S3 procedure and the `p1`/`risk:high` removal issue.
+
+## Findings
+
+### Critical (blocking)
+
+None.
+
+### Moderate
+
+None.
+
+### Suggestions
+
+1. The Context paragraph says the change "preserves" the four rules. Context is meant for grounded facts, and this is the change's obligation, which task 1.3 checks. "must preserve" would say that more exactly. Optional.
+2. The product-telemetry citation stops at line 18, so it leaves out the "Audit cannot read the resolved dependencies" scenario (lines 20-22). That scenario matters to an enforced-lockfile change. Widening the range to `:9-22` would cover the whole requirement. Optional.
 
 ## Verdict
 
-VERDICT: APPROVE_WITH_CHANGES
+VERDICT: APPROVE
 
-CHANGES_APPLIED: yes
+## Required Changes
+
+None.
+
+CHANGES_APPLIED: n/a
 
 ## Rebuttals
 

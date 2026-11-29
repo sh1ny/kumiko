@@ -21,6 +21,8 @@ The desktop entry point and its integration harness import SDK Material (`packag
 
 The [Flutter 3.50.1 SDK source](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/lib/material.dart#L16-L20) recommends `material_ui`, and [`flutter_test`](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter_test/pubspec.yaml) pins `test_api` 0.7.14. Blackgrid's release failed at `linearscan.cc:3013`; [its archived evidence](https://github.com/sh1ny/blackgrid/blob/18ee8041/openspec/changes/archive/2026-11-26-upgrade-flutter-3-50/evidence/2.1.md) identifies the deferred `final` captured by a closure. This is evidence of an SDK defect, not evidence that Kumiko hits it.
 
+This change preserves the distinct release and test host entry points and the bundle layout (ADR 0008, `docs/adr/0008-sqlite-binding-for-the-local-store.md:19-26`), the terminal adapter boundary (ADR 0010, `docs/adr/0010-terminal-engine.md:50`), the test timing rules (ADR 0017, `docs/adr/0017-tests-never-gate-on-elapsed-time.md:21-41`), and the dependency audit (`openspec/specs/product-telemetry/spec.md:9-18`). These rules already have authoritative homes; this change does not amend them.
+
 ## Decisions
 
 ### D1: Resolve against the existing workspace lockfile
@@ -66,10 +68,7 @@ The [Flutter 3.50.1 SDK source](https://github.com/flutter/flutter/blob/3.50.1/p
 
 ## Carried constraints
 
-- **C1:** Preserve the separate host CLI release and test entry points and bundle layout. Kind: invariant. Destination: ADR 0008.
-- **C2:** Keep terminal emulation behind the desktop's `TerminalSurface` boundary. Kind: invariant. Destination: ADR 0010.
-- **C3:** Do not introduce elapsed-time correctness gates or weaken tests to pass on slow runners. Kind: invariant. Destination: ADR 0017.
-- **C4:** Do not ship a product analytics, crash or remote-logging dependency. Kind: invariant. Destination: spec: specs/product-telemetry/spec.md → Requirement: Shipped dependencies exclude telemetry and reporting packages.
+None. The upgrade adds no enduring constraint beyond the dependency declarations. The existing requirements cited in Context stay in force without edits.
 
 ## Diagrams (FULL)
 
