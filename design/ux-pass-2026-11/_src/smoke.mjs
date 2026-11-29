@@ -727,6 +727,15 @@ check("The tab strip's + opens a labelled menu of new views, while the empty sta
   const sm = added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || '';
   return menu && chat && !!empty && sm.includes('New terminal') && !sm.includes('New agent chat');
 });
+check("A + menu dismissed with Escape leaves no outside-click listener that closes the next one", () => {
+  boot('#co=kumiko'); const plus = c => c.code === "newMenu(event,'kumiko')", open = () => added.filter(n => n.id === 'menu' && !n.removed);
+  click('+ in the kumiko tab strip', plus); flush(); key('Escape'); const closed = !open().length;
+  // The second opening click bubbles to the document before the new menu installs its own listener.
+  const fire = () => (listeners.click || []).splice(0).forEach(f => f({ type: 'click' }));
+  click('+ again', plus); const m = open().pop(); fire(); const kept = !!m && !m.removed;
+  flush(); fire();
+  return closed && kept && m.removed === true;
+});
 check("First launch's Open folder follows D56's repository check: a folder inside a checkout becomes its folder row, and a nested repository its own project", () => {
   boot(''); const c = controls().find(c => c.text.includes('Open folder'));
   return !!c && c.code.includes('which repository the folder belongs to') && c.code.includes('which comes in too if it is not open yet') && c.code.includes('a nested repository such as a submodule') && !c.code.includes('a checkout Kumiko knows');

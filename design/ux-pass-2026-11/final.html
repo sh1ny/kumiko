@@ -1439,7 +1439,7 @@ function newMenu(e, co){
   m.innerHTML = `<button onclick="closeMenu();K.newTab('${co}')">${ic('term','s')} New terminal</button>${co === 'scratch' ? '' : `<button onclick="closeMenu();newChat('${co}')">${ic('chat','s')} New agent chat</button>`}`;
   menuOpener = e.currentTarget; menuKey = focusKey(menuOpener); menuOpen = true; m.addEventListener('focusout', ev => { if (!m.contains?.(ev.relatedTarget)) closeMenu(); });
   document.body.appendChild(m); const vw = globalThis.innerWidth || r.left + 240; m.style.left = Math.max(8, Math.min(r.left, vw - Math.max(m.offsetWidth || 0, 220) - 8)) + 'px';
-  m.querySelector?.('button')?.focus(); setTimeout(() => document.addEventListener('click', () => closeMenu(), {once:true}), 0);
+  m.querySelector?.('button')?.focus(); setTimeout(() => document.addEventListener('click', () => { if (menuOpen && document.getElementById('menu') === m) closeMenu(); }, {once:true}), 0);
 }
 function newChat(co, away){ if (held(co, 'The new chat', a => newChat(co, a))) return; const id = tabId(); SURF[co].tabs.push({id, title:'New chat', kind:'chat', runtime:'Claude Code', status:'Idle', panes:[{k:'chat', id:'new', sess:co + '/' + id}]}); SURF[co].active = id; if (away) return K.paint(); K.go({co, view:'surface', mode:'projects'}); focusCode(`K.tab('${co}','${id}')`, true); }
 // D7 and workbench-layout: closing a tab asks first when it would stop a working agent, one waiting for approval included,
