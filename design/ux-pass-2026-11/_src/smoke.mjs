@@ -707,6 +707,15 @@ check('D58: Start, a new chat and a new terminal for a sleeping checkout wait fo
   boot('#co=kumiko'); vm.runInContext("startIn('mythspine', 'Board scroll fix', ''); K.go({view:'tasks'})", ctx); vm.runInContext("K.finishWake('mythspine')", ctx);
   return here && away && K.state.view === 'tasks' && SURF.mythspine.tabs.some(x => x.title === 'Board scroll fix');
 });
+check('D58: an item whose Start waits for a wake offers no second Start, and Resume reaches the one chat once it opens', () => {
+  boot('#co=kumiko'); const ref = 'mythspine:issue:131', n0 = SURF.mythspine.tabs.length;
+  vm.runInContext(`dlgItem = '${ref}'; dlgTitle = 'Board view loses its scroll position on reopen'; startIn('mythspine', undefined, '')`, ctx); vm.runInContext("K.go({view:'tasks'}); K.tasks({tab:'issues'})", ctx);
+  const page = html(), start = controls().some(c => c.code.includes(`'${ref}'`));
+  const pending = !start && page.includes('disabled title="Its chat opens once') && SURF.mythspine.tabs.length === n0;
+  vm.runInContext("K.finishWake('mythspine')", ctx); const chats = SURF.mythspine.tabs.filter(t => t.title === 'Board view loses its scroll position on reopen');
+  const it = vm.runInContext(`ISSUES.find(r => itemRef(r) === '${ref}')`, ctx);
+  return pending && chats.length === 1 && !it.pending && it.sess === 'mythspine/' + chats[0].id && controls().some(c => c.code === `K.openSess('mythspine','${it.sess}')`);
+});
 check("The tab strip's + opens a labelled menu of new views, while the empty state's New terminal stays direct", () => {
   boot('#co=kumiko'); const n0 = SURF.kumiko.tabs.length; click('+ in the kumiko tab strip', c => c.code === "newMenu(event,'kumiko')"); const m = added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || '';
   const menu = SURF.kumiko.tabs.length === n0 && m.includes('New terminal') && m.includes('New agent chat') && html().includes('aria-haspopup="menu"');
