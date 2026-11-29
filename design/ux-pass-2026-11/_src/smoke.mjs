@@ -714,7 +714,9 @@ check('D58: an item whose Start waits for a wake offers no second Start, and Res
   const pending = !start && page.includes('disabled title="Its chat opens once') && SURF.mythspine.tabs.length === n0;
   vm.runInContext("K.finishWake('mythspine')", ctx); const chats = SURF.mythspine.tabs.filter(t => t.title === 'Board view loses its scroll position on reopen');
   const it = vm.runInContext(`ISSUES.find(r => itemRef(r) === '${ref}')`, ctx);
-  return pending && chats.length === 1 && !it.pending && it.sess === 'mythspine/' + chats[0].id && controls().some(c => c.code === `K.openSess('mythspine','${it.sess}')`);
+  const linked = pending && chats.length === 1 && !it.pending && it.sess === 'mythspine/' + chats[0].id;
+  click('Resume on #131', c => c.code === `K.openSess('mythspine','${it.sess}')`);
+  return linked && K.state.co === 'mythspine' && K.state.view === 'surface' && SURF.mythspine.active === chats[0].id && SURF.mythspine.tabs.filter(t => t.title === chats[0].title).length === 1;
 });
 check("The tab strip's + opens a labelled menu of new views, while the empty state's New terminal stays direct", () => {
   boot('#co=kumiko'); const n0 = SURF.kumiko.tabs.length; click('+ in the kumiko tab strip', c => c.code === "newMenu(event,'kumiko')"); const m = added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || '';

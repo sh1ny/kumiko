@@ -118,12 +118,12 @@ The owner's decisions are recorded in the Mastermind project note and in `design
 - **Reversal cost:** low
 - **Important:** no
 - **Chosen by:** agent
-- **Narrowed by D12:** from round 105, review rounds fix only the plan text and places where `final.html` misrepresents a decision.
+- **Narrowed by D12:** from round 105, this change's fix rounds target the plan text and places where `final.html` contradicts a decision.
 
 ### D12: Freeze directions A, B and C; review the plan and the final mockup only
 
 - **Status:** Owner decision, 2026-11-29 (Itsaplan item 106): "Freeze A/B/C, review plan and final only".
-- **Choice:** Directions A, B and C are earlier options, kept for history and not maintained. Each page shows a banner saying so, `index.html` says so above the comparison, and `smoke.mjs` skips every check that boots one of them. Review rounds cover the plan text (roadmap, strategy, proposal, the design decisions in both OpenSpec changes, the specs and the `AGENTS.md` rule) and whether `final.html` shows the decided direction. A `final.html` bug counts only when it contradicts a decision: it shows something happening that the plan rules out, or shows the opposite of what the plan decides. By owner decision (2026-11-29, Itsaplan item 106: "Yes, then stop at a clean round"), how the mockups close tabs, warn before closing, and keep or resume chat history is out of scope too: D7 and the built `workbench-layout` close rule decide it for change 8, and a plan-text contradiction about it stays in scope. A decision `final.html` does not demonstrate is an omission, not a contradiction (coordinator's ruling, 2026-11-29); the plan text is the authority for it, and omissions go to the notes below. Out of scope: directions A, B and C; keyboard focus, drawer and repaint polish in the mockups; how rigorous the smoke harness is; sample-data consistency; and the host internals deferred to change 9. Out-of-scope findings go to *Notes for change 8's builder* below and are not fixed here.
+- **Choice:** Directions A, B and C are earlier options, kept for history and not maintained. Each page shows a banner saying so, `index.html` says so above the comparison, and `smoke.mjs` skips every check that boots one of them. From round 105 this change's own fix rounds changed the plan text (roadmap, strategy, proposal, the design decisions in both OpenSpec changes, the specs and the `AGENTS.md` rule) and places where `final.html` contradicts a decision: it shows something happening that the plan rules out, or shows the opposite of what the plan decides. By owner decision (2026-11-29, Itsaplan item 106: "Yes, then stop at a clean round"), the mockups' tab closing, close warnings and chat history were left to change 8, where D7 and the built `workbench-layout` close rule decide them; plan text about them was still corrected here. A decision `final.html` does not demonstrate counts as an omission, not a contradiction (coordinator's ruling, 2026-11-29): the plan text is the authority for it. The rounds did not set out to fix directions A, B and C, keyboard focus, drawer and repaint polish in the mockups, the smoke harness's rigour, sample-data consistency, or the host internals deferred to change 9; what they found there is recorded in *Notes for change 8's builder* below. This decides what this change maintains. It is not an instruction to any reviewer, who may report any defect.
 - **Rejected:** Fixing every mockup flow a review names (D11 as first written), because 104 rounds kept finding new polish in the three superseded directions while the plan text had settled.
 - **Reversal cost:** low
 - **Important:** yes
@@ -295,7 +295,7 @@ Review findings that D12 puts out of scope for this change. They describe the mo
 
 ## Risks / Trade-offs
 
-- [Each review round reads further into the mockups and finds another flow] → D12 limits the rounds to the plan text and to places where `final.html` misrepresents a decision; other findings go to the notes for change 8's builder. Every earlier fix kept its smoke check, and the M2 changes build and test the real behaviour.
+- [Each review round reads further into the mockups and finds another flow] → D12 limits this change's fixes to the plan text and to places where `final.html` contradicts a decision; other findings are recorded in the notes for change 8's builder. Every earlier fix kept its smoke check, and the M2 changes build and test the real behaviour.
 - [The mockups and the plan text drift apart] → The plan text is the authority; where the reviews found a difference, both were brought in line, and the M2 changes quote the plan text.
 
 ## ADRs
