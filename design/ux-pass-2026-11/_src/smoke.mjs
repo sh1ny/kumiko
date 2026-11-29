@@ -695,13 +695,17 @@ check('D7: a closed chat, idle or stopped, stays in Sessions, and Resume reopens
   const page = html(), same = page.includes('Resumed <strong>Composer keys</strong> through Codex') && !page.includes('Pick this up') && vm.runInContext("SURF.kumiko.tabs.at(-1).panes[0].sess", ctx) === 'kumiko/saved/Composer keys';
   return back && kept && same;
 });
-check('D58: Start, a new chat and a new terminal for a sleeping checkout wait for its wake steps, then open in the loaded view', () => {
+check('D58: Start, a new chat and a new terminal for a sleeping checkout wait for its wake steps, then open in the loaded view, without taking the user back from a view chosen meanwhile', () => {
   boot('#co=kumiko'); const n0 = SURF.mythspine.tabs.length;
   vm.runInContext("startIn('mythspine', 'Board scroll fix', '')", ctx);
   const waiting = K.state.view === 'wake' && K.state.co === 'mythspine' && SURF.mythspine.tabs.length === n0 && ctx.document.getElementById('note')?.innerHTML.includes('opens once the wake steps finish');
   vm.runInContext("K.newTab('mythspine'); newChat('mythspine')", ctx); const stillNone = SURF.mythspine.tabs.length === n0;
   vm.runInContext("K.finishWake('mythspine')", ctx); const t = SURF.mythspine.tabs;
-  return waiting && stillNone && t.length === n0 + 3 && t.some(x => x.title === 'Board scroll fix' && x.status === 'Starting') && t.some(x => x.title === 'New chat') && K.state.view === 'surface';
+  const here = waiting && stillNone && t.length === n0 + 3 && t.some(x => x.title === 'Board scroll fix' && x.status === 'Starting') && t.some(x => x.title === 'New chat') && K.state.view === 'surface';
+  boot('#co=kumiko'); vm.runInContext("startIn('mythspine', 'Board scroll fix', ''); newChat('mythspine'); K.go({mode:'agents'})", ctx); vm.runInContext("K.finishWake('mythspine')", ctx);
+  const away = K.state.mode === 'agents' && SURF.mythspine.tabs.some(x => x.title === 'Board scroll fix') && SURF.mythspine.tabs.some(x => x.title === 'New chat');
+  boot('#co=kumiko'); vm.runInContext("startIn('mythspine', 'Board scroll fix', ''); K.go({view:'tasks'})", ctx); vm.runInContext("K.finishWake('mythspine')", ctx);
+  return here && away && K.state.view === 'tasks' && SURF.mythspine.tabs.some(x => x.title === 'Board scroll fix');
 });
 check("The tab strip's + opens a labelled menu of new views, while the empty state's New terminal stays direct", () => {
   boot('#co=kumiko'); const n0 = SURF.kumiko.tabs.length; click('+ in the kumiko tab strip', c => c.code === "newMenu(event,'kumiko')"); const m = added.filter(n => n.id === 'menu' && !n.removed).pop()?.innerHTML || '';

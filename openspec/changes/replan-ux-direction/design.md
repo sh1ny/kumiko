@@ -226,7 +226,7 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 | State | Owner (sole writer) | Lifetime | Invalidation / rebuild | Authoritative copy |
 |---|---|---|---|---|
 | `K.state` (mode, checkout, view, panels) | `K.go`, and `K.init` once at load (`design/ux-pass-2026-11/_src/final.html:149-165`, `design/ux-pass-2026-11/_src/kit.js:708-726`) | page load | every `K.go` repaints | itself |
-| `CHECKOUTS[co].asleep` | sample data sets it; `finishWake`, `startTask` and `startIn` clear it (`design/ux-pass-2026-11/_src/kit.js:688`, `design/ux-pass-2026-11/_src/final.html:209`) | until woken | the wake interval stops on its next tick once cleared (`design/ux-pass-2026-11/_src/final.html:172`) | itself |
+| `CHECKOUTS[co].asleep` | sample data sets it; `finishWake` clears it (`design/ux-pass-2026-11/_src/kit.js:688`). In `final.html`, Start, a new chat and a new terminal for a sleeping checkout queue their launch in `HELD` and start the wake, and `finishWake` runs the queue (`design/ux-pass-2026-11/_src/final.html`, `held`) | until woken | the wake interval stops on its next tick once cleared (`design/ux-pass-2026-11/_src/final.html:172`) | itself |
 | `WAKE[co]` (wake progress) | the wake interval for that checkout (`design/ux-pass-2026-11/_src/final.html:169-178`) | while waking | deleted when the wake ends or the checkout is woken another way | itself |
 | `SURF[co]` (tabs, active tab) | `K.tab`, `closeTab`, `newTab`, `openChat`, `startIn` | page load | none needed | itself |
 | `DRAFTS` (composer text by checkout and chat session for a chat, so a draft follows a moved chat, and by checkout, tab and pane otherwise) | `K.paint`, which saves before and restores after each repaint (`design/ux-pass-2026-11/_src/kit.js:653-666`) | page load | a draft key names its chat session or pane, so a new chat or pane starts empty | the textarea while shown |
@@ -277,6 +277,7 @@ All state is in memory and lasts one page load. A reload rebuilds it from the sa
 Review findings that D12 puts out of scope for this change. They describe the mockups, not the plan: change 8 and the later M2 changes build the real behaviour and decide each one there.
 
 - The mockups restore keyboard focus after a repaint by matching a control's handler text or its `data-fk` key. The product needs its own focus model; the mockup's behaviour shows intent, not a design.
+- Final's Tasks title search filters GitHub rows only; a local task that does not match stays listed (pre-ship review 104). The product applies one query to both sources.
 - The sample data (projects, pull requests, issues, agents, saved chats) is illustrative. Counts and names need not agree across pages, and the product reads them from GitHub, the host and the runtimes.
 - Directions A, B and C keep flows that were never finished, such as focus after some menu actions and per-checkout right panel state. Read `final.html` for the decided behaviour.
 - `final.html` does not demonstrate every decision; the plan text is the authority for what it leaves out. Design review 96 and pre-ship review 99 named four, which the coordinator ruled are omissions rather than contradictions (2026-11-29):
