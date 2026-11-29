@@ -479,11 +479,15 @@ Kumiko SHALL focus an already-open item rather than create another view of the s
 - **THEN** Kumiko focuses the existing session view without launching another agent or terminal process.
 
 ### Requirement: Selecting a checkout shows its own surface
-Each checkout (a project's main folder or one of its git worktrees) and each folder row (a saved folder inside a checkout) SHALL have its own surface: tab strip, active tab, split trees and right panel. A folder row is never a second worktree row (D56). Selecting a checkout SHALL show its surface as the user left it. Selection MUST NOT stop processes, silently retarget existing terminals or chats, or launch duplicate work. Source: D57.
+Each checkout (a project's main folder or one of its git worktrees) and each folder row (a saved folder inside a checkout) SHALL have its own surface: tab strip, active tab, split trees and right panel. A folder row is never a second worktree row (D56). Selecting a checkout or a folder row SHALL show its surface as the user left it. Selection MUST NOT stop processes, silently retarget existing terminals or chats, or launch duplicate work. Source: D57.
 
 #### Scenario: Return to a checkout's work
 - **WHEN** a user selects a checkout previously used with multiple tabs and splits, after working in another project
 - **THEN** Kumiko shows that checkout's tabs, split arrangement, active tab and right panel tab as they were left.
+
+#### Scenario: Return to a folder row's work
+- **WHEN** a user selects a folder row previously used with multiple tabs, splits and a running terminal or chat, after working in another checkout
+- **THEN** Kumiko shows that folder row's tabs, split arrangement, active tab and right panel tab as they were left, and the terminal or chat is still running in its original target, not restarted or duplicated.
 
 #### Scenario: A saved subfolder survives migration as a folder row
 - **WHEN** the saved workspaces before migration include a repository root and a folder inside it whose repository check resolves to that root, each with its own tabs and session targets

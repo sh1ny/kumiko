@@ -456,11 +456,15 @@ Kumiko SHALL let a task have direct child tasks and itself be a child, without a
 - **THEN** the relationship is not rejected solely because it crosses a fixed product depth limit.
 
 ### Requirement: Within-project reparenting preserves the subtree
-Moving a task under another parent in the same project SHALL keep its descendant subtree attached. The move SHALL preserve every affected task's identity, content, status, assignee, dates, milestone associations, and history. Circular moves and stale moves against changed hierarchy SHALL be rejected without changing the existing hierarchy.
+Moving a task under another parent in the same project SHALL keep its descendant subtree attached. The move SHALL preserve every affected task's identity, content, status, assignee, dates, milestone associations, history, and the project it runs in (D63). Circular moves and stale moves against changed hierarchy SHALL be rejected without changing the existing hierarchy.
 
 #### Scenario: Move a multilevel subtree
 - **WHEN** a user moves a task with children and grandchildren under another parent in the same project
 - **THEN** only the moved task's parent relationship changes; its children and grandchildren remain attached through their existing relationships, and every affected task retains its identity, content, status, assignee, dates, milestone associations, and history.
+
+#### Scenario: Move a task under a parent that runs in another project
+- **WHEN** a plan lists projects A and B, and a user moves a task that runs in A, with its subtasks, under a parent that runs in B
+- **THEN** the moved task and its subtasks still run in A, and Start on any of them opens its chat in A.
 
 #### Scenario: Move would create a cycle
 - **WHEN** a user attempts to move a task under itself or one of its descendants
