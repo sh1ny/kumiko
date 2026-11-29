@@ -53,9 +53,11 @@ void main() {
     await b.start(agentRows(profile).single['workspace_id'] as String);
     await b.attach();
     final records = agentRows(profile);
-    final clock = Stopwatch()..start();
     await a.call(Method.agentClose);
-    expect(clock.elapsed, lessThan(const Duration(milliseconds: 250)));
+    // The close is answered before teardown finishes: the reply and the exit
+    // share one ordered connection, so no exit has arrived yet (AGENTS.md,
+    // rule 1: order, not elapsed time).
+    expect(a.of(Method.agentExited), isEmpty);
     await a.wait(Method.agentExited, where: (p) => p['reason'] == 'closed');
     await a.call(Method.agentRelease);
     await expectLater(
@@ -86,9 +88,11 @@ void main() {
     await a.wait(Method.agentPermissionRequested);
     final tree = await waitReports(work, 4);
     final before = agentRows(profile).single;
-    final clock = Stopwatch()..start();
     await a.call(Method.agentClose);
-    expect(clock.elapsed, lessThan(const Duration(milliseconds: 250)));
+    // The close is answered before teardown finishes: the reply and the exit
+    // share one ordered connection, so no exit has arrived yet (AGENTS.md,
+    // rule 1: order, not elapsed time).
+    expect(a.of(Method.agentExited), isEmpty);
     await a.wait(Method.agentExited, where: (p) => p['reason'] == 'closed');
     final reports = fixtureReports(report);
     expect(
