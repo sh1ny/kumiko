@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'dart:math' show min;
@@ -1078,11 +1079,15 @@ void main() {
   nativeCases(() => profile, () => work);
 }
 
+/// The paged-history case still exercises the host's real 60-second active
+/// history deadline. This remains a timing risk under ADR 0017 until tests
+/// can drive that deadline without a real-time budget.
 void nativeCases(Directory Function() profile, Directory Function() work) {
   Future<(AgentPeer, Json)> restore(
     NativeFixture f, {
     Future<void> Function(Json)? beforeContinue,
     String? runtimeProfileId,
+    Future<void> Function(AgentPeer)? attach,
   }) async {
     await f.open();
     final original = await f.start();
@@ -1108,7 +1113,7 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     );
     expect(duplicate.reason, ErrorCode.turnRunning);
     expect(f.requests.where((r) => r['method'] == 'thread/resume'), isEmpty);
-    await peer.attach();
+    await (attach?.call(peer) ?? peer.attach());
     return (peer, row);
   }
 
@@ -1651,13 +1656,55 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
           ],
         },
       );
-      final (peer, row) = await restore(f);
-      await peer.wait(
-        Method.agentState,
-        where: (p) => p['state'] == 'idle',
-        within: const Duration(seconds: 8),
+      final (peer, row) = await restore(
+        f,
+        attach: (peer) async {
+          final replay = Completer<String?>();
+          var idle = false;
+          var replayEnded = false;
+
+          void completeIfReady() {
+            if (idle && replayEnded && !replay.isCompleted) {
+              replay.complete();
+            }
+          }
+
+          final control = peer.desktop.session.notifications.listen(
+            (event) {
+              if (event.params['sessionId'] != peer.id || replay.isCompleted) {
+                return;
+              }
+              if (event.method == Method.agentExited) {
+                replay.complete('Codex restoration exited: ${event.params}');
+              } else if (event.method == Method.agentState &&
+                  event.params['state'] == 'idle') {
+                idle = true;
+                completeIfReady();
+              }
+            },
+            onDone: () {
+              if (!replay.isCompleted) {
+                replay.complete('Host disconnected before replay ended');
+              }
+            },
+          );
+          addTearDown(control.cancel);
+          try {
+            await peer.attach(
+              onEvent: (event) {
+                if (event['kind'] == 'replay' && event['phase'] == 'end') {
+                  replayEnded = true;
+                  completeIfReady();
+                }
+              },
+            );
+            final failure = await replay.future;
+            if (failure != null) fail(failure);
+          } finally {
+            await control.cancel();
+          }
+        },
       );
-      await eventually(() => peer.events.any((e) => e['phase'] == 'end'));
       expect(
         peer.events.where((e) => e['kind'] == 'agentText'),
         hasLength(4200),

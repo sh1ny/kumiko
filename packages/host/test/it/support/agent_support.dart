@@ -68,7 +68,10 @@ class AgentPeer {
     return started;
   }
 
-  Future<void> attach({bool credit = true}) async {
+  Future<void> attach({
+    bool credit = true,
+    void Function(Json)? onEvent,
+  }) async {
     final stream = desktop.connection.attachInbound(
       started.eventChannel,
       grantInitial: false,
@@ -78,7 +81,9 @@ class AgentPeer {
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen((line) {
-          events.add(jsonDecode(line) as Json);
+          final event = jsonDecode(line) as Json;
+          events.add(event);
+          onEvent?.call(event);
         });
     await call(Method.agentAttach);
     if (credit) desktop.connection.grantInitial(started.eventChannel);
