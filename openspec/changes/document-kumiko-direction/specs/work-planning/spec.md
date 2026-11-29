@@ -463,8 +463,8 @@ Moving a task under another parent in the same plan SHALL keep its descendant su
 - **THEN** only the moved task's parent relationship changes; its children and grandchildren remain attached through their existing relationships, and every affected task retains its identity, content, status, assignee, dates, milestone associations, and history.
 
 #### Scenario: Move a task under a parent that runs in another project
-- **WHEN** a plan lists projects A and B, and a user moves a task that runs in A, with its subtasks, under a parent that runs in B
-- **THEN** the subtree stays attached as for any move within the plan, the moved task and its subtasks still run in A, and Start on any of them opens its chat in A.
+- **WHEN** a plan lists projects A and B, and a user moves a task that runs in A, with a subtask that runs in A and a subtask that runs in B after an earlier move, under a parent that runs in B
+- **THEN** the subtree stays attached as for any move within the plan, every moved task keeps the project it ran in before the move, and Start on each opens its chat in that task's own project: A for the moved task and its first subtask, B for the second.
 
 #### Scenario: Move would create a cycle
 - **WHEN** a user attempts to move a task under itself or one of its descendants
