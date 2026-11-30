@@ -94,11 +94,6 @@ pr:
       request: "@codex review"
       report:
         sha_pattern: 'Reviewed commit:\*\* `([0-9a-f]{7,40})`'
-    kody-ai:
-      role: advisory
-      timeout: 15m
-      report:
-        check: 'Kody Code Review'
   # Who merges a ready PR. user = you merge on GitHub; watch reports ready
   # and stops. agent = with finish: pr, watch archives the change without
   # asking, merges the PR at the head it reported ready and cleans up (ADR
