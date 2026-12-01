@@ -87,6 +87,7 @@ void main() {
                 rows: transcript.entries.toList(),
                 literal: (_) => const SizedBox(),
                 visible: visible,
+                logicalLines: transcript.logicalLines,
                 markdownScheduler: scheduler,
               ),
             ),

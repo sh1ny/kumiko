@@ -14,8 +14,8 @@
 | Agent sessions: Agent replies render as Markdown blocks | A later line changes the preceding block | `packages/desktop/test/agent_markdown_test.dart` | `Later text revises a provisional block without rebuilding settled blocks` | green |
 | Agent sessions: Agent replies render as Markdown blocks | Permission separates two assistant replies | `packages/desktop/test/agent_streaming_test.dart` | `Permission ends Markdown context on negotiated and older peers` | green |
 | Agent sessions: Agent replies render as Markdown blocks | Reply markup cannot cause actions | `packages/desktop/test/agent_markdown_test.dart` | `Agent Markdown renders HTML, images and links inertly` | green |
-| Agent sessions: The chat follows latest output until the user scrolls away | Follow the stream and jump back to it | `packages/desktop/test/agent_streaming_test.dart` | `Jump follows new output, restores focus and clears the line count` | red |
-| Agent sessions: The chat follows latest output until the user scrolls away | Return to the bottom without using Jump to latest | `packages/desktop/test/agent_streaming_test.dart` | `Manual return to bottom resumes following` | red |
+| Agent sessions: The chat follows latest output until the user scrolls away | Follow the stream and jump back to it | `packages/desktop/test/agent_streaming_test.dart` | `Jump follows new output, restores focus and clears the line count` | green |
+| Agent sessions: The chat follows latest output until the user scrolls away | Return to the bottom without using Jump to latest | `packages/desktop/test/agent_streaming_test.dart` | `Manual return to bottom resumes following` | green |
 | Desktop-host protocol: Host text batches preserve ordered transcript boundaries | An ordered boundary flushes pending text | `packages/host/test/agent/agent_event_relay_test.dart` | `Host flushes a combined record at each ordered boundary` | green |
 | Desktop-host protocol: Host text batches preserve ordered transcript boundaries | A batch reaches a limit or changes attribution | `packages/host/test/agent/agent_event_relay_test.dart` | `Attribution, escaped byte limits and loss split batches` | green |
 | Desktop-host protocol: Host text batches preserve ordered transcript boundaries | The run exits with pending admitted text | `packages/host/test/agent/agent_event_relay_test.dart` | `Sealing counts all admitted text before a scheduled flush` | green |
@@ -55,8 +55,8 @@
 
 ## 5. Follow and Jump to latest
 
-- [ ] 5.1 Write and confirm red the two Jump/follow widget tests. Exercise appending while pinned, wheel/keyboard or drag away, more lines, non-text and partial-line arrivals, hiding/revealing a reading pane, resizing or evicting earlier output, Jump focus, and manual return to bottom. Assert line counts, reader-anchor retention, scroll state and focus without time bounds.
-- [ ] 5.2 Implement D6 following and the centered **Jump to latest** pill from `design/ux-pass-2026-11/final.html` using existing chat/workbench styles. No new composer or frame UI. Record C4 in `agent-sessions`. Re-run the streaming widget tests and existing chat scrolling/focus cases; mark the two rows green.
+- [x] 5.1 Write and confirm red the two Jump/follow widget tests. Exercise appending while pinned, wheel/keyboard or drag away, more lines, non-text and partial-line arrivals, hiding/revealing a reading pane, resizing or evicting earlier output, Jump focus, and manual return to bottom. Assert line counts, reader-anchor retention, scroll state and focus without time bounds.
+- [x] 5.2 Implement D6 following and the centered **Jump to latest** pill from `design/ux-pass-2026-11/final.html` using existing chat/workbench styles. No new composer or frame UI. Record C4 in `agent-sessions`. Re-run the streaming widget tests and existing chat scrolling/focus cases; mark the two rows green.
 
 ## 6. Windows streaming evidence
 

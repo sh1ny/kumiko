@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, ScrollDirection;
+import 'package:flutter/services.dart'
+    show KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,7 +19,7 @@ class AgentTranscriptList extends StatefulWidget {
     required this.rows,
     required this.literal,
     required this.visible,
-    this.controller,
+    required this.logicalLines,
     this.listKey,
     this.markdownScheduler,
   });
@@ -24,7 +28,7 @@ class AgentTranscriptList extends StatefulWidget {
   final List<Object> rows;
   final Widget Function(AgentTranscriptEntry) literal;
   final bool visible;
-  final ScrollController? controller;
+  final int logicalLines;
   final Key? listKey;
   final AgentMarkdownScheduler? markdownScheduler;
 
@@ -39,6 +43,18 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
   bool _scheduled = false;
   int _visibility = 0;
   int _dispatch = 0;
+  final _scroll = ScrollController();
+  late final _focus = FocusNode(
+    debugLabel: widget.listKey is ValueKey<String>
+        ? (widget.listKey! as ValueKey<String>).value
+        : 'Child transcript',
+  );
+  final _activeRows = <Key, BuildContext>{};
+  Map<AgentTranscriptEntry, int> _positions = {};
+  (Key, double)? _anchor;
+  bool _pinned = true, _reading = false, _capture = false, _afterLayout = false;
+  int _seen = 0;
+  static const _bottomTolerance = 1.0;
 
   AgentMarkdownScheduler get _scheduler =>
       widget.markdownScheduler ?? AgentMarkdownScheduler.shared;
@@ -48,13 +64,18 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     super.didUpdateWidget(oldWidget);
     if (widget.visible != oldWidget.visible) {
       _visibility++;
-      if (!widget.visible) _scheduler.remove(this);
+      if (!widget.visible) {
+        _reading = false;
+        _scheduler.remove(this);
+      }
     }
   }
 
   @override
   void dispose() {
     _scheduler.remove(this);
+    _focus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -76,11 +97,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
         final reply = replies[row] = _replies[row] ?? _Reply(row);
         reply.update(rows, first, index);
         positions[row] = count;
-        final atVisibleTail =
-            index == rows.length &&
-            (widget.controller?.hasClients != true ||
-                widget.controller!.position.extentAfter <=
-                    widget.controller!.position.viewportDimension);
+        final atVisibleTail = index == rows.length && _pinned;
         if (widget.visible &&
             (reply.mountedRows > 0 || atVisibleTail) &&
             reply.needsRender &&
@@ -96,72 +113,269 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
       }
     }
     _replies = replies;
-    if (widget.visible) _schedule();
-    return ListView.builder(
-      key: widget.listKey,
-      controller: widget.controller,
-      padding: const EdgeInsets.all(12),
-      itemCount: count,
-      findChildIndexCallback: (key) => switch (key) {
-        _BlockKey(:final value) =>
-          _replies[value.reply.first] == value.reply && value.index != null
-              ? positions[value.reply.first]! + value.index!
-              : null,
-        _SourceKey(:final value) =>
-          _replies[value.$1.first] == value.$1 &&
-                  value.$1.blocks == null &&
-                  value.$2 < value.$1.length
-              ? positions[value.$1.first]! + value.$2
-              : null,
-        _EntryKey(:final value) => positions[value],
-        _ => null,
-      },
-      itemBuilder: (_, index) {
-        var lo = 0;
-        var hi = groups.length;
-        while (lo + 1 < hi) {
-          final mid = (lo + hi) ~/ 2;
-          if (groups[mid].$1 <= index) {
-            lo = mid;
-          } else {
-            hi = mid;
-          }
-        }
-        final (start, row) = groups[lo];
-        if (row is _Reply) {
-          final offset = index - start;
-          final blocks = row.blocks;
-          if (blocks != null && offset < blocks.length) {
-            final block = blocks[offset];
-            return _ActiveReplyRow(
-              key: _BlockKey(block),
-              reply: row,
-              request: _schedule,
-              child: block.widget,
-            );
-          }
-          if (blocks == null && offset < row.length) {
-            return _ActiveReplyRow(
-              key: _SourceKey((row, offset)),
-              reply: row,
-              request: _schedule,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SelectableText(row.sourceAt(offset)),
-              ),
-            );
-          }
-          return row.truncated
-              ? const Text('truncated')
-              : const SizedBox.shrink();
-        }
-        if (row is AgentTranscriptEntry) {
-          return KeyedSubtree(key: _EntryKey(row), child: widget.literal(row));
-        }
-        return row as Widget;
-      },
+    _positions = positions;
+    if (widget.visible) {
+      _schedule();
+      _afterTranscriptLayout();
+    }
+    return Focus(
+      focusNode: _focus,
+      onKeyEvent: _keyboardScroll,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (event) {
+          if (event.depth == 0) _afterTranscriptLayout();
+          return false;
+        },
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _observeScroll,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _list(groups, positions, count),
+              if (!_pinned)
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _jumpButton(context),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
+
+  Widget _list(
+    List<(int, Object)> groups,
+    Map<AgentTranscriptEntry, int> positions,
+    int count,
+  ) => ListView.builder(
+    key: widget.listKey,
+    controller: _scroll,
+    padding: const EdgeInsets.all(12),
+    itemCount: count,
+    findChildIndexCallback: (key) => switch (key) {
+      _BlockKey(:final value) =>
+        _replies[value.reply.first] == value.reply && value.index != null
+            ? positions[value.reply.first]! + value.index!
+            : null,
+      _SourceKey(:final value) =>
+        _replies[value.$1.first] == value.$1 &&
+                value.$1.blocks == null &&
+                value.$2 < value.$1.length
+            ? positions[value.$1.first]! + value.$2
+            : null,
+      _EntryKey(:final value) => positions[value],
+      _ => null,
+    },
+    itemBuilder: (_, index) {
+      var lo = 0;
+      var hi = groups.length;
+      while (lo + 1 < hi) {
+        final mid = (lo + hi) ~/ 2;
+        if (groups[mid].$1 <= index) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      final (start, row) = groups[lo];
+      if (row is _Reply) {
+        final offset = index - start;
+        final blocks = row.blocks;
+        if (blocks != null && offset < blocks.length) {
+          final block = blocks[offset];
+          return _ActiveReplyRow(
+            key: _BlockKey(block),
+            reply: row,
+            owner: this,
+            child: block.widget,
+          );
+        }
+        if (blocks == null && offset < row.length) {
+          return _ActiveReplyRow(
+            key: _SourceKey((row, offset)),
+            reply: row,
+            owner: this,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SelectableText(row.sourceAt(offset)),
+            ),
+          );
+        }
+        return row.truncated
+            ? const Text('truncated')
+            : const SizedBox.shrink();
+      }
+      if (row is AgentTranscriptEntry) {
+        return _ActiveReplyRow(
+          key: _EntryKey(row),
+          owner: this,
+          child: widget.literal(row),
+        );
+      }
+      return row as Widget;
+    },
+  );
+
+  Widget _jumpButton(BuildContext context) {
+    final theme = Theme.of(context);
+    final unread = widget.logicalLines - _seen;
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        backgroundColor: theme.colorScheme.surfaceContainerHighest,
+        foregroundColor: theme.colorScheme.onSurface,
+        shape: const StadiumBorder(),
+      ),
+      onPressed: () {
+        _resume();
+        _focus.requestFocus();
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.keyboard_arrow_down, size: 16),
+          const SizedBox(width: 4),
+          const Text('Jump to latest'),
+          if (unread > 0) ...[
+            const SizedBox(width: 8),
+            Text(
+              '$unread new',
+              style: TextStyle(color: theme.colorScheme.primary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _resume() {
+    setState(() {
+      _pinned = true;
+      _anchor = null;
+      _capture = false;
+    });
+    _afterTranscriptLayout();
+  }
+
+  void _userMoved(ScrollMetrics metrics) {
+    if (metrics.extentAfter <= _bottomTolerance) {
+      if (!_pinned) _resume();
+    } else {
+      if (_pinned) {
+        setState(() {
+          _pinned = false;
+          _seen = widget.logicalLines;
+        });
+      }
+      _capture = true;
+      _afterTranscriptLayout();
+    }
+  }
+
+  bool _observeScroll(ScrollNotification event) {
+    if (event.depth != 0 || !widget.visible) return false;
+    if (event is UserScrollNotification) {
+      _reading = event.direction != ScrollDirection.idle;
+    } else if (event is ScrollUpdateNotification &&
+        (_reading || event.dragDetails != null)) {
+      _userMoved(event.metrics);
+    }
+    return false;
+  }
+
+  KeyEventResult _keyboardScroll(FocusNode node, KeyEvent event) {
+    if (!node.hasPrimaryFocus ||
+        !_scroll.hasClients ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return KeyEventResult.ignored;
+    }
+    final position = _scroll.position;
+    final target = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowUp => position.pixels - 40,
+      LogicalKeyboardKey.arrowDown => position.pixels + 40,
+      LogicalKeyboardKey.pageUp => position.pixels - position.viewportDimension,
+      LogicalKeyboardKey.pageDown =>
+        position.pixels + position.viewportDimension,
+      LogicalKeyboardKey.home => position.minScrollExtent,
+      LogicalKeyboardKey.end => position.maxScrollExtent,
+      _ => null,
+    };
+    if (target == null) return KeyEventResult.ignored;
+    position.jumpTo(
+      target.clamp(position.minScrollExtent, position.maxScrollExtent),
+    );
+    _userMoved(position);
+    return KeyEventResult.handled;
+  }
+
+  void _afterTranscriptLayout() {
+    if (_afterLayout || !mounted || !widget.visible) return;
+    _afterLayout = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _afterLayout = false;
+      if (!mounted || !widget.visible || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      if (!position.hasContentDimensions) return;
+      if (_pinned) {
+        if (position.extentAfter > _bottomTolerance) {
+          position.jumpTo(position.maxScrollExtent);
+        }
+      } else if (_capture) {
+        _capture = false;
+        _captureAnchor(position);
+      } else if (_anchor case (final key, final offset)) {
+        final top = _topOf(_activeRows[key]);
+        if (top != null) {
+          final target = (top - offset).clamp(
+            position.minScrollExtent,
+            position.maxScrollExtent,
+          );
+          if ((target - position.pixels).abs() > _bottomTolerance) {
+            position.jumpTo(target);
+          }
+        } else if (!_anchorRetained(key)) {
+          position.jumpTo(position.minScrollExtent);
+          _captureAnchor(position);
+        }
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  static double? _topOf(BuildContext? context) {
+    final box = context?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return RenderAbstractViewport.maybeOf(box)
+        ?.getOffsetToReveal(box, 0)
+        .offset;
+  }
+
+  void _captureAnchor(ScrollPosition position) {
+    (Key, double)? first;
+    for (final entry in _activeRows.entries) {
+      final top = _topOf(entry.value);
+      final box = entry.value.findRenderObject();
+      if (top == null ||
+          box is! RenderBox ||
+          top + box.size.height <= position.pixels ||
+          top >= position.pixels + position.viewportDimension) {
+        continue;
+      }
+      final offset = top - position.pixels;
+      if (first == null || offset < first.$2) first = (entry.key, offset);
+    }
+    _anchor = first;
+  }
+
+  bool _anchorRetained(Key key) => switch (key) {
+    _EntryKey(:final value) => _positions.containsKey(value),
+    _BlockKey(:final value) => _replies.containsKey(value.reply.first),
+    _SourceKey(:final value) => _replies.containsKey(value.$1.first),
+    _ => false,
+  };
 
   void _schedule() {
     if (_scheduled || !mounted || !widget.visible) return;
@@ -378,12 +592,12 @@ final class _EntryKey extends ValueKey<AgentTranscriptEntry> {
 class _ActiveReplyRow extends StatefulWidget {
   const _ActiveReplyRow({
     required super.key,
-    required this.reply,
-    required this.request,
+    this.reply,
+    required this.owner,
     required this.child,
   });
-  final _Reply reply;
-  final VoidCallback request;
+  final _Reply? reply;
+  final _AgentTranscriptListState owner;
   final Widget child;
 
   @override
@@ -394,14 +608,20 @@ class _ActiveReplyRowState extends State<_ActiveReplyRow> {
   @override
   void initState() {
     super.initState();
-    widget.reply.mountedRows++;
-    widget.request();
+    widget.owner._activeRows[widget.key!] = context;
+    if (widget.reply case final reply?) {
+      reply.mountedRows++;
+      widget.owner._schedule();
+    }
   }
 
   @override
   void dispose() {
-    widget.reply.mountedRows--;
-    widget.request();
+    widget.owner._activeRows.remove(widget.key!);
+    if (widget.reply case final reply?) {
+      reply.mountedRows--;
+      widget.owner._schedule();
+    }
     super.dispose();
   }
 

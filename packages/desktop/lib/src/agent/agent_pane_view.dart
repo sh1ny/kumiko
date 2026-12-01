@@ -61,8 +61,6 @@ class AgentPaneView extends StatefulWidget {
 }
 
 class _AgentPaneViewState extends State<AgentPaneView> {
-  final ScrollController _scroll = ScrollController();
-  bool _followScheduled = false;
   AgentLink? _link;
   bool _visible = false;
 
@@ -94,24 +92,9 @@ class _AgentPaneViewState extends State<AgentPaneView> {
     _visible = TickerMode.valuesOf(context).enabled;
   }
 
-  void _follow() {
-    if (_followScheduled ||
-        (_scroll.hasClients && _scroll.position.extentAfter > 80)) {
-      return;
-    }
-    _followScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _followScheduled = false;
-      if (mounted && _visible && _scroll.hasClients) {
-        _scroll.jumpTo(_scroll.position.maxScrollExtent);
-      }
-    });
-  }
-
   @override
   void dispose() {
     widget.controller.removeListener(_relink);
-    _scroll.dispose();
     super.dispose();
   }
 
@@ -121,7 +104,6 @@ class _AgentPaneViewState extends State<AgentPaneView> {
     builder: (context, _) {
       final link = _link;
       if (link == null) return const SizedBox();
-      if (_visible) _follow();
       final id = widget.paneId;
       final children = link.ompChildren;
       final error = [
@@ -203,7 +185,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             child: AgentTranscriptList(
               listKey: Key('agent-transcript-$id'),
               key: ObjectKey(link),
-              controller: _scroll,
+              logicalLines: link.transcript.logicalLines,
               visible: _visible,
               rows: [
                 for (final entry in link.transcript.entries)
@@ -646,6 +628,7 @@ class OmpChildPaneView extends StatelessWidget {
         ];
         return AgentTranscriptList(
           key: ObjectKey(view),
+          logicalLines: view.live.logicalLines,
           visible: TickerMode.valuesOf(context).enabled,
           rows: [
             ...headings,

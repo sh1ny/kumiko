@@ -88,6 +88,9 @@ class AgentTranscript {
   int get length => _entries.length;
   int bytes = 0;
   int hiddenEntries = 0;
+
+  /// An arrival cursor, not a count of retained or visually wrapped lines.
+  int logicalLines = 0;
   int get retainedTools => _tools.length;
   String get plainText => _entries.map((e) => e.plainText).join();
 
@@ -99,6 +102,9 @@ class AgentTranscript {
         event.kind == AgentEventKind.agentText ||
         event.kind == AgentEventKind.thought;
     if (text != null && isText) {
+      for (var i = 0; i < text.length; i++) {
+        if (text.codeUnitAt(i) == 10) logicalLines++;
+      }
       final size = textBytes ??= transcriptTextBytes(text);
       final tail = _entries.lastOrNull;
       if (tail != null &&

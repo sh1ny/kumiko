@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:desktop/src/agent/agent_controller.dart';
 import 'package:desktop/src/agent/agent_pane_view.dart';
 import 'package:domain/domain.dart';
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
@@ -143,7 +144,138 @@ List<Object?> _history(AgentLink link) => [
         (entry.kind == AgentEventKind.agentText ? entry.text : entry.kind),
 ];
 
+Finder _scrollOf(AgentLink link) => key('agent-transcript-${link.paneId}');
+
+ScrollPosition _position(WidgetTester tester, AgentLink link) => tester
+    .state<ScrollableState>(
+      find
+          .descendant(of: _scrollOf(link), matching: find.byType(Scrollable))
+          .first,
+    )
+    .position;
+
+Future<void> _wheel(WidgetTester tester, AgentLink link, double delta) async {
+  await tester.sendEventToBinding(
+    PointerScrollEvent(
+      position: tester.getCenter(_scrollOf(link)),
+      scrollDelta: Offset(0, delta),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+String _paragraphs(String prefix, int count) =>
+    [for (var i = 0; i < count; i++) '$prefix $i\n\n'].join();
+
 void main() {
+  uiTest('Jump follows new output, restores focus and clears the line count', (
+    tester,
+  ) async {
+    final (rig, [link], clock) = await _open(tester, 1);
+    _text(rig, link, _paragraphs('Early', 80));
+    await _releaseBatch(tester, clock);
+    await tester.pumpAndSettle();
+    final position = _position(tester, link);
+    expect(position.extentAfter, 0);
+    await _wheel(tester, link, -600);
+    expect(find.text('Jump to latest'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'\d+ new')), findsNothing);
+    final reader = position.pixels;
+    _text(rig, link, 'Partial');
+    await _releaseBatch(tester, clock);
+    await tester.pumpAndSettle();
+    expect(position.pixels, reader);
+    expect(find.textContaining(RegExp(r'\d+ new')), findsNothing);
+    _text(rig, link, '\n\nLater\nnext\n');
+    rig.link.agentEvent(link.sessionId!, AgentEvent.notice('Does not count'));
+    await _releaseBatch(tester, clock);
+    await tester.pumpAndSettle();
+    expect(position.pixels, reader);
+    expect(find.text('4 new'), findsOneWidget);
+    await tester.tap(find.text('Jump to latest'));
+    await tester.pumpAndSettle();
+    expect(position.extentAfter, 0);
+    expect(find.text('Jump to latest'), findsNothing);
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'agent-transcript-${link.paneId}',
+    );
+    _text(rig, link, _paragraphs('Latest', 20));
+    await _releaseBatch(tester, clock);
+    await tester.pumpAndSettle();
+    expect(position.extentAfter, 0);
+    expect(find.text('Latest 19', findRichText: true), findsOneWidget);
+  });
+
+  uiTest('Manual return to bottom resumes following', (tester) async {
+    final (rig, [link], clock) = await _open(tester, 1);
+    _text(rig, link, _paragraphs('Early', 80));
+    await _releaseBatch(tester, clock);
+    await tester.pumpAndSettle();
+    await _wheel(tester, link, -500);
+    _text(rig, link, '\nA new line\n');
+    await _releaseBatch(tester, clock);
+    await tester.pumpAndSettle();
+    expect(find.text('2 new'), findsOneWidget);
+    await _wheel(tester, link, 100000);
+    expect(_position(tester, link).extentAfter, 0);
+    expect(find.text('Jump to latest'), findsNothing);
+    _text(rig, link, _paragraphs('After manual return', 20));
+    await _releaseBatch(tester, clock);
+    await tester.pumpAndSettle();
+    expect(_position(tester, link).extentAfter, 0);
+    expect(
+      find.text('After manual return 19', findRichText: true),
+      findsOneWidget,
+    );
+  });
+
+  uiTest(
+    'A hidden reader keeps the retained anchor and counts only newly arrived lines',
+    (tester) async {
+      final (rig, [link, _, hidden], clock) = await _open(tester, 3);
+      final id = link.sessionId!;
+      for (var i = 0; i < 80; i++) {
+        rig.link.agentEvent(id, AgentEvent.notice('Retained entry $i'));
+      }
+      await tester.pumpAndSettle();
+      await _wheel(tester, link, -500);
+      expect(find.text('Jump to latest'), findsOneWidget);
+      final viewport = tester.getRect(_scrollOf(link));
+      final visible = find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText &&
+            (widget.data?.startsWith('Retained entry ') ?? false),
+      );
+      final label = tester.widgetList<SelectableText>(visible).firstWhere((
+        text,
+      ) {
+        final rect = tester.getRect(find.byWidget(text));
+        return viewport.top <= rect.top && rect.bottom < viewport.bottom;
+      }).data!;
+      double offset() =>
+          tester.getTopLeft(find.text(label)).dy -
+          tester.getTopLeft(_scrollOf(link)).dy;
+      final before = offset();
+
+      rig.controller.activateTab(rig.layout.tabOf(hidden.paneId)!.id);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        link.transcript.dropOldest();
+      }
+      _text(rig, link, 'New\nlines\n');
+      await _releaseBatch(tester, clock);
+      tester.view.physicalSize = const Size(1100, 780);
+      await tester.pumpAndSettle();
+      rig.controller.activateTab(rig.layout.tabOf(link.paneId)!.id);
+      await tester.pumpAndSettle();
+      expect(find.text('Jump to latest'), findsOneWidget);
+      expect(find.text('2 new'), findsOneWidget);
+      expect(offset(), closeTo(before, 1));
+      expect(find.text('Earlier messages hidden (3 entries)'), findsOneWidget);
+    },
+  );
+
   uiTest('Interleaved deltas build only the owning visible chat', (
     tester,
   ) async {
