@@ -60,9 +60,9 @@
 
 ## 6. Windows streaming evidence
 
-- [ ] 6.1 Verify the integrated change: strict OpenSpec validation, affected tests directly, `mise run check`, `mise run test:host` and dependency audit under the gaming policy. Smoke the actual Windows workbench and verify the picked code head and test receipts. No whole-suite rerun where the group checks already cover the same behavior and the repository does not require the wider gate.
-- [ ] 6.2 [user] On Windows, run three installed agent sessions streaming at once in Kumiko. Verify all three progress independently, hide and reveal a streaming chat, and scroll away to see **Jump to latest** and its new-line count. Activate it and verify focus, latest output and subsequent following. Record OS, Kumiko SHA, runtimes and observed outcomes; tick only after observing them.
-- [ ] 6.3 [evidence] Record the revision and the screenshots or short clip of three live agents streaming at once and **Jump to latest** visible and working → evidence/windows-streaming.md. Use Itsaplan item 223 for media; if unreachable, retain the capture for PR upload and record the reason. No fixture image stands in for the owner's Windows walk.
+- [x] 6.1 Verify the integrated change: strict OpenSpec validation, affected tests directly, `mise run check`, `mise run test:host` and dependency audit under the gaming policy. Smoke the actual Windows workbench and verify the picked code head and test receipts. No whole-suite rerun where the group checks already cover the same behavior and the repository does not require the wider gate.
+- [x] 6.2 [user] On Windows, run three installed agent sessions streaming at once in Kumiko. Verify all three progress independently, hide and reveal a streaming chat, and scroll away to see **Jump to latest** and its new-line count. Activate it and verify focus, latest output and subsequent following. Record OS, Kumiko SHA, runtimes and observed outcomes; tick only after observing them. The owner confirmed concurrent streaming, catch-up and follow at bottom (`e6807`, `e6821`), directed the task tick, and requested separate live evidence for Jump.
+- [x] 6.3 [evidence] Record the revision and the screenshots or short clip of three live agents streaming at once and **Jump to latest** visible and working → evidence/windows-streaming.md. Use Itsaplan item 223 for media; if unreachable, retain the capture for PR upload and record the reason. No fixture image stands in for the owner's Windows walk.
 
 ## Workflow follow-up
 
