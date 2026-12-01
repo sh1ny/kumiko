@@ -38,7 +38,7 @@ When both peers negotiate `agent-stream-order`, `agent/permissionRequested` SHAL
 #### Scenario: Negotiated placement data is invalid
 
 - **WHEN** a negotiated permission position is missing, malformed, negative, behind an earlier reported position on the attachment, or beyond the run's final event count
-- **THEN** the desktop reports a transcript-order failure for that session without removing any still-valid permission from priority control
+- **THEN** the desktop reports a transcript-order failure for that session without removing any still-valid permission from priority control; if the position cannot arrive before the channel is released, it retains the card once after the received text within the existing transcript limits
 
 ### Requirement: OMP approval and Stop progress without transcript credit
 

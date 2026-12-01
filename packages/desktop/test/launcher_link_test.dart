@@ -15,9 +15,24 @@ CleanupState stateOf(int revision, {bool reconciling = false}) => CleanupState(
 
 class _Pipe implements ByteSink {
   final StreamController<List<int>> controller = StreamController();
+  BytesBuilder? _held;
+
+  void hold() => _held = BytesBuilder();
+  void release() {
+    final bytes = _held!.takeBytes();
+    _held = null;
+    controller.add(bytes);
+  }
 
   @override
-  void add(List<int> data) => controller.add(Uint8List.fromList(data));
+  void add(List<int> data) {
+    final held = _held;
+    if (held == null) {
+      controller.add(Uint8List.fromList(data));
+    } else {
+      held.add(data);
+    }
+  }
 
   @override
   Future<void> flush() => Future.value();
@@ -55,17 +70,22 @@ class _PromptRig {
   late final Connection host;
   late final Connection desktop;
   late final AgentController controller;
+  late ChannelWriter transcript;
 
   Future<void> start({
     bool earlyCloseFailure = false,
     bool expiredAttach = false,
+    bool streamOrder = false,
   }) async {
     var failStart = earlyCloseFailure;
     var expiredOwner = expiredAttach;
     host = Connection(
       input: toHost.controller.stream,
       output: toDesktop,
-      capabilities: const {Capability.agent},
+      capabilities: {
+        Capability.agent,
+        if (streamOrder) Capability.agentStreamOrder,
+      },
       onHello: (_, _) => const HelloInfo.ready('host-1'),
       onRequest: (method, params) {
         calls.add(method);
@@ -85,7 +105,8 @@ class _PromptRig {
             ).toJson();
           case Method.agentStart:
             final id = 'agent-${++starts}';
-            final channel = host.openOutbound().id;
+            transcript = host.openOutbound();
+            final channel = transcript.id;
             if (failStart) {
               failStart = false;
               host.notify(
@@ -149,7 +170,10 @@ class _PromptRig {
     desktop = Connection(
       input: toDesktop.controller.stream,
       output: toHost,
-      capabilities: const {Capability.agent},
+      capabilities: {
+        Capability.agent,
+        if (streamOrder) Capability.agentStreamOrder,
+      },
       onNotification: (method, params) =>
           notifications.add(HostNotification(method, params)),
     );
@@ -208,6 +232,66 @@ class _PromptRig {
 }
 
 void main() {
+  test(
+    'One framed read places an early approval between its transcript records',
+    () async {
+      final rig = _PromptRig();
+      addTearDown(rig.close);
+      await rig.start(streamOrder: true);
+      Future<void> write(List<AgentEvent> events) async {
+        final bytes = BytesBuilder();
+        for (final event in events) {
+          for (final line in encodeAgentEvent(event)) {
+            bytes.add(line);
+          }
+        }
+        await rig.transcript.write(bytes.takeBytes());
+      }
+
+      AgentEvent text(String value) =>
+          AgentEvent.text(AgentEventKind.agentText, value);
+      rig.toDesktop.hold();
+      await write([text('before ')]);
+      rig.host.notify(
+        Method.agentPermissionRequested,
+        AgentPermissionRequestedParams(
+          sessionId: rig.link.sessionId!,
+          requestId: 'approval',
+          title: 'Run native command',
+          options: const [
+            AgentPermissionOption(
+              optionId: 'yes',
+              name: 'Allow',
+              kind: 'allow_once',
+            ),
+          ],
+          afterEventCount: 2,
+        ).toJson(),
+      );
+      await write([
+        text('request'),
+        text('after request'),
+        AgentEvent.turn('end_turn'),
+      ]);
+      rig.toDesktop.release();
+      await rig.desktop.request(Method.agentRecords, {
+        'sessionIds': <String>[],
+      });
+      expect(
+        rig.link.transcript.entries.map(
+          (entry) =>
+              (entry.kind, entry.permission?.request.requestId ?? entry.text),
+        ),
+        [
+          (AgentEventKind.agentText, 'before request'),
+          (AgentEventKind.notice, 'approval'),
+          (AgentEventKind.agentText, 'after request'),
+          (AgentEventKind.turn, ''),
+        ],
+      );
+    },
+  );
+
   test('Continue selected profile crosses SessionLink while absent field stays legacy', () async {
     final toHost = _Pipe();
     final toDesktop = _Pipe();

@@ -267,22 +267,22 @@ void main() {
       expect(find.text('Kumiko tools: not yet used'), findsOneWidget);
     });
 
-    uiTest(
-      '40 scripted chunks arrive as ordered agentText events; final text equals concatenation',
-      (tester) async {
-        final host = agentHost();
-        final rig = await controllerRig(tester, host);
-        await start(rig, tester);
-        final chunks = [for (var i = 0; i < 40; i++) 'chunk-$i '];
-        for (final chunk in chunks) {
-          host.agentEvent(
-            session(rig),
-            AgentEvent.text(AgentEventKind.agentText, chunk),
-          );
-        }
-        expect(transcript(rig), chunks.join());
-      },
-    );
+    uiTest('Scripted deltas retain all text in order at the turn boundary', (
+      tester,
+    ) async {
+      final host = agentHost();
+      final rig = await controllerRig(tester, host);
+      await start(rig, tester);
+      final chunks = [for (var i = 0; i < 40; i++) 'chunk-$i '];
+      for (final chunk in chunks) {
+        host.agentEvent(
+          session(rig),
+          AgentEvent.text(AgentEventKind.agentText, chunk),
+        );
+      }
+      host.agentEvent(session(rig), AgentEvent.turn('end_turn'));
+      expect(transcript(rig), chunks.join());
+    });
 
     uiTest(
       'tool updates preserve title status history and sparse content in one card',
@@ -621,21 +621,29 @@ void main() {
         id,
         AgentEvent.text(AgentEventKind.agentText, 'previous trailing reply'),
       );
-      expect(transcript(rig), 'previous trailing reply');
+      expect(
+        link.transcript.entries.where(
+          (entry) => entry.kind == AgentEventKind.user,
+        ),
+        isEmpty,
+      );
       host.agentEvent(id, AgentEvent.text(AgentEventKind.user, 'sent prompt'));
       host.agentEvent(
         id,
         AgentEvent.text(AgentEventKind.agentText, 'next reply'),
       );
+      host.agentEvent(id, AgentEvent.turn('end_turn'));
       expect(link.transcript.entries.map((entry) => entry.kind), [
         AgentEventKind.agentText,
         AgentEventKind.user,
         AgentEventKind.agentText,
+        AgentEventKind.turn,
       ]);
       expect(link.transcript.entries.map((entry) => entry.text), [
         'previous trailing reply',
         'sent prompt',
         'next reply',
+        '',
       ]);
     });
 
@@ -663,6 +671,7 @@ void main() {
             AgentTurnEndedParams(sessionId: id, stopReason: 'end_turn'),
           );
           host.agentState(id, AgentState.idle, turn * 2);
+          host.agentEvent(id, AgentEvent.turn('end_turn'));
         }
         expect(host.agentPrompts.map((prompt) => prompt.text), [
           'same prompt',
@@ -677,8 +686,10 @@ void main() {
         expect(link.transcript.entries.map((entry) => entry.text), [
           'same prompt',
           'reply 1',
+          '',
           'same prompt',
           'reply 2',
+          '',
         ]);
       },
     );
@@ -1594,10 +1605,12 @@ void main() {
           AgentTurnEndedParams(sessionId: id, stopReason: 'end_turn'),
         );
         host.agentState(id, AgentState.idle, 2);
+        expect(agents(rig).linkOf(chat(rig).id)!.statusLabel, 'Idle');
         host.agentEvent(
           id,
           AgentEvent.text(AgentEventKind.agentText, 'trailing'),
         );
+        host.agentEvent(id, AgentEvent.turn('end_turn'));
         expect(transcript(rig), 'first trailing');
         expect(agents(rig).linkOf(chat(rig).id)!.statusLabel, 'Idle');
       },

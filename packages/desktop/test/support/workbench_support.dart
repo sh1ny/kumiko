@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:desktop/src/agent/agent_text_ingress.dart';
+
 import 'package:desktop/src/folder_picker.dart';
 import 'package:desktop/src/terminal/terminal_controller.dart';
 import 'package:desktop/src/workbench_controller.dart';
@@ -165,6 +167,7 @@ Future<Rig> pumpRig(
   FakeHostLink link, {
   FolderPicker? picker,
   Size size = const Size(1400, 900),
+  AgentBatchTimerFactory startAgentBatchTimer = Timer.new,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -176,6 +179,7 @@ Future<Rig> pumpRig(
       picker: picker ?? NoPicker(),
       newId: (prefix) => '$prefix${++n}',
       surfaceFactory: surfaces.call,
+      startAgentBatchTimer: startAgentBatchTimer,
     ),
   );
   await tester.pumpWidget(

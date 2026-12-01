@@ -1,4 +1,5 @@
 import 'package:domain/domain.dart';
+import 'package:flutter/foundation.dart';
 import 'package:host_protocol/host_protocol.dart';
 
 import 'agent_transcript.dart';
@@ -7,7 +8,7 @@ const ompChildKind = 'omp-child';
 
 /// Memory-only child display. Layout supplies identity and placement, never
 /// a live binding. Only an explicit open on the parent can set a view token.
-final class OmpChildView {
+final class OmpChildView extends ChangeNotifier {
   OmpChildView(PaneNode pane)
     : rootSessionId = _key(pane.state['rootSessionId']),
       childKey = _key(pane.state['childKey']);
@@ -42,19 +43,33 @@ final class OmpChildView {
                 ? 'History unavailable for this run.'
                 : 'Reading earlier history…');
 
+  void bindRun({
+    required String run,
+    required String token,
+    required String status,
+  }) {
+    runId = run;
+    viewToken = token;
+    this.status = status;
+    notifyListeners();
+  }
+
   void end() {
+    if (ended) return;
     ended = true;
     viewToken = null;
     _staging = null;
+    notifyListeners();
   }
 
   void failHistory(String message) {
     _staging = null;
     viewToken = null;
     historyError = 'History unavailable: $message';
+    notifyListeners();
   }
 
-  void add(AgentEvent event) {
+  void add(AgentEvent event, {int? textBytes}) {
     if (ended) return;
     final token = event.viewToken;
     if (token != null) {
@@ -62,17 +77,21 @@ final class OmpChildView {
       switch (event.phase) {
         case AgentReplayPhase.start:
           _staging = AgentTranscript();
+          return;
         case AgentReplayPhase.end:
           history = _staging;
           _staging = null;
-          if (history == null) failHistory('the snapshot was incomplete.');
+          if (history == null) {
+            failHistory('the snapshot was incomplete.');
+            return;
+          }
         case null:
-          _staging?.add(event);
+          _staging?.add(event, textBytes: textBytes);
       }
     } else if (event.kind == AgentEventKind.child) {
       status = event.status ?? '';
     } else {
-      live.add(event);
+      live.add(event, textBytes: textBytes);
     }
     final earlier = history ?? _staging;
     if (earlier != null) {
@@ -83,5 +102,6 @@ final class OmpChildView {
         earlier.dropOldest();
       }
     }
+    if (token == null || history != null) notifyListeners();
   }
 }

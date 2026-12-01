@@ -28,7 +28,7 @@ The desktop SHALL apply successive compatible text deltas in batches. A tool, pe
 #### Scenario: Mixed events in one display cycle
 
 - **WHEN** a chat receives a burst of text, a tool event, more text, a permission boundary, more text and a turn boundary before the next display update
-- **THEN** each contiguous run of compatible text is applied as a batch and the chat retains every fragment in order around those boundaries
+- **THEN** each contiguous run of compatible text is applied as a batch and the chat retains every fragment in order around those boundaries; the last admitted batch is applied before the desktop releases a drained channel
 
 #### Scenario: Control overtakes trailing data
 

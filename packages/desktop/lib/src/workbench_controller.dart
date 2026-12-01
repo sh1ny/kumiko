@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart' show FocusManager;
 import 'package:host_protocol/host_protocol.dart';
 
 import 'agent/agent_controller.dart';
+import 'agent/agent_text_ingress.dart';
 import 'agent/omp_child_view.dart';
 import 'cleanup_controller.dart';
 import 'folder_picker.dart';
@@ -170,6 +171,7 @@ class WorkbenchController extends ChangeNotifier {
     required this._picker,
     String Function(String prefix)? newId,
     TerminalSurfaceFactory? surfaceFactory,
+    AgentBatchTimerFactory startAgentBatchTimer = Timer.new,
   }) : _newId = newId ?? _randomId,
        _hasEngine = surfaceFactory != null {
     _saver = LayoutSaver(save: _save);
@@ -181,6 +183,7 @@ class WorkbenchController extends ChangeNotifier {
     terminals.addListener(notifyListeners);
     terminals.addListener(_onTerminals);
     agents = AgentController(
+      startBatchTimer: startAgentBatchTimer,
       removePane: removePane,
       splitOmpChild: _splitOmpChild,
       reportMessage: _showMessage,
