@@ -47,13 +47,17 @@ class _BatchClock {
 
 Future<(Rig, List<AgentLink>, _BatchClock)> _open(
   WidgetTester tester,
-  int count,
-) async {
+  int count, {
+  bool streamOrder = true,
+}) async {
   final host = linkWith(
     docOf([], selected: 'A'),
     records: [workspaceRecord('A')],
     hello: helloResult(
-      capabilities: {...agentCapabilities, Capability.agentStreamOrder},
+      capabilities: {
+        ...agentCapabilities,
+        if (streamOrder) Capability.agentStreamOrder,
+      },
     ),
   );
   final clock = _BatchClock();
@@ -343,4 +347,44 @@ void main() {
       expect(link.transcriptOrderError, isNull);
     },
   );
+  for (final streamOrder in [true, false]) {
+    uiTest(
+      'Permission ends Markdown context on negotiated and older peers ($streamOrder)',
+      (tester) async {
+        final (rig, [link], clock) = await _open(
+          tester,
+          1,
+          streamOrder: streamOrder,
+        );
+        if (streamOrder) {
+          rig.link.agentRequestSource.add(_request(link, 'r', 2));
+        }
+        _text(rig, link, 'Before ');
+        _text(rig, link, '[reference][docs]\n\n');
+        if (!streamOrder) {
+          rig.link.agentRequestSource.add(_request(link, 'r', null));
+        }
+        _text(
+          rig,
+          link,
+          '[docs]: https://example.invalid/docs\n\nAfter **bold**',
+        );
+        rig.link.agentEvent(link.sessionId!, AgentEvent.turn('end_turn'));
+        await _releaseBatch(tester, clock);
+        await tester.pump();
+        expect(
+          find.text('Before [reference][docs]', findRichText: true),
+          findsOneWidget,
+        );
+        expect(find.text('After bold', findRichText: true), findsOneWidget);
+        expect(
+          find.textContaining(
+            'https://example.invalid/docs',
+            findRichText: true,
+          ),
+          findsNothing,
+        );
+      },
+    );
+  }
 }

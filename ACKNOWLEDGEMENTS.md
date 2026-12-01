@@ -68,10 +68,12 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-Licence for [`intl` 0.20.3](https://pub.dev/packages/intl/versions/0.20.3):
+Licences for [`intl` 0.20.3](https://pub.dev/packages/intl/versions/0.20.3)
+and [`markdown` 7.3.1](https://pub.dev/packages/markdown/versions/7.3.1):
 
 ```text
 Copyright 2013, the Dart project authors.
+Copyright 2012, the Dart project authors.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are

@@ -6,6 +6,7 @@ import 'package:host_protocol/host_protocol.dart';
 import '../terminal/profiles_dialog.dart';
 import 'agent_controller.dart';
 import 'native_question_form.dart';
+import 'agent_transcript_list.dart';
 
 class AgentStatusChip extends StatelessWidget {
   const AgentStatusChip(this.label, {super.key, this.compact = false});
@@ -121,10 +122,6 @@ class _AgentPaneViewState extends State<AgentPaneView> {
       final link = _link;
       if (link == null) return const SizedBox();
       if (_visible) _follow();
-      final entries = link.transcript.entries.toList(growable: false);
-      final hiddenApprovals = link.hiddenPendingPermissions.toList(
-        growable: false,
-      );
       final id = widget.paneId;
       final children = link.ompChildren;
       final error = [
@@ -203,28 +200,32 @@ class _AgentPaneViewState extends State<AgentPaneView> {
               ),
             ),
           Expanded(
-            child: ListView.builder(
-              key: Key('agent-transcript-$id'),
+            child: AgentTranscriptList(
+              listKey: Key('agent-transcript-$id'),
+              key: ObjectKey(link),
               controller: _scroll,
-              padding: const EdgeInsets.all(12),
-              itemCount: entries.length + hiddenApprovals.length,
-              itemBuilder: (context, index) => index < entries.length
-                  ? _entry(link, entries[index])
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          hiddenApprovals[index - entries.length]
-                                  .awaitingPosition
-                              ? 'Pending approval'
-                              : 'Pending approval (earlier entry hidden)',
-                        ),
-                        _permission(
-                          link,
-                          hiddenApprovals[index - entries.length],
-                        ),
-                      ],
-                    ),
+              visible: _visible,
+              rows: [
+                for (final entry in link.transcript.entries)
+                  if (entry.fields['parentThreadId'] == null ||
+                      entry.kind == AgentEventKind.child)
+                    entry
+                  else
+                    const SizedBox.shrink(),
+                for (final approval in link.hiddenPendingPermissions)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        approval.awaitingPosition
+                            ? 'Pending approval'
+                            : 'Pending approval (earlier entry hidden)',
+                      ),
+                      _permission(link, approval),
+                    ],
+                  ),
+              ],
+              literal: (entry) => _entry(link, entry),
             ),
           ),
           if (link.questions.isNotEmpty)
@@ -634,9 +635,6 @@ class OmpChildPaneView extends StatelessWidget {
           ? view
           : const AlwaysStoppedAnimation(0),
       builder: (context, _) {
-        final history =
-            view.history?.entries.toList(growable: false) ?? const [];
-        final live = view.live.entries.toList(growable: false);
         final hidden =
             (view.history?.hiddenEntries ?? 0) + view.live.hiddenEntries;
         final headings = <Widget>[
@@ -646,24 +644,16 @@ class OmpChildPaneView extends StatelessWidget {
           const Text('Earlier history'),
           if (view.historyStatus case final label?) Text(label),
         ];
-        final liveStart = headings.length + history.length;
-        return ListView.builder(
-          padding: const EdgeInsets.all(12),
-          itemCount: liveStart + 1 + live.length,
-          itemBuilder: (context, index) {
-            if (index < headings.length) return headings[index];
-            if (index < liveStart) {
-              return _readOnlyEntry(
-                history[index - headings.length],
-                userLabel: 'Input',
-              );
-            }
-            if (index == liveStart) return const Text('Live activity');
-            return _readOnlyEntry(
-              live[index - liveStart - 1],
-              userLabel: 'Input',
-            );
-          },
+        return AgentTranscriptList(
+          key: ObjectKey(view),
+          visible: TickerMode.valuesOf(context).enabled,
+          rows: [
+            ...headings,
+            ...?view.history?.entries,
+            const Text('Live activity'),
+            ...view.live.entries,
+          ],
+          literal: (entry) => _readOnlyEntry(entry, userLabel: 'Input'),
         );
       },
     );
