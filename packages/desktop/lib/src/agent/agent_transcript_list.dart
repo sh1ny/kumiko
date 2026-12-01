@@ -167,6 +167,10 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
                 value.$2 < value.$1.length
             ? positions[value.$1.first]! + value.$2
             : null,
+      _ReplyStatusKey(:final value) =>
+        _replies[value.first] == value && value.hasStatusRow
+            ? positions[value.first]! + value.rowCount - 1
+            : null,
       _EntryKey(:final value) => positions[value],
       _ => null,
     },
@@ -205,9 +209,24 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
             ),
           );
         }
-        return row.truncated
-            ? const Text('truncated')
-            : const SizedBox.shrink();
+        return _ActiveReplyRow(
+          key: _ReplyStatusKey(row),
+          reply: row,
+          owner: this,
+          child: row.renderFailed
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Markdown could not be rendered. Showing plain text.',
+                    ),
+                    if (row.truncated) const Text('truncated'),
+                  ],
+                )
+              : row.truncated
+              ? const Text('truncated')
+              : const SizedBox.shrink(),
+        );
       }
       if (row is AgentTranscriptEntry) {
         return _ActiveReplyRow(
@@ -374,6 +393,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     _EntryKey(:final value) => _positions.containsKey(value),
     _BlockKey(:final value) => _replies.containsKey(value.reply.first),
     _SourceKey(:final value) => _replies.containsKey(value.$1.first),
+    _ReplyStatusKey(:final value) => _replies.containsKey(value.first),
     _ => false,
   };
 
@@ -483,14 +503,13 @@ final class _Reply {
   int _start = 0, length = 0;
   int revision = 0, painted = -1, mountedRows = 0, dispatched = 0;
   int bytes = 0, memoCost = 0;
-  bool truncated = false;
+  bool truncated = false, renderFailed = false;
   (AgentTranscriptEntry, int, int, bool)? _identity;
   List<_Block>? blocks;
 
   bool get needsRender => revision > painted;
-  int get rowCount =>
-      (blocks?.length ?? length) +
-      (truncated || blocks?.isEmpty == true ? 1 : 0);
+  bool get hasStatusRow => truncated || renderFailed || blocks?.isEmpty == true;
+  int get rowCount => (blocks?.length ?? length) + (hasStatusRow ? 1 : 0);
 
   void update(List<Object> rows, int start, int end) {
     _rows = rows;
@@ -548,6 +567,7 @@ final class _Reply {
       );
     }
     painted = revision;
+    renderFailed = false;
     memoCost = bytes + cost;
     blocks = next;
   }
@@ -555,6 +575,7 @@ final class _Reply {
   void failed(int revision) {
     forget();
     painted = revision;
+    renderFailed = true;
   }
 
   void forget() {
@@ -581,6 +602,10 @@ final class _BlockKey extends ValueKey<_Block> {
 
 final class _SourceKey extends ValueKey<(_Reply, int)> {
   const _SourceKey(super.value);
+}
+
+final class _ReplyStatusKey extends ValueKey<_Reply> {
+  const _ReplyStatusKey(super.value);
 }
 
 final class _EntryKey extends ValueKey<AgentTranscriptEntry> {

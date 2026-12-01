@@ -23,10 +23,13 @@ void main() {
     await deleteTree(work);
     await deleteTree(profile);
   });
-  Future<Desktop> desktop({Map<String, String> env = const {}}) async {
+  Future<Desktop> desktop({
+    Map<String, String> env = const {},
+    Set<String> capabilities = const {},
+  }) async {
     final d = await Desktop.start(
       profile,
-      capabilities: {...testCapabilities, Capability.agent},
+      capabilities: {...testCapabilities, Capability.agent, ...capabilities},
       environment: {
         'KUMIKO_TEST_RUNTIME_PATH': '',
         'KUMIKO_TEST_SHELL_PATH': '',
@@ -918,6 +921,58 @@ void main() {
     await b.wait(Method.agentTurnEnded);
     await b.close();
   });
+  test(
+    'ACP reports approval position before granting transcript credit',
+    () async {
+      final d = await desktop(capabilities: {Capability.agentStreamOrder});
+      final workspace = await d.openWorkspace(work.path);
+      await saveAgentFixture(
+        d,
+        work,
+        script: {
+          'prompt': [
+            {'update': textUpdate('before approval')},
+            permissionAction,
+            {'update': textUpdate('after approval')},
+          ],
+        },
+      );
+      final a = AgentPeer(d);
+      await a.start(workspace.workspace.id);
+      final drained = Completer<void>();
+      await a.attach(
+        credit: false,
+        onEvent: (e) {
+          if (e['kind'] == 'turn') drained.complete();
+        },
+      );
+      final approval = d.session.notifications.firstWhere(
+        (n) =>
+            n.method == Method.agentPermissionRequested &&
+            n.params['sessionId'] == a.id,
+      );
+      await a.prompt('question');
+      final request = (await approval).params;
+      expect(request['afterEventCount'], 2);
+      expect(a.events, isEmpty);
+      await a.call(Method.agentPermissionReply, {
+        'sessionId': a.id,
+        'requestId': request['requestId'],
+        'optionId': 'yes',
+      });
+      d.connection.grantInitial(a.started.eventChannel);
+      await drained.future;
+      expect(a.events.map((e) => (e['kind'], e['text'])), [
+        ('user', 'question'),
+        ('agentText', 'before approval'),
+        ('agentText', 'after approval'),
+        ('turn', null),
+      ]);
+      await a.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
   test('ordinary agent RPC smoke: two turns explicit approval Stop close and private durable record', () async {
     const canary = 'kumiko-canary-7f3a';
     final (d, a, report) = await session(

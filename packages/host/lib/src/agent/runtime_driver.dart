@@ -1460,7 +1460,12 @@ class CodexRuntimeDriver extends RuntimeDriver {
         while (index < position) {
           yield lines[index++];
         }
-        if (_turnId != turn) continue;
+        if (_turnId != turn) {
+          if (!client.isClosed) {
+            client.replyAdmitted(request.id, request.cancellation).ignore();
+          }
+          continue;
+        }
         final result = onPermission?.call(request);
         if (result is! Iterable<TranscriptRecord>) continue;
         var available = reserved;

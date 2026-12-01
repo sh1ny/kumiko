@@ -420,6 +420,109 @@ void main() {
       );
     },
   );
+  for (final retired in [true, false]) {
+    test(
+      retired
+          ? 'Codex cancels an early approval if its turn retires before admission'
+          : 'Codex does not enqueue an early approval beyond its reserved credit',
+      () async {
+        await driver.newSession('/fixture');
+        var reserved = 0;
+        driver.reserveEarly = (bytes) {
+          reserved += bytes;
+          return true;
+        };
+        driver.releaseEarly = (bytes) => reserved -= bytes;
+        final visible = <TranscriptRecord>[];
+        final replies = <Json>[];
+        final admitted = Completer<void>();
+        final barrier = Completer<void>();
+        driver.onPermission = (_) =>
+            TranscriptRecord.project(AgentEvent.notice('overflow' * 1024));
+        final terminal = {
+          'threadId': 'root',
+          'turn': {'id': 'turn', 'status': 'completed', 'items': <Object?>[]},
+        };
+        driver.consumeNotification = (value) async {
+          if (value is! RuntimeDelivery) return;
+          if (retired) {
+            // Correlation and relay admission are separate; retire the turn
+            // after taking the reserved delivery but before admitting it.
+            await peer.client.normalizeNotification!(
+              'turn/completed',
+              terminal,
+            );
+          }
+          value.release();
+          for (final record in value.admitRecords()) {
+            visible.add(record);
+          }
+          value.after?.call();
+          if (retired) admitted.complete();
+        };
+        peer.onWrite = (m) {
+          if (m['method'] == 'turn/start') {
+            peer.event('item/agentMessage/delta', {
+              'threadId': 'root',
+              'turnId': 'turn',
+              'itemId': 'message',
+              'delta': 'retained prefix',
+            });
+            peer.send({
+              'id': 'early-approval',
+              'method': 'item/commandExecution/requestApproval',
+              'params': {
+                'threadId': 'root',
+                'turnId': 'turn',
+                'itemId': 'cmd',
+                'startedAtMs': 1,
+                'command': 'echo early',
+                'availableDecisions': ['accept', 'cancel'],
+              },
+            });
+            peer.result(m['id']!, {
+              'turn': {
+                'id': 'turn',
+                'status': 'inProgress',
+                'items': <Object?>[],
+              },
+            });
+          } else if (m['id'] == 'early-approval') {
+            replies.add(m);
+          } else if (m['id'] == 'admission-barrier') {
+            barrier.complete();
+          }
+        };
+
+        final turn = driver.prompt('root', 'hello');
+        if (retired) {
+          await turn;
+          await admitted.future;
+          await peer.client.reply('admission-barrier', {});
+          await barrier.future;
+          expect(replies.map((m) => m['result']), [
+            {'decision': 'cancel'},
+          ]);
+        } else {
+          await expectLater(
+            turn,
+            throwsA(
+              isA<CodexProtocolException>().having(
+                (e) => e.message,
+                'message',
+                contains('early approval exceeds reserved credit'),
+              ),
+            ),
+          );
+        }
+        expect(reserved, 0);
+        expect(visible.map((record) => utf8.decode(record.encode())), [
+          contains('retained prefix'),
+        ]);
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+  }
   test(
     'Codex publishes an early approval between its reserved text records',
     () async {

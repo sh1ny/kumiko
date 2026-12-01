@@ -409,8 +409,11 @@ void main() {
   uiTest(
     'Bad permission placement reports an error without disabling control',
     (tester) async {
-      final (rig, [link], clock) = await _open(tester, 1);
+      final (rig, [link], _) = await _open(tester, 1);
       rig.link.agentRequestSource.add(_request(link, 'ahead', 9));
+      await tester.pump();
+      await tester.tap(key('agent-option-${link.paneId}-ahead-yes'));
+      _resolve(rig, link, 'ahead');
       for (final (id, position) in [
         ('behind', 1),
         ('bad', 'not-an-int'),
@@ -428,13 +431,35 @@ void main() {
         find.textContaining('Transcript order', findRichText: true),
         findsOneWidget,
       );
+      _text(rig, link, 'while still live');
+      rig.link.agentRequestSource.add(_request(link, 'valid', 1));
+      await tester.pump();
+      await tester.tap(key('agent-option-${link.paneId}-valid-yes'));
+      _resolve(rig, link, 'valid');
       expect(rig.link.agentReplies.map((r) => r.requestId), [
+        'ahead',
         'behind',
         'bad',
         'absent',
+        'valid',
       ]);
-      await tester.tap(key('agent-option-${link.paneId}-ahead-yes'));
-      _resolve(rig, link, 'ahead');
+      expect(_history(link), [
+        'ahead',
+        'behind',
+        'bad',
+        'absent',
+        'while still live',
+        'valid',
+      ]);
+      expect(link.permissions.where((p) => p.resolution != null), hasLength(5));
+    },
+  );
+  uiTest(
+    'An impossible position reported by the exit settles after drained text',
+    (tester) async {
+      final (rig, [link], clock) = await _open(tester, 1);
+      rig.link.agentRequestSource.add(_request(link, 'ahead', 9));
+      expect(_history(link), isEmpty);
       rig.link.agentExitSource.add(
         AgentExitedParams(
           sessionId: link.sessionId!,
@@ -445,8 +470,8 @@ void main() {
       _text(rig, link, 'drained');
       await _releaseBatch(tester, clock);
       expect(rig.link.agentReleases, [link.sessionId]);
-      expect(_history(link), ['behind', 'bad', 'absent', 'drained', 'ahead']);
-      expect(link.permissions.where((p) => p.resolution != null), hasLength(4));
+      expect(_history(link), ['drained', 'ahead']);
+      expect(link.transcriptOrderError, isNotNull);
     },
   );
   uiTest(

@@ -158,13 +158,16 @@ class AgentLink extends ChangeNotifier {
   void _placePermission(AgentPermission permission) {
     _ingress?.flush();
     final position = permission.request.afterEventCount;
-    if (!_positionsNegotiated) {
+    if (!_positionsNegotiated || transcriptOrderError != null) {
       transcript.addPermission(permission);
     } else if (position == null ||
         position < _lastPermissionPosition ||
         position < _receivedEvents ||
         (_exit != null && position > _exit!.eventCount)) {
       _recordOrderError();
+      // The positions no longer describe one ordered stream. Keep approvals
+      // in control-arrival order rather than deferring to a suspect watermark.
+      _settleDeferredPermissions();
       transcript.addPermission(permission);
     } else {
       _lastPermissionPosition = position;
@@ -215,20 +218,26 @@ class AgentLink extends ChangeNotifier {
     }
   }
 
-  void _finishTranscript() {
-    _ingress?.flush();
-    _ingress = null;
-    if (_deferredPermissions case final waiting? when waiting.isNotEmpty) {
-      _recordOrderError();
-      while (waiting.isNotEmpty) {
-        final permission = waiting.removeFirst();
-        permission.awaitingPosition = false;
-        transcript.addPermission(permission);
-      }
-      _present();
+  void _settleDeferredPermissions() {
+    final waiting = _deferredPermissions;
+    if (waiting == null || waiting.isEmpty) return;
+    while (waiting.isNotEmpty) {
+      final permission = waiting.removeFirst();
+      permission.awaitingPosition = false;
+      transcript.addPermission(permission);
     }
     _deferredPermissions = null;
     _deferredBytes = 0;
+  }
+
+  void _finishTranscript() {
+    _ingress?.flush();
+    _ingress = null;
+    if (_deferredPermissions?.isNotEmpty ?? false) {
+      _recordOrderError();
+      _settleDeferredPermissions();
+      _present();
+    }
   }
 
   Iterable<AgentPermission> get hiddenPendingPermissions {

@@ -182,11 +182,71 @@ void main() {
       position.jumpTo(position.maxScrollExtent);
       await tester.pumpAndSettle();
       expect(
+        find.text('Markdown could not be rendered. Showing plain text.'),
+        findsOneWidget,
+      );
+      expect(
         find.textContaining('Failure keeps the full retained source'),
         findsOneWidget,
       );
+
+      append('\n\nRecovered');
+      await display();
+      requests.last.finish();
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Markdown could not be rendered. Showing plain text.'),
+        findsNothing,
+      );
     },
   );
+
+  for (final initial in ['  ', '[ref]: https://example.invalid/']) {
+    uiTest('An empty Markdown projection can grow past the worker threshold', (
+      tester,
+    ) async {
+      final requests = <_ParseRequest>[];
+      final scheduler = AgentMarkdownScheduler((source) {
+        final request = _ParseRequest(source);
+        requests.add(request);
+        return request.result.future;
+      });
+      final transcript = AgentTranscript();
+      void append(String text) =>
+          transcript.add(AgentEvent.text(AgentEventKind.agentText, text));
+      Future<void> display() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AgentTranscriptList(
+                listKey: const Key('agent-transcript-demo'),
+                rows: transcript.entries.toList(),
+                literal: (_) => const SizedBox(),
+                visible: true,
+                logicalLines: transcript.logicalLines,
+                markdownScheduler: scheduler,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      append(initial);
+      await display();
+      expect(_blocks('demo'), findsNothing);
+      append('\n\n[big]: https://example.invalid/${'a' * (60 * 1024)}\n\n');
+      append('[larger]: https://example.invalid/${'b' * (6 * 1024)}\n\n');
+      append('Now visible');
+      await display();
+      expect(requests, hasLength(1));
+      requests.single.finish();
+      await tester.pumpAndSettle();
+      expect(_blocksIn(tester, 'demo'), [
+        ['Now visible'],
+      ]);
+    });
+  }
 
   uiTest('Completed streamed CommonMark matches one-pass rendering', (
     tester,
