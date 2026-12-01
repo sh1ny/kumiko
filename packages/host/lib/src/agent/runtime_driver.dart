@@ -262,8 +262,12 @@ class AcpRuntimeDriver extends RuntimeDriver {
 }
 
 class RuntimeDelivery {
-  RuntimeDelivery(this.records, this.bytes, this._release, this.after);
-  final Iterable<TranscriptRecord> records;
+  RuntimeDelivery(this._records, this.bytes, this._release, this.after);
+  final Iterable<TranscriptRecord> _records;
+
+  /// Consume once, at the bounded relay. Reserved native requests may
+  /// publish control between records as this sequence is consumed.
+  Iterable<TranscriptRecord> admitRecords() => _records;
   final int bytes;
   final void Function(int)? _release;
   final void Function()? after;
@@ -1406,6 +1410,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
   Object? _takeBuffered() {
     if (_turnId == null || _early.isEmpty) return null;
     final lines = <TranscriptRecord>[];
+    final approvals = <(int, RuntimePermission, int)>[];
     RuntimeTurnResult? terminal;
     // A turn whose completion is already buffered never offers its requests:
     // they are retired now, not after the transcript delivery drains.
@@ -1422,7 +1427,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
       }
       Object? interactionResult;
       if (record.interaction case final RuntimePermission p) {
-        interactionResult = onPermission?.call(p);
+        approvals.add((lines.length, p, record.bytes));
       }
       if (record.interaction case final RuntimeQuestion q) {
         interactionResult = onQuestion?.call(q);
@@ -1440,21 +1445,55 @@ class CodexRuntimeDriver extends RuntimeDriver {
     final bytes = _earlyBytes;
     _early.clear();
     _earlyBytes = 0;
-    if (lines.fold<int>(0, (n, line) => n + line.bytes) > bytes) {
+    final approvalBytes = approvals.fold<int>(0, (n, entry) => n + entry.$3);
+    if (lines.fold<int>(0, (n, line) => n + line.bytes) >
+        bytes - approvalBytes) {
+      releaseEarly?.call(bytes);
       throw CodexProtocolException(
         'early normalized output exceeds reserved credit',
       );
     }
-    late final RuntimeDelivery delivery;
-    delivery = RuntimeDelivery(lines, bytes, releaseEarly, () {
-      if (identical(_delivery, delivery)) _delivery = null;
-      // A buffered terminal settles Stop exactly like a live one: Stop may
-      // have been admitted after the turn identity was published.
-      if (terminal case final terminal?) {
-        onNativeTurnEnded?.call(root!, turn, terminal);
-        _complete(terminal);
+
+    Iterable<TranscriptRecord> withApprovals() sync* {
+      var index = 0;
+      for (final (position, request, reserved) in approvals) {
+        while (index < position) {
+          yield lines[index++];
+        }
+        if (_turnId != turn) continue;
+        final result = onPermission?.call(request);
+        if (result is! Iterable<TranscriptRecord>) continue;
+        var available = reserved;
+        for (final line in result) {
+          available -= line.bytes;
+          if (available < 0) {
+            throw CodexProtocolException(
+              'early approval exceeds reserved credit',
+            );
+          }
+          yield line;
+        }
       }
-    });
+      while (index < lines.length) {
+        yield lines[index++];
+      }
+    }
+
+    late final RuntimeDelivery delivery;
+    delivery = RuntimeDelivery(
+      approvals.isEmpty ? lines : withApprovals(),
+      bytes,
+      releaseEarly,
+      () {
+        if (identical(_delivery, delivery)) _delivery = null;
+        // A buffered terminal settles Stop exactly like a live one: Stop may
+        // have been admitted after the turn identity was published.
+        if (terminal case final terminal?) {
+          onNativeTurnEnded?.call(root!, turn, terminal);
+          _complete(terminal);
+        }
+      },
+    );
     _delivery = delivery;
     if (terminal != null) _bufferedEnd = (turn, terminal);
     return delivery;

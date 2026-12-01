@@ -1,5 +1,6 @@
 import 'package:host_protocol/host_protocol.dart' show TestFault;
 
+import 'agent/agent_session.dart' show AgentDeadlineFactory;
 import 'agent/codex/codex_auth_signal.dart';
 import 'agent/codex/codex_auth_signatures.dart';
 
@@ -51,6 +52,8 @@ class HostOptions {
     this.draftDeadline = defaultDraftDeadline,
     this.draftOpenHeld = false,
     this.advertiseLifecycle = true,
+    this.advertiseAgentStreamOrder = true,
+    this.agentStopDeadline,
     this.codexProbeArgs,
     this.ompProbeArgs,
     this.spawnIdentityForTesting,
@@ -139,6 +142,10 @@ class HostOptions {
   /// Whether `hello` offers the `lifecycle` capability; a test build turns it
   /// off to play a host that predates it.
   final bool advertiseLifecycle;
+  final bool advertiseAgentStreamOrder;
+
+  /// Replaces the Stop clock in test builds using a native completion gate.
+  final AgentDeadlineFactory? agentStopDeadline;
 
   /// Test entry-point only: overrides probe argv, never executable or containment.
   /// Release does not read candidate environment variables.

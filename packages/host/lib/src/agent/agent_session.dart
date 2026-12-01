@@ -46,6 +46,7 @@ class AgentSession {
     required this.onStopResult,
     required this.onTurnEnded,
     required this.enqueueEvents,
+    this.onPermissionBoundary,
     AgentDeadlineFactory? deadlineFactory,
     AgentTools? tools,
     bool toolsAuthenticated = false,
@@ -131,6 +132,7 @@ class AgentSession {
   final AdapterClaims? claims;
   final void Function(AgentStateParams) onState;
   final void Function(AgentPermissionRequestedParams) onPermissionRequested;
+  final int? Function()? onPermissionBoundary;
   final void Function(AgentPermissionResolvedParams) onPermissionResolved;
   final void Function(AgentStopResultParams) onStopResult;
   final void Function(AgentTurnEndedParams) onTurnEnded;
@@ -603,7 +605,7 @@ class AgentSession {
           await enqueueReserved!(value);
         } else {
           value.release();
-          await enqueueEvents(value.records);
+          await enqueueEvents(value.admitRecords());
         }
       });
       _events = queued;
@@ -898,6 +900,7 @@ class AgentSession {
       requestId: id,
       title: title,
       preview: preview,
+      afterEventCount: onPermissionBoundary?.call(),
       options: display,
     );
     // An approval must not expose an apparently complete grant after losing
@@ -1172,6 +1175,7 @@ class AgentSession {
           tool['toolCallId'] as String? ??
           'Permission requested',
       preview: _permissionPreview(tool),
+      afterEventCount: onPermissionBoundary?.call(),
       options: [
         for (final option in options)
           if (option is Json)

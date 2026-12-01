@@ -100,7 +100,9 @@ void main() {
     ];
     driver.consumeNotification = (value) {
       final delivery = value as RuntimeDelivery;
-      events.addAll(delivery.records.map((line) => utf8.decode(line.encode())));
+      events.addAll(
+        delivery.admitRecords().map((line) => utf8.decode(line.encode())),
+      );
       delivery.after?.call();
     };
   }
@@ -612,7 +614,7 @@ void main() {
     );
     driver.consumeNotification = (value) {
       final delivery = value as RuntimeDelivery;
-      for (final line in delivery.records) {
+      for (final line in delivery.admitRecords()) {
         events.add(
           AgentEvent.fromJson(jsonDecode(utf8.decode(line.encode())) as Json),
         );

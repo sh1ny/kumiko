@@ -421,6 +421,87 @@ void main() {
     },
   );
   test(
+    'Codex publishes an early approval between its reserved text records',
+    () async {
+      await driver.newSession('/fixture');
+      final seen = <String>[];
+      final offered = Completer<AgentPermissionRequestedParams>();
+      final finished = Completer<void>();
+      final emit = AgentEventDecoder();
+      final session = AgentSession(
+        sessionId: 'session',
+        driver: driver,
+        runId: 'run',
+        onState: (_) {},
+        onPermissionRequested: (request) {
+          seen.add('permission');
+          offered.complete(request);
+        },
+        onPermissionResolved: (_) {},
+        onStopResult: (_) {},
+        onTurnEnded: (_) => finished.complete(),
+        enqueueEvents: (records) {
+          for (final record in records) {
+            for (final event in emit.add(record.encode())) {
+              if (event.kind == AgentEventKind.agentText) seen.add(event.text!);
+            }
+          }
+        },
+      )..ready(nativeSessionId: 'root');
+      addTearDown(session.dispose);
+      addTearDown(emit.close);
+      void text(String delta) => peer.event('item/agentMessage/delta', {
+        'threadId': 'root',
+        'turnId': 'turn',
+        'itemId': 'message',
+        'delta': delta,
+      });
+      peer.onWrite = (m) {
+        if (m['method'] == 'turn/start') {
+          text('before');
+          peer.send({
+            'id': 'early-approval',
+            'method': 'item/commandExecution/requestApproval',
+            'params': {
+              'threadId': 'root',
+              'turnId': 'turn',
+              'itemId': 'cmd',
+              'startedAtMs': 1,
+              'command': 'echo early',
+              'availableDecisions': ['accept', 'cancel'],
+            },
+          });
+          text('after');
+          peer.result(m['id']!, {
+            'turn': {
+              'id': 'turn',
+              'status': 'inProgress',
+              'items': <Object?>[],
+            },
+          });
+        } else if (m['id'] == 'early-approval') {
+          expect(m['result'], {'decision': 'accept'});
+          peer.event('turn/completed', {
+            'threadId': 'root',
+            'turn': {'id': 'turn', 'status': 'completed', 'items': <Object?>[]},
+          });
+        }
+      };
+      session.acceptPrompt('run');
+      final request = await offered.future;
+      session.permissionReply(
+        request.requestId,
+        request.options
+            .singleWhere((option) => option.kind == 'allow_once')
+            .optionId,
+      );
+      await finished.future;
+      expect(seen, ['before', 'permission', 'after']);
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
     'child-only dedup eviction emits a visible root omission notice',
     () async {
       await driver.newSession('/fixture');

@@ -205,7 +205,7 @@ class AgentEventRelay {
       return;
     }
     delivery.release();
-    for (final record in delivery.records) {
+    for (final record in delivery.admitRecords()) {
       _append(record);
     }
     await _admit();
@@ -227,10 +227,36 @@ class AgentEventRelay {
   int get channelQueuedBytes => _writer?.queuedBytes ?? 0;
   int get channelSentBytes => _writer?.sentBytes ?? 0;
 
+  Completer<void>? _testPause;
+
+  Future<void> _waitForPauseForTesting() {
+    if (_paused) return Future.value();
+    if (_closed || _sealed) {
+      throw RpcException(ErrorCode.unknownSession, 'agent relay has ended');
+    }
+    return (_testPause ??= Completer<void>()).future;
+  }
+
+  void _endTestPauseWait() {
+    final waiter = _testPause;
+    _testPause = null;
+    waiter?.completeError(
+      RpcException(
+        ErrorCode.unknownSession,
+        'agent relay ended before pausing',
+      ),
+    );
+  }
+
   void _pause(bool value) {
     if (_paused == value) return;
     _paused = value;
     onPauseChanged?.call(value);
+    if (value) {
+      final waiter = _testPause;
+      _testPause = null;
+      waiter?.complete();
+    }
   }
 
   Future<void> _admit() async {
@@ -374,12 +400,14 @@ class AgentEventRelay {
   void seal() {
     flushText();
     _sealed = true;
+    _endTestPauseWait();
     _pause(false);
     _wake();
   }
 
   void close() {
     _closed = true;
+    _endTestPauseWait();
     _textDeadline?.cancel();
     _textDeadline = null;
     _text = null;
@@ -520,6 +548,13 @@ class AgentService {
         'largeLineWaiting': entry.value.io.client.largeLineWaiting,
       },
   };
+
+  /// The test entry point can observe backpressure without polling or sleeping.
+  Future<void> waitForRelayPauseForTesting(String sessionId) {
+    final a = _agents[sessionId];
+    if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
+    return a.relay._waitForPauseForTesting();
+  }
 
   /// Passive test-build diagnostic; the release host exposes no test method.
   /// Only counts are returned, including when a canary deliberately fails.
@@ -1595,6 +1630,7 @@ class AgentService {
           redactToolSecrets(text, _secretsFor(grant), clippedBoundaries: false),
       secrets: () => _secretsFor(grant),
       enqueueEvents: a.relay.enqueue,
+      deadlineFactory: options.agentStopDeadline,
       reserveEarly: a.relay.reserveEarly,
       releaseEarly: a.relay.releaseEarly,
       enqueueReserved: a.relay.enqueueReserved,
@@ -1613,10 +1649,16 @@ class AgentService {
           _notify(a, Method.agentQuestionRequested, p.toJson()),
       onQuestionResolved: (p) =>
           _notify(a, Method.agentQuestionResolved, p.toJson()),
-      onPermissionRequested: (p) {
+      onPermissionBoundary: () {
         a.relay.flushText();
-        _notify(a, Method.agentPermissionRequested, p.toJson());
+        return connection.negotiated!.capabilities.contains(
+              Capability.agentStreamOrder,
+            )
+            ? a.relay.eventCount
+            : null;
       },
+      onPermissionRequested: (p) =>
+          _notify(a, Method.agentPermissionRequested, p.toJson()),
       onPermissionResolved: (p) =>
           _notify(a, Method.agentPermissionResolved, p.toJson()),
       onStopResult: (p) => _notify(a, Method.agentStopResult, p.toJson()),

@@ -115,6 +115,7 @@ class Host {
         Capability.omp,
         Capability.ompHistory,
         Capability.agentExtensionsV1,
+        if (options.advertiseAgentStreamOrder) Capability.agentStreamOrder,
         if (options.advertiseLifecycle) Capability.lifecycle,
         ...?extension?.capabilities,
       },

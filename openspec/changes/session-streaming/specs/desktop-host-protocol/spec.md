@@ -23,7 +23,7 @@ The host SHALL batch adjacent compatible streaming text deltas into existing tra
 
 ### Requirement: Permission notifications can identify their ordered transcript position
 
-When both peers negotiate `agent-stream-order`, an `agent/permissionRequested` notification SHALL carry `afterEventCount`, the number of ordered data records admitted for that channel before the request. This position SHALL NOT gate receipt or response. Without mutual negotiation the host SHALL omit the position and the existing permission controls SHALL keep working. Source: ADR 0002, D60 and owner decision on Itsaplan item 223 (`e6060`).
+When both peers negotiate `agent-stream-order`, `agent/permissionRequested` SHALL carry `afterEventCount`, the number of ordered data records admitted for that channel before the request. The position SHALL count toward the existing notification size limit and SHALL NOT gate receipt or response. Without mutual negotiation it SHALL be omitted without affecting permission control. Source: ADR 0002, D60 and owner decision on Itsaplan item 223 (`e6060`).
 
 #### Scenario: Both peers negotiate permission positions
 

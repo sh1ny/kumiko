@@ -48,7 +48,7 @@ void main() {
     driver.consumeNotification = (value) {
       final delivery = value as RuntimeDelivery;
       events.addAll(
-        delivery.records.map(
+        delivery.admitRecords().map(
           (line) => jsonDecode(utf8.decode(line.encode())) as Json,
         ),
       );

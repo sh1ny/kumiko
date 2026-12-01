@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -640,32 +641,52 @@ void main() {
     );
     noResources();
   });
-  test('40 scripted chunks arrive as ordered agentText events before turnEnded and idle', () async {
-    final (_, a, _) = await session(
-      script: {
-        'prompt': [
-          for (var i = 0; i < 40; i++) {'update': textUpdate('chunk-$i;')},
-        ],
-      },
-    );
-    await a.prompt();
-    await a.wait(Method.agentTurnEnded);
-    await eventually(
-      () => a.events.where((e) => e['kind'] == 'agentText').length == 40,
-    );
-    expect(
-      a.events.where((e) => e['kind'] == 'agentText').map((e) => e['text']),
-      [for (var i = 0; i < 40; i++) 'chunk-$i;'],
-    );
-    expect(a.events.last['kind'], 'turn');
-    final states = a.of(Method.agentState);
-    expect(states.last['state'], 'idle');
-    expect(
-      states.map((p) => p['seq']),
-      orderedEquals((states.map((p) => p['seq'] as int).toList()..sort())),
-    );
-    await a.close();
-  });
+  test(
+    'scripted text retains its order up to the canonical turn boundary',
+    () async {
+      final (desktop, a, _) = await session(
+        attach: false,
+        script: {
+          'prompt': [
+            for (var i = 0; i < 40; i++) {'update': textUpdate('chunk-$i;')},
+          ],
+        },
+      );
+      final dataEnded = Completer<void>();
+      var started = false;
+      final returnedToIdle = desktop.session.notifications.firstWhere((n) {
+        if (n.method != Method.agentState || n.params['sessionId'] != a.id) {
+          return false;
+        }
+        if (n.params['state'] == 'running') started = true;
+        return started && n.params['state'] == 'idle';
+      });
+      await a.attach(
+        onEvent: (event) {
+          if (event['kind'] == 'turn') dataEnded.complete();
+        },
+      );
+      await a.prompt();
+      await a.wait(Method.agentTurnEnded);
+      await returnedToIdle;
+      await dataEnded.future;
+      expect(
+        a.events
+            .where((e) => e['kind'] == 'agentText')
+            .map((e) => e['text'])
+            .join(),
+        [for (var i = 0; i < 40; i++) 'chunk-$i;'].join(),
+      );
+      expect(a.events.last['kind'], 'turn');
+      final states = a.of(Method.agentState);
+      expect(states.last['state'], 'idle');
+      expect(
+        states.map((p) => p['seq']),
+        orderedEquals((states.map((p) => p['seq'] as int).toList()..sort())),
+      );
+      await a.close();
+    },
+  );
   test('unknown update is ignored and later tool plan and text events stay ordered', () async {
     final (_, a, _) = await session(
       script: {
