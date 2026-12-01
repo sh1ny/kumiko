@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:host/src/agent/runtime_driver.dart';
 
 import 'package:host/src/agent/acp/acp_client.dart';
 import 'package:host/src/agent/agent_session.dart';
+import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
 
@@ -55,7 +55,7 @@ void main() {
       enqueueEvents: (lines) {
         final decoder = AgentEventDecoder();
         for (final line in lines) {
-          events.addAll(decoder.add(line));
+          events.addAll(decoder.add(line.encode()));
         }
         decoder.close();
       },
@@ -135,8 +135,8 @@ void main() {
       ),
     );
     final decoder = AgentEventDecoder();
-    final text = (result! as Iterable<Uint8List>)
-        .expand(decoder.add)
+    final text = (result! as Iterable<TranscriptRecord>)
+        .expand((record) => decoder.add(record.encode()))
         .single
         .text!;
     decoder.close();
@@ -195,8 +195,8 @@ void main() {
             ),
           );
           final decoder = AgentEventDecoder();
-          final text = (result! as Iterable<Uint8List>)
-              .expand(decoder.add)
+          final text = (result! as Iterable<TranscriptRecord>)
+              .expand((record) => decoder.add(record.encode()))
               .single
               .text!;
           decoder.close();
@@ -834,7 +834,7 @@ void main() {
         enqueueEvents: (lines) {
           final decoder = AgentEventDecoder();
           for (final line in lines) {
-            events.addAll(decoder.add(line));
+            events.addAll(decoder.add(line.encode()));
           }
           decoder.close();
         },
@@ -904,7 +904,7 @@ void main() {
         enqueueEvents: (lines) {
           final decoder = AgentEventDecoder();
           for (final line in lines) {
-            events.addAll(decoder.add(line));
+            events.addAll(decoder.add(line.encode()));
           }
           decoder.close();
         },

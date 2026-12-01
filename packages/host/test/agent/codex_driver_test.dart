@@ -4,9 +4,8 @@ import 'dart:convert';
 import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/codex/codex_client.dart';
 
-import 'dart:typed_data';
-
 import 'package:host/src/agent/runtime_driver.dart';
+import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
 
@@ -36,7 +35,7 @@ void main() {
         });
       }
     };
-    driver.normalizeUpdate = (u) => encodeAgentEvent(
+    driver.normalizeUpdate = (u) => TranscriptRecord.project(
       u.event ??
           (u.kind == AgentEventKind.notice
               ? AgentEvent.notice(u.text)
@@ -46,7 +45,7 @@ void main() {
       if (value is RuntimeDelivery) {
         value.release();
         value.after?.call();
-      } else if (value is Iterable<Uint8List>) {
+      } else if (value is Iterable<TranscriptRecord>) {
         value.toList();
       }
     };
@@ -125,7 +124,7 @@ void main() {
     };
     driver.releaseEarly = (bytes) => reserved -= bytes;
     driver.normalizeUpdate = (u) =>
-        encodeAgentEvent(u.event ?? AgentEvent.notice(u.text));
+        TranscriptRecord.project(u.event ?? AgentEvent.notice(u.text));
     final entered = Completer<RuntimeDelivery>(), release = Completer<void>();
     driver.consumeNotification = (value) async {
       if (value is RuntimeDelivery) {
@@ -428,13 +427,13 @@ void main() {
       final events = <Json>[];
       driver.normalizeUpdate = (u) => [
         if (u.optionalNotice != null)
-          ...encodeAgentEvent(AgentEvent.notice(u.optionalNotice!)),
-        ...encodeAgentEvent(u.event ?? AgentEvent.notice(u.text)),
+          ...TranscriptRecord.project(AgentEvent.notice(u.optionalNotice!)),
+        ...TranscriptRecord.project(u.event ?? AgentEvent.notice(u.text)),
       ];
       driver.consumeNotification = (value) {
-        if (value is Iterable<Uint8List>) {
+        if (value is Iterable<TranscriptRecord>) {
           for (final line in value) {
-            events.add(jsonDecode(utf8.decode(line)) as Json);
+            events.add(jsonDecode(utf8.decode(line.encode())) as Json);
           }
         }
       };
@@ -480,7 +479,7 @@ void main() {
         };
         driver.releaseEarly = (bytes) => reserved -= bytes;
         driver.normalizeUpdate = (u) =>
-            encodeAgentEvent(u.event ?? AgentEvent.notice(u.text));
+            TranscriptRecord.project(u.event ?? AgentEvent.notice(u.text));
         final blocked = Completer<void>();
         RuntimeDelivery? owned;
         driver.consumeNotification = (value) async {
@@ -522,11 +521,11 @@ void main() {
       await driver.newSession('/fixture');
       final events = <Json>[];
       driver.normalizeUpdate = (u) =>
-          encodeAgentEvent(u.event ?? AgentEvent.notice(u.text));
+          TranscriptRecord.project(u.event ?? AgentEvent.notice(u.text));
       driver.consumeNotification = (value) {
-        if (value is Iterable<Uint8List>) {
+        if (value is Iterable<TranscriptRecord>) {
           for (final line in value) {
-            events.add(jsonDecode(utf8.decode(line)) as Json);
+            events.add(jsonDecode(utf8.decode(line.encode())) as Json);
           }
         }
       };
@@ -1048,7 +1047,7 @@ void main() {
         notices++;
         if (!marked.isCompleted) marked.complete();
       }
-      return const <Uint8List>[];
+      return const <TranscriptRecord>[];
     };
     for (var i = 0; i < 4098; i++) {
       peer.event('item/completed', {

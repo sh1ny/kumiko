@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 
 List<AgentEvent> events(Json update) => [
   for (final bytes in normalizeAcpUpdate(update))
-    AgentEvent.fromJson(jsonDecode(utf8.decode(bytes)) as Json),
+    AgentEvent.fromJson(jsonDecode(utf8.decode(bytes.encode())) as Json),
 ];
 void main() {
   for (final entry in {
@@ -109,8 +109,8 @@ void main() {
     var textBytes = 0;
     AgentEvent? last;
     for (final line in normalized) {
-      expect(line.length, lessThanOrEqualTo(maxAgentTextEventBytes + 1));
-      for (final event in decoder.add(line)) {
+      expect(line.bytes, lessThanOrEqualTo(maxAgentTextEventBytes + 1));
+      for (final event in decoder.add(line.encode())) {
         expect(event.text!.runes.every((r) => r == 1), isTrue);
         textBytes += event.text!.length;
         last = event;

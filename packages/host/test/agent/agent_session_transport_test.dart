@@ -93,7 +93,7 @@ void main() {
       enqueueEvents: (lines) {
         final decoder = AgentEventDecoder();
         for (final line in lines) {
-          events.addAll(decoder.add(line));
+          events.addAll(decoder.add(line.encode()));
         }
         decoder.close();
       },
@@ -361,8 +361,8 @@ void main() {
               final decoded = <AgentEvent>[];
               var bytes = 0;
               for (final line in lines) {
-                bytes += line.length;
-                decoded.addAll(decoder.add(line));
+                bytes += line.bytes;
+                decoded.addAll(decoder.add(line.encode()));
               }
               decoder.close();
               if (decoded.single.kind == AgentEventKind.user) return null;

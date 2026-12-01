@@ -4,7 +4,7 @@
 
 ### Requirement: Host text batches preserve ordered transcript boundaries
 
-The host SHALL batch adjacent compatible streaming text deltas into existing transcript records, preserving text, attribution and bounds. A tool, permission or turn event SHALL first flush earlier batched text into the session's ordered event queue. Transcript delivery SHALL continue to use existing channel credit. Source: D60 and ADR 0012 decision 2.
+The host SHALL batch adjacent compatible streaming text deltas into existing transcript records, preserving text and attribution. Pending text SHALL count against the existing relay bound before native consumption advances. A tool, permission or turn event SHALL first flush earlier batched text into the ordered queue. Transcript delivery SHALL continue to use existing channel credit. Source: D60 and ADR 0012 decision 2.
 
 #### Scenario: An ordered boundary flushes pending text
 

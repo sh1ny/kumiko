@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:host_protocol/host_protocol.dart';
 
@@ -10,6 +9,7 @@ import 'codex/codex_client.dart';
 import 'qualification.dart';
 import 'qualified_adapters.dart';
 import 'runtime_transport.dart';
+import 'transcript_record.dart';
 
 class RuntimeIdentity {
   RuntimeIdentity(this.name, this.version, this.claims);
@@ -262,8 +262,8 @@ class AcpRuntimeDriver extends RuntimeDriver {
 }
 
 class RuntimeDelivery {
-  RuntimeDelivery(this.lines, this.bytes, this._release, this.after);
-  final Iterable<Uint8List> lines;
+  RuntimeDelivery(this.records, this.bytes, this._release, this.after);
+  final Iterable<TranscriptRecord> records;
   final int bytes;
   final void Function(int)? _release;
   final void Function()? after;
@@ -454,10 +454,10 @@ class CodexRuntimeDriver extends RuntimeDriver {
       if (_resolvedUnknownBytes == 0) return result;
       final bytes = _resolvedUnknownBytes;
       _resolvedUnknownBytes = 0;
-      final lines = result is Iterable<Uint8List>
+      final lines = result is Iterable<TranscriptRecord>
           ? result.toList()
-          : <Uint8List>[];
-      if (lines.fold<int>(0, (n, line) => n + line.length) > bytes) {
+          : <TranscriptRecord>[];
+      if (lines.fold<int>(0, (n, line) => n + line.bytes) > bytes) {
         releaseEarly?.call(bytes);
         throw CodexProtocolException(
           'attributed output exceeds shared reservation',
@@ -499,14 +499,14 @@ class CodexRuntimeDriver extends RuntimeDriver {
       if (c.turn != null) c.id: c.turn!,
   };
 
-  Iterable<Uint8List> _childNotice(String text) {
+  Iterable<TranscriptRecord> _childNotice(String text) {
     final result = normalizeUpdate?.call(
       RuntimeUpdate(AgentEventKind.notice, text),
     );
-    return result is Iterable<Uint8List> ? result : const [];
+    return result is Iterable<TranscriptRecord> ? result : const [];
   }
 
-  Iterable<Uint8List> _incomplete(String reason) {
+  Iterable<TranscriptRecord> _incomplete(String reason) {
     _childrenIncomplete = true;
     onDelegatedChanged?.call();
     if (_unknownChildNoticed) return const [];
@@ -514,7 +514,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
     return _childNotice(reason);
   }
 
-  Iterable<Uint8List> _holdUnknown(String method, Json raw) {
+  Iterable<TranscriptRecord> _holdUnknown(String method, Json raw) {
     final bytes = _boundedJsonBytes(raw, 256 * 1024) + 16 * 1024;
     if (_unknownNative.length >= 32 ||
         _unknownBytes + bytes > 256 * 1024 ||
@@ -556,10 +556,10 @@ class CodexRuntimeDriver extends RuntimeDriver {
     return const [];
   }
 
-  Iterable<Uint8List> _drainUnknown() {
+  Iterable<TranscriptRecord> _drainUnknown() {
     if (_drainingUnknown) return const [];
     _drainingUnknown = true;
-    final lines = <Uint8List>[];
+    final lines = <TranscriptRecord>[];
     try {
       var progress = true;
       while (progress) {
@@ -575,7 +575,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
           _unknownBytes -= pending.bytes;
           _resolvedUnknownBytes += pending.bytes;
           final value = _notification(pending.method, pending.raw);
-          if (value is Iterable<Uint8List>) lines.addAll(value);
+          if (value is Iterable<TranscriptRecord>) lines.addAll(value);
           progress = true;
         }
       }
@@ -607,7 +607,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
     final bytes = _resolvedUnknownBytes;
     _resolvedUnknownBytes = 0;
     if (bytes == 0) return;
-    if (lines.fold<int>(0, (n, line) => n + line.length) > bytes) {
+    if (lines.fold<int>(0, (n, line) => n + line.bytes) > bytes) {
       releaseEarly?.call(bytes);
       throw CodexProtocolException(
         'attributed output exceeds shared reservation',
@@ -625,7 +625,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
         });
   }
 
-  Iterable<Uint8List> _registerChild(
+  Iterable<TranscriptRecord> _registerChild(
     String id,
     String parent, {
     String task = '',
@@ -674,11 +674,13 @@ class CodexRuntimeDriver extends RuntimeDriver {
         }),
       ),
     );
-    return (result is Iterable<Uint8List> ? result : const <Uint8List>[])
+    return (result is Iterable<TranscriptRecord>
+            ? result
+            : const <TranscriptRecord>[])
         .followedBy(_drainUnknown());
   }
 
-  Iterable<Uint8List> _relationshipItem(Json item, String sender) {
+  Iterable<TranscriptRecord> _relationshipItem(Json item, String sender) {
     if (sender.isEmpty || clampJsonString(sender, 4096) != sender) {
       return _incomplete(
         'Codex collaboration relationship unavailable; delegated activity incomplete.',
@@ -711,7 +713,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
       }
       ids.add(id);
     }
-    final lines = <Uint8List>[];
+    final lines = <TranscriptRecord>[];
     for (final id in ids) {
       if (item['tool'] == 'spawnAgent') {
         lines.addAll(
@@ -772,7 +774,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
           }),
         ),
       );
-      if (event is Iterable<Uint8List>) lines.addAll(event);
+      if (event is Iterable<TranscriptRecord>) lines.addAll(event);
     }
     return lines;
   }
@@ -992,7 +994,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
           final turns = thread['turns'];
           if (turns is! List) _historyUnavailable('native history was omitted');
           if (turns.isEmpty) _historyUnavailable('native history is empty');
-          final output = <Uint8List>[];
+          final output = <TranscriptRecord>[];
           var count = 0;
           for (final turn in turns) {
             if (turn is! Json ||
@@ -1039,7 +1041,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
                   'native history exceeded requested page size',
                 );
               }
-              final output = <Uint8List>[];
+              final output = <TranscriptRecord>[];
               for (final entry in data) {
                 if (entry is! Json) {
                   _historyUnavailable('invalid native history entry');
@@ -1094,8 +1096,8 @@ class CodexRuntimeDriver extends RuntimeDriver {
 
   bool _historyLoading = false;
   RuntimeDelivery? _historyPending;
-  RuntimeDelivery _reserveHistoryPage(List<Uint8List> lines) {
-    final bytes = lines.fold<int>(0, (total, line) => total + line.length);
+  RuntimeDelivery _reserveHistoryPage(List<TranscriptRecord> lines) {
+    final bytes = lines.fold<int>(0, (total, line) => total + line.bytes);
     final transferred = _resolvedUnknownBytes;
     final additional = bytes > transferred ? bytes - transferred : 0;
     if (!(reserveEarly?.call(additional) ?? true)) {
@@ -1146,15 +1148,15 @@ class CodexRuntimeDriver extends RuntimeDriver {
     return mode as String;
   }
 
-  void _checkHistoryDisplay(List<Uint8List> output) {
-    if (output.fold<int>(0, (n, line) => n + line.length) > 256 * 1024) {
+  void _checkHistoryDisplay(List<TranscriptRecord> output) {
+    if (output.fold<int>(0, (n, line) => n + line.bytes) > 256 * 1024) {
       _historyUnavailable(
         'native history page exceeds shared display capacity',
       );
     }
   }
 
-  Iterable<Uint8List> _historyItem(String turn, Object? raw) {
+  Iterable<TranscriptRecord> _historyItem(String turn, Object? raw) {
     if (raw is! Json) _historyUnavailable('invalid native history item');
     final id = _identity(raw, 'id');
     final key = _nativeKey([root, turn, id]);
@@ -1197,7 +1199,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
       update = _item('item/completed', {'turnId': turn, 'item': raw});
     }
     _markItem(key, 2);
-    Iterable<Uint8List> prefix = const [];
+    Iterable<TranscriptRecord> prefix = const [];
     if (_identityOmissionPending) {
       _identityOmissionPending = false;
       _identityOmissionShown = true;
@@ -1207,10 +1209,12 @@ class CodexRuntimeDriver extends RuntimeDriver {
           'Native item identity history truncated at 4096 keys; older duplicate identities are no longer retained.',
         ),
       );
-      if (notice is Iterable<Uint8List>) prefix = notice;
+      if (notice is Iterable<TranscriptRecord>) prefix = notice;
     }
     final output = update == null ? null : normalizeUpdate?.call(update);
-    return output is Iterable<Uint8List> ? prefix.followedBy(output) : prefix;
+    return output is Iterable<TranscriptRecord>
+        ? prefix.followedBy(output)
+        : prefix;
   }
 
   @override
@@ -1309,7 +1313,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
     if (teardown && _children.isNotEmpty && !_childrenDisconnected) {
       _childrenDisconnected = true;
       _childrenIncomplete = true;
-      final lines = <Uint8List>[];
+      final lines = <TranscriptRecord>[];
       for (final child in _children.values) {
         if (!child.active) continue;
         child.status = 'disconnected';
@@ -1327,10 +1331,10 @@ class CodexRuntimeDriver extends RuntimeDriver {
             }),
           ),
         );
-        if (output is Iterable<Uint8List>) lines.addAll(output);
+        if (output is Iterable<TranscriptRecord>) lines.addAll(output);
       }
       onDelegatedChanged?.call();
-      final bytes = lines.fold<int>(0, (n, line) => n + line.length);
+      final bytes = lines.fold<int>(0, (n, line) => n + line.bytes);
       if (lines.isNotEmpty && (reserveEarly?.call(bytes) ?? true)) {
         final delivery = RuntimeDelivery(lines, bytes, releaseEarly, null);
         Future<void>.sync(() => client.consumeNotification?.call(delivery))
@@ -1401,7 +1405,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
 
   Object? _takeBuffered() {
     if (_turnId == null || _early.isEmpty) return null;
-    final lines = <Uint8List>[];
+    final lines = <TranscriptRecord>[];
     RuntimeTurnResult? terminal;
     // A turn whose completion is already buffered never offers its requests:
     // they are retired now, not after the transcript delivery drains.
@@ -1423,12 +1427,12 @@ class CodexRuntimeDriver extends RuntimeDriver {
       if (record.interaction case final RuntimeQuestion q) {
         interactionResult = onQuestion?.call(q);
       }
-      if (interactionResult is Iterable<Uint8List>) {
+      if (interactionResult is Iterable<TranscriptRecord>) {
         lines.addAll(interactionResult);
       }
       if (record.update case final update?) {
         final normalized = normalizeUpdate?.call(update);
-        if (normalized is Iterable<Uint8List>) lines.addAll(normalized);
+        if (normalized is Iterable<TranscriptRecord>) lines.addAll(normalized);
       }
       terminal ??= record.terminal;
     }
@@ -1436,7 +1440,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
     final bytes = _earlyBytes;
     _early.clear();
     _earlyBytes = 0;
-    if (lines.fold<int>(0, (n, line) => n + line.length) > bytes) {
+    if (lines.fold<int>(0, (n, line) => n + line.bytes) > bytes) {
       throw CodexProtocolException(
         'early normalized output exceeds reserved credit',
       );

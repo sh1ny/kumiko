@@ -6,6 +6,7 @@ import 'package:host_protocol/host_protocol.dart';
 import '../qualification.dart';
 import '../runtime_driver.dart';
 import '../tool_secret_redaction.dart';
+import '../transcript_record.dart';
 import '../tools/tool_catalog.dart';
 import 'omp_children.dart';
 import 'omp_client.dart';
@@ -481,7 +482,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
 
   Future<void> _deliverReplay(Iterable<Uint8List> lines) async {
     await client.consumeNotification?.call(
-      RuntimeDelivery(lines, 0, null, null),
+      RuntimeDelivery(lines.map(TranscriptLine.new), 0, null, null),
     );
   }
 
@@ -566,7 +567,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
             turn.accepted = true;
             turn.agentInvoked = invoked;
             if (!invoked) _activity.reset();
-            final lines = <Uint8List>[];
+            final lines = <TranscriptRecord>[];
             for (final update in turn.staged) {
               if (!invoked && update.event != null) continue;
               _addLines(lines, update);
@@ -729,7 +730,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
       return _childFrame(type! as String, frame['payload']);
     }
     final turn = _turn;
-    final lines = <Uint8List>[];
+    final lines = <TranscriptRecord>[];
     if (type == 'rpc_frame_error') return _frameError(frame, turn, lines);
     if (type == 'extension_ui_request') {
       return _interaction(frame, turn, lines);
@@ -801,12 +802,14 @@ class OmpRuntimeDriver extends RuntimeDriver {
     if (children == null) return null;
     final wasIncomplete = children.incomplete;
     final count = children.active;
-    final lines = <Uint8List>[];
+    final lines = <TranscriptRecord>[];
     for (final event in children.receive(type, payload, (key, ticket, result) {
       _cancelledChildren.remove(key);
       if (result != null) onNativeTurnEnded?.call(key, ticket, result);
     })) {
-      if (!draining) lines.addAll(_encodeVisibleEvent(event));
+      if (!draining) {
+        lines.addAll(TranscriptRecord.project(_visibleEvent(event)));
+      }
     }
     if (children.active != count || children.incomplete != wasIncomplete) {
       onDelegatedChanged?.call();
@@ -815,13 +818,16 @@ class OmpRuntimeDriver extends RuntimeDriver {
     return _delivery(lines);
   }
 
-  Iterable<Uint8List> _encodeVisibleEvent(AgentEvent event) {
+  Iterable<Uint8List> _encodeVisibleEvent(AgentEvent event) =>
+      encodeAgentEvent(_visibleEvent(event));
+
+  AgentEvent _visibleEvent(AgentEvent event) {
     if (event.kind == AgentEventKind.replay ||
         event.kind == AgentEventKind.child) {
-      return encodeAgentEvent(event);
+      return event;
     }
     final secrets = _toolSecrets?.call();
-    if (secrets == null || secrets.isEmpty) return encodeAgentEvent(event);
+    if (secrets == null || secrets.isEmpty) return event;
     final wire = event.toJson();
     String redact(String text) => redactToolSecrets(text, secrets);
     // Redact presentation fields, not the host-generated routing identities,
@@ -831,9 +837,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
         wire[key] = redactToolJson(value, redact);
       }
     }
-    return encodeAgentEvent(
-      AgentEvent.fromJson(wire, allowOmpChildEvents: true),
-    );
+    return AgentEvent.fromJson(wire, allowOmpChildEvents: true);
   }
 
   static RuntimeTurnResult _promptError(Object? payload) {
@@ -854,7 +858,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
   bool _canProjectToolEvents(_Turn? turn) =>
       !draining && (turn?.accepted != true || turn?.agentInvoked != false);
 
-  Object? _frameError(Json frame, _Turn? turn, List<Uint8List> lines) {
+  Object? _frameError(Json frame, _Turn? turn, List<TranscriptRecord> lines) {
     switch (frame['originalType']) {
       case 'tool_execution_start' ||
           'tool_execution_update' ||
@@ -890,7 +894,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
     }
   }
 
-  Object? _interaction(Json frame, _Turn? turn, List<Uint8List> lines) {
+  Object? _interaction(Json frame, _Turn? turn, List<TranscriptRecord> lines) {
     final method = frame['method'];
     if (method == 'cancel') {
       onRetired?.call(_interactionId(frame['targetId']));
@@ -942,7 +946,8 @@ class OmpRuntimeDriver extends RuntimeDriver {
     final offer = onPermission;
     if (request != null && offer != null) {
       final notice = offer(request);
-      if (notice is Iterable<Uint8List> && _interactionNoticeIndex(turn) < 8) {
+      if (notice is Iterable<TranscriptRecord> &&
+          _interactionNoticeIndex(turn) < 8) {
         lines.addAll(notice);
       }
       return _delivery(lines);
@@ -1068,7 +1073,12 @@ class OmpRuntimeDriver extends RuntimeDriver {
   static bool _targetGrant(String label) =>
       label == 'Approve' || label == 'Approve File';
 
-  void _message(Json frame, String type, _Turn turn, List<Uint8List> lines) {
+  void _message(
+    Json frame,
+    String type,
+    _Turn turn,
+    List<TranscriptRecord> lines,
+  ) {
     final message = frame['message'];
     if (message is! Json || message['role'] != 'assistant') return;
     final id = frame['messageId'];
@@ -1122,7 +1132,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
   }
 
   void _update(
-    List<Uint8List> lines,
+    List<TranscriptRecord> lines,
     _Turn? turn,
     AgentEventKind kind,
     String text,
@@ -1136,7 +1146,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
     }
   }
 
-  void _toolEvent(List<Uint8List> lines, _Turn? turn, AgentEvent event) {
+  void _toolEvent(List<TranscriptRecord> lines, _Turn? turn, AgentEvent event) {
     final update = RuntimeUpdate(event.kind, '', event: event);
     if (turn != null && !turn.accepted) {
       // Stage projected fields, never the native frame. Charge for encoded
@@ -1164,13 +1174,13 @@ class OmpRuntimeDriver extends RuntimeDriver {
     if (update != null) turn.staged.add(update);
   }
 
-  void _addLines(List<Uint8List> lines, RuntimeUpdate update) {
+  void _addLines(List<TranscriptRecord> lines, RuntimeUpdate update) {
     final normalized = normalizeUpdate?.call(update);
-    if (normalized is Iterable<Uint8List>) lines.addAll(normalized);
+    if (normalized is Iterable<TranscriptRecord>) lines.addAll(normalized);
   }
 
   RuntimeDelivery _terminalDelivery(
-    List<Uint8List> lines,
+    List<TranscriptRecord> lines,
     _Turn turn,
     RuntimeTurnResult result,
   ) {
@@ -1182,7 +1192,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
     return RuntimeDelivery(lines, 0, null, () => _end(turn, result));
   }
 
-  RuntimeDelivery? _delivery(List<Uint8List> lines) =>
+  RuntimeDelivery? _delivery(List<TranscriptRecord> lines) =>
       lines.isEmpty ? null : RuntimeDelivery(lines, 0, null, null);
 }
 

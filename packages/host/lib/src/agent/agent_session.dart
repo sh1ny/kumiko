@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:host_protocol/host_protocol.dart';
 
@@ -13,6 +12,7 @@ import 'omp/omp_driver.dart';
 import 'qualification.dart';
 import 'runtime_driver.dart';
 import 'tool_secret_redaction.dart';
+import 'transcript_record.dart';
 
 abstract interface class AgentDeadline {
   void cancel();
@@ -134,7 +134,11 @@ class AgentSession {
   final void Function(AgentPermissionResolvedParams) onPermissionResolved;
   final void Function(AgentStopResultParams) onStopResult;
   final void Function(AgentTurnEndedParams) onTurnEnded;
-  final FutureOr<void> Function(Iterable<Uint8List>) enqueueEvents;
+  final FutureOr<void> Function(Iterable<TranscriptRecord>) enqueueEvents;
+  bool _replaying = false;
+
+  Iterable<TranscriptRecord> _project(AgentEvent event) =>
+      TranscriptRecord.project(event, live: !_replaying);
   final AgentDeadlineFactory _deadlineFactory;
   AgentState _state = AgentState.starting;
   AgentState get state => _state;
@@ -288,17 +292,21 @@ class AgentSession {
 
   /// Continue owns the actual load/resume requests; these hooks frame replay
   /// on the same ordered, bounded event path before transitioning to idle.
-  Future<void> replayStarted() =>
-      _enqueue(encodeAgentEvent(AgentEvent.replay(AgentReplayPhase.start)));
+  Future<void> replayStarted() {
+    _replaying = true;
+    return _enqueue(_project(AgentEvent.replay(AgentReplayPhase.start)));
+  }
+
   Future<void> replayEnded() {
     final held = _flushHeld();
     _sentKind = null;
     if (held.isNotEmpty) _enqueue(held).ignore();
-    return _enqueue(encodeAgentEvent(AgentEvent.replay(AgentReplayPhase.end)));
+    _replaying = false;
+    return _enqueue(_project(AgentEvent.replay(AgentReplayPhase.end)));
   }
 
   Future<void> notice(String text) =>
-      _enqueue(encodeAgentEvent(AgentEvent.notice(text)));
+      _enqueue(_project(AgentEvent.notice(text)));
 
   /// Acceptance only: the host ACK must not wait for the adapter's result.
   /// One turn is active; completion is reported through control callbacks.
@@ -327,8 +335,7 @@ class AgentSession {
     _stopped = false;
     _notConfirmed = false;
     _set(AgentState.running);
-    _enqueue(encodeAgentEvent(AgentEvent.text(AgentEventKind.user, text)))
-        .ignore();
+    _enqueue(_project(AgentEvent.text(AgentEventKind.user, text))).ignore();
     completion
         .then<void>(
           (result) => _finish(turn, result, null),
@@ -347,8 +354,7 @@ class AgentSession {
     var accepted = false;
     try {
       final (admission, completion) = omp.admitPrompt(text, (invoked) {
-        _enqueue(encodeAgentEvent(AgentEvent.text(AgentEventKind.user, text)))
-            .ignore();
+        _enqueue(_project(AgentEvent.text(AgentEventKind.user, text))).ignore();
         accepted = true;
         if (invoked && !_terminal && !_stopped) _set(AgentState.running);
       });
@@ -370,13 +376,15 @@ class AgentSession {
   }
 
   Object? _nativeUpdate(RuntimeUpdate update) {
-    Iterable<Uint8List> prefix = const [];
+    Iterable<TranscriptRecord> prefix = const [];
     if (update.optionalNotice != null) {
-      prefix = encodeAgentEvent(AgentEvent.notice(update.optionalNotice!));
+      prefix = _project(AgentEvent.notice(update.optionalNotice!));
     }
     if (update.question != null) {
       final result = _nativeQuestion(update.question!);
-      if (result is Iterable<Uint8List>) prefix = prefix.followedBy(result);
+      if (result is Iterable<TranscriptRecord>) {
+        prefix = prefix.followedBy(result);
+      }
     }
     final sourceEvent = update.event;
     final identity = <String, Object?>{
@@ -391,7 +399,7 @@ class AgentSession {
       return prefix
           .followedBy(_flushHeld())
           .followedBy(
-            encodeAgentEvent(
+            _project(
               AgentEvent.fromJson(_redactJson(sourceEvent.toJson())! as Json),
             ),
           );
@@ -405,12 +413,12 @@ class AgentSession {
     }
     if (update.kind == AgentEventKind.notice) {
       return _flushHeld().followedBy(
-        encodeAgentEvent(AgentEvent.notice(_redact(update.text))),
+        _project(AgentEvent.notice(_redact(update.text))),
       );
     }
     final kind = 'native:${update.kind.name}:${identity['threadId'] ?? ''}';
     final continues = _heldKind == kind;
-    final flushed = continues ? const <Uint8List>[] : _flushHeld();
+    final flushed = continues ? const <TranscriptRecord>[] : _flushHeld();
     if (_sentKind != kind) {
       _sentKind = kind;
       _sent = '';
@@ -428,7 +436,7 @@ class AgentSession {
       return prefix
           .followedBy(flushed)
           .followedBy(
-            encodeAgentEvent(
+            _project(
               AgentEvent.fromJson({
                 'kind': update.kind.name,
                 ...identity,
@@ -452,8 +460,8 @@ class AgentSession {
         .followedBy(flushed)
         .followedBy(
           emit.isEmpty
-              ? const <Uint8List>[]
-              : encodeAgentEvent(
+              ? const <TranscriptRecord>[]
+              : _project(
                   AgentEvent.fromJson({
                     'kind': update.kind.name,
                     ...identity,
@@ -478,7 +486,7 @@ class AgentSession {
       // held tail of the previous chunk of this kind, and hold back any tail
       // of this one that could be the start of a secret.
       final continues = kind == _heldKind;
-      final flushed = continues ? const <Uint8List>[] : _flushHeld();
+      final flushed = continues ? const <TranscriptRecord>[] : _flushHeld();
       if (kind != _sentKind) {
         _sentKind = kind! as String;
         _sent = '';
@@ -494,22 +502,23 @@ class AgentSession {
       _sent = sent.length > _sentWindow
           ? sent.substring(sent.length - _sentWindow)
           : sent;
-      return [
-        ...flushed,
-        if (emit.isNotEmpty)
-          ...normalizeAcpUpdate(
-            _redactJson({
-                  ...update,
-                  'content': {...content, 'text': emit},
-                })!
-                as Json,
-          ),
-      ];
+      return emit.isEmpty
+          ? flushed
+          : flushed.followedBy(
+              normalizeAcpUpdate(
+                _redactJson({
+                      ...update,
+                      'content': {...content, 'text': emit},
+                    })!
+                    as Json,
+                live: !_replaying,
+              ),
+            );
     }
     _sentKind = null;
     return [
       ..._flushHeld(),
-      ...normalizeAcpUpdate(_redactJson(update)! as Json),
+      ...normalizeAcpUpdate(_redactJson(update)! as Json, live: !_replaying),
     ];
   }
 
@@ -554,14 +563,14 @@ class AgentSession {
 
   /// Releases a held chunk tail that no chunk completed. It is a secret cut
   /// short, not text, so it is sent redacted.
-  List<Uint8List> _flushHeld() {
+  List<TranscriptRecord> _flushHeld() {
     final kind = _heldKind;
     if (kind == null) return const [];
     _heldKind = null;
     _held = '';
     _sentKind = null;
     if (kind.startsWith('native:')) {
-      return encodeAgentEvent(
+      return _project(
         AgentEvent.fromJson({
           'kind': kind.substring(7).split(':').first,
           ..._heldNativeIdentity,
@@ -572,7 +581,7 @@ class AgentSession {
     return normalizeAcpUpdate({
       'sessionUpdate': kind,
       'content': {'type': 'text', 'text': '<redacted>'},
-    }).toList();
+    }, live: !_replaying).toList();
   }
 
   /// [_redact] applied to every string in adapter JSON before any of it
@@ -594,7 +603,7 @@ class AgentSession {
           await enqueueReserved!(value);
         } else {
           value.release();
-          await enqueueEvents(value.lines);
+          await enqueueEvents(value.records);
         }
       });
       _events = queued;
@@ -602,10 +611,10 @@ class AgentSession {
       value.after?.call();
       return;
     }
-    await _enqueue(value as Iterable<Uint8List>);
+    await _enqueue(value as Iterable<TranscriptRecord>);
   }
 
-  Future<void> _enqueue(Iterable<Uint8List> lines) {
+  Future<void> _enqueue(Iterable<TranscriptRecord> lines) {
     if (_disposed) return Future.value();
     final queued = _events.then<void>((_) {
       if (!_disposed) return enqueueEvents(lines);
@@ -637,7 +646,7 @@ class AgentSession {
     _sentKind = null;
     if (held.isNotEmpty) await _enqueue(held);
     await _enqueue(
-      encodeAgentEvent(
+      _project(
         result != null
             ? AgentEvent.fromJson({
                 'kind': AgentEventKind.turn.name,
@@ -762,9 +771,8 @@ class AgentSession {
 
   RuntimeDelivery prepareSteer(String expectedTurnId, String text) {
     checkCanSteer(expectedTurnId, text);
-    final lines = encodeAgentEvent(AgentEvent.text(AgentEventKind.user, text))
-        .toList();
-    final bytes = lines.fold<int>(0, (n, line) => n + line.length);
+    final lines = _project(AgentEvent.text(AgentEventKind.user, text)).toList();
+    final bytes = lines.fold<int>(0, (n, line) => n + line.bytes);
     if (!(reserveEarly?.call(bytes) ?? true)) {
       throw RpcException(ErrorCode.busy, 'transcript admission is full');
     }
@@ -811,7 +819,7 @@ class AgentSession {
             .then((restored) {
               if (_disposed) return;
               _enqueue(
-                encodeAgentEvent(
+                _project(
                   AgentEvent.fromJson({
                     'kind': 'notice',
                     'text':
@@ -831,7 +839,7 @@ class AgentSession {
         (!_hasTurn && request.threadId == null) ||
         _permissions.length + _questions.length >= 16) {
       _observeWrite(client.reply(request.id, request.cancellation));
-      return encodeAgentEvent(
+      return _project(
         AgentEvent.notice(
           'Native interaction capacity or turn unavailable${request.threadId == null ? '' : ' for child ${request.threadId}'}; request cancelled.',
         ),
@@ -864,7 +872,7 @@ class AgentSession {
               if (j != i) display[j].name,
           ].contains(display[i].name)) {
         _observeWrite(client.reply(request.id, request.cancellation));
-        return encodeAgentEvent(
+        return _project(
           AgentEvent.notice(
             'Native approval unavailable: option names are ambiguous; request cancelled.',
           ),
@@ -874,7 +882,7 @@ class AgentSession {
     final preview = request.preview == null ? null : _redact(request.preview!);
     if (ompRun != null && preview != request.preview) {
       _observeWrite(client.reply(request.id, request.cancellation));
-      return encodeAgentEvent(
+      return _project(
         AgentEvent.notice(
           'OMP approval declined because its full details cannot be displayed.',
         ),
@@ -896,7 +904,7 @@ class AgentSession {
     // part of its preview or native choices to either existing display cap.
     if (notification.truncated || notification.preview != preview) {
       _observeWrite(client.reply(request.id, request.cancellation));
-      return encodeAgentEvent(
+      return _project(
         AgentEvent.notice(
           'Native approval unavailable: full details exceed display capacity; request cancelled. '
           '[display-v1 ${jsonEncode({
@@ -942,7 +950,7 @@ class AgentSession {
       if (!request.asyncItem) {
         _observeWrite(client.reply(request.id, {'answers': {}}));
       }
-      return encodeAgentEvent(
+      return _project(
         AgentEvent.notice(
           'Native question capacity or turn unavailable${request.threadId == null ? '' : ' for child ${request.threadId}'}; request cancelled.',
         ),
@@ -994,7 +1002,7 @@ class AgentSession {
       if (!request.asyncItem) {
         _observeWrite(client.reply(request.id, {'answers': {}}));
       }
-      return encodeAgentEvent(
+      return _project(
         AgentEvent.notice(
           'Native question exceeds control capacity${request.threadId == null ? '' : ' for child ${request.threadId}'}; request cancelled.',
         ),
@@ -1142,7 +1150,7 @@ class AgentSession {
     }
     if (_permissions.length == 16) {
       _answerCancelled(rpcId);
-      return encodeAgentEvent(
+      return _project(
         AgentEvent.notice(
           'Too many pending permission requests; the extra request was cancelled.',
         ),
