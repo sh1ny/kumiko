@@ -32,6 +32,8 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::optional<flutter::MethodChannel<flutter::EncodableValue>> close_channel_;
+  std::optional<flutter::MethodChannel<flutter::EncodableValue>>
+      appearance_channel_;
   bool close_approved_ = false;
 };
 

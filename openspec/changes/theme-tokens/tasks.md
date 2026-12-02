@@ -6,8 +6,8 @@
 |---|---|---|---|---|
 | The desktop uses a complete built-in theme | Open and use the desktop with Lattice | `packages/desktop/test/theme/workbench_appearance_test.dart` | Workbench, chat, terminal pane and dialog share the Lattice appearance | green |
 | The desktop uses a complete built-in theme | Host is not connected under a light OS preference | `packages/desktop/test/widget_test.dart` | A light OS preference does not restyle Kumiko startup or recovery | green |
-| The desktop uses a complete built-in theme | The native Windows caption follows the selected theme | `packages/desktop/integration_test/windows_caption_test.dart` | The Windows runner applies the selected dark and light caption projections | red |
-| The desktop uses a complete built-in theme | Windows rejects native caption styling | `packages/desktop/test/theme/windows_caption_test.dart` | Caption rejection and a missing handler report a diagnostic and finish startup | red |
+| The desktop uses a complete built-in theme | The native Windows caption follows the selected theme | `packages/desktop/integration_test/windows_caption_test.dart` | The Windows runner applies the selected dark and light caption projections | green |
+| The desktop uses a complete built-in theme | Windows rejects native caption styling | `packages/desktop/test/theme/windows_caption_test.dart` | Caption rejection and a missing handler report a diagnostic and finish startup | green |
 | Theme-owned text, edges and focus stay legible | Contrast across the workbench and overlays | `packages/desktop/test/theme/contrast_test.dart` | Text and strong edges meet their thresholds after compositing | green |
 | Theme-owned text, edges and focus stay legible | A theme change drops a pair below the threshold | `packages/desktop/test/theme/contrast_test.dart` | A low contrast theme reports the failing role, background and state | green |
 | Theme-owned text, edges and focus stay legible | ANSI Black stays usable as a background | `packages/desktop/test/theme/contrast_test.dart` | ANSI Black stays dark and the other fifteen slots are readable on the terminal background | green |
@@ -47,8 +47,8 @@ The owner approved this build on Itsaplan item 255 (`msg_043b08ec2bb4`). The Win
 
 ## 6. Apply the Windows native caption
 
-- [ ] 6.1 Add failing channel tests for success, a native attribute/`HRESULT` failure and a missing runner handler. Add the Windows-only integration test using the real runner and the process's own HWND for immersive mode readback.
-- [ ] 6.2 Apply the caption before `runApp` through the shared startup helper. Set DWM attributes from the selected bundle and remove the OS preference override. Review the partial-colour rollback branch in source. Verify the channel tests and real runner readback, retaining the native close route. Mark both Windows caption rows green.
+- [x] 6.1 Add failing channel tests for success, a native attribute/`HRESULT` failure and a missing runner handler. Add the Windows-only integration test using the real runner and the process's own HWND for immersive mode readback.
+- [x] 6.2 Apply the caption before `runApp` through the shared startup helper. Set DWM attributes from the selected bundle and remove the OS preference override. Review the partial-colour rollback branch in source. Verify the channel tests and real runner readback, retaining the native close route. Mark both Windows caption rows green.
 
 ## 7. Enforce token use in the desktop suite
 

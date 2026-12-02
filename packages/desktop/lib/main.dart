@@ -15,6 +15,7 @@ import 'src/launcher_link.dart';
 import 'src/terminal/alacritty_surface.dart';
 import 'src/terminal/terminal_surface.dart';
 import 'src/theme/kumiko_theme.dart';
+import 'src/theme/windows_caption.dart';
 import 'src/workbench_controller.dart';
 import 'src/workbench_page.dart';
 
@@ -24,6 +25,7 @@ const String _hostOverride = String.fromEnvironment('KUMIKO_HOST');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) await configureWindowsCaption(latticeTheme);
   // Without the engine the app still runs; terminals are disabled.
   TerminalSurfaceFactory? surfaceFactory;
   try {

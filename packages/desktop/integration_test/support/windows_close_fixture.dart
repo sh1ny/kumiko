@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:desktop/src/folder_picker.dart';
 import 'package:desktop/src/terminal/alacritty_surface.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
+import 'package:desktop/src/theme/windows_caption.dart';
 import 'package:desktop/src/workbench_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,6 +24,7 @@ Future<void> main(List<String> args) async {
 
 Future<void> _runFixture(int port, Directory root, bool openPicker) async {
   WidgetsFlutterBinding.ensureInitialized();
+  await configureWindowsCaption(latticeTheme);
   final channel = await Socket.connect(InternetAddress.loopbackIPv4, port);
   final harness = AgentHarness(root);
   final start = channel
