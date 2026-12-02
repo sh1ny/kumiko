@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:desktop/src/host_location.dart';
 import 'package:desktop/src/terminal/terminal_surface.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,9 +58,15 @@ void main() {
     );
 
     final wrong = <String>[];
+    final ansi = latticeTheme.terminal.ansi.colors;
     for (var n = 0; n < 256; n++) {
       final fg = grid.fgAt(n ~/ 80, n % 80);
-      if (fg != _xterm256(grid, n)) wrong.add('index $n: ${_hex(fg)}');
+      final expected = n < ansi.length
+          ? ansi[n].toARGB32() & 0xFFFFFF
+          : _extendedXtermColour(n);
+      if (fg != expected) {
+        wrong.add('index $n: expected ${_hex(expected)}, got ${_hex(fg)}');
+      }
     }
     for (final (i, (r, g, b)) in trueColours().indexed) {
       final fg = grid.fgAt(5, i);
@@ -247,9 +254,8 @@ Future<void> _settled(BarProbe grid) async {
   }
 }
 
-/// The xterm 256-colour palette; 0-15 are the engine's configured colours.
-int _xterm256(BarProbe grid, int n) {
-  if (n < 16) return grid.configuredColour(n);
+/// The fixed xterm colour cube and grayscale ramp (16–255).
+int _extendedXtermColour(int n) {
   if (n >= 232) {
     final v = 8 + 10 * (n - 232);
     return v << 16 | v << 8 | v;

@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:desktop/src/terminal/alacritty_surface.dart';
 import 'package:desktop/src/terminal/terminal_surface.dart';
 import 'package:desktop/src/theme/kumiko_theme.dart';
-import 'package:flutter_alacritty/flutter_alacritty.dart';
+import 'package:flutter_alacritty/flutter_alacritty.dart' show TerminalGridView;
 import 'package:flutter_alacritty/input/paste.dart';
 import 'package:flutter_alacritty/input/term_mode.dart' as term_mode;
 import 'package:flutter_alacritty/render/cell_flags.dart';
@@ -38,10 +38,6 @@ sealed class BarProbe {
 
   /// Bold, underline and inverse as 1, 2 and 4.
   int attrsAt(int y, int x);
-
-  /// The colour the engine is configured to paint indexed colour [n] (0-15)
-  /// with; 16-255 are the fixed xterm palette.
-  int configuredColour(int n);
 
   /// Changes whenever the grid does.
   int get generation;
@@ -91,9 +87,6 @@ final class AlacrittyProbe extends BarProbe {
         (f & kFlagUnderline != 0 ? 2 : 0) |
         (f & kFlagInverse != 0 ? 4 : 0);
   }
-
-  @override
-  int configuredColour(int n) => TerminalConfig.defaults().colors.ansi[n];
 
   @override
   int get generation => _grid.generation;
