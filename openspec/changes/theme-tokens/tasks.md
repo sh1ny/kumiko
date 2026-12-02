@@ -16,10 +16,12 @@
 | Terminal and diff roles come from the theme | Program overrides and resets theme palette entries | `packages/desktop/integration_test/terminal_surface_test.dart` | OSC colour overrides replace theme colours until reset | red |
 | Terminal and diff roles come from the theme | A diff view uses changed lines next to context | `packages/desktop/test/theme/contrast_test.dart` | Diff context, additions, removals and hunk labels each have legible theme pairs | red |
 
+The owner approved this build on Itsaplan item 255 (`msg_043b08ec2bb4`). The Windows walk and screenshot posting still require separate evidence.
+
 ## 1. Record the appearance contract
 
-- [ ] 1.1 Write ADR 0020 and update the desktop contract and ADR index in `openspec/architecture.md`. Record C1, C2, C5, C6, C7 and C9. Verify both documents name the same owner, scopes and platform limits.
-- [ ] 1.2 Verify C3, C4 and C8 at their named destinations in `specs/desktop-appearance/spec.md`. Run `openspec validate theme-tokens --strict`.
+- [x] 1.1 Write ADR 0020 and update the desktop contract and ADR index in `openspec/architecture.md`. Record C1, C2, C5, C6, C7 and C9. Verify both documents name the same owner, scopes and platform limits.
+- [x] 1.2 Verify C3, C4 and C8 at their named destinations in `specs/desktop-appearance/spec.md`. Run `openspec validate theme-tokens --strict`.
 
 ## 2. Add Lattice, font assets and the contrast gate
 
