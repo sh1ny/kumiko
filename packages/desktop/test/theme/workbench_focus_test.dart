@@ -1,4 +1,5 @@
 import 'package:desktop/src/theme/kumiko_theme.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +23,28 @@ void main() {
       expect(_focusInks(tester, sidebar), contains(latticeTheme.edges.focus));
     },
   );
+
+  testWidgets('Primary buttons distinguish hover and press', (tester) async {
+    await pumpTerminals(tester);
+    final launcher = find.byKey(const Key('new-terminal'));
+    final center = tester.getCenter(launcher);
+    final material = find
+        .descendant(of: launcher, matching: find.byType(Material))
+        .first;
+    Color? fill() => tester.widget<Material>(material).color;
+    final resting = fill();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(center);
+    await tester.pumpAndSettle();
+    final hovered = fill();
+    expect(hovered, isNot(resting));
+    await mouse.down(center);
+    await tester.pumpAndSettle();
+    expect(fill(), isNot(anyOf(resting, hovered)));
+    await mouse.cancel();
+  });
 
   testWidgets('A restored tab and launcher menu have visible keyboard focus', (
     tester,

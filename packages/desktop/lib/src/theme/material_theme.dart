@@ -236,7 +236,12 @@ ButtonStyle _button(KumikoTheme theme, _Control control) {
       _ => t.text.primary,
     },
     background: switch (control) {
-      _Control.primary => disabled ? t.surfaces.selected : t.accent,
+      _Control.primary when disabled => t.surfaces.selected,
+      _Control.primary when states.contains(WidgetState.pressed) =>
+        t.accentPressed,
+      _Control.primary when states.contains(WidgetState.hovered) =>
+        t.accentHover,
+      _Control.primary => t.accent,
       _Control.tonal => active ? t.accentSoft : t.surfaces.selected,
       _Control.outlined => active ? t.surfaces.selected : t.surfaces.raised,
       _Control.floating => active ? t.accentSoft : t.surfaces.selected,

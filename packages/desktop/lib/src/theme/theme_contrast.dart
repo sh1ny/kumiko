@@ -83,10 +83,12 @@ Iterable<ThemeContrastPair> contrastPairs(KumikoTheme theme) sync* {
       ('selected and focused', {WidgetState.selected, WidgetState.focused}),
       (focused, {WidgetState.focused}),
       ('focused and hovered', {WidgetState.focused, WidgetState.hovered}),
+      ('focused and pressed', {WidgetState.focused, WidgetState.pressed}),
     ]) {
       final paint = _buttonPaint(theme, control, states);
       final background = Color.alphaBlend(paint.background, s.raised);
-      final surface = paint.background == theme.accent
+      final surface =
+          control == _Control.primary && !states.contains(WidgetState.disabled)
           ? 'accent'
           : control.name;
       yield pair(
@@ -103,7 +105,7 @@ Iterable<ThemeContrastPair> contrastPairs(KumikoTheme theme) sync* {
           inner ? 'focus.inner' : 'button.edge',
           surface,
           edge,
-          inner ? theme.accent : background,
+          background,
           state: state,
           minimum: 3,
         );

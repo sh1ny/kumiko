@@ -36,6 +36,8 @@ const latticeTheme = KumikoTheme(
     onAccent: _onAccent,
   ),
   accent: _accent,
+  accentHover: Color(0xFFF2BE74),
+  accentPressed: Color(0xFFCBA061),
   accentSoft: Color(0xFF34291C),
   status: (
     ok: (foreground: _green, background: Color(0xFF1F2820)),

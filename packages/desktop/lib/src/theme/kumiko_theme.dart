@@ -103,6 +103,8 @@ final class KumikoTheme extends ThemeExtension<KumikoTheme> {
     required this.surfaces,
     required this.text,
     required this.accent,
+    required this.accentHover,
+    required this.accentPressed,
     required this.accentSoft,
     required this.status,
     required this.edges,
@@ -119,6 +121,8 @@ final class KumikoTheme extends ThemeExtension<KumikoTheme> {
   final SurfaceTokens surfaces;
   final TextTokens text;
   final Color accent;
+  final Color accentHover;
+  final Color accentPressed;
   final Color accentSoft;
   final StatusTokens status;
   final EdgeTokens edges;
@@ -142,6 +146,8 @@ final class KumikoTheme extends ThemeExtension<KumikoTheme> {
     SurfaceTokens? surfaces,
     TextTokens? text,
     Color? accent,
+    Color? accentHover,
+    Color? accentPressed,
     Color? accentSoft,
     StatusTokens? status,
     EdgeTokens? edges,
@@ -157,6 +163,8 @@ final class KumikoTheme extends ThemeExtension<KumikoTheme> {
     surfaces: surfaces ?? this.surfaces,
     text: text ?? this.text,
     accent: accent ?? this.accent,
+    accentHover: accentHover ?? this.accentHover,
+    accentPressed: accentPressed ?? this.accentPressed,
     accentSoft: accentSoft ?? this.accentSoft,
     status: status ?? this.status,
     edges: edges ?? this.edges,
