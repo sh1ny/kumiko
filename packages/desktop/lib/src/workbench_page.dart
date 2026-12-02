@@ -1187,10 +1187,13 @@ class _SplitView extends StatelessWidget {
             onVerticalDragUpdate: horizontal
                 ? null
                 : (d) => _drag(d.delta.dy / available),
-            child: Container(
+            child: SizedBox(
               width: horizontal ? LayoutGeometry.splitDragTarget : null,
               height: horizontal ? null : LayoutGeometry.splitDragTarget,
-              color: Theme.of(context).dividerColor,
+              child: ColoredBox(
+                color: Theme.of(context).dividerColor,
+                child: const SizedBox.expand(),
+              ),
             ),
           ),
         );

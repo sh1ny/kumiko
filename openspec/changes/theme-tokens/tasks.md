@@ -52,8 +52,8 @@ The owner approved this build on Itsaplan item 255 (`msg_043b08ec2bb4`). The Win
 
 ## 7. Enforce token use in the desktop suite
 
-- [ ] 7.1 Add failing source-check fixtures for raw colour, type, radius and spacing, including qualified constructors and nested spacers. Include accepted fixtures for named structural bounds, non-style numbers and no-space operations.
-- [ ] 7.2 Add the Dart AST check to the existing desktop test gate. Run it against all app Dart outside the theme, including the debug spike. Allow the named structural geometry file only at genuine layout sites. Verify the violation diagnostics and fix any missed widget without weakening the guard.
+- [x] 7.1 Add failing source-check fixtures for raw colour, type, radius and spacing, including qualified constructors and nested spacers. Include accepted fixtures for named structural bounds, non-style numbers and no-space operations.
+- [x] 7.2 Add the Dart AST check to the existing desktop test gate. Run it against all app Dart outside the theme, including the debug spike. Allow the named structural geometry file only at genuine layout sites. Verify the violation diagnostics and fix any missed widget without weakening the guard.
 
 ## 8. Verify and capture the Windows window
 
