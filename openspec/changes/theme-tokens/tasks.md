@@ -57,9 +57,9 @@ The owner approved this build on Itsaplan item 255 (`msg_043b08ec2bb4`). The Win
 
 ## 8. Verify and capture the Windows window
 
-- [ ] 8.1 Run the applicable changed desktop tests, `mise run check`, `mise run audit` and `openspec validate theme-tokens --strict`. Record the results against the build's revision. Use the existing native CI checks for every supported runner, and do not rerun red tests unchanged.
-- [ ] 8.2 [evidence] Capture the running Windows window, including the native caption, for the current workbench and terminal plus chat and an attention or dialog state. Record build revision, Windows preference, visible focus and screenshot paths. Give the images to the coordinator for Itsaplan item 255 and record when they are posted → evidence/windows-lattice.md
-- [ ] 8.3 [user] Walk the Windows build with Windows apps set to light. Check the dark native caption and its buttons, current layout, type and legible text, keyboard focus, chat and terminal ANSI/search. Record the owner's result on item 255. This is separate from the automated tests.
+- [x] 8.1 Run the applicable changed desktop tests, `mise run check`, `mise run audit` and `openspec validate theme-tokens --strict`. Record the results against the build's revision. Use the existing native CI checks for every supported runner, and do not rerun red tests unchanged.
+- [x] 8.2 [evidence] Capture the running Windows window, including the native caption, for the current workbench and terminal plus chat and an attention or dialog state. Record build revision, Windows preference, visible focus and screenshot paths. Give the images to the coordinator for Itsaplan item 255 and record when they are posted → evidence/windows-lattice.md
+- [x] 8.3 [user] Walk the Windows build with Windows apps set to light. Check the dark native caption and its buttons, current layout, type and legible text, keyboard focus, chat and terminal ANSI/search. Record the owner's result on item 255. This is separate from the automated tests.
 
 ## Workflow follow-up
 
