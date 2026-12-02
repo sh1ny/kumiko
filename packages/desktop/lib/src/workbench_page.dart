@@ -10,8 +10,12 @@ import 'agent/agent_pane_view.dart';
 import 'agent/runtime_profiles_dialog.dart';
 import 'cleanup_controller.dart';
 import 'cleanup_list_view.dart';
+import 'layout_geometry.dart';
 import 'terminal/profiles_dialog.dart';
 import 'terminal/terminal_pane_view.dart';
+import 'theme/focus_outline.dart';
+import 'theme/kumiko_theme.dart';
+import 'theme/theme_ornament.dart';
 import 'workbench_controller.dart';
 
 const String _openFolderValue = '#open-folder';
@@ -81,6 +85,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = KumikoTheme.of(context);
     return Scaffold(
       body: ListenableBuilder(
         listenable: controller,
@@ -91,15 +96,17 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
             return Center(
               child: error != null
                   ? Text(error)
-                  : const Row(
+                  : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          dimension: tokens.spacing.xl,
+                          child: CircularProgressIndicator(
+                            strokeWidth: tokens.spacing.tight,
+                          ),
                         ),
-                        SizedBox(width: 12),
-                        Flexible(child: Text('Loading the workbench...')),
+                        SizedBox(width: tokens.spacing.md),
+                        const Flexible(child: Text('Loading the workbench...')),
                       ],
                     ),
             );
@@ -204,7 +211,10 @@ class _Banner extends StatelessWidget {
     return Material(
       color: color,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: EdgeInsets.symmetric(
+          horizontal: KumikoTheme.of(context).spacing.md,
+          vertical: KumikoTheme.of(context).spacing.xs,
+        ),
         child: Row(
           children: [
             Expanded(child: Text(text)),
@@ -227,8 +237,12 @@ class _StatusBar extends StatelessWidget {
     final hello = controller.hello;
     if (hello == null) return const SizedBox.shrink();
     final cleanup = this.cleanup;
+    final space = KumikoTheme.of(context).spacing;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      padding: EdgeInsets.symmetric(
+        horizontal: space.md,
+        vertical: space.tight,
+      ),
       child: Row(
         children: [
           const Flexible(
@@ -238,7 +252,7 @@ class _StatusBar extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: space.md),
           Expanded(
             child: Text(
               'Protocol version ${hello.version}, host ${hello.hostVersion}',
@@ -292,7 +306,7 @@ class _CollapsedStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 40,
+      width: LayoutGeometry.sidebarCollapsed,
       child: Align(
         alignment: Alignment.topCenter,
         child: IconButton(
@@ -312,23 +326,28 @@ class _Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = KumikoTheme.of(context);
+    final space = tokens.spacing;
     final layout = controller.layout!;
     final selected = layout.selectedWorkspace;
     final personalSelected = selected == null;
     return SizedBox(
       key: const Key('sidebar'),
-      width: 260,
+      width: LayoutGeometry.sidebar,
       child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        color: tokens.surfaces.sunken,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Padding(
-                    padding: EdgeInsets.only(left: 12),
-                    child: Text('Kumiko'),
+                    padding: EdgeInsets.only(left: space.md),
+                    child: Text(
+                      'Kumiko',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -338,17 +357,29 @@ class _Sidebar extends StatelessWidget {
                 ),
               ],
             ),
-            ListTile(
-              key: const Key('personal'),
-              dense: true,
-              selected: personalSelected,
-              onTap: controller.selectPersonal,
-              leading: const Icon(Icons.person_outline),
-              title: const Text('Personal'),
+            FocusOutline(
+              builder: (node) => ListTile(
+                focusNode: node,
+                key: const Key('personal'),
+                dense: true,
+                selected: personalSelected,
+                onTap: controller.selectPersonal,
+                leading: const Icon(Icons.person_outline),
+                title: const Text('Personal'),
+              ),
             ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Text('Workspaces'),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                space.lg,
+                space.sm,
+                space.lg,
+                space.xs,
+              ),
+              child: Text(
+                'Workspaces',
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(color: tokens.text.muted),
+              ),
             ),
             Expanded(
               child: ListView(
@@ -364,8 +395,9 @@ class _Sidebar extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(8),
+              padding: EdgeInsets.all(space.sm),
               child: FilledButton.tonal(
+                style: tonalControl(tokens),
                 onPressed: () => controller.openFolder(),
                 child: const Text('Open folder'),
               ),
@@ -392,82 +424,94 @@ class _WorkspaceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = KumikoTheme.of(context);
+    final space = tokens.spacing;
     final bound = controller.isBound(record.id);
     final unavailable = record.availability == Availability.unavailable;
     return Material(
       key: Key('ws-${record.id}'),
-      color: selected
-          ? theme.colorScheme.secondaryContainer
-          : Colors.transparent,
-      child: InkWell(
-        onTap: () => controller.selectWorkspace(record.id),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(record.label, style: theme.textTheme.titleSmall),
-                        Text(
-                          record.path,
-                          style: theme.textTheme.bodySmall,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+      color: selected ? tokens.surfaces.selected : tokens.surfaces.sunken,
+      child: FocusOutline(
+        builder: (node) => InkWell(
+          focusNode: node,
+          onTap: () => controller.selectWorkspace(record.id),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              space.lg,
+              space.rowInset,
+              space.xs,
+              space.rowInset,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(record.label, style: theme.textTheme.titleSmall),
+                          Text(
+                            record.path,
+                            style: theme.textTheme.bodySmall,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      key: Key('remove-${record.id}'),
+                      tooltip: bound ? 'Close its panes first' : 'Remove',
+                      iconSize: space.icon,
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: bound
+                          ? null
+                          : () => controller.removeWorkspace(record.id),
+                    ),
+                  ],
+                ),
+                if (bound)
+                  Text(
+                    "${record.label}'s panes must be closed first.",
+                    style: theme.textTheme.bodySmall,
+                  ),
+                if (record.availability == Availability.checking)
+                  Text('Checking...', style: theme.textTheme.bodySmall),
+                if (unavailable) ...[
+                  Text(
+                    'Unavailable${record.reason == null ? '' : ': ${record.reason}'}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
                     ),
                   ),
-                  IconButton(
-                    key: Key('remove-${record.id}'),
-                    tooltip: bound ? 'Close its panes first' : 'Remove',
-                    iconSize: 18,
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: bound
-                        ? null
-                        : () => controller.removeWorkspace(record.id),
+                  TextButton(
+                    key: Key('check-${record.id}'),
+                    onPressed: () => controller.checkAgain(record.id),
+                    child: const Text('Check again'),
                   ),
                 ],
-              ),
-              if (bound)
-                Text(
-                  "${record.label}'s panes must be closed first.",
-                  style: theme.textTheme.bodySmall,
-                ),
-              if (record.availability == Availability.checking)
-                Text('Checking...', style: theme.textTheme.bodySmall),
-              if (unavailable) ...[
-                Text(
-                  'Unavailable${record.reason == null ? '' : ': ${record.reason}'}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-                TextButton(
-                  key: Key('check-${record.id}'),
-                  onPressed: () => controller.checkAgain(record.id),
-                  child: const Text('Check again'),
-                ),
-              ],
-              if (record.cleanup.groups > 0)
-                InkWell(
-                  key: Key('badge-${record.id}'),
-                  onTap: () => showCleanupList(context, controller, record.id),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Text(
-                      'Cleanup unresolved',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.error,
-                        decoration: TextDecoration.underline,
+                if (record.cleanup.groups > 0)
+                  FocusOutline(
+                    builder: (node) => InkWell(
+                      focusNode: node,
+                      key: Key('badge-${record.id}'),
+                      onTap: () =>
+                          showCleanupList(context, controller, record.id),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: space.tight),
+                        child: Text(
+                          'Cleanup unresolved',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -514,16 +558,19 @@ class _CleanupDialogState extends State<_CleanupDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       child: SizedBox(
-        width: 640,
-        height: 480,
+        width: LayoutGeometry.cleanupWidth,
+        height: LayoutGeometry.cleanupHeight,
         child: Column(
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Text('Unresolved cleanup'),
+                    padding: EdgeInsets.all(KumikoTheme.of(context).spacing.md),
+                    child: Text(
+                      'Unresolved cleanup',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
                 ),
                 TextButton(
@@ -656,16 +703,17 @@ class _TabStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = KumikoTheme.of(context);
     final layout = controller.layout!;
     final selected = layout.selectedWorkspace;
     final reason = controller.terminalsUnavailableReason;
     final suffix = reason == null ? '' : ' ($reason)';
     final ompUnavailable = controller.ompUnavailableReason;
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      color: tokens.surfaces.raised,
       child: SizedBox(
         key: const Key('tab-strip'),
-        height: 36,
+        height: LayoutGeometry.tabStrip,
         child: Row(
           children: [
             Expanded(
@@ -686,7 +734,7 @@ class _TabStrip extends StatelessWidget {
             PopupMenuButton<String>(
               key: const Key('add-tab'),
               tooltip: 'New tab',
-              icon: const Icon(Icons.add, size: 18),
+              icon: Icon(Icons.add, size: tokens.spacing.icon),
               style: _compactButton,
               onSelected: (value) {
                 switch (value) {
@@ -728,7 +776,7 @@ class _TabStrip extends StatelessWidget {
               },
               itemBuilder: (_) => [
                 for (final kind in launcherViews)
-                  PopupMenuItem<String>(
+                  ThemedPopupMenuItem<String>(
                     key: Key('launch-${kind.id}'),
                     value: kind.id,
                     enabled: !kind.needsWorkspace || selected != null,
@@ -738,7 +786,7 @@ class _TabStrip extends StatelessWidget {
                           : kind.label,
                     ),
                   ),
-                PopupMenuItem<String>(
+                ThemedPopupMenuItem<String>(
                   key: const Key('launch-agent-chat'),
                   value: _agentValue,
                   enabled:
@@ -752,7 +800,7 @@ class _TabStrip extends StatelessWidget {
                         : 'Claude Code',
                   ),
                 ),
-                PopupMenuItem<String>(
+                ThemedPopupMenuItem<String>(
                   key: const Key('launch-agent-profile'),
                   value: _agentProfileValue,
                   enabled:
@@ -760,7 +808,7 @@ class _TabStrip extends StatelessWidget {
                       controller.agentsUnavailableReason == null,
                   child: const Text('Claude Code with runtime profile...'),
                 ),
-                PopupMenuItem<String>(
+                ThemedPopupMenuItem<String>(
                   key: const Key('launch-codex'),
                   value: '#codex',
                   enabled:
@@ -776,7 +824,7 @@ class _TabStrip extends StatelessWidget {
                         : 'Codex',
                   ),
                 ),
-                PopupMenuItem<String>(
+                ThemedPopupMenuItem<String>(
                   key: const Key('launch-codex-profile'),
                   value: '#codex-profile',
                   enabled:
@@ -788,7 +836,7 @@ class _TabStrip extends StatelessWidget {
                   ('omp', 'OMP'),
                   ('omp-profile', 'OMP with runtime profile...'),
                 ])
-                  PopupMenuItem<String>(
+                  ThemedPopupMenuItem<String>(
                     key: Key('launch-$value'),
                     value: '#$value',
                     enabled: selected != null && ompUnavailable == null,
@@ -800,33 +848,33 @@ class _TabStrip extends StatelessWidget {
                           : label,
                     ),
                   ),
-                PopupMenuItem<String>(
+                ThemedPopupMenuItem<String>(
                   key: const Key('runtime-profiles'),
                   value: _runtimeProfilesValue,
                   enabled: controller.agentsUnavailableReason == null,
                   child: const Text('Runtime profiles...'),
                 ),
                 const PopupMenuDivider(),
-                PopupMenuItem<String>(
+                ThemedPopupMenuItem<String>(
                   key: const Key('launch-terminal'),
                   value: _terminalValue,
                   enabled: reason == null,
                   child: Text('Terminal$suffix'),
                 ),
-                PopupMenuItem<String>(
+                ThemedPopupMenuItem<String>(
                   key: const Key('launch-terminal-profile'),
                   value: _terminalProfileValue,
                   enabled: reason == null,
                   child: const Text('Terminal with profile...'),
                 ),
-                PopupMenuItem<String>(
+                ThemedPopupMenuItem<String>(
                   key: const Key('shell-profiles'),
                   value: _shellProfilesValue,
                   enabled: reason == null,
                   child: const Text('Shell profiles...'),
                 ),
                 const PopupMenuDivider(),
-                const PopupMenuItem<String>(
+                const ThemedPopupMenuItem<String>(
                   key: Key('open-folder'),
                   value: _openFolderValue,
                   child: Text('Open folder...'),
@@ -842,7 +890,7 @@ class _TabStrip extends StatelessWidget {
 
 final ButtonStyle _compactButton = IconButton.styleFrom(
   padding: EdgeInsets.zero,
-  minimumSize: const Size(28, 28),
+  minimumSize: const Size.square(LayoutGeometry.tabAction),
   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
 );
 
@@ -888,107 +936,115 @@ class _TabChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = KumikoTheme.of(context);
+    final space = tokens.spacing;
     final movable = controller.canMoveIntoSplit(tab.id);
     final agentStatus = _agentStatus(controller, tab);
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: agentStatus == null ? 220 : 360),
+      constraints: BoxConstraints(
+        maxWidth: agentStatus == null
+            ? LayoutGeometry.tabWidth
+            : LayoutGeometry.agentTabWidth,
+      ),
       child: Material(
         key: Key('tab-${tab.id}'),
-        color: active
-            ? theme.colorScheme.secondaryContainer
-            : theme.colorScheme.surfaceContainerHighest,
-        child: InkWell(
-          onTap: () => controller.activateTab(tab.id),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Text(
-                    controller.tabTitle(tab),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-              if (agentStatus case final status?)
+        color: active ? tokens.surfaces.selected : tokens.surfaces.raised,
+        child: FocusOutline(
+          builder: (node) => InkWell(
+            key: ValueKey('select-tab-${tab.id}'),
+            focusNode: node,
+            onTap: () => controller.activateTab(tab.id),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Flexible(
                   child: Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: AgentStatusChip(
-                      status,
-                      compact: true,
-                      key: Key('tab-agent-status-${tab.id}'),
+                    padding: EdgeInsets.only(left: space.sm),
+                    child: Text(
+                      controller.tabTitle(tab),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
-              if (tab.paneCount > 1)
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Text(
-                    '${tab.paneCount}',
-                    style: theme.textTheme.bodySmall,
+                if (agentStatus case final status?)
+                  Flexible(
+                    child: Padding(
+                      padding: EdgeInsets.only(left: space.rowInset),
+                      child: AgentStatusChip(
+                        status,
+                        compact: true,
+                        key: Key('tab-agent-status-${tab.id}'),
+                      ),
+                    ),
+                  ),
+                if (tab.paneCount > 1)
+                  Padding(
+                    padding: EdgeInsets.only(left: space.rowInset),
+                    child: Text(
+                      '${tab.paneCount}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                PopupMenuButton<String>(
+                  key: Key('tab-menu-${tab.id}'),
+                  tooltip: 'Tab actions',
+                  icon: Icon(Icons.more_vert, size: space.indent),
+                  style: _compactButton,
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'right':
+                        controller.moveTabIntoSplit(
+                          tab.id,
+                          SplitDirection.horizontal,
+                        );
+                      case 'below':
+                        controller.moveTabIntoSplit(
+                          tab.id,
+                          SplitDirection.vertical,
+                        );
+                      case 'close':
+                        _closePanes(
+                          context,
+                          controller,
+                          controller.panesOfTab(tab.id),
+                        );
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    ThemedPopupMenuItem<String>(
+                      key: Key('move-split-right-${tab.id}'),
+                      value: 'right',
+                      enabled: movable,
+                      child: const Text('Move into split right'),
+                    ),
+                    ThemedPopupMenuItem<String>(
+                      key: Key('move-split-below-${tab.id}'),
+                      value: 'below',
+                      enabled: movable,
+                      child: const Text('Move into split below'),
+                    ),
+                    const PopupMenuDivider(),
+                    ThemedPopupMenuItem<String>(
+                      key: Key('close-tab-${tab.id}'),
+                      value: 'close',
+                      child: const Text('Close tab'),
+                    ),
+                  ],
+                ),
+                IconButton(
+                  key: Key('close-${tab.id}'),
+                  tooltip: 'Close tab',
+                  icon: Icon(Icons.close, size: space.indent),
+                  style: _compactButton,
+                  onPressed: () => _closePanes(
+                    context,
+                    controller,
+                    controller.panesOfTab(tab.id),
                   ),
                 ),
-              PopupMenuButton<String>(
-                key: Key('tab-menu-${tab.id}'),
-                tooltip: 'Tab actions',
-                icon: const Icon(Icons.more_vert, size: 14),
-                style: _compactButton,
-                onSelected: (value) {
-                  switch (value) {
-                    case 'right':
-                      controller.moveTabIntoSplit(
-                        tab.id,
-                        SplitDirection.horizontal,
-                      );
-                    case 'below':
-                      controller.moveTabIntoSplit(
-                        tab.id,
-                        SplitDirection.vertical,
-                      );
-                    case 'close':
-                      _closePanes(
-                        context,
-                        controller,
-                        controller.panesOfTab(tab.id),
-                      );
-                  }
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem<String>(
-                    key: Key('move-split-right-${tab.id}'),
-                    value: 'right',
-                    enabled: movable,
-                    child: const Text('Move into split right'),
-                  ),
-                  PopupMenuItem<String>(
-                    key: Key('move-split-below-${tab.id}'),
-                    value: 'below',
-                    enabled: movable,
-                    child: const Text('Move into split below'),
-                  ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem<String>(
-                    key: Key('close-tab-${tab.id}'),
-                    value: 'close',
-                    child: const Text('Close tab'),
-                  ),
-                ],
-              ),
-              IconButton(
-                key: Key('close-${tab.id}'),
-                tooltip: 'Close tab',
-                icon: const Icon(Icons.close, size: 14),
-                style: _compactButton,
-                onPressed: () => _closePanes(
-                  context,
-                  controller,
-                  controller.panesOfTab(tab.id),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1004,51 +1060,59 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = KumikoTheme.of(context);
+    final space = tokens.spacing;
     final reason = controller.terminalsUnavailableReason;
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: Center(
-            key: const Key('empty-state'),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('No tab is open.', textAlign: TextAlign.center),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    key: const Key('new-terminal'),
-                    onPressed: reason == null
-                        ? () => launchTerminalFlow(context, controller)
-                        : null,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'New terminal',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          newTerminalShortcutLabel(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
+    return ThemeOrnament(
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              key: const Key('empty-state'),
+              child: Padding(
+                padding: EdgeInsets.all(space.lg),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'No tab is open.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                  ),
-                  if (reason != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        'A terminal cannot be started: $reason.',
-                        textAlign: TextAlign.center,
+                    SizedBox(height: space.md),
+                    FilledButton(
+                      key: const Key('new-terminal'),
+                      onPressed: reason == null
+                          ? () => launchTerminalFlow(context, controller)
+                          : null,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'New terminal',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            newTerminalShortcutLabel(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tokens.typography.material.bodySmall,
+                          ),
+                        ],
                       ),
                     ),
-                ],
+                    if (reason != null)
+                      Padding(
+                        padding: EdgeInsets.only(top: space.sm),
+                        child: Text(
+                          'A terminal cannot be started: $reason.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1087,8 +1151,6 @@ class _SplitView extends StatelessWidget {
   final WorkbenchController controller;
   final SplitNode node;
 
-  static const double _handle = 6;
-
   /// Moves the divider by [share] from the current ratio: several updates
   /// can arrive before the rebuild that would refresh [node].
   void _drag(double share) {
@@ -1102,7 +1164,10 @@ class _SplitView extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final total = horizontal ? constraints.maxWidth : constraints.maxHeight;
-        final available = (total - _handle).clamp(1.0, double.infinity);
+        final available = (total - LayoutGeometry.splitDragTarget).clamp(
+          1.0,
+          double.infinity,
+        );
         final firstSize = available * node.ratio;
         final first = SizedBox(
           width: horizontal ? firstSize : null,
@@ -1122,10 +1187,13 @@ class _SplitView extends StatelessWidget {
             onVerticalDragUpdate: horizontal
                 ? null
                 : (d) => _drag(d.delta.dy / available),
-            child: Container(
-              width: horizontal ? _handle : null,
-              height: horizontal ? null : _handle,
-              color: Theme.of(context).dividerColor,
+            child: SizedBox(
+              width: horizontal ? LayoutGeometry.splitDragTarget : null,
+              height: horizontal ? null : LayoutGeometry.splitDragTarget,
+              child: ColoredBox(
+                color: Theme.of(context).dividerColor,
+                child: const SizedBox.expand(),
+              ),
             ),
           ),
         );
@@ -1179,11 +1247,11 @@ class _PaneHeader extends StatelessWidget {
   final PaneNode pane;
   final bool focused;
 
-  static const double _wideFrom = 200;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = KumikoTheme.of(context);
+    final space = tokens.spacing;
     final workspace = pane.workspace == null
         ? null
         : controller.workspace(pane.workspace!);
@@ -1208,7 +1276,7 @@ class _PaneHeader extends StatelessWidget {
         children: [
           Flexible(
             child: Padding(
-              padding: const EdgeInsets.only(left: 8),
+              padding: EdgeInsets.only(left: space.sm),
               child: Text(
                 controller.paneTitle(pane),
                 maxLines: 1,
@@ -1220,7 +1288,7 @@ class _PaneHeader extends StatelessWidget {
           if (unavailable)
             Flexible(
               child: Padding(
-                padding: const EdgeInsets.only(left: 6),
+                padding: EdgeInsets.only(left: space.rowInset),
                 child: Text(
                   'unavailable',
                   maxLines: 1,
@@ -1238,29 +1306,29 @@ class _PaneHeader extends StatelessWidget {
 
     return Material(
       key: Key('pane-header-${pane.id}'),
-      color: theme.colorScheme.surfaceContainerHigh,
+      color: tokens.surfaces.raised,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           focused
               ? Container(
                   key: Key('focused-pane-${pane.id}'),
-                  height: 2,
-                  color: theme.colorScheme.primary,
+                  height: space.tight,
+                  color: tokens.edges.focus,
                 )
-              : const SizedBox(height: 2),
+              : SizedBox(height: space.tight),
           SizedBox(
-            height: 26,
+            height: LayoutGeometry.paneHeader,
             child: LayoutBuilder(
               builder: (context, constraints) {
-                if (constraints.maxWidth < _wideFrom) {
+                if (constraints.maxWidth < LayoutGeometry.paneHeaderWide) {
                   return Row(
                     children: [
                       Expanded(child: title),
                       PopupMenuButton<String>(
                         key: Key('pane-menu-${pane.id}'),
                         tooltip: 'Pane actions',
-                        icon: const Icon(Icons.more_vert, size: 14),
+                        icon: Icon(Icons.more_vert, size: space.indent),
                         style: _paneButtonStyle,
                         onSelected: (value) => switch (value) {
                           'right' => split(SplitDirection.horizontal),
@@ -1269,25 +1337,25 @@ class _PaneHeader extends StatelessWidget {
                           _ => close(),
                         },
                         itemBuilder: (_) => [
-                          PopupMenuItem<String>(
+                          ThemedPopupMenuItem<String>(
                             key: Key('split-right-${pane.id}'),
                             value: 'right',
                             enabled: reason == null,
                             child: Text(splitTip('Split right')),
                           ),
-                          PopupMenuItem<String>(
+                          ThemedPopupMenuItem<String>(
                             key: Key('split-down-${pane.id}'),
                             value: 'down',
                             enabled: reason == null,
                             child: Text(splitTip('Split down')),
                           ),
-                          PopupMenuItem<String>(
+                          ThemedPopupMenuItem<String>(
                             key: Key('move-${pane.id}'),
                             value: 'move',
                             enabled: canMove,
                             child: const Text('Move to new tab'),
                           ),
-                          PopupMenuItem<String>(
+                          ThemedPopupMenuItem<String>(
                             key: Key('close-pane-${pane.id}'),
                             value: 'close',
                             child: const Text('Close pane'),
@@ -1303,7 +1371,7 @@ class _PaneHeader extends StatelessWidget {
                     IconButton(
                       key: Key('split-right-${pane.id}'),
                       tooltip: splitTip('Split right'),
-                      icon: const Icon(Icons.vertical_split, size: 14),
+                      icon: Icon(Icons.vertical_split, size: space.indent),
                       style: _paneButtonStyle,
                       onPressed: reason == null
                           ? () => split(SplitDirection.horizontal)
@@ -1312,7 +1380,7 @@ class _PaneHeader extends StatelessWidget {
                     IconButton(
                       key: Key('split-down-${pane.id}'),
                       tooltip: splitTip('Split down'),
-                      icon: const Icon(Icons.horizontal_split, size: 14),
+                      icon: Icon(Icons.horizontal_split, size: space.indent),
                       style: _paneButtonStyle,
                       onPressed: reason == null
                           ? () => split(SplitDirection.vertical)
@@ -1321,7 +1389,7 @@ class _PaneHeader extends StatelessWidget {
                     IconButton(
                       key: Key('move-${pane.id}'),
                       tooltip: 'Move to new tab',
-                      icon: const Icon(Icons.open_in_new, size: 14),
+                      icon: Icon(Icons.open_in_new, size: space.indent),
                       style: _paneButtonStyle,
                       onPressed: canMove
                           ? () => controller.movePaneToNewTab(pane.id)
@@ -1330,7 +1398,7 @@ class _PaneHeader extends StatelessWidget {
                     IconButton(
                       key: Key('close-pane-${pane.id}'),
                       tooltip: 'Close pane',
-                      icon: const Icon(Icons.close, size: 14),
+                      icon: Icon(Icons.close, size: space.indent),
                       style: _paneButtonStyle,
                       onPressed: close,
                     ),
@@ -1347,8 +1415,8 @@ class _PaneHeader extends StatelessWidget {
 
 final ButtonStyle _paneButtonStyle = IconButton.styleFrom(
   padding: EdgeInsets.zero,
-  minimumSize: const Size(26, 26),
-  fixedSize: const Size(26, 26),
+  minimumSize: const Size.square(LayoutGeometry.paneHeader),
+  fixedSize: const Size.square(LayoutGeometry.paneHeader),
   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
 );
 
@@ -1397,7 +1465,7 @@ class _PaneBody extends StatelessWidget {
       );
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(KumikoTheme.of(context).spacing.md),
       child: Text(
         'Unsupported view: this version of Kumiko does not know the view kind '
         '"${pane.kind}". It is kept as it is.',
@@ -1421,12 +1489,13 @@ class WorkspaceOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final space = KumikoTheme.of(context).spacing;
     final id = workspaceId;
     final record = id == null ? null : controller.workspace(id);
     if (id == null || record == null) {
-      return const Padding(
-        padding: EdgeInsets.all(12),
-        child: Text('This workspace is no longer listed.'),
+      return Padding(
+        padding: EdgeInsets.all(space.md),
+        child: const Text('This workspace is no longer listed.'),
       );
     }
     final availability = switch (record.availability) {
@@ -1437,7 +1506,7 @@ class WorkspaceOverview extends StatelessWidget {
     };
     return SingleChildScrollView(
       key: Key('overview-$id'),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(space.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1445,7 +1514,7 @@ class WorkspaceOverview extends StatelessWidget {
           Text(record.path),
           Text('Identity: ${record.identity}'),
           Text('Availability: $availability'),
-          const SizedBox(height: 8),
+          SizedBox(height: space.sm),
           if (record.cleanup.groups > 0)
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -1462,7 +1531,7 @@ class WorkspaceOverview extends StatelessWidget {
             )
           else
             const Text('No unresolved cleanup'),
-          const SizedBox(height: 8),
+          SizedBox(height: space.sm),
           OutlinedButton(
             key: Key('overview-check-$id'),
             onPressed: () => controller.checkAgain(id),

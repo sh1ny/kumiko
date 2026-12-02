@@ -113,9 +113,7 @@ class TerminalView extends StatefulWidget {
     this.scrollSensitivity = 1.15,
     this.fastScrollSensitivity = 5.0,
     this.tuiScrollSensitivity = 1,
-    this.preeditBg = 0x282828,
-    this.preeditFg = 0xD8D8D8,
-    this.preeditUnderline = true,
+    required this.preedit,
     this.shortcuts,
     this.actions,
     this.onTapDown,
@@ -186,10 +184,7 @@ class TerminalView extends StatefulWidget {
   /// `abs(dy) >= 50` as a discrete notch for this purpose.
   final int tuiScrollSensitivity;
 
-  /// Preedit overlay colors / underline (packed RGB, alpha forced full).
-  final int preeditBg;
-  final int preeditFg;
-  final bool preeditUnderline;
+  final TerminalPreeditStyle preedit;
 
   /// Hotkey bindings. `null` means use [defaultTerminalShortcuts]; pass an
   /// empty map (`const {}`) to disable every default; pass any other map to
@@ -703,7 +698,7 @@ class TerminalViewState extends State<TerminalView>
           glyphs: _glyphs,
           cellWidth: _metrics.width,
           cellHeight: _metrics.height,
-          selectionColor: 0x55000000 | (widget.theme.selection & 0xFFFFFF),
+          selectionColor: widget.theme.selection,
           searchColors: SearchColors(
             matchBg: widget.theme.searchMatch.bg,
             matchFg: widget.theme.searchMatch.fg,
@@ -1231,9 +1226,7 @@ class TerminalViewState extends State<TerminalView>
                         _metrics.width,
                         _metrics.height,
                       ),
-                      bg: widget.preeditBg,
-                      fg: widget.preeditFg,
-                      underline: widget.preeditUnderline,
+                      chrome: widget.preedit,
                       textStyle: _style,
                     ),
                 ],

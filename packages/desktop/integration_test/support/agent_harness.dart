@@ -8,6 +8,7 @@ import 'package:desktop/src/folder_picker.dart';
 import 'package:desktop/src/host_link.dart';
 import 'package:desktop/src/launcher_link.dart';
 import 'package:desktop/src/terminal/alacritty_surface.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:desktop/src/workbench_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -79,7 +80,7 @@ class AgentHarness {
       hostPath: host,
       onExit: () {},
       folderPicker: _Picker(workspace.path),
-      surfaceFactory: AlacrittySurface.new,
+      surfaceFactory: AlacrittySurface.forTheme(latticeTheme),
     );
   }
 

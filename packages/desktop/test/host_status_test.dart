@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:desktop/src/host_controller.dart';
 import 'package:desktop/src/host_link.dart';
 import 'package:desktop/src/host_status_page.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
@@ -26,6 +27,7 @@ Future<HostController> pumpStatus(
   addTearDown(controller.dispose);
   await tester.pumpWidget(
     MaterialApp(
+      theme: latticeMaterialTheme,
       home: HostStatusPage(controller: controller, hostPath: hostPath),
     ),
   );

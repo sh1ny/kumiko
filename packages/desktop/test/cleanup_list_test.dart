@@ -5,6 +5,7 @@ import 'package:desktop/src/cleanup_list_view.dart';
 import 'package:desktop/src/folder_picker.dart';
 import 'package:desktop/src/host_controller.dart';
 import 'package:desktop/src/host_status_page.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:desktop/src/workbench_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +26,7 @@ Future<HostController> pumpConnected(
   addTearDown(controller.dispose);
   await tester.pumpWidget(
     MaterialApp(
+      theme: latticeMaterialTheme,
       home: HostStatusPage(
         controller: controller,
         hostPath: '/app/host/bin/kumiko_host',
@@ -62,6 +64,7 @@ Future<WorkbenchController> pumpWorkbenchWithNotice(
   });
   await tester.pumpWidget(
     MaterialApp(
+      theme: latticeMaterialTheme,
       home: WorkbenchPage(controller: controller, cleanup: cleanup),
     ),
   );
@@ -154,7 +157,10 @@ void main() {
       );
       addTearDown(controller.dispose);
       await tester.pumpWidget(
-        MaterialApp(home: WorkbenchPage(controller: controller)),
+        MaterialApp(
+          theme: latticeMaterialTheme,
+          home: WorkbenchPage(controller: controller),
+        ),
       );
       unawaited(controller.attach(link));
       await tester.pump();

@@ -6,6 +6,7 @@ import 'package:host_protocol/host_protocol.dart';
 
 import '../host_link.dart';
 import '../terminal/terminal_surface.dart';
+import '../theme/kumiko_theme.dart';
 
 /// The terminal engine spike (change `host-terminals`, tasks 6.x): one real
 /// host terminal (open, attach, channels) rendered through a
@@ -24,6 +25,7 @@ class TerminalSpikeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Kumiko terminal spike',
+    theme: latticeMaterialTheme,
     home: Scaffold(
       body: TerminalSpikeView(
         connector: connector,
@@ -118,7 +120,7 @@ class _TerminalSpikeViewState extends State<TerminalSpikeView> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
-        padding: const EdgeInsets.all(4),
+        padding: EdgeInsets.all(KumikoTheme.of(context).spacing.xs),
         child: Text(_status, key: const Key('spike-status')),
       ),
       Expanded(child: _surface.view),

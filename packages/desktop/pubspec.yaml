@@ -23,14 +23,43 @@ dependencies:
   material_ui: 1.11.1
 
 dev_dependencies:
+  analyzer: 14.7.0
   ffi: ^2.1.0
   flutter_test:
     sdk: flutter
   integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  path: ^1.9.1
   sqlite3: ^3.8.0
   test: 1.32.0
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/inter/OFL.txt
+    - assets/fonts/jetbrains-mono/OFL.txt
+    - assets/fonts/shippori-mincho/OFL.txt
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/inter/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/inter/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/inter/Inter-Bold.ttf
+          weight: 700
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf
+          weight: 600
+    - family: Shippori Mincho
+      fonts:
+        - asset: assets/fonts/shippori-mincho/ShipporiMincho-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/shippori-mincho/ShipporiMincho-Bold.ttf
+          weight: 700

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'exit_coordinator.dart';
+import 'layout_geometry.dart';
+import 'theme/kumiko_theme.dart';
 
 /// The exit dialog (app-exit): every affected item with its own **Stop**,
 /// **Stop processes and close** with its consequences, and **Cancel**. It
@@ -26,19 +28,20 @@ class ExitDialog extends StatelessWidget {
           );
         }
         final items = coordinator.items;
+        final space = KumikoTheme.of(context).spacing;
         return AlertDialog(
           key: const Key('exit-dialog'),
           title: const Text('Quit Kumiko?'),
           content: SizedBox(
-            width: 480,
+            width: LayoutGeometry.exitDialogWidth,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (coordinator.hostLost)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 8),
-                    child: Text(
+                  Padding(
+                    padding: EdgeInsets.only(bottom: space.sm),
+                    child: const Text(
                       'The host was lost; the processes it ran have ended.',
                       key: Key('exit-host-lost'),
                     ),
@@ -48,7 +51,7 @@ class ExitDialog extends StatelessWidget {
                       ? 'Nothing is left to stop.'
                       : 'These items are still running or unsaved:',
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: space.sm),
                 Flexible(
                   child: SingleChildScrollView(
                     child: Column(
@@ -60,7 +63,7 @@ class ExitDialog extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: space.md),
                 Text(
                   coordinator.consequences,
                   key: const Key('exit-consequences'),
@@ -97,8 +100,9 @@ class _ItemRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final failure = item.failure;
+    final tokens = KumikoTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: EdgeInsets.symmetric(vertical: tokens.spacing.xs),
       child: Row(
         key: Key('exit-item-${item.paneId}'),
         children: [
@@ -106,10 +110,7 @@ class _ItemRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  item.title,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
+                Text(item.title, style: tokens.typography.strong),
                 if (item.work case final work?)
                   Text('${item.kindLabel}: $work'),
                 if (failure != null)

@@ -38,7 +38,7 @@ class TerminalTheme {
   /// Default foreground / cell text color (packed RGB).
   final int foreground;
 
-  /// Selection overlay base color (packed RGB; alpha applied at paint time).
+  /// Selection overlay (packed ARGB, including alpha).
   final int selection;
 
   /// The 16 ANSI colors (length 16): 0..7 normal, 8..15 bright.
@@ -67,7 +67,7 @@ class TerminalTheme {
   static const TerminalTheme defaults = TerminalTheme(
     background: 0x181818,
     foreground: 0xD8D8D8,
-    selection: 0x3A6EA5,
+    selection: 0x553A6EA5,
     ansi: [
       0x000000, 0xCC0000, 0x4E9A06, 0xC4A000,
       0x3465A4, 0x75507B, 0x06989A, 0xD3D7CF,

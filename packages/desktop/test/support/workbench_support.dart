@@ -5,6 +5,7 @@ import 'package:desktop/src/agent/agent_text_ingress.dart';
 
 import 'package:desktop/src/folder_picker.dart';
 import 'package:desktop/src/terminal/terminal_controller.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:desktop/src/workbench_page.dart';
 import 'package:domain/domain.dart';
@@ -183,7 +184,10 @@ Future<Rig> pumpRig(
     ),
   );
   await tester.pumpWidget(
-    MaterialApp(home: WorkbenchPage(controller: controller)),
+    MaterialApp(
+      theme: latticeMaterialTheme,
+      home: WorkbenchPage(controller: controller),
+    ),
   );
   unawaited(controller.attach(link));
   await flush(tester);

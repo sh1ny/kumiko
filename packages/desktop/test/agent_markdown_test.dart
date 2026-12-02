@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/agent/agent_controller.dart';
 import 'package:desktop/src/agent/agent_markdown.dart';
 import 'package:desktop/src/agent/agent_transcript_list.dart';
@@ -81,6 +82,7 @@ void main() {
       Future<void> display({bool visible = true}) async {
         await tester.pumpWidget(
           MaterialApp(
+            theme: latticeMaterialTheme,
             home: Scaffold(
               body: AgentTranscriptList(
                 listKey: const Key('agent-transcript-demo'),
@@ -217,6 +219,7 @@ void main() {
       Future<void> display() async {
         await tester.pumpWidget(
           MaterialApp(
+            theme: latticeMaterialTheme,
             home: Scaffold(
               body: AgentTranscriptList(
                 listKey: const Key('agent-transcript-demo'),

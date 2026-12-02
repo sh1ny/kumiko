@@ -1,3 +1,4 @@
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,7 +65,10 @@ Future<Rig> _open(
   final rig = await controllerRig(tester, host);
   await rig.controller.launchAgent(runtimeKind: kind);
   await tester.pumpWidget(
-    MaterialApp(home: WorkbenchPage(controller: rig.controller)),
+    MaterialApp(
+      theme: latticeMaterialTheme,
+      home: WorkbenchPage(controller: rig.controller),
+    ),
   );
   await tester.pump();
   if (kind == 'codex') {

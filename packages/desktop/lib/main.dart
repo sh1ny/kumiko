@@ -14,6 +14,8 @@ import 'src/host_status_page.dart';
 import 'src/launcher_link.dart';
 import 'src/terminal/alacritty_surface.dart';
 import 'src/terminal/terminal_surface.dart';
+import 'src/theme/kumiko_theme.dart';
+import 'src/theme/windows_caption.dart';
 import 'src/workbench_controller.dart';
 import 'src/workbench_page.dart';
 
@@ -23,11 +25,12 @@ const String _hostOverride = String.fromEnvironment('KUMIKO_HOST');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) await configureWindowsCaption(latticeTheme);
   // Without the engine the app still runs; terminals are disabled.
   TerminalSurfaceFactory? surfaceFactory;
   try {
     await AlacrittySurface.init();
-    surfaceFactory = AlacrittySurface.new;
+    surfaceFactory = AlacrittySurface.forTheme(latticeTheme);
   } on Object catch (e) {
     debugPrint('The terminal engine did not load: $e');
   }
@@ -163,6 +166,7 @@ class _KumikoAppState extends State<KumikoApp> {
     return MaterialApp(
       navigatorKey: _navigator,
       title: 'Kumiko',
+      theme: latticeMaterialTheme,
       home: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) => _controller.phase == HostPhase.connected

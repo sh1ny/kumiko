@@ -109,5 +109,14 @@ client now counts resizes and, when one happened during the call, applies
 the engine's current snapshot instead. Test:
 `packages/desktop/test/engine_client_resize_test.dart`.
 
+**The host supplies terminal search, IME and selection styling**
+(`lib/ui/search_bar.dart`, `lib/ui/preedit_overlay.dart`,
+`lib/ui/terminal_view.dart`, `lib/theme/terminal_theme.dart`,
+`lib/config/terminal_config.dart`). The host supplies search and preedit
+colours, typography and spacing; the example keeps its own defaults. The
+qualified painter takes the host's selection alpha instead of fixing it
+at `0x55`. Search events, composition and program colour overrides behave
+as before. Test: `packages/desktop/integration_test/terminal_surface_test.dart`.
+
 To move to a newer upstream version, copy its `lib/`, `pubspec.yaml` and
 licence again and re-apply the patch until upstream carries the fix.

@@ -3,6 +3,7 @@ import 'package:host_protocol/host_protocol.dart';
 
 import 'cleanup_list_view.dart';
 import 'host_controller.dart';
+import 'theme/kumiko_theme.dart';
 
 /// The host status window. It offers no action that needs the host; the only
 /// actions are Restart host, Dismiss, and the cleanup list's.
@@ -24,8 +25,10 @@ class HostStatusPage extends StatelessWidget {
       appBar: AppBar(title: const Text('Kumiko')),
       body: ListenableBuilder(
         listenable: controller,
-        builder: (context, _) =>
-            Padding(padding: const EdgeInsets.all(16), child: _body(context)),
+        builder: (context, _) => Padding(
+          padding: EdgeInsets.all(KumikoTheme.of(context).spacing.lg),
+          child: _body(context),
+        ),
       ),
     );
   }
@@ -33,16 +36,17 @@ class HostStatusPage extends StatelessWidget {
   Widget _body(BuildContext context) {
     final title = Theme.of(context).textTheme.headlineSmall;
     final error = controller.error;
+    final space = KumikoTheme.of(context).spacing;
     switch (controller.phase) {
       case HostPhase.idle:
       case HostPhase.starting:
         return Row(
           children: [
-            const SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
+            SizedBox.square(
+              dimension: space.xl,
+              child: CircularProgressIndicator(strokeWidth: space.tight),
             ),
-            const SizedBox(width: 12),
+            SizedBox(width: space.md),
             const Text('Starting the host...'),
           ],
         );
@@ -55,7 +59,7 @@ class HostStatusPage extends StatelessWidget {
             Text(
               'Protocol version ${hello.version}, host ${hello.hostVersion}',
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: space.lg),
             Expanded(child: CleanupListView(controller: controller.cleanup!)),
           ],
         );
@@ -89,7 +93,7 @@ class HostStatusPage extends StatelessWidget {
           children: [
             Text('Kumiko is already running', style: title),
             const Text('Another Kumiko is using this profile.'),
-            const SizedBox(height: 16),
+            SizedBox(height: space.lg),
             FilledButton(
               onPressed: controller.dismissAlreadyRunning,
               child: const Text('Dismiss'),
@@ -136,19 +140,20 @@ class _Problem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final space = KumikoTheme.of(context).spacing;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 8),
+          SizedBox(height: space.sm),
           for (final line in lines) Text(line),
           if (stderr.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            SizedBox(height: space.sm),
             const Text('Host output:'),
             SelectableText(stderr),
           ],
-          const SizedBox(height: 16),
+          SizedBox(height: space.lg),
           FilledButton(onPressed: onRestart, child: const Text('Restart host')),
         ],
       ),

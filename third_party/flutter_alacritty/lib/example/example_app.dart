@@ -14,11 +14,35 @@ import '../input/modifier_latch.dart';
 import '../input/paste.dart';
 import '../pty/flutter_pty_backend.dart';
 import '../pty/pty_backend.dart';
+import '../ui/preedit_overlay.dart';
 import '../ui/search_bar.dart';
 import '../ui/terminal_shortcuts.dart';
 import '../links/url_link_provider.dart';
 import '../ui/terminal_view.dart';
 import 'terminal_history_scrollbar.dart';
+
+final _exampleSearchChrome = TerminalSearchBarStyle(
+  background: const Color(0xEE202020),
+  icon: const Color(0xFFBBBBBB),
+  invalid: const Color(0xFFE06C75),
+  text: const TextStyle(color: Color(0xFFEDEDED), fontSize: 14),
+  hint: const TextStyle(color: Color(0xFF888888)),
+  cursor: const Color(0xFFEDEDED),
+  field: const InputDecoration(isDense: true, border: InputBorder.none),
+  buttons: ButtonStyle(
+    iconColor: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.selected)
+          ? const Color(0xFFEDEDED)
+          : const Color(0xFFBBBBBB),
+    ),
+  ),
+  tooltip: const TooltipThemeData(),
+  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+  leadingSize: 16,
+  iconSize: 18,
+  toggleExtent: 32,
+  gap: 8,
+);
 
 String _shellQuote(String s) {
   const needs = [
@@ -489,9 +513,14 @@ class _ExampleTerminalAppState extends State<ExampleTerminalApp> {
                                   _config.scrolling.fastSensitivity,
                               tuiScrollSensitivity: 1,
                               preferGpuSurface: _preferGpuSurface,
-                              preeditBg: _config.ime.preeditBg,
-                              preeditFg: _config.ime.preeditFg,
-                              preeditUnderline: _config.ime.underline,
+                              preedit: TerminalPreeditStyle(
+                                background: Color(0xFF000000 | _config.ime.preeditBg),
+                                foreground: Color(0xFF000000 | _config.ime.preeditFg),
+                                underline: _config.ime.underline,
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                radius: const BorderRadius.all(Radius.circular(2)),
+                                gap: 2,
+                              ),
                               shortcuts: _binds.$1,
                               actions: <Type, Action<Intent>>{
                                 CopyIntent: CallbackAction<CopyIntent>(
@@ -526,6 +555,7 @@ class _ExampleTerminalAppState extends State<ExampleTerminalApp> {
                               child: ListenableBuilder(
                                 listenable: _controller,
                                 builder: (context, _) => TerminalSearchBar(
+                                  chrome: _exampleSearchChrome,
                                   visible: _searchOpen,
                                   invalidPattern: !_controller.searchValid,
                                   caseSensitive: _caseSensitive,

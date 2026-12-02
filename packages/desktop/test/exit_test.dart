@@ -4,6 +4,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:desktop/src/agent/agent_controller.dart';
 import 'package:desktop/src/exit_coordinator.dart';
 import 'package:desktop/src/terminal/terminal_controller.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:desktop/src/workbench_page.dart';
 import 'package:domain/domain.dart';
@@ -68,6 +69,7 @@ Future<_Env> _env(
   final navigator = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
     MaterialApp(
+      theme: latticeMaterialTheme,
       navigatorKey: navigator,
       home: WorkbenchPage(controller: controller),
     ),
