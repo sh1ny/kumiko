@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:desktop/src/terminal/profiles_dialog.dart';
 import 'package:desktop/src/terminal/terminal_controller.dart';
+import 'package:desktop/src/theme/focus_outline.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/foundation.dart';
@@ -178,12 +180,10 @@ void main() {
         findsOneWidget,
       );
       final overview = tester.widget<PopupMenuItem<String>>(
-        find.widgetWithText(PopupMenuItem<String>, 'Workspace overview'),
+        find.widgetWithText(ThemedPopupMenuItem<String>, 'Workspace overview'),
       );
       expect(overview.enabled, isTrue);
-      await tester.tap(
-        find.widgetWithText(PopupMenuItem<String>, 'Workspace overview'),
-      );
+      await tester.tap(find.text('Workspace overview'));
       await tester.pumpAndSettle();
 
       // A pane of the new tab: its splits are disabled with the reason.
@@ -597,6 +597,7 @@ void main() {
       bool? confirmed;
       await tester.pumpWidget(
         MaterialApp(
+          theme: latticeMaterialTheme,
           home: Builder(
             builder: (context) => TextButton(
               onPressed: () async =>
@@ -635,6 +636,7 @@ void main() {
       String? picked;
       await tester.pumpWidget(
         MaterialApp(
+          theme: latticeMaterialTheme,
           home: Builder(
             builder: (context) => TextButton(
               onPressed: () async =>

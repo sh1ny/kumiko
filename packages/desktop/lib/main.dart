@@ -14,6 +14,7 @@ import 'src/host_status_page.dart';
 import 'src/launcher_link.dart';
 import 'src/terminal/alacritty_surface.dart';
 import 'src/terminal/terminal_surface.dart';
+import 'src/theme/kumiko_theme.dart';
 import 'src/workbench_controller.dart';
 import 'src/workbench_page.dart';
 
@@ -163,6 +164,7 @@ class _KumikoAppState extends State<KumikoApp> {
     return MaterialApp(
       navigatorKey: _navigator,
       title: 'Kumiko',
+      theme: latticeMaterialTheme,
       home: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) => _controller.phase == HostPhase.connected

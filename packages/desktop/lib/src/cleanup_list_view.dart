@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:host_protocol/host_protocol.dart';
 
 import 'cleanup_controller.dart';
+import 'theme/kumiko_theme.dart';
 
 String _plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';
 
@@ -26,10 +27,11 @@ class PreviousExitNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = unresolvedWorkspaces;
+    final space = KumikoTheme.of(context).spacing;
     return Material(
       color: Theme.of(context).colorScheme.tertiaryContainer,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: space.md, vertical: space.xs),
         child: Row(
           children: [
             Expanded(
@@ -82,33 +84,34 @@ class CleanupListView extends StatelessWidget {
         }
         final workspaces = controller.workspaces;
         final empty = controller.loaded && workspaces.isEmpty;
+        final space = KumikoTheme.of(context).spacing;
         return ListView(
           children: [
             if (controller.message != null)
               Padding(
-                padding: const EdgeInsets.all(8),
+                padding: EdgeInsets.all(space.sm),
                 child: Text(
                   controller.message!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
             if (empty)
-              const Padding(
-                padding: EdgeInsets.all(8),
-                child: Text('No unresolved cleanup'),
+              Padding(
+                padding: EdgeInsets.all(space.sm),
+                child: const Text('No unresolved cleanup'),
               )
             else if (workspaces.isNotEmpty) ...[
               Padding(
-                padding: const EdgeInsets.all(8),
+                padding: EdgeInsets.all(space.sm),
                 child: Text(
                   '${_plural(controller.unresolvedWorkspaces, 'workspace', 'workspaces')}, '
                   '${_plural(controller.unresolvedUnits, 'unit', 'units')} need cleanup',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.sm),
+                child: const Text(
                   'Cleaned means no recorded or marked process remains.',
                 ),
               ),
@@ -126,7 +129,7 @@ class CleanupListView extends StatelessWidget {
                 ),
               if (controller.hasMore)
                 Padding(
-                  padding: const EdgeInsets.all(8),
+                  padding: EdgeInsets.all(space.sm),
                   child: OutlinedButton(
                     onPressed: controller.loading ? null : controller.loadMore,
                     child: const Text('Show more workspaces'),
@@ -169,10 +172,11 @@ class WorkspaceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final space = KumikoTheme.of(context).spacing;
     return Card(
-      margin: const EdgeInsets.all(8),
+      margin: EdgeInsets.all(space.sm),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(space.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -191,9 +195,9 @@ class WorkspaceTile extends StatelessWidget {
                 onPressed: loadingUnits ? null : onMoreUnits,
                 child: const Text('Show more units'),
               ),
-            const SizedBox(height: 8),
+            SizedBox(height: space.sm),
             Wrap(
-              spacing: 8,
+              spacing: space.sm,
               children: [
                 FilledButton(
                   onPressed: busy ? null : onRetry,

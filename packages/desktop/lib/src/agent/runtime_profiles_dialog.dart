@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:host_protocol/host_protocol.dart';
 
+import '../layout_geometry.dart';
+import '../theme/focus_outline.dart';
+import '../theme/kumiko_theme.dart';
 import '../workbench_controller.dart';
 
 String runtimeProfileExample(TargetPlatform platform) =>
@@ -20,7 +23,7 @@ Future<String?> showRuntimePicker(BuildContext context, AgentLaunch launch) =>
         key: const Key('runtime-profile-picker'),
         title: const Text('Choose a runtime profile'),
         content: SizedBox(
-          width: 420,
+          width: LayoutGeometry.runtimePickerWidth,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -31,11 +34,15 @@ Future<String?> showRuntimePicker(BuildContext context, AgentLaunch launch) =>
                   shrinkWrap: true,
                   children: [
                     for (final profile in launch.profiles)
-                      ListTile(
-                        key: Key('pick-runtime-${profile.id}'),
-                        title: Text(profile.name),
-                        subtitle: Text(profile.executable),
-                        onTap: () => Navigator.of(context).pop(profile.id),
+                      FocusOutline(
+                        key: ValueKey(profile.id),
+                        builder: (node) => ListTile(
+                          key: Key('pick-runtime-${profile.id}'),
+                          focusNode: node,
+                          title: Text(profile.name),
+                          subtitle: Text(profile.executable),
+                          onTap: () => Navigator.of(context).pop(profile.id),
+                        ),
                       ),
                   ],
                 ),
@@ -342,11 +349,11 @@ class _RuntimeProfilesDialogState extends State<RuntimeProfilesDialog> {
   Widget build(BuildContext context) => Dialog(
     key: const Key('runtime-profiles-dialog'),
     child: SizedBox(
-      width: 680,
+      width: LayoutGeometry.runtimeProfilesWidth,
       child: ListenableBuilder(
         listenable: controller,
         builder: (context, _) => SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(KumikoTheme.of(context).spacing.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -529,7 +536,7 @@ class _RuntimeProfilesDialogState extends State<RuntimeProfilesDialog> {
     bool multiline = false,
     bool kept = false,
   }) => Padding(
-    padding: const EdgeInsets.only(top: 8),
+    padding: EdgeInsets.only(top: KumikoTheme.of(context).spacing.sm),
     child: TextField(
       key: Key('runtime-profile-$id'),
       controller: value,

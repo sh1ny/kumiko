@@ -5,7 +5,7 @@
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
 | The desktop uses a complete built-in theme | Open and use the desktop with Lattice | `packages/desktop/test/theme/workbench_appearance_test.dart` | Workbench, chat, terminal pane and dialog share the Lattice appearance | red |
-| The desktop uses a complete built-in theme | Host is not connected under a light OS preference | `packages/desktop/test/widget_test.dart` | A light OS preference does not restyle Kumiko startup or recovery | red |
+| The desktop uses a complete built-in theme | Host is not connected under a light OS preference | `packages/desktop/test/widget_test.dart` | A light OS preference does not restyle Kumiko startup or recovery | green |
 | The desktop uses a complete built-in theme | The native Windows caption follows the selected theme | `packages/desktop/integration_test/windows_caption_test.dart` | The Windows runner applies the selected dark and light caption projections | red |
 | The desktop uses a complete built-in theme | Windows rejects native caption styling | `packages/desktop/test/theme/windows_caption_test.dart` | Caption rejection and a missing handler report a diagnostic and finish startup | red |
 | Theme-owned text, edges and focus stay legible | Contrast across the workbench and overlays | `packages/desktop/test/theme/contrast_test.dart` | Text and strong edges meet their thresholds after compositing | green |
@@ -31,8 +31,8 @@ The owner approved this build on Itsaplan item 255 (`msg_043b08ec2bb4`). The Win
 
 ## 3. Theme app startup, the workbench and dialogs
 
-- [ ] 3.1 Add failing root tests for light OS preference, startup/recovery and the debug spike. Add widget tests for visible focus on the launcher, sidebar, tab strip, built-in controls and a dialog menu or field. Assert the visible state and keyboard behavior, not a widget class name.
-- [ ] 3.2 Install the selected theme in both app roots and migrate host, cleanup, exit, launcher, workspace, status, tab, pane and profile widgets. Keep frame geometry and hit areas. Verify the root and workbench tests, affected host, cleanup, exit and profile tests, and the focus and disabled/error-state assertions. Mark the light OS preference row green.
+- [x] 3.1 Add failing root tests for light OS preference, startup/recovery and the debug spike. Add widget tests for visible focus on the launcher, sidebar, tab strip, built-in controls and a dialog menu or field. Assert the visible state and keyboard behavior, not a widget class name.
+- [x] 3.2 Install the selected theme in both app roots and migrate host, cleanup, exit, launcher, workspace, status, tab, pane and profile widgets. Keep frame geometry and hit areas. Verify the root and workbench tests, affected host, cleanup, exit and profile tests, and the focus and disabled/error-state assertions. Mark the light OS preference row green.
 
 ## 4. Theme chat and interaction cards
 

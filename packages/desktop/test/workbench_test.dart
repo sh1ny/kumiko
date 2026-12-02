@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:desktop/src/cleanup_controller.dart';
 import 'package:desktop/src/folder_picker.dart';
 import 'package:desktop/src/layout_saver.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:desktop/src/workbench_page.dart';
 import 'package:domain/domain.dart';
@@ -40,6 +41,7 @@ Future<WorkbenchController> pumpWorkbench(
   track(controller);
   await tester.pumpWidget(
     MaterialApp(
+      theme: latticeMaterialTheme,
       home: WorkbenchPage(controller: controller, cleanup: cleanup),
     ),
   );

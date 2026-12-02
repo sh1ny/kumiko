@@ -2,6 +2,8 @@ import 'package:domain/domain.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:host_protocol/host_protocol.dart';
 
+import '../layout_geometry.dart';
+import '../theme/kumiko_theme.dart';
 import '../workbench_controller.dart';
 import 'profiles_dialog.dart';
 import 'terminal_controller.dart';
@@ -40,8 +42,11 @@ class TerminalPaneView extends StatelessWidget {
       builder: (context, _) => LayoutBuilder(
         builder: (context, box) {
           final ended = link.status == TerminalStatus.ended;
+          final tokens = KumikoTheme.of(context);
           // The banner takes at most half the pane; the grid gets the rest.
-          final maxBanner = box.hasBoundedHeight ? box.maxHeight / 2 : 200.0;
+          final maxBanner = box.hasBoundedHeight
+              ? box.maxHeight / 2
+              : LayoutGeometry.terminalBannerLimit;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -72,13 +77,11 @@ class TerminalPaneView extends StatelessWidget {
                     shrinkWrap: true,
                     children: [
                       Material(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHigh,
+                        color: tokens.surfaces.selected,
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: tokens.spacing.md,
+                            vertical: tokens.spacing.xs,
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -95,7 +98,10 @@ class TerminalPaneView extends StatelessWidget {
               Expanded(
                 child: KeyedSubtree(
                   key: GlobalObjectKey(link),
-                  child: link.surface.view,
+                  child: ColoredBox(
+                    color: tokens.surfaces.terminal,
+                    child: link.surface.view,
+                  ),
                 ),
               ),
             ],
@@ -147,6 +153,8 @@ class _EndedView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = KumikoTheme.of(context);
+    final space = tokens.spacing;
     final profiles = controller.profiles;
     final id = profileId;
     // Unknown until the host has listed them: assume it is still there.
@@ -182,6 +190,7 @@ class _EndedView extends StatelessWidget {
         Text('The profile "$profileName" no longer exists.'),
       if (reason != null) Text('A shell cannot be started: $reason.'),
       FilledButton.tonal(
+        style: tonalControl(tokens),
         key: Key('start-shell-${pane.id}'),
         onPressed: onPressed,
         child: Text(label, textAlign: TextAlign.center),
@@ -194,14 +203,20 @@ class _EndedView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final c in children)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: c),
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: space.tight),
+            child: c,
+          ),
       ],
     );
     if (compact) {
       return Material(
         color: Theme.of(context).colorScheme.surfaceContainerHigh,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          padding: EdgeInsets.symmetric(
+            horizontal: space.md,
+            vertical: space.xs,
+          ),
           child: content,
         ),
       );
@@ -212,7 +227,7 @@ class _EndedView extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
           child: Center(
-            child: Padding(padding: const EdgeInsets.all(8), child: content),
+            child: Padding(padding: EdgeInsets.all(space.sm), child: content),
           ),
         ),
       ),

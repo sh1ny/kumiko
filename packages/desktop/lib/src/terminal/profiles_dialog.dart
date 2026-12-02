@@ -2,6 +2,9 @@ import 'package:domain/domain.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:host_protocol/host_protocol.dart';
 
+import '../layout_geometry.dart';
+import '../theme/focus_outline.dart';
+import '../theme/kumiko_theme.dart';
 import '../workbench_controller.dart';
 
 /// Asks which profile to start; the id, or null when dismissed. [missingDefault]
@@ -16,14 +19,16 @@ Future<String?> showProfilePicker(
     key: const Key('profile-picker'),
     title: const Text('Choose a shell profile'),
     content: SizedBox(
-      width: 360,
+      width: LayoutGeometry.shellPickerWidth,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (missingDefault != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: EdgeInsets.only(
+                bottom: KumikoTheme.of(context).spacing.sm,
+              ),
               child: Text(
                 'The default profile "$missingDefault" is no longer available.',
                 key: const Key('choose-profile-prompt'),
@@ -36,12 +41,16 @@ Future<String?> showProfilePicker(
               shrinkWrap: true,
               children: [
                 for (final p in profiles)
-                  ListTile(
-                    key: Key('pick-${p.id}'),
-                    dense: true,
-                    title: Text(p.name),
-                    subtitle: Text(p.executable),
-                    onTap: () => Navigator.of(context).pop(p.id),
+                  FocusOutline(
+                    key: ValueKey(p.id),
+                    builder: (node) => ListTile(
+                      key: Key('pick-${p.id}'),
+                      focusNode: node,
+                      dense: true,
+                      title: Text(p.name),
+                      subtitle: Text(p.executable),
+                      onTap: () => Navigator.of(context).pop(p.id),
+                    ),
                   ),
               ],
             ),
@@ -310,11 +319,11 @@ class _ProfilesDialogState extends State<ProfilesDialog> {
     return Dialog(
       key: const Key('profiles-dialog'),
       child: SizedBox(
-        width: 560,
+        width: LayoutGeometry.shellProfilesWidth,
         child: ListenableBuilder(
           listenable: _controller,
           builder: (context, _) => Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(KumikoTheme.of(context).spacing.lg),
             child: SingleChildScrollView(
               child: _editing == null ? _list(context) : _form(context),
             ),
@@ -326,12 +335,13 @@ class _ProfilesDialogState extends State<ProfilesDialog> {
 
   Widget _list(BuildContext context) {
     final list = _controller.profiles;
+    final space = KumikoTheme.of(context).spacing;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text('Shell profiles', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
+        SizedBox(height: space.sm),
         if (list == null)
           const Text('Loading...')
         else if (list.profiles.isEmpty)
@@ -340,13 +350,13 @@ class _ProfilesDialogState extends State<ProfilesDialog> {
           _row(p, isDefault: list!.defaultId == p.id),
         if (_error != null)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: space.sm),
             child: Text(
               _error!,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
-        const SizedBox(height: 8),
+        SizedBox(height: space.sm),
         Row(
           children: [
             OutlinedButton(
@@ -402,6 +412,7 @@ class _ProfilesDialogState extends State<ProfilesDialog> {
   }
 
   Widget _form(BuildContext context) {
+    final space = KumikoTheme.of(context).spacing;
     Widget field(
       String key,
       String label,
@@ -410,7 +421,7 @@ class _ProfilesDialogState extends State<ProfilesDialog> {
       String? hint,
       bool kept = false,
     }) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: space.sm),
       child: TextField(
         key: Key(key),
         controller: c,
@@ -432,7 +443,7 @@ class _ProfilesDialogState extends State<ProfilesDialog> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text('Shell profile', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
+        SizedBox(height: space.sm),
         field('profile-name', 'Name', _name),
         field('profile-executable', 'Executable', _executable),
         field(
@@ -460,7 +471,7 @@ class _ProfilesDialogState extends State<ProfilesDialog> {
             _error!,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-        const SizedBox(height: 8),
+        SizedBox(height: space.sm),
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
@@ -472,7 +483,7 @@ class _ProfilesDialogState extends State<ProfilesDialog> {
               }),
               child: const Text('Cancel'),
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: space.sm),
             FilledButton(
               key: const Key('profile-save'),
               onPressed: _save,
