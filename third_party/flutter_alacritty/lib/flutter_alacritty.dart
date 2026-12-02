@@ -27,6 +27,7 @@ export 'pty/pty_backend.dart';
 export 'pty/flutter_pty_backend.dart';
 export 'pty/shell_defaults.dart';
 export 'theme/terminal_theme.dart';
+export 'ui/preedit_overlay.dart' show TerminalPreeditStyle;
 export 'ui/search_bar.dart';
 export 'ui/terminal_accessory_bar.dart';
 export 'ui/terminal_shortcuts.dart';

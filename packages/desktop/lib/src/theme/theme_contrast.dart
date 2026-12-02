@@ -79,6 +79,8 @@ Iterable<ThemeContrastPair> contrastPairs(KumikoTheme theme) sync* {
       ('disabled', {WidgetState.disabled}),
       ('hovered', {WidgetState.hovered}),
       ('pressed', {WidgetState.pressed}),
+      ('selected', {WidgetState.selected}),
+      ('selected and focused', {WidgetState.selected, WidgetState.focused}),
       (focused, {WidgetState.focused}),
       ('focused and hovered', {WidgetState.focused, WidgetState.hovered}),
     ]) {

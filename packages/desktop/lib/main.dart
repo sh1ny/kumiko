@@ -28,7 +28,7 @@ Future<void> main() async {
   TerminalSurfaceFactory? surfaceFactory;
   try {
     await AlacrittySurface.init();
-    surfaceFactory = AlacrittySurface.new;
+    surfaceFactory = AlacrittySurface.forTheme(latticeTheme);
   } on Object catch (e) {
     debugPrint('The terminal engine did not load: $e');
   }

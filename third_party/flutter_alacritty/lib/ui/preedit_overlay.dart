@@ -1,5 +1,23 @@
 import 'package:flutter/widgets.dart';
 
+class TerminalPreeditStyle {
+  const TerminalPreeditStyle({
+    required this.background,
+    required this.foreground,
+    required this.underline,
+    required this.padding,
+    required this.radius,
+    required this.gap,
+  });
+
+  final Color background;
+  final Color foreground;
+  final bool underline;
+  final EdgeInsets padding;
+  final BorderRadius radius;
+  final double gap;
+}
+
 /// Floating preedit (composing) string drawn just below the cursor cell.
 ///
 /// The OS IM (fcitx / IBus / etc.) draws its OWN candidate window adjacent to
@@ -9,9 +27,7 @@ class PreeditOverlay extends StatelessWidget {
   const PreeditOverlay({
     required this.text,
     required this.cursorRect,
-    required this.bg,
-    required this.fg,
-    required this.underline,
+    required this.chrome,
     required this.textStyle,
     super.key,
   });
@@ -19,35 +35,30 @@ class PreeditOverlay extends StatelessWidget {
   /// The composing substring (`composing.textInside(value.text)` from ImeSession).
   final String text;
 
-  /// Local-coordinates rect of the cursor cell. The overlay floats just below
-  /// it (`cursorRect.bottom + 2`).
+  /// Local coordinates of the cursor cell. The overlay floats below it.
   final Rect cursorRect;
-
-  /// Packed RGB (0x00RRGGBB); alpha is forced to full when rendered.
-  final int bg;
-
-  /// Packed RGB (0x00RRGGBB); alpha is forced to full when rendered.
-  final int fg;
-  final bool underline;
+  final TerminalPreeditStyle chrome;
   final TextStyle textStyle;
 
   @override
   Widget build(BuildContext context) {
     return Positioned(
       left: cursorRect.left,
-      top: cursorRect.bottom + 2,
+      top: cursorRect.bottom + chrome.gap,
       child: IgnorePointer(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          padding: chrome.padding,
           decoration: BoxDecoration(
-            color: Color(0xFF000000 | bg),
-            borderRadius: BorderRadius.circular(2),
+            color: chrome.background,
+            borderRadius: chrome.radius,
           ),
           child: Text(
             text,
             style: textStyle.copyWith(
-              color: Color(0xFF000000 | fg),
-              decoration: underline ? TextDecoration.underline : TextDecoration.none,
+              color: chrome.foreground,
+              decoration: chrome.underline
+                  ? TextDecoration.underline
+                  : TextDecoration.none,
             ),
           ),
         ),

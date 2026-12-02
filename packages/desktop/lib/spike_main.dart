@@ -9,6 +9,7 @@ import 'src/host_location.dart';
 import 'src/launcher_link.dart';
 import 'src/spike/terminal_spike.dart';
 import 'src/terminal/alacritty_surface.dart';
+import 'src/theme/kumiko_theme.dart';
 
 /// Development only: `--dart-define=KUMIKO_HOST=<path>` replaces the bundled
 /// host path.
@@ -46,7 +47,7 @@ Future<void> main() async {
   runApp(
     TerminalSpikeApp(
       connector: connector,
-      surfaceFactory: AlacrittySurface.new,
+      surfaceFactory: AlacrittySurface.forTheme(latticeTheme),
     ),
   );
 }

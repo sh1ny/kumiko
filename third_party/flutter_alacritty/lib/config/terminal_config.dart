@@ -31,6 +31,7 @@ class TerminalColors {
     required this.background,
     required this.foreground,
     required this.selection,
+    this.selectionAlpha = 0x55,
     required this.ansi,
     required this.searchMatchBg,
     required this.searchMatchFg,
@@ -45,6 +46,7 @@ class TerminalColors {
   final int background;
   final int foreground;
   final int selection;
+  final int selectionAlpha;
   final List<int> ansi; // length 16
   final int searchMatchBg;
   final int searchMatchFg;
@@ -59,6 +61,7 @@ class TerminalColors {
     int? background,
     int? foreground,
     int? selection,
+    int? selectionAlpha,
     List<int>? ansi,
     int? searchMatchBg,
     int? searchMatchFg,
@@ -73,6 +76,7 @@ class TerminalColors {
         background: background ?? this.background,
         foreground: foreground ?? this.foreground,
         selection: selection ?? this.selection,
+        selectionAlpha: selectionAlpha ?? this.selectionAlpha,
         ansi: ansi ?? this.ansi,
         searchMatchBg: searchMatchBg ?? this.searchMatchBg,
         searchMatchFg: searchMatchFg ?? this.searchMatchFg,
@@ -478,7 +482,8 @@ class TerminalConfig {
       );
 
   /// Translucent overlay color (ARGB) the painter draws over selected cells.
-  int get selectionOverlay => 0x55000000 | (colors.selection & 0xFFFFFF);
+  int get selectionOverlay =>
+      (colors.selectionAlpha << 24) | (colors.selection & 0xFFFFFF);
 
   /// Opaque fg/bg pairs for search match highlighting (alacritty replaces cell colors).
   SearchMatchColors get searchMatchColors => SearchMatchColors(
@@ -492,7 +497,7 @@ class TerminalConfig {
   TerminalTheme get theme => TerminalTheme(
         background: colors.background,
         foreground: colors.foreground,
-        selection: colors.selection,
+        selection: selectionOverlay,
         ansi: colors.ansi,
         searchMatch: (bg: colors.searchMatchBg, fg: colors.searchMatchFg),
         searchFocused:

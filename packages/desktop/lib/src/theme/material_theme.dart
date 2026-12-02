@@ -16,14 +16,6 @@ ThemeData materialTheme(KumikoTheme theme) {
   final shape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(theme.radius.medium),
   );
-  OutlineInputBorder inputBorder(Color color, {bool focused = false}) =>
-      OutlineInputBorder(
-        borderRadius: BorderRadius.circular(theme.radius.small),
-        borderSide: BorderSide(
-          color: color,
-          width: focused ? theme.spacing.tight : theme.spacing.hairline,
-        ),
-      );
 
   return ThemeData(
     extensions: [theme],
@@ -110,25 +102,7 @@ ThemeData materialTheme(KumikoTheme theme) {
             : type.bodyMedium,
       ),
     ),
-    inputDecorationTheme: InputDecorationThemeData(
-      filled: true,
-      fillColor: s.sunken,
-      labelStyle: type.bodySmall?.copyWith(color: text.secondary),
-      hintStyle: type.bodySmall?.copyWith(color: text.muted),
-      helperStyle: type.bodySmall?.copyWith(color: text.muted),
-      errorStyle: type.bodySmall?.copyWith(
-        color: theme.status.error.foreground,
-      ),
-      border: inputBorder(e.strong),
-      enabledBorder: inputBorder(e.strong),
-      disabledBorder: inputBorder(e.strong),
-      focusedBorder: inputBorder(e.focus, focused: true),
-      errorBorder: inputBorder(theme.status.error.foreground),
-      focusedErrorBorder: inputBorder(
-        theme.status.error.foreground,
-        focused: true,
-      ),
-    ),
+    inputDecorationTheme: themedInput(theme),
     filledButtonTheme: FilledButtonThemeData(
       style: _button(theme, _Control.primary),
     ),
@@ -160,16 +134,51 @@ ThemeData materialTheme(KumikoTheme theme) {
       thumbColor: WidgetStatePropertyAll(e.strong),
       radius: Radius.circular(theme.radius.small),
     ),
-    tooltipTheme: TooltipThemeData(
-      decoration: BoxDecoration(
-        color: s.raised,
-        border: Border.all(color: e.strong),
-        borderRadius: BorderRadius.circular(theme.radius.small),
-      ),
-      textStyle: type.bodySmall,
-    ),
+    tooltipTheme: themedTooltip(theme),
   );
 }
+
+InputDecorationThemeData themedInput(KumikoTheme theme) {
+  final type = theme.typography.material.bodySmall!;
+  final error = theme.status.error.foreground;
+  final edge = theme.edges;
+  OutlineInputBorder border(Color color, {bool focused = false}) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(theme.radius.small),
+        borderSide: BorderSide(
+          color: color,
+          width: focused ? theme.spacing.tight : theme.spacing.hairline,
+        ),
+      );
+  final resting = border(edge.strong);
+  return InputDecorationThemeData(
+    filled: true,
+    fillColor: theme.surfaces.sunken,
+    labelStyle: type.copyWith(color: theme.text.secondary),
+    hintStyle: type.copyWith(color: theme.text.muted),
+    helperStyle: type.copyWith(color: theme.text.muted),
+    errorStyle: type.copyWith(color: error),
+    border: resting,
+    enabledBorder: resting,
+    disabledBorder: resting,
+    focusedBorder: border(edge.focus, focused: true),
+    errorBorder: border(error),
+    focusedErrorBorder: border(error, focused: true),
+  );
+}
+
+TooltipThemeData themedTooltip(KumikoTheme theme) => TooltipThemeData(
+  decoration: BoxDecoration(
+    color: theme.surfaces.raised,
+    border: Border.all(color: theme.edges.strong),
+    borderRadius: BorderRadius.circular(theme.radius.small),
+  ),
+  textStyle: theme.typography.material.bodySmall!.copyWith(
+    color: theme.text.primary,
+  ),
+);
+
+ButtonStyle quietControl(KumikoTheme theme) => _button(theme, _Control.quiet);
 
 ButtonStyle tonalControl(KumikoTheme theme) => _button(theme, _Control.tonal);
 
@@ -222,6 +231,7 @@ ButtonStyle _button(KumikoTheme theme, _Control control) {
     foreground: switch (control) {
       _ when disabled => t.text.muted,
       _Control.primary => t.text.onAccent,
+      _Control.quiet when states.contains(WidgetState.selected) => t.accent,
       _Control.quiet => t.text.secondary,
       _ => t.text.primary,
     },

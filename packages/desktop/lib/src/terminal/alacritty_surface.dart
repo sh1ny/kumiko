@@ -4,17 +4,29 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_alacritty/flutter_alacritty.dart';
 
+import '../theme/kumiko_theme.dart';
 import 'terminal_surface.dart';
 
 /// The `flutter_alacritty` adapter (ADR 0010): the engine is fed the host's
 /// bytes and never starts a pseudo-terminal of its own. `RustLib.init()` must
 /// have completed before the first [feed] or layout.
 final class AlacrittySurface implements TerminalSurface {
-  AlacrittySurface({this.scrollbackLimit = defaultScrollbackLimit}) {
-    final defaults = TerminalConfig.defaults();
+  AlacrittySurface({
+    required KumikoTheme theme,
+    int scrollbackLimit = defaultScrollbackLimit,
+  }) : this._(scrollbackLimit, _TerminalAppearance(theme));
+
+  static TerminalSurfaceFactory forTheme(KumikoTheme theme) {
+    final appearance = _TerminalAppearance(theme);
+    return ({int scrollbackLimit = defaultScrollbackLimit}) =>
+        AlacrittySurface._(scrollbackLimit, appearance);
+  }
+
+  AlacrittySurface._(this.scrollbackLimit, _TerminalAppearance appearance) {
+    final config = appearance.config;
     _engine = TerminalEngine(
-      config: defaults.copyWith(
-        scrolling: defaults.scrolling.copyWith(history: scrollbackLimit),
+      config: config.copyWith(
+        scrolling: config.scrolling.copyWith(history: scrollbackLimit),
       ),
     );
     // The view attaches only a controller it creates itself; selection and
@@ -24,6 +36,7 @@ final class AlacrittySurface implements TerminalSurface {
       key: _viewKey,
       engine: _engine,
       controller: _controller,
+      appearance: appearance,
       onPtyResize: (cols, rows) => _size.add(_lastSize = (cols, rows)),
     );
   }
@@ -79,6 +92,87 @@ final class AlacrittySurface implements TerminalSurface {
   }
 }
 
+class _TerminalAppearance {
+  _TerminalAppearance(KumikoTheme theme)
+    : config = _terminalConfig(theme),
+      preedit = TerminalPreeditStyle(
+        background: theme.terminal.preedit.background,
+        foreground: theme.terminal.preedit.foreground,
+        underline: true,
+        padding: EdgeInsets.symmetric(
+          horizontal: theme.spacing.xs,
+          vertical: theme.spacing.tight,
+        ),
+        radius: BorderRadius.circular(theme.radius.small),
+        gap: theme.spacing.tight,
+      ),
+      search = _searchStyle(theme);
+
+  final TerminalConfig config;
+  late final TerminalTheme palette = config.theme;
+  late final TerminalStyle textStyle = config.style;
+  final TerminalPreeditStyle preedit;
+  final TerminalSearchBarStyle search;
+}
+
+TerminalConfig _terminalConfig(KumikoTheme theme) {
+  final defaults = TerminalConfig.defaults();
+  final terminal = theme.terminal;
+  return defaults.copyWith(
+    colors: defaults.colors.copyWith(
+      background: _rgb(terminal.text.background),
+      foreground: _rgb(terminal.text.foreground),
+      selection: _rgb(terminal.selection),
+      selectionAlpha: terminal.selection.toARGB32() >> 24,
+      ansi: terminal.ansi.colors.map(_rgb).toList(growable: false),
+      searchMatchBg: _rgb(terminal.searchMatch.background),
+      searchMatchFg: _rgb(terminal.searchMatch.foreground),
+      searchFocusedBg: _rgb(terminal.searchFocused.background),
+      searchFocusedFg: _rgb(terminal.searchFocused.foreground),
+      hintStartBg: _rgb(terminal.hint.background),
+      hintStartFg: _rgb(terminal.hint.foreground),
+    ),
+    font: defaults.font.copyWith(
+      family: theme.typography.monoFamily,
+      size: theme.typography.terminalSize,
+      lineHeight: theme.typography.terminalLineHeight,
+    ),
+    bell: defaults.bell.copyWith(color: _rgb(terminal.bell)),
+  );
+}
+
+int _rgb(Color color) => color.toARGB32() & 0xFFFFFF;
+
+TerminalSearchBarStyle _searchStyle(KumikoTheme theme) {
+  final spacing = theme.spacing;
+  return TerminalSearchBarStyle(
+    background: theme.surfaces.raised,
+    icon: theme.text.secondary,
+    invalid: theme.status.error.foreground,
+    text: theme.typography.material.bodyLarge!.copyWith(
+      color: theme.text.primary,
+    ),
+    hint: theme.typography.material.bodySmall!.copyWith(
+      color: theme.text.muted,
+    ),
+    cursor: theme.accent,
+    field: InputDecoration(
+      isDense: true,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: spacing.sm,
+        vertical: spacing.xs,
+      ),
+    ).applyDefaults(themedInput(theme)),
+    buttons: quietControl(theme),
+    tooltip: themedTooltip(theme),
+    padding: EdgeInsets.symmetric(horizontal: spacing.sm, vertical: spacing.xs),
+    leadingSize: spacing.lg,
+    iconSize: spacing.icon,
+    toggleExtent: spacing.xxxl,
+    gap: spacing.sm,
+  );
+}
+
 /// The engine's view with its scrollback search bar. The view leaves the
 /// search bar to the host: its Ctrl+Shift+F only invokes
 /// [ToggleSearchIntent].
@@ -87,11 +181,13 @@ class _AlacrittyView extends StatefulWidget {
     super.key,
     required this.engine,
     required this.controller,
+    required this.appearance,
     required this.onPtyResize,
   });
 
   final TerminalEngine engine;
   final TerminalController controller;
+  final _TerminalAppearance appearance;
   final void Function(int cols, int rows) onPtyResize;
 
   @override
@@ -142,6 +238,9 @@ class _AlacrittyViewState extends State<_AlacrittyView> {
         widget.engine,
         key: _viewKey,
         controller: widget.controller,
+        theme: widget.appearance.palette,
+        textStyle: widget.appearance.textStyle,
+        preedit: widget.appearance.preedit,
         onPtyResize: widget.onPtyResize,
         actions: {
           ToggleSearchIntent: CallbackAction<ToggleSearchIntent>(
@@ -160,9 +259,11 @@ class _AlacrittyViewState extends State<_AlacrittyView> {
         child: Offstage(
           offstage: !_searchOpen,
           child: Material(
+            type: MaterialType.transparency,
             child: ListenableBuilder(
               listenable: widget.controller,
               builder: (context, _) => TerminalSearchBar(
+                chrome: widget.appearance.search,
                 visible: _searchOpen,
                 invalidPattern: !widget.controller.searchValid,
                 caseSensitive: _options.caseSensitive,

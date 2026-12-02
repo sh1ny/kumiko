@@ -11,9 +11,9 @@
 | Theme-owned text, edges and focus stay legible | Contrast across the workbench and overlays | `packages/desktop/test/theme/contrast_test.dart` | Text and strong edges meet their thresholds after compositing | green |
 | Theme-owned text, edges and focus stay legible | A theme change drops a pair below the threshold | `packages/desktop/test/theme/contrast_test.dart` | A low contrast theme reports the failing role, background and state | green |
 | Theme-owned text, edges and focus stay legible | ANSI Black stays usable as a background | `packages/desktop/test/theme/contrast_test.dart` | ANSI Black stays dark and the other fifteen slots are readable on the terminal background | green |
-| Terminal and diff roles come from the theme | Terminal uses theme colours | `packages/desktop/integration_test/terminal_surface_test.dart` | The engine grid and terminal chrome use the supplied bundle | red |
-| Terminal and diff roles come from the theme | Program specifies colours outside the theme palette | `packages/desktop/integration_test/terminal_surface_test.dart` | Explicit indexed and RGB colours survive the theme | red |
-| Terminal and diff roles come from the theme | Program overrides and resets theme palette entries | `packages/desktop/integration_test/terminal_surface_test.dart` | OSC colour overrides replace theme colours until reset | red |
+| Terminal and diff roles come from the theme | Terminal uses theme colours | `packages/desktop/integration_test/terminal_surface_test.dart` | The engine grid and terminal chrome use the supplied bundle | green |
+| Terminal and diff roles come from the theme | Program specifies colours outside the theme palette | `packages/desktop/integration_test/terminal_surface_test.dart` | Explicit indexed and RGB colours survive the theme | green |
+| Terminal and diff roles come from the theme | Program overrides and resets theme palette entries | `packages/desktop/integration_test/terminal_surface_test.dart` | OSC colour overrides replace theme colours until reset | green |
 | Terminal and diff roles come from the theme | A diff view uses changed lines next to context | `packages/desktop/test/theme/contrast_test.dart` | Diff context, additions, removals and hunk labels each have legible theme pairs | green |
 
 The owner approved this build on Itsaplan item 255 (`msg_043b08ec2bb4`). The Windows walk and screenshot posting still require separate evidence.
@@ -41,9 +41,9 @@ The owner approved this build on Itsaplan item 255 (`msg_043b08ec2bb4`). The Win
 
 ## 5. Theme the terminal adapter and renderer chrome
 
-- [ ] 5.1 Add native tests for the supplied palette, default and ANSI cells, extended indexed/RGB cells, OSC override/reset, and the background, search and IME chrome from an alternate bundle. Wait for readiness and the positive-to-zero pending event, then for a frame before reading pixels. Confirm these tests detect the current defaults without reusing elapsed-time helpers.
-- [ ] 5.2 Close the selected bundle into each existing terminal factory. Apply one native config and view projection in `AlacrittySurface`. Pass the required search and preedit appearance to the vendored widgets and document the patch in `third_party/flutter_alacritty/KUMIKO.md`.
-- [ ] 5.3 Run the modified native terminal integration tests and focused controller, pane and engine regression tests. Verify the live cell advance against JetBrains Mono and the existing input, resize and scrollback behavior. Mark the three terminal rows green.
+- [x] 5.1 Add native tests for the supplied palette, default and ANSI cells, extended indexed/RGB cells, OSC override/reset, and the background, search and IME chrome from an alternate bundle. Wait for readiness and the positive-to-zero pending event, then for a frame before reading pixels. Confirm these tests detect the current defaults without reusing elapsed-time helpers.
+- [x] 5.2 Close the selected bundle into each existing terminal factory. Apply one native config and view projection in `AlacrittySurface`. Pass the required search and preedit appearance to the vendored widgets and document the patch in `third_party/flutter_alacritty/KUMIKO.md`.
+- [x] 5.3 Run the modified native terminal integration tests and focused controller, pane and engine regression tests. Verify the live cell advance against JetBrains Mono and the existing input, resize and scrollback behavior. Mark the three terminal rows green.
 
 ## 6. Apply the Windows native caption
 

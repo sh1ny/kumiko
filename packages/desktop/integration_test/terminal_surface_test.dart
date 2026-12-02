@@ -1,13 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:desktop/src/terminal/alacritty_surface.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_alacritty/flutter_alacritty.dart' show RustLib;
+import 'package:flutter_alacritty/flutter_alacritty.dart'
+    show RustLib, TerminalSearchBar, TerminalView, TerminalViewState;
 import 'package:flutter_alacritty/render/cell_flags.dart';
+import 'package:flutter_alacritty/render/terminal_painter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -21,13 +25,177 @@ void main() {
 
   setUpAll(RustLib.init);
 
+  testWidgets('The engine grid and terminal chrome use the supplied bundle', (
+    tester,
+  ) async {
+    final theme = _alternateTheme;
+    final term = theme.terminal;
+    final (surface, key) = await _showTheme(tester, theme);
+    final sgr = [
+      for (var c = 30; c <= 37; c++) c,
+      for (var c = 90; c <= 97; c++) c,
+    ];
+    await _feed(
+      tester,
+      surface,
+      '\x1b[2J\x1b[HD'
+      '${sgr.map((code) => '\x1b[${code}mX').join()}'
+      '\x1b[0;40mB\x1b[0m\r\nneedle  needle',
+    );
+    final grid = surface.engine.grid;
+    expect(grid.fgAt(0, 0) & 0xFFFFFF, _rgb(term.text.foreground));
+    expect(grid.bgAt(0, 0) & 0xFFFFFF, _rgb(term.text.background));
+    expect([
+      for (var c = 1; c <= sgr.length; c++) grid.fgAt(0, c) & 0xFFFFFF,
+    ], term.ansi.colors.map(_rgb));
+    expect(grid.bgAt(0, 17) & 0xFFFFFF, _rgb(term.ansi.normal.$1));
+    final painter =
+        tester
+                .widget<CustomPaint>(
+                  find.byWidgetPredicate(
+                    (w) => w is CustomPaint && w.painter is TerminalPainter,
+                  ),
+                )
+                .painter!
+            as TerminalPainter;
+    final font = TextPainter(
+      text: TextSpan(
+        text: 'W' * 20,
+        style: TextStyle(
+          fontFamily: theme.typography.monoFamily,
+          fontSize: theme.typography.terminalSize,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    expect(painter.cellWidth, closeTo(font.width / 20, 0.001));
+    font.dispose();
+    expect(painter.selectionColor, term.selection.toARGB32());
+    expect(
+      await _pixel(tester, key, const Offset(95, 160)),
+      term.text.background,
+    );
+
+    final terminal = tester.state<TerminalViewState>(find.byType(TerminalView));
+    terminal.imeForTest.updateEditingValue(
+      const TextEditingValue(
+        text: '編集',
+        composing: TextRange(start: 0, end: 2),
+      ),
+    );
+    await tester.pump();
+    final preedit = find.text('編集');
+    expect(tester.widget<Text>(preedit).style?.color, term.preedit.foreground);
+    expect(
+      await _pixel(
+        tester,
+        key,
+        tester.getTopLeft(preedit) -
+            tester.getTopLeft(find.byKey(key)) +
+            Offset(tester.getSize(preedit).width / 2, -1),
+      ),
+      term.preedit.background,
+    );
+    terminal.imeForTest.resetComposing();
+    await tester.pump();
+    expect(preedit, findsNothing);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final bar = find.byType(TerminalSearchBar).hitTestable();
+    final barInset =
+        tester.getTopLeft(bar) - tester.getTopLeft(find.byKey(key));
+    expect(
+      await _pixel(tester, key, barInset + const Offset(1, 1)),
+      theme.surfaces.raised,
+    );
+    final field = find.byType(TextField).hitTestable();
+    final decorator = tester.widget<InputDecorator>(
+      find.descendant(of: field, matching: find.byType(InputDecorator)),
+    );
+    expect(decorator.isFocused, isTrue);
+    expect(
+      decorator.decoration.focusedBorder?.borderSide.color,
+      theme.edges.focus,
+    );
+    await tester.enterText(field, '[');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(field).decoration?.hintStyle?.color,
+      theme.status.error.foreground,
+    );
+    await tester.enterText(field, 'needle');
+    await tester.pump();
+    expect(
+      grid.flagsAt(1, 0),
+      anyOf(predicate<int>(isMatch), predicate<int>(isCurrentMatch)),
+    );
+    expect(painter.searchColors.matchBg, _rgb(term.searchMatch.background));
+    expect(painter.searchColors.focusedBg, _rgb(term.searchFocused.background));
+  });
+
+  testWidgets('Explicit indexed and RGB colours survive the theme', (
+    tester,
+  ) async {
+    final (surface, _) = await _showTheme(tester, _alternateTheme);
+    await _feed(
+      tester,
+      surface,
+      '\x1b[H\x1b[38;5;196;48;5;21mC\x1b[38;2;1;2;3;48;2;4;5;6mR',
+    );
+    final grid = surface.engine.grid;
+    expect(grid.fgAt(0, 0) & 0xFFFFFF, 0xFF0000);
+    expect(grid.bgAt(0, 0) & 0xFFFFFF, 0x0000FF);
+    expect(grid.fgAt(0, 1) & 0xFFFFFF, 0x010203);
+    expect(grid.bgAt(0, 1) & 0xFFFFFF, 0x040506);
+  });
+
+  testWidgets('OSC colour overrides replace theme colours until reset', (
+    tester,
+  ) async {
+    final (surface, _) = await _showTheme(tester, latticeTheme);
+    final grid = surface.engine.grid;
+    await _feed(
+      tester,
+      surface,
+      '\x1b]4;1;#103152\x07\x1b]10;#aabbcc\x07\x1b]11;#08090a\x07'
+      '\x1b[HD\x1b[31mR\x1b[0m',
+    );
+    expect(grid.fgAt(0, 0) & 0xFFFFFF, 0xAABBCC);
+    expect(grid.bgAt(0, 0) & 0xFFFFFF, 0x08090A);
+    expect(grid.fgAt(0, 1) & 0xFFFFFF, 0x103152);
+    await _feed(
+      tester,
+      surface,
+      '\x1b]104;1\x07\x1b]110\x07\x1b]111\x07'
+      '\x1b[HD\x1b[31mR\x1b[0m',
+    );
+    expect(
+      grid.fgAt(0, 0) & 0xFFFFFF,
+      _rgb(latticeTheme.terminal.text.foreground),
+    );
+    expect(
+      grid.bgAt(0, 0) & 0xFFFFFF,
+      _rgb(latticeTheme.terminal.text.background),
+    );
+    expect(
+      grid.fgAt(0, 1) & 0xFFFFFF,
+      _rgb(latticeTheme.terminal.ansi.normal.$2),
+    );
+  });
+
   Future<(AlacrittySurface, GlobalKey)> show(WidgetTester tester) async {
-    final surface = AlacrittySurface();
+    final surface = AlacrittySurface(theme: latticeTheme);
     addTearDown(surface.dispose);
     final key = GlobalKey();
     // A MaterialApp, as the app gives it: the search bar is a text field.
     await tester.pumpWidget(
       MaterialApp(
+        theme: latticeMaterialTheme,
         home: Center(
           child: SizedBox(
             width: 800,
@@ -49,7 +217,7 @@ void main() {
 
   testWidgets('pending rises on feed and returns to 0 once the grid holds '
       'every byte, before and after the engine binds', (tester) async {
-    final surface = AlacrittySurface();
+    final surface = AlacrittySurface(theme: latticeTheme);
     addTearDown(surface.dispose);
     expect(surface.pending.value, 0);
 
@@ -59,7 +227,10 @@ void main() {
     expect(surface.pending.value, early.length);
 
     await tester.pumpWidget(
-      MaterialApp(home: SizedBox(width: 800, height: 400, child: surface.view)),
+      MaterialApp(
+        theme: latticeMaterialTheme,
+        home: SizedBox(width: 800, height: 400, child: surface.view),
+      ),
     );
     await settle(tester);
     expect(surface.pending.value, 0, reason: 'applied at the first size');
@@ -287,4 +458,124 @@ void main() {
     image.dispose();
     expect(red, greaterThan(0));
   });
+}
+
+final _alternateTheme = latticeTheme.copyWith(
+  terminal: (
+    text: (
+      foreground: const Color(0xFFE0F3FF),
+      background: const Color(0xFF101A26),
+    ),
+    ansi: AnsiPalette(
+      normal: (
+        const Color(0xFF050C19),
+        const Color(0xFFFF9099),
+        const Color(0xFF89DC99),
+        const Color(0xFFF4BB71),
+        const Color(0xFF88A5FA),
+        const Color(0xFFFFADE8),
+        const Color(0xFF6ACBCC),
+        const Color(0xFFC9CFD9),
+      ),
+      bright: latticeTheme.terminal.ansi.bright,
+    ),
+    selection: const Color(0x30114488),
+    searchMatch: (
+      foreground: const Color(0xFFE0F3FF),
+      background: const Color(0xFF335675),
+    ),
+    searchFocused: (
+      foreground: const Color(0xFF0A1426),
+      background: const Color(0xFF81A7F2),
+    ),
+    hint: latticeTheme.terminal.hint,
+    preedit: (
+      foreground: const Color(0xFFEDF5FF),
+      background: const Color(0xFF243850),
+    ),
+    bell: latticeTheme.terminal.bell,
+  ),
+  surfaces: (
+    base: latticeTheme.surfaces.base,
+    sunken: latticeTheme.surfaces.sunken,
+    raised: const Color(0xFF23314D),
+    selected: latticeTheme.surfaces.selected,
+    attention: latticeTheme.surfaces.attention,
+    terminal: const Color(0xFF101A26),
+  ),
+  edges: (
+    subtle: latticeTheme.edges.subtle,
+    strong: latticeTheme.edges.strong,
+    focus: const Color(0xFFAAC6F8),
+  ),
+);
+
+int _rgb(Color color) => color.toARGB32() & 0xFFFFFF;
+
+Future<(AlacrittySurface, GlobalKey)> _showTheme(
+  WidgetTester tester,
+  KumikoTheme theme,
+) async {
+  final surface = AlacrittySurface(theme: theme);
+  addTearDown(surface.dispose);
+  final ready = surface.size.first;
+  final key = GlobalKey();
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: latticeMaterialTheme,
+      home: Center(
+        child: SizedBox(
+          width: 800,
+          height: 400,
+          child: RepaintBoundary(key: key, child: surface.view),
+        ),
+      ),
+    ),
+  );
+  await ready;
+  await tester.pump();
+  return (surface, key);
+}
+
+Future<void> _feed(
+  WidgetTester tester,
+  AlacrittySurface surface,
+  String text,
+) async {
+  final drained = Completer<void>();
+  var fed = false;
+  final pending = surface.pending;
+  void update() {
+    if (pending.value > 0) {
+      fed = true;
+    } else if (fed && !drained.isCompleted) {
+      drained.complete();
+    }
+  }
+
+  pending.addListener(update);
+  try {
+    surface.feed(utf8.encode(text));
+    await drained.future;
+  } finally {
+    pending.removeListener(update);
+  }
+  await tester.pump();
+}
+
+Future<Color> _pixel(WidgetTester tester, GlobalKey key, Offset pixel) async {
+  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+  final image = await boundary.toImage();
+  try {
+    final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    final at = (pixel.dy.floor() * image.width + pixel.dx.floor()) * 4;
+    return Color.fromARGB(
+      bytes.getUint8(at + 3),
+      bytes.getUint8(at),
+      bytes.getUint8(at + 1),
+      bytes.getUint8(at + 2),
+    );
+  } finally {
+    image.dispose();
+  }
 }

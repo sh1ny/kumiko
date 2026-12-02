@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:desktop/src/terminal/alacritty_surface.dart';
 import 'package:desktop/src/terminal/terminal_surface.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:flutter_alacritty/flutter_alacritty.dart';
 import 'package:flutter_alacritty/input/paste.dart';
 import 'package:flutter_alacritty/input/term_mode.dart' as term_mode;
@@ -59,7 +60,7 @@ final class AlacrittyProbe extends BarProbe {
   String get engine => 'flutter_alacritty';
 
   @override
-  final AlacrittySurface surface = AlacrittySurface();
+  final AlacrittySurface surface = AlacrittySurface(theme: latticeTheme);
 
   TerminalGridView get _grid => surface.engine.grid;
 
