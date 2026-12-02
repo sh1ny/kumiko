@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:host_protocol/host_protocol.dart';
 
+import '../theme/focus_outline.dart';
+import '../theme/interaction_card.dart';
+import '../theme/kumiko_theme.dart';
 import 'agent_controller.dart';
 
 class NativeQuestionForm extends StatefulWidget {
@@ -44,21 +47,23 @@ class _NativeQuestionFormState extends State<NativeQuestionForm> {
   @override
   Widget build(BuildContext context) {
     final request = widget.question.request;
+    final theme = KumikoTheme.of(context);
     final enabled =
         !widget.question.replying && widget.question.unavailable == null;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (request.parentThreadId != null)
-              Text('Child ${request.threadId}'),
-            for (final q in request.questions) ...[
-              Text(q.header),
-              Text(q.text),
-              for (final option in q.options)
-                ListTile(
+    return InteractionCard(
+      attention: widget.question.unavailable == null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (request.parentThreadId != null) Text('Child ${request.threadId}'),
+          for (final q in request.questions) ...[
+            Text(q.header, style: theme.typography.strong),
+            Text(q.text),
+            for (final option in q.options)
+              FocusOutline(
+                key: ValueKey((q.id, option.id)),
+                builder: (node) => ListTile(
+                  focusNode: node,
                   key: Key(
                     'question-choice-${request.requestId}-${q.id}-${option.id}',
                   ),
@@ -74,49 +79,49 @@ class _NativeQuestionFormState extends State<NativeQuestionForm> {
                         })
                       : null,
                 ),
-              if (q.allowOther)
-                TextField(
-                  key: Key('question-text-${request.requestId}-${q.id}'),
-                  controller: _text[q.id],
-                  obscureText: q.secret,
-                  enableSuggestions: !q.secret,
-                  autocorrect: !q.secret,
-                  enabled: enabled,
-                  decoration: InputDecoration(
-                    labelText: q.options.isEmpty ? 'Answer' : 'Other answer',
-                  ),
-                  onChanged: (_) => setState(() => _selected.remove(q.id)),
-                ),
-            ],
-            if (widget.question.unavailable != null)
-              Text(widget.question.unavailable!),
-            FilledButton(
-              key: Key('question-submit-${request.requestId}'),
-              onPressed: enabled && _complete
-                  ? () => widget.submit([
-                      for (final q in request.questions)
-                        if (_selected[q.id] case final String option)
-                          AgentQuestionAnswer(
-                            questionId: q.id,
-                            values: [option],
-                          )
-                        else
-                          AgentQuestionAnswer(
-                            questionId: q.id,
-                            other: _text[q.id]!.text,
-                          ),
-                    ])
-                  : null,
-              child: Text(
-                widget.question.unavailable != null
-                    ? 'Answer unavailable'
-                    : widget.question.replying
-                    ? 'Waiting for answer outcome'
-                    : 'Submit answer',
               ),
-            ),
+            if (q.allowOther)
+              TextField(
+                key: Key('question-text-${request.requestId}-${q.id}'),
+                controller: _text[q.id],
+                obscureText: q.secret,
+                enableSuggestions: !q.secret,
+                autocorrect: !q.secret,
+                enabled: enabled,
+                decoration: InputDecoration(
+                  labelText: q.options.isEmpty ? 'Answer' : 'Other answer',
+                ),
+                onChanged: (_) => setState(() => _selected.remove(q.id)),
+              ),
           ],
-        ),
+          if (widget.question.unavailable != null)
+            Text(
+              widget.question.unavailable!,
+              style: TextStyle(color: theme.status.error.foreground),
+            ),
+          FilledButton(
+            key: Key('question-submit-${request.requestId}'),
+            onPressed: enabled && _complete
+                ? () => widget.submit([
+                    for (final q in request.questions)
+                      if (_selected[q.id] case final String option)
+                        AgentQuestionAnswer(questionId: q.id, values: [option])
+                      else
+                        AgentQuestionAnswer(
+                          questionId: q.id,
+                          other: _text[q.id]!.text,
+                        ),
+                  ])
+                : null,
+            child: Text(
+              widget.question.unavailable != null
+                  ? 'Answer unavailable'
+                  : widget.question.replying
+                  ? 'Waiting for answer outcome'
+                  : 'Submit answer',
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -8,6 +8,8 @@ import 'package:flutter/services.dart'
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/focus_outline.dart';
+import '../theme/kumiko_theme.dart';
 import 'agent_markdown.dart';
 import 'agent_transcript.dart';
 
@@ -81,6 +83,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
     final rows = widget.rows;
     final groups = <(int, Object)>[];
     final positions = <AgentTranscriptEntry, int>{};
@@ -121,26 +124,29 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     return Focus(
       focusNode: _focus,
       onKeyEvent: _keyboardScroll,
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: (event) {
-          if (event.depth == 0) _afterTranscriptLayout();
-          return false;
-        },
-        child: NotificationListener<ScrollNotification>(
-          onNotification: _observeScroll,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _list(groups, positions, count),
-              if (!_pinned)
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _jumpButton(context),
+      child: FocusEdge(
+        node: _focus,
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (event) {
+            if (event.depth == 0) _afterTranscriptLayout();
+            return false;
+          },
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _observeScroll,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _list(groups, positions, count, theme.spacing),
+                if (!_pinned)
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: theme.spacing.md),
+                      child: _jumpButton(theme),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -151,10 +157,11 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     List<(int, Object)> groups,
     Map<AgentTranscriptEntry, int> positions,
     int count,
+    SpacingTokens space,
   ) => ListView.builder(
     key: widget.listKey,
     controller: _scroll,
-    padding: const EdgeInsets.all(12),
+    padding: EdgeInsets.all(space.md),
     itemCount: count,
     findChildIndexCallback: (key) => switch (key) {
       _BlockKey(:final value) =>
@@ -204,7 +211,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
             reply: row,
             owner: this,
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: EdgeInsets.only(bottom: space.sm),
               child: SelectableText(row.sourceAt(offset)),
             ),
           );
@@ -239,15 +246,10 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     },
   );
 
-  Widget _jumpButton(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget _jumpButton(KumikoTheme theme) {
     final unread = widget.logicalLines - _seen;
     return OutlinedButton(
-      style: OutlinedButton.styleFrom(
-        backgroundColor: theme.colorScheme.surfaceContainerHighest,
-        foregroundColor: theme.colorScheme.onSurface,
-        shape: const StadiumBorder(),
-      ),
+      style: floatingControl(theme),
       onPressed: () {
         _resume();
         _focus.requestFocus();
@@ -255,15 +257,12 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.keyboard_arrow_down, size: 16),
-          const SizedBox(width: 4),
+          Icon(Icons.keyboard_arrow_down, size: theme.spacing.lg),
+          SizedBox(width: theme.spacing.xs),
           const Text('Jump to latest'),
           if (unread > 0) ...[
-            const SizedBox(width: 8),
-            Text(
-              '$unread new',
-              style: TextStyle(color: theme.colorScheme.primary),
-            ),
+            SizedBox(width: theme.spacing.sm),
+            Text('$unread new', style: TextStyle(color: theme.accent)),
           ],
         ],
       ),

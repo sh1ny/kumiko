@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:host_protocol/host_protocol.dart';
 
+import '../layout_geometry.dart';
 import '../terminal/profiles_dialog.dart';
+import '../theme/interaction_card.dart';
+import '../theme/kumiko_theme.dart';
 import 'agent_controller.dart';
 import 'native_question_form.dart';
 import 'agent_transcript_list.dart';
@@ -14,6 +17,15 @@ class AgentStatusChip extends StatelessWidget {
   final bool compact;
   @override
   Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final space = theme.spacing;
+    final color = switch (label) {
+      'Waiting for approval' => theme.status.warning.foreground,
+      'Running' => theme.accent,
+      'Idle' => theme.status.ok.foreground,
+      'Failed' => theme.status.error.foreground,
+      _ => theme.text.secondary,
+    };
     final icon = switch (label) {
       'Waiting for approval' => Icons.front_hand_outlined,
       'Running' => Icons.play_arrow,
@@ -28,13 +40,15 @@ class AgentStatusChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: compact ? 12 : 16),
-          const SizedBox(width: 4),
+          Icon(icon, size: compact ? space.md : space.lg, color: color),
+          SizedBox(width: space.xs),
           Flexible(
             child: Text(
               label,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall,
+              style: theme.typography.material.labelSmall?.copyWith(
+                color: color,
+              ),
             ),
           ),
         ],
@@ -104,6 +118,11 @@ class _AgentPaneViewState extends State<AgentPaneView> {
     builder: (context, _) {
       final link = _link;
       if (link == null) return const SizedBox();
+      final theme = KumikoTheme.of(context);
+      final space = theme.spacing;
+      final muted = theme.typography.material.bodySmall?.copyWith(
+        color: theme.text.muted,
+      );
       final id = widget.paneId;
       final children = link.ompChildren;
       final error = [
@@ -115,7 +134,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.all(8),
+            padding: EdgeInsets.all(space.sm),
             child: Row(
               children: [
                 Expanded(
@@ -129,6 +148,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                     child: Text(
                       '${link.adapter!.name} ${link.adapter!.version}',
                       overflow: TextOverflow.ellipsis,
+                      style: muted,
                     ),
                   ),
               ],
@@ -136,18 +156,18 @@ class _AgentPaneViewState extends State<AgentPaneView> {
           ),
           if (link.delegatedLabel case final label?)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: EdgeInsets.symmetric(horizontal: space.sm),
               child: Text(label, key: Key('agent-delegated-$id')),
             ),
           if (link.toolsLabel case final label?)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: EdgeInsets.symmetric(horizontal: space.sm),
               child: Text(label, key: Key('agent-tools-$id')),
             ),
           if (link.runtimeKind == 'omp')
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: space.sm),
+              child: const Text(
                 'OMP settings decide when tools ask. Kumiko only answers '
                 'supported one-shot approvals and does not sandbox OMP.',
               ),
@@ -159,9 +179,11 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             ),
           if (children.isNotEmpty)
             ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 80),
+              constraints: const BoxConstraints(
+                maxHeight: LayoutGeometry.agentChildrenHeight,
+              ),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: EdgeInsets.symmetric(horizontal: space.sm),
                 child: Wrap(
                   children: [
                     for (final child in children)
@@ -203,16 +225,18 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                             ? 'Pending approval'
                             : 'Pending approval (earlier entry hidden)',
                       ),
-                      _permission(link, approval),
+                      _permission(link, approval, theme),
                     ],
                   ),
               ],
-              literal: (entry) => _entry(link, entry),
+              literal: (entry) => _entry(link, entry, theme),
             ),
           ),
           if (link.questions.isNotEmpty)
             ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 260),
+              constraints: const BoxConstraints(
+                maxHeight: LayoutGeometry.agentQuestionHeight,
+              ),
               child: SingleChildScrollView(
                 child: Column(
                   children: [
@@ -232,15 +256,15 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             ),
           if (error.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: space.md),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 140),
+                constraints: const BoxConstraints(
+                  maxHeight: LayoutGeometry.agentErrorHeight,
+                ),
                 child: SingleChildScrollView(
                   child: SelectableText(
                     error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                    style: TextStyle(color: theme.status.error.foreground),
                   ),
                 ),
               ),
@@ -249,17 +273,17 @@ class _AgentPaneViewState extends State<AgentPaneView> {
               link.phase == AgentLinkPhase.ended &&
               link.continueUnavailable != null)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: space.md),
               child: Text(link.continueUnavailable!),
             ),
           if (link.historyWarning case final warning?)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: space.md),
               child: Text(warning),
             ),
           if (link.stopLabel != null)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: space.md),
               child: SelectableText(
                 '${link.stopLabel}${link.stopResult?.message == null ? '' : ': ${link.stopResult!.message}'}',
                 key: Key('agent-stop-result-$id'),
@@ -267,9 +291,9 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             ),
           if (link.phase == AgentLinkPhase.ended)
             Padding(
-              padding: const EdgeInsets.all(8),
+              padding: EdgeInsets.all(space.sm),
               child: Wrap(
-                spacing: 8,
+                spacing: space.sm,
                 children: [
                   if (link.canContinue)
                     FilledButton(
@@ -304,7 +328,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             Align(
               alignment: Alignment.centerLeft,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: EdgeInsets.symmetric(horizontal: space.sm),
                 child: FilledButton(
                   key: Key('agent-retry-$id'),
                   onPressed: () => widget.controller.retry(
@@ -317,26 +341,26 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             ),
           if (link.adapter != null)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: space.md),
               child: Text(
                 'Load: ${link.capabilities.contains('load') ? 'available' : 'unavailable for ${link.adapter!.version}'} · Resume: ${link.capabilities.contains('resume') ? 'available' : 'unavailable for ${link.adapter!.version}'}',
-                style: Theme.of(context).textTheme.bodySmall,
+                style: muted,
               ),
             ),
           if (link.draftNotice case final notice?)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: space.md),
               child: Text(
                 notice,
                 key: Key('agent-draft-notice-$id'),
-                style: Theme.of(context).textTheme.bodySmall,
+                style: muted,
               ),
             ),
           if (widget.controller.draftsDisabled && !link.composerHidden)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: EdgeInsets.symmetric(horizontal: space.sm),
               child: Wrap(
-                spacing: 8,
+                spacing: space.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   OutlinedButton(
@@ -351,16 +375,14 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                     Text(
                       'Reset failed: $error',
                       key: Key('agent-draft-reset-error-$id'),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                      style: TextStyle(color: theme.status.error.foreground),
                     ),
                 ],
               ),
             ),
           if (link.composerHidden)
             Padding(
-              padding: const EdgeInsets.all(8),
+              padding: EdgeInsets.all(space.sm),
               child: Text(
                 'This session is open in another pane.',
                 key: Key('agent-composer-elsewhere-$id'),
@@ -368,7 +390,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             )
           else
             Padding(
-              padding: const EdgeInsets.all(8),
+              padding: EdgeInsets.all(space.sm),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   Future<void> send() =>
@@ -390,12 +412,11 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                           'omp' => 'Message OMP',
                           _ => 'Message Claude Code',
                         },
-                        border: OutlineInputBorder(),
                       ),
                     ),
                   );
                   final actions = Wrap(
-                    spacing: 4,
+                    spacing: space.xs,
                     children: [
                       FilledButton(
                         key: Key('agent-send-$id'),
@@ -422,7 +443,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                       ),
                     ],
                   );
-                  return constraints.maxWidth < 360
+                  return constraints.maxWidth < LayoutGeometry.composerWide
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [prompt, actions],
@@ -431,7 +452,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Expanded(child: prompt),
-                            const SizedBox(width: 8),
+                            SizedBox(width: space.sm),
                             actions,
                           ],
                         );
@@ -532,9 +553,9 @@ class _AgentPaneViewState extends State<AgentPaneView> {
       ) ??
       false;
 
-  Widget _entry(AgentLink link, AgentTranscriptEntry entry) {
+  Widget _entry(AgentLink link, AgentTranscriptEntry entry, KumikoTheme theme) {
     final permission = entry.permission;
-    if (permission != null) return _permission(link, permission);
+    if (permission != null) return _permission(link, permission, theme);
     final fields = entry.fields;
     if (fields['parentThreadId'] != null) {
       if (entry.kind != AgentEventKind.child) return const SizedBox.shrink();
@@ -542,49 +563,52 @@ class _AgentPaneViewState extends State<AgentPaneView> {
         'Child ${fields['threadId']}: ${fields['status']}${entry.text.isEmpty ? '' : ': ${entry.text}'}',
       );
     }
-    return _readOnlyEntry(entry);
+    return _readOnlyEntry(theme, entry);
   }
 
-  Widget _permission(AgentLink link, AgentPermission permission) {
+  Widget _permission(
+    AgentLink link,
+    AgentPermission permission,
+    KumikoTheme theme,
+  ) {
     final request = permission.request;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SelectableText(request.title),
-            // Literal text: the transcript fence renderer would drop and
-            // restyle parts of a command or native decision preview.
-            if (request.preview != null) SelectableText(request.preview!),
-            Text(permission.label),
-            if (request.truncated) const Text('truncated'),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final option in request.options)
-                  OutlinedButton(
-                    key: Key(
-                      'agent-option-${link.paneId}-${request.requestId}-${option.optionId}',
-                    ),
-                    onPressed:
-                        link.connected &&
-                            link.live &&
-                            !link.closeRequested &&
-                            permission.pending &&
-                            !permission.replying
-                        ? () => widget.controller.replyPermission(
-                            link.paneId,
-                            request.requestId,
-                            option.optionId,
-                          )
-                        : null,
-                    child: Text(option.name),
+    return InteractionCard(
+      attention: permission.pending,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SelectableText(request.title),
+          // Literal text: the transcript fence renderer would drop and
+          // restyle parts of a command or native decision preview.
+          if (request.preview != null)
+            SelectableText(request.preview!, style: theme.typography.mono),
+          Text(permission.label),
+          if (request.truncated) const Text('truncated'),
+          Wrap(
+            spacing: theme.spacing.sm,
+            children: [
+              for (final option in request.options)
+                OutlinedButton(
+                  key: Key(
+                    'agent-option-${link.paneId}-${request.requestId}-${option.optionId}',
                   ),
-              ],
-            ),
-          ],
-        ),
+                  onPressed:
+                      link.connected &&
+                          link.live &&
+                          !link.closeRequested &&
+                          permission.pending &&
+                          !permission.replying
+                      ? () => widget.controller.replyPermission(
+                          link.paneId,
+                          request.requestId,
+                          option.optionId,
+                        )
+                      : null,
+                  child: Text(option.name),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -617,6 +641,7 @@ class OmpChildPaneView extends StatelessWidget {
           ? view
           : const AlwaysStoppedAnimation(0),
       builder: (context, _) {
+        final theme = KumikoTheme.of(context);
         final hidden =
             (view.history?.hiddenEntries ?? 0) + view.live.hiddenEntries;
         final headings = <Widget>[
@@ -636,14 +661,18 @@ class OmpChildPaneView extends StatelessWidget {
             const Text('Live activity'),
             ...view.live.entries,
           ],
-          literal: (entry) => _readOnlyEntry(entry, userLabel: 'Input'),
+          literal: (entry) => _readOnlyEntry(theme, entry, userLabel: 'Input'),
         );
       },
     );
   }
 }
 
-Widget _readOnlyEntry(AgentTranscriptEntry entry, {String userLabel = 'You'}) {
+Widget _readOnlyEntry(
+  KumikoTheme theme,
+  AgentTranscriptEntry entry, {
+  String userLabel = 'You',
+}) {
   final fields = entry.fields;
   if (entry.kind == AgentEventKind.tool ||
       entry.kind == AgentEventKind.toolUpdate) {
@@ -652,7 +681,7 @@ Widget _readOnlyEntry(AgentTranscriptEntry entry, {String userLabel = 'You'}) {
     return Card(
       key: ValueKey(entry),
       child: Padding(
-        padding: const EdgeInsets.all(8),
+        padding: EdgeInsets.all(theme.spacing.sm),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -663,7 +692,7 @@ Widget _readOnlyEntry(AgentTranscriptEntry entry, {String userLabel = 'You'}) {
                 '${(location as Map)['path']}${location['line'] == null ? '' : ':${location['line']}'}',
               ),
             for (final content in (fields['content'] as List? ?? const []))
-              _toolContent((content as Map).cast<String, Object?>()),
+              _toolContent(theme, (content as Map).cast<String, Object?>()),
             if (fields['truncated'] == true)
               Text(
                 'truncated${fields['omittedItems'] == null ? '' : ' · ${fields['omittedItems']} items omitted'}',
@@ -676,7 +705,7 @@ Widget _readOnlyEntry(AgentTranscriptEntry entry, {String userLabel = 'You'}) {
   if (entry.kind == AgentEventKind.plan) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(8),
+        padding: EdgeInsets.all(theme.spacing.sm),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -695,13 +724,16 @@ Widget _readOnlyEntry(AgentTranscriptEntry entry, {String userLabel = 'You'}) {
     return const SizedBox();
   }
   return Padding(
-    padding: const EdgeInsets.only(bottom: 8),
+    padding: EdgeInsets.only(bottom: theme.spacing.sm),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (entry.kind == AgentEventKind.user) Text(userLabel),
         if (entry.kind == AgentEventKind.thought)
-          const Text('Thinking', style: TextStyle(fontStyle: FontStyle.italic)),
+          Text(
+            'Thinking',
+            style: theme.typography.emphasis.copyWith(color: theme.text.muted),
+          ),
         AgentPlainText(entry.plainText),
         if (fields['truncated'] == true) const Text('truncated'),
       ],
@@ -709,23 +741,38 @@ Widget _readOnlyEntry(AgentTranscriptEntry entry, {String userLabel = 'You'}) {
   );
 }
 
-Widget _toolContent(Json content) => switch (content['type']) {
-  'diff' => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SelectableText('Diff · ${content['path'] ?? ''}'),
-      SelectableText(
-        '- ${content['oldText'] ?? ''}\n+ ${content['newText'] ?? ''}',
-        style: const TextStyle(fontFamily: 'monospace'),
+Widget _toolContent(KumikoTheme theme, Json content) =>
+    switch (content['type']) {
+      'diff' => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SelectableText(
+            'Diff · ${content['path'] ?? ''}',
+            style: theme.typography.strong,
+          ),
+          SelectableText.rich(
+            TextSpan(
+              children: [
+                _diffSpan(theme.diff.removal, '- ${content['oldText'] ?? ''}'),
+                const TextSpan(text: '\n'),
+                _diffSpan(theme.diff.addition, '+ ${content['newText'] ?? ''}'),
+              ],
+            ),
+            style: theme.typography.mono,
+          ),
+        ],
       ),
-    ],
-  ),
-  'terminal' => SelectableText('Terminal · ${content['terminalId'] ?? ''}'),
-  'content' => AgentPlainText(
-    ((content['content'] as Map?)?['text'] ?? '').toString(),
-  ),
-  _ => AgentPlainText((content['text'] ?? '').toString()),
-};
+      'terminal' => SelectableText('Terminal · ${content['terminalId'] ?? ''}'),
+      'content' => AgentPlainText(
+        ((content['content'] as Map?)?['text'] ?? '').toString(),
+      ),
+      _ => AgentPlainText((content['text'] ?? '').toString()),
+    };
+
+TextSpan _diffSpan(ColorPair pair, String text) => TextSpan(
+  text: text,
+  style: TextStyle(color: pair.foreground, backgroundColor: pair.background),
+);
 
 /// Plain text only; fenced regions use monospace without a Markdown engine.
 class AgentPlainText extends StatelessWidget {
@@ -735,6 +782,7 @@ class AgentPlainText extends StatelessWidget {
   Widget build(BuildContext context) {
     final parts = text.split('```');
     if (parts.length == 1) return SelectableText(text);
+    final mono = KumikoTheme.of(context).typography.mono;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -744,7 +792,7 @@ class AgentPlainText extends StatelessWidget {
               i.isOdd && parts[i].contains('\n')
                   ? parts[i].substring(parts[i].indexOf('\n') + 1)
                   : parts[i],
-              style: i.isOdd ? const TextStyle(fontFamily: 'monospace') : null,
+              style: i.isOdd ? mono : null,
             ),
       ],
     );

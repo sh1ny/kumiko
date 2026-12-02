@@ -55,7 +55,11 @@ Iterable<ThemeContrastPair> contrastPairs(KumikoTheme theme) sync* {
     yield pair('border.strong', name, e.strong, bg, minimum: 3);
     yield pair('focus.outer', name, e.focus, bg, state: focused, minimum: 3);
   }
-  for (final (name, base) in [('base', s.base), ('attention', s.attention)]) {
+  for (final (name, base) in [
+    ('base', s.base),
+    ('attention', s.attention),
+    ('attention selected', s.selected),
+  ]) {
     final stroke = Color.alphaBlend(ornament, base);
     for (final (state, bg) in [
       ('ornament stroke', stroke),

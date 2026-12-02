@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:desktop/src/agent/agent_controller.dart';
 import 'package:desktop/src/agent/agent_pane_view.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:domain/domain.dart';
 import 'package:material_ui/material_ui.dart';
@@ -2082,6 +2083,7 @@ void main() {
         host.agentState(id, AgentState.running);
         await tester.pumpWidget(
           MaterialApp(
+            theme: latticeMaterialTheme,
             home: Scaffold(
               body: AgentPaneView(
                 controller: agents(rig),
@@ -2161,6 +2163,7 @@ void main() {
       host.agentState(id, AgentState.running);
       await tester.pumpWidget(
         MaterialApp(
+          theme: latticeMaterialTheme,
           home: Scaffold(
             body: AgentPaneView(
               controller: agents(rig),
@@ -2204,6 +2207,7 @@ void main() {
         await flush(tester);
         await tester.pumpWidget(
           MaterialApp(
+            theme: latticeMaterialTheme,
             home: Scaffold(
               body: AgentPaneView(
                 controller: agents(rig),

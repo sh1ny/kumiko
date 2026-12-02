@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 
 import 'package:desktop/src/agent/agent_controller.dart' show AgentLinkPhase;
+import 'package:desktop/src/theme/kumiko_theme.dart';
 
 import 'agent_test.dart' show agentHost, agents, chat, session;
 import 'support/workbench_support.dart';
@@ -787,7 +788,10 @@ void main() {
           .widgetList<SelectableText>(find.byType(SelectableText))
           .where((w) => w.data == entry.value.preview);
       expect(previews, hasLength(1));
-      expect(previews.single.style, isNull);
+      expect(
+        previews.single.style?.fontFamily,
+        latticeTheme.typography.monoFamily,
+      );
       // Ordered options; nothing is chosen automatically.
       final labels = tester
           .widgetList<OutlinedButton>(

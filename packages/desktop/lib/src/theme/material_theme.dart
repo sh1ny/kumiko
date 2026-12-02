@@ -2,7 +2,7 @@ part of 'kumiko_theme.dart';
 
 const _clear = Color(0x00000000);
 
-enum _Control { primary, tonal, quiet, outlined }
+enum _Control { primary, tonal, quiet, outlined, floating }
 
 /// Default styling for the Material controls used by the desktop.
 ThemeData materialTheme(KumikoTheme theme) {
@@ -173,9 +173,14 @@ ThemeData materialTheme(KumikoTheme theme) {
 
 ButtonStyle tonalControl(KumikoTheme theme) => _button(theme, _Control.tonal);
 
+ButtonStyle floatingControl(KumikoTheme theme) =>
+    _button(theme, _Control.floating);
+
 ButtonStyle _button(KumikoTheme theme, _Control control) {
   final shape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(theme.radius.small),
+    borderRadius: BorderRadius.circular(
+      control == _Control.floating ? theme.radius.pill : theme.radius.small,
+    ),
   );
   return ButtonStyle(
     shape: WidgetStatePropertyAll(shape),
@@ -224,12 +229,13 @@ ButtonStyle _button(KumikoTheme theme, _Control control) {
       _Control.primary => disabled ? t.surfaces.selected : t.accent,
       _Control.tonal => active ? t.accentSoft : t.surfaces.selected,
       _Control.outlined => active ? t.surfaces.selected : t.surfaces.raised,
+      _Control.floating => active ? t.accentSoft : t.surfaces.selected,
       _Control.quiet => active ? t.surfaces.selected : _clear,
     },
     edge: switch (control) {
       _Control.primary when focused => t.text.onAccent,
       _ when focused => t.edges.focus,
-      _Control.outlined => t.edges.strong,
+      _Control.outlined || _Control.floating => t.edges.strong,
       _ => null,
     },
   );

@@ -5,33 +5,25 @@ import 'kumiko_theme.dart';
 /// The two diagonal families are decorative. Keep their ink behind the
 /// content and out of its repaint path.
 class ThemeOrnament extends StatelessWidget {
-  const ThemeOrnament({
-    super.key,
-    required this.background,
-    required this.child,
-  });
+  const ThemeOrnament({super.key, required this.child});
 
-  final Color background;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: background,
-    child: Stack(
-      fit: StackFit.passthrough,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: RepaintBoundary(
-              child: CustomPaint(
-                painter: _Lattice(KumikoTheme.of(context).ornament),
-              ),
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      Positioned.fill(
+        child: IgnorePointer(
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: _Lattice(KumikoTheme.of(context).ornament),
             ),
           ),
         ),
-        child,
-      ],
-    ),
+      ),
+      child,
+    ],
   );
 }
 

@@ -43,7 +43,7 @@ const latticeTheme = KumikoTheme(
     error: (foreground: _red, background: Color(0xFF33211A)),
   ),
   edges: (subtle: Color(0xFF2E2820), strong: Color(0xFF8F806E), focus: _accent),
-  ornament: (ink: Color(0x12E2B26C), pitch: 11, stroke: 1),
+  ornament: (ink: Color(0x10E2B26C), pitch: 11, stroke: 1),
   spacing: (
     hairline: 1,
     tight: 2,

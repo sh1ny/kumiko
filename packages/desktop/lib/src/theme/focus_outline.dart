@@ -23,14 +23,26 @@ class _FocusOutlineState extends State<FocusOutline> {
   }
 
   @override
+  Widget build(BuildContext context) =>
+      FocusEdge(node: _node, child: widget.builder(_node));
+}
+
+/// Paints a focus edge for an existing node without rebuilding its contents.
+class FocusEdge extends StatelessWidget {
+  const FocusEdge({super.key, required this.node, required this.child});
+
+  final FocusNode node;
+  final Widget child;
+
+  @override
   Widget build(BuildContext context) {
     final theme = KumikoTheme.of(context);
     return ListenableBuilder(
-      listenable: _node,
-      child: widget.builder(_node),
+      listenable: node,
+      child: child,
       builder: (context, child) => DecoratedBox(
         position: DecorationPosition.foreground,
-        decoration: _focusDecoration(theme, _node.hasPrimaryFocus),
+        decoration: _focusDecoration(theme, node.hasPrimaryFocus),
         child: child,
       ),
     );

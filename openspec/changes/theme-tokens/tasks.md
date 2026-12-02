@@ -4,7 +4,7 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| The desktop uses a complete built-in theme | Open and use the desktop with Lattice | `packages/desktop/test/theme/workbench_appearance_test.dart` | Workbench, chat, terminal pane and dialog share the Lattice appearance | red |
+| The desktop uses a complete built-in theme | Open and use the desktop with Lattice | `packages/desktop/test/theme/workbench_appearance_test.dart` | Workbench, chat, terminal pane and dialog share the Lattice appearance | green |
 | The desktop uses a complete built-in theme | Host is not connected under a light OS preference | `packages/desktop/test/widget_test.dart` | A light OS preference does not restyle Kumiko startup or recovery | green |
 | The desktop uses a complete built-in theme | The native Windows caption follows the selected theme | `packages/desktop/integration_test/windows_caption_test.dart` | The Windows runner applies the selected dark and light caption projections | red |
 | The desktop uses a complete built-in theme | Windows rejects native caption styling | `packages/desktop/test/theme/windows_caption_test.dart` | Caption rejection and a missing handler report a diagnostic and finish startup | red |
@@ -36,8 +36,8 @@ The owner approved this build on Itsaplan item 255 (`msg_043b08ec2bb4`). The Win
 
 ## 4. Theme chat and interaction cards
 
-- [ ] 4.1 Add failing widget coverage for the existing workbench opening a chat, a terminal pane and a dialog under Lattice. Cover Markdown headings, code, muted text, permission or question cards, and focused input and Jump to latest styling.
-- [ ] 4.2 Move chat chrome, composer, transcript, permission and question widgets to the theme. Keep Markdown text and links inert and preserve settled-block identity and local streaming rebuilds. Run the new workbench appearance test and the affected agent, markdown, composer and streaming tests. Mark the complete appearance row green.
+- [x] 4.1 Add failing widget coverage for the existing workbench opening a chat, a terminal pane and a dialog under Lattice. Cover Markdown headings, code, muted text, permission or question cards, and focused input and Jump to latest styling.
+- [x] 4.2 Move chat chrome, composer, transcript, permission and question widgets to the theme. Keep Markdown text and links inert and preserve settled-block identity and local streaming rebuilds. Run the new workbench appearance test and the affected agent, markdown, composer and streaming tests. Mark the complete appearance row green.
 
 ## 5. Theme the terminal adapter and renderer chrome
 

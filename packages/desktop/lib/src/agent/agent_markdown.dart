@@ -4,6 +4,8 @@ import 'dart:isolate';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/kumiko_theme.dart';
+
 /// The projected document contains display data only. URL targets, HTML
 /// semantics and extension-specific attributes never reach a widget.
 List<AgentMarkdownNode> parseAgentMarkdown(String source) => md.Document(
@@ -180,36 +182,38 @@ class AgentMarkdownBlock extends StatelessWidget {
   final AgentMarkdownNode node;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: _block(context, node),
-  );
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: theme.spacing.sm),
+      child: _block(theme, node),
+    );
+  }
 }
 
-Widget _block(BuildContext context, AgentMarkdownNode node) {
-  final theme = Theme.of(context);
+Widget _block(KumikoTheme theme, AgentMarkdownNode node) {
+  final type = theme.typography.material;
   final style = switch (node.tag) {
-    'h1' => theme.textTheme.titleLarge,
-    'h2' || 'h3' => theme.textTheme.titleMedium,
-    'h4' || 'h5' || 'h6' => theme.textTheme.titleSmall,
+    'h1' => type.titleLarge,
+    'h2' || 'h3' => type.titleMedium,
+    'h4' || 'h5' || 'h6' => type.titleSmall?.copyWith(
+      fontFamily: theme.typography.displayFamily,
+    ),
     _ => null,
   };
   if (style != null) {
     return Semantics(
       header: true,
-      child: _inline(context, node.children, style: style),
+      child: _inline(theme, node.children, style: style),
     );
   }
   return switch (node.tag) {
-    'p' => _inline(context, node.children),
-    'pre' => SelectableText(
-      node.text,
-      style: const TextStyle(fontFamily: 'monospace'),
-    ),
+    'p' => _inline(theme, node.children),
+    'pre' => SelectableText(node.text, style: theme.typography.mono),
     'hr' => const Divider(),
     'blockquote' => Padding(
-      padding: const EdgeInsets.only(left: 14),
-      child: _flow(context, node.children),
+      padding: EdgeInsets.only(left: theme.spacing.indent),
+      child: _flow(theme, node.children),
     ),
     'ul' || 'ol' => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,7 +223,7 @@ Widget _block(BuildContext context, AgentMarkdownNode node) {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(node.tag == 'ol' ? '${node.start + i}. ' : '• '),
-              Expanded(child: _flow(context, node.children[i].children)),
+              Expanded(child: _flow(theme, node.children[i].children)),
             ],
           ),
       ],
@@ -228,7 +232,7 @@ Widget _block(BuildContext context, AgentMarkdownNode node) {
   };
 }
 
-Widget _flow(BuildContext context, List<AgentMarkdownNode> nodes) {
+Widget _flow(KumikoTheme theme, List<AgentMarkdownNode> nodes) {
   final children = <Widget>[];
   var first = 0;
   for (var i = 0; i < nodes.length; i++) {
@@ -236,12 +240,12 @@ Widget _flow(BuildContext context, List<AgentMarkdownNode> nodes) {
     if (const {'', 'a', 'em', 'strong', 'code', 'br'}.contains(node.tag)) {
       continue;
     }
-    if (i > first) children.add(_inline(context, nodes.getRange(first, i)));
-    children.add(_block(context, node));
+    if (i > first) children.add(_inline(theme, nodes.getRange(first, i)));
+    children.add(_block(theme, node));
     first = i + 1;
   }
   if (first < nodes.length) {
-    children.add(_inline(context, nodes.getRange(first, nodes.length)));
+    children.add(_inline(theme, nodes.getRange(first, nodes.length)));
   }
   if (children.length == 1) return children.single;
   return Column(
@@ -251,24 +255,20 @@ Widget _flow(BuildContext context, List<AgentMarkdownNode> nodes) {
 }
 
 Widget _inline(
-  BuildContext context,
+  KumikoTheme theme,
   Iterable<AgentMarkdownNode> nodes, {
   TextStyle? style,
 }) {
-  final linkColor = Theme.of(context).colorScheme.primary;
   TextSpan span(AgentMarkdownNode node) => switch (node.tag) {
     '' => TextSpan(text: node.text),
     'br' => const TextSpan(text: '\n'),
-    'code' => TextSpan(
-      text: node.text,
-      style: const TextStyle(fontFamily: 'monospace'),
-    ),
+    'code' => TextSpan(text: node.text, style: theme.typography.mono),
     _ => TextSpan(
       style: switch (node.tag) {
-        'em' => const TextStyle(fontStyle: FontStyle.italic),
-        'strong' => const TextStyle(fontWeight: FontWeight.bold),
+        'em' => theme.typography.emphasis,
+        'strong' => theme.typography.strong,
         'a' => TextStyle(
-          color: linkColor,
+          color: theme.accent,
           decoration: TextDecoration.underline,
         ),
         _ => null,

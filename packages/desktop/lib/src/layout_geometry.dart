@@ -18,4 +18,8 @@ abstract final class LayoutGeometry {
   static const double runtimePickerWidth = 420;
   static const double runtimeProfilesWidth = 680;
   static const double terminalBannerLimit = 200;
+  static const double agentChildrenHeight = 80;
+  static const double agentQuestionHeight = 260;
+  static const double agentErrorHeight = 140;
+  static const double composerWide = 360;
 }

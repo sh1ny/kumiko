@@ -10,6 +10,7 @@ void main() {
       pairs.map((pair) => pair.label),
       containsAll(<String>[
         'text.muted / attention / ornament intersection',
+        'text.muted / attention selected / ornament intersection',
         'button.label / accent / focused',
         'border.strong / selected / normal',
         'focus.inner / accent / focused',

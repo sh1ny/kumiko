@@ -1064,7 +1064,6 @@ class _EmptyState extends StatelessWidget {
     final space = tokens.spacing;
     final reason = controller.terminalsUnavailableReason;
     return ThemeOrnament(
-      background: tokens.surfaces.base,
       child: LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
           child: ConstrainedBox(
