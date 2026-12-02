@@ -203,6 +203,25 @@ ButtonStyle _button(KumikoTheme theme, _Control control) {
       (states) => _buttonPaint(theme, control, states).foreground,
     ),
     overlayColor: const WidgetStatePropertyAll(_clear),
+    backgroundBuilder: control == _Control.primary
+        ? (_, states, child) {
+            final paint = _buttonPaint(theme, control, states);
+            final inner = paint.innerEdge;
+            if (inner == null) return child!;
+            // Material paints the outer stroke on top of this wider one.
+            return DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: shape.copyWith(
+                  side: BorderSide(
+                    color: inner,
+                    width: theme.spacing.tight * 2,
+                  ),
+                ),
+              ),
+              child: child,
+            );
+          }
+        : null,
     side: WidgetStateProperty.resolveWith((states) {
       final paint = _buttonPaint(theme, control, states);
       if (paint.edge == null) return BorderSide.none;
@@ -216,11 +235,8 @@ ButtonStyle _button(KumikoTheme theme, _Control control) {
   );
 }
 
-({Color foreground, Color background, Color? edge}) _buttonPaint(
-  KumikoTheme t,
-  _Control control,
-  Set<WidgetState> states,
-) {
+({Color foreground, Color background, Color? edge, Color? innerEdge})
+_buttonPaint(KumikoTheme t, _Control control, Set<WidgetState> states) {
   final disabled = states.contains(WidgetState.disabled);
   final focused = !disabled && states.contains(WidgetState.focused);
   final active =
@@ -248,10 +264,10 @@ ButtonStyle _button(KumikoTheme theme, _Control control) {
       _Control.quiet => active ? t.surfaces.selected : _clear,
     },
     edge: switch (control) {
-      _Control.primary when focused => t.text.onAccent,
       _ when focused => t.edges.focus,
       _Control.outlined || _Control.floating => t.edges.strong,
       _ => null,
     },
+    innerEdge: control == _Control.primary && focused ? t.text.onAccent : null,
   );
 }

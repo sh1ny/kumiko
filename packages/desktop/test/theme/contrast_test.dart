@@ -16,6 +16,7 @@ void main() {
         'button.label / accent / pressed',
         'focus.inner / accent / focused and hovered',
         'focus.inner / accent / focused and pressed',
+        'focus.outer / button inner edge / focused',
         'border.strong / selected / normal',
         'focus.inner / accent / focused',
         'caption.text / caption / normal',

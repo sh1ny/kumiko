@@ -15,7 +15,7 @@ void main() {
       await _tabTo(tester, launcher);
       expect(
         _focusInks(tester, launcher),
-        contains(latticeTheme.text.onAccent),
+        containsAll([latticeTheme.edges.focus, latticeTheme.text.onAccent]),
       );
 
       final sidebar = find.byKey(const Key('personal'));
@@ -137,6 +137,10 @@ Iterable<Color> _focusInks(WidgetTester tester, Finder control) sync* {
       if (box.decoration case BoxDecoration(border: final Border border)
           when border.top.width > 1) {
         yield border.top.color;
+      }
+      if (box.decoration case ShapeDecoration(shape: final OutlinedBorder shape)
+          when shape.side.width > 1) {
+        yield shape.side.color;
       }
     }
   }

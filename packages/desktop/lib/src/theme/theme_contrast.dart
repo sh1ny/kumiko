@@ -98,11 +98,27 @@ Iterable<ThemeContrastPair> contrastPairs(KumikoTheme theme) sync* {
         background,
         state: state,
       );
-      if (paint.edge case final edge?) {
-        final inner =
-            control == _Control.primary && states.contains(WidgetState.focused);
+      if (paint.innerEdge case final inner?) {
         yield pair(
-          inner ? 'focus.inner' : 'button.edge',
+          'focus.inner',
+          surface,
+          inner,
+          background,
+          state: state,
+          minimum: 3,
+        );
+        // The outer ink is also checked against every surrounding surface above.
+        yield pair(
+          'focus.outer',
+          'button inner edge',
+          paint.edge!,
+          inner,
+          state: state,
+          minimum: 3,
+        );
+      } else if (paint.edge case final edge?) {
+        yield pair(
+          'button.edge',
           surface,
           edge,
           background,
