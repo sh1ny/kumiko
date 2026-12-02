@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/omp/omp_client.dart';
 import 'package:host/src/agent/omp/omp_driver.dart';
 import 'package:host/src/agent/runtime_driver.dart';
 import 'package:host/src/agent/tools/tool_catalog.dart';
+import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
 
@@ -96,11 +96,13 @@ void main() {
 
   void recordOutput(List<String> events) {
     driver.normalizeUpdate = (update) => [
-      Uint8List.fromList(utf8.encode('${update.kind.name}:${update.text}')),
+      TranscriptLine(utf8.encode('${update.kind.name}:${update.text}')),
     ];
     driver.consumeNotification = (value) {
       final delivery = value as RuntimeDelivery;
-      events.addAll(delivery.lines.map(utf8.decode));
+      events.addAll(
+        delivery.admitRecords().map((line) => utf8.decode(line.encode())),
+      );
       delivery.after?.call();
     };
   }
@@ -604,7 +606,7 @@ void main() {
   );
 
   void recordEvents(List<AgentEvent> events) {
-    driver.normalizeUpdate = (update) => encodeAgentEvent(
+    driver.normalizeUpdate = (update) => TranscriptRecord.project(
       update.event ??
           (update.kind == AgentEventKind.notice
               ? AgentEvent.notice(update.text)
@@ -612,8 +614,10 @@ void main() {
     );
     driver.consumeNotification = (value) {
       final delivery = value as RuntimeDelivery;
-      for (final line in delivery.lines) {
-        events.add(AgentEvent.fromJson(jsonDecode(utf8.decode(line)) as Json));
+      for (final line in delivery.admitRecords()) {
+        events.add(
+          AgentEvent.fromJson(jsonDecode(utf8.decode(line.encode())) as Json),
+        );
       }
       delivery.after?.call();
     };
@@ -939,7 +943,7 @@ void main() {
       enqueueEvents: (lines) {
         for (final line in lines) {
           events.add(
-            AgentEvent.fromJson(jsonDecode(utf8.decode(line)) as Json),
+            AgentEvent.fromJson(jsonDecode(utf8.decode(line.encode())) as Json),
           );
         }
       },

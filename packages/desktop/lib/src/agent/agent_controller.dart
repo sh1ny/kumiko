@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math';
 
@@ -10,6 +11,7 @@ import 'package:host_protocol/host_protocol.dart';
 import '../host_link.dart';
 import '../view_closer.dart';
 import 'agent_transcript.dart';
+import 'agent_text_ingress.dart';
 import 'draft_saver.dart';
 import 'omp_child_view.dart';
 
@@ -40,7 +42,7 @@ class NativeQuestion {
 
 enum AgentLinkPhase { pending, live, closing, ended }
 
-class AgentLink {
+class AgentLink extends ChangeNotifier {
   AgentLink({
     required this.paneId,
     required this.workspaceId,
@@ -135,6 +137,106 @@ class AgentLink {
     }
     for (final entry in _pendingPermissions.entries) {
       if (!retained.contains(entry.key)) yield entry.value;
+    }
+  }
+
+  void _present() {
+    if (!_disposed && !abandoned) notifyListeners();
+  }
+
+  bool _positionsNegotiated = false;
+  int _lastPermissionPosition = 0;
+  Queue<AgentPermission>? _deferredPermissions;
+  int _deferredBytes = 0;
+  String? transcriptOrderError;
+
+  void _recordOrderError() {
+    transcriptOrderError =
+        'Transcript order could not be verified for an approval.';
+  }
+
+  void _placePermission(AgentPermission permission) {
+    _ingress?.flush();
+    final position = permission.request.afterEventCount;
+    if (!_positionsNegotiated || transcriptOrderError != null) {
+      transcript.addPermission(permission);
+    } else if (position == null ||
+        position < _lastPermissionPosition ||
+        position < _receivedEvents ||
+        (_exit != null && position > _exit!.eventCount)) {
+      _recordOrderError();
+      // The positions no longer describe one ordered stream. Keep approvals
+      // in control-arrival order rather than deferring to a suspect watermark.
+      _settleDeferredPermissions();
+      transcript.addPermission(permission);
+    } else {
+      _lastPermissionPosition = position;
+      if (position == _receivedEvents) {
+        transcript.addPermission(permission);
+      } else {
+        permission.awaitingPosition = true;
+        (_deferredPermissions ??= Queue()).add(permission);
+        _deferredBytes += permission.transcriptBytes;
+      }
+    }
+    _trimDeferredHistory();
+  }
+
+  void _advancePermissions() {
+    final waiting = _deferredPermissions;
+    if (waiting == null ||
+        waiting.isEmpty ||
+        waiting.first.request.afterEventCount! > _receivedEvents) {
+      return;
+    }
+    _ingress?.flush();
+    do {
+      final permission = waiting.removeFirst();
+      _deferredBytes -= permission.transcriptBytes;
+      permission.awaitingPosition = false;
+      transcript.addPermission(permission);
+    } while (waiting.isNotEmpty &&
+        waiting.first.request.afterEventCount! <= _receivedEvents);
+    _trimDeferredHistory();
+    _present();
+  }
+
+  void _trimDeferredHistory() {
+    final waiting = _deferredPermissions;
+    if (waiting == null || waiting.isEmpty) return;
+    while (transcript.length + waiting.length > maxTranscriptEntries ||
+        transcript.bytes + _deferredBytes > maxTranscriptBytes) {
+      if (transcript.length != 0) {
+        transcript.dropOldest();
+      } else {
+        final oldest = waiting.removeFirst();
+        _deferredBytes -= oldest.transcriptBytes;
+        oldest.awaitingPosition = false;
+        // A still-active approval remains available through the pending map.
+        transcript.hiddenEntries++;
+      }
+    }
+  }
+
+  void _settleDeferredPermissions() {
+    final waiting = _deferredPermissions;
+    if (waiting == null || waiting.isEmpty) return;
+    while (waiting.isNotEmpty) {
+      final permission = waiting.removeFirst();
+      permission.awaitingPosition = false;
+      transcript.addPermission(permission);
+    }
+    _deferredPermissions = null;
+    _deferredBytes = 0;
+  }
+
+  void _finishTranscript() {
+    _ingress?.flush();
+    _ingress = null;
+    if (_deferredPermissions?.isNotEmpty ?? false) {
+      _recordOrderError();
+      _settleDeferredPermissions();
+      _present();
     }
   }
 
@@ -286,6 +388,7 @@ class AgentLink {
   String? get lastAcceptedPrompt => _lastAcceptedPrompt;
   AgentStopResultParams? stopResult;
   StreamSubscription<AgentEvent>? _events;
+  AgentTextIngress? _ingress;
   int _receivedEvents = 0;
   AgentExitedParams? _exit;
   Future<void>? _releasing;
@@ -361,13 +464,16 @@ class AgentLink {
     return '$label${result.late ? ' (after the deadline)' : ''}';
   }
 
-  void _dispose() {
+  @override
+  void dispose() {
     if (_disposed) return;
     _finalText = prompt.text;
     _disposed = true;
+    _ingress?.discard();
     prompt.removeListener(_promptChanged);
     prompt.dispose();
     promptFocus.dispose();
+    super.dispose();
   }
 }
 
@@ -380,12 +486,14 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     required this.focusPane,
     this.splitOmpChild,
     this.reportMessage,
+    this.startBatchTimer = Timer.new,
   });
   final void Function(String paneId) removePane;
   final void Function(String paneId, Json state) savePaneState;
   final void Function(String paneId) focusPane;
   final String? Function(String parentPaneId, Json state)? splitOmpChild;
   final void Function(String)? reportMessage;
+  final AgentBatchTimerFactory startBatchTimer;
   final Map<String, OmpChildView> _childViews = {};
   int _nextChildToken = 0;
   OmpChildView? childViewOf(String paneId) => _childViews[paneId];
@@ -419,19 +527,25 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     required String workspaceId,
     required String runtimeName,
     String? sessionId,
-  }) =>
-      AgentLink(
-          paneId: paneId,
-          workspaceId: workspaceId,
-          runtimeName: runtimeName,
-          sessionId: sessionId,
-          draftQueue: _draftQueue,
-          draftSend: _saveDraft,
-          onDraftChanged: _changed,
-        )
-        ..draftStorageDisabled = _draftsDisabled
-        .._nativeControlsNegotiated = _nativePeer(_host)
-        .._ompHistoryNegotiated = _ompHistoryPeer(_host);
+  }) {
+    late final AgentLink link;
+    link =
+        AgentLink(
+            paneId: paneId,
+            workspaceId: workspaceId,
+            runtimeName: runtimeName,
+            sessionId: sessionId,
+            draftQueue: _draftQueue,
+            draftSend: _saveDraft,
+            onDraftChanged: () {
+              if (_owns(link)) _changed(link: link);
+            },
+          )
+          ..draftStorageDisabled = _draftsDisabled
+          .._nativeControlsNegotiated = _nativePeer(_host)
+          .._ompHistoryNegotiated = _ompHistoryPeer(_host);
+    return link;
+  }
 
   Future<AgentDraftSaveResult> _saveDraft(AgentDraftSaveParams params) async {
     final host = _host;
@@ -560,7 +674,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     }
     // Text typed or kept before the load is saved above whatever is stored.
     link.draft.requestNow();
-    _changed();
+    _changed(link: link);
   }
 
   /// Shows a natively rejected steer that the host put back in the stored
@@ -584,7 +698,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       if (loaded.text case final text?) {
         link._setComposer(text);
         link.draft.markSynced(loaded.revision);
-        _changed();
+        _changed(link: link);
       }
     } on Object {
       // The text stays in the stored draft and returns on the next load.
@@ -608,11 +722,20 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         link.draft.bind(id);
         unawaited(_loadDraft(link));
       }
+      link._present();
     }
   }
 
-  void _changed() {
-    if (!_disposed) notifyListeners();
+  void _changed({AgentLink? link, bool shell = true}) {
+    if (_disposed) return;
+    if (link != null) {
+      link._present();
+    } else {
+      for (final linked in _links.values) {
+        linked._present();
+      }
+    }
+    if (shell) notifyListeners();
   }
 
   bool _current(HostLink host, int generation) =>
@@ -644,6 +767,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           link._exit != null) {
         return;
       }
+      final previousStatus = (link.statusLabel, exitWork(link.paneId));
       if (link.runtimeKind == 'codex') {
         if (event.runId == null ||
             event.seq <= link.nativeSeq ||
@@ -673,7 +797,10 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       if (event.delegated != null) link.delegated = event.delegated;
       // Tools status rides the same sequence; a message without it changes nothing.
       if (event.tools != null) link.tools = event.tools;
-      _changed();
+      _changed(
+        link: link,
+        shell: previousStatus != (link.statusLabel, exitWork(link.paneId)),
+      );
     });
     if (_nativePeer(host)) {
       listen(host.agentQuestions, (event) {
@@ -690,7 +817,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           event.requestId,
           () => NativeQuestion(event),
         );
-        _changed();
+        _changed(link: link, shell: false);
       });
       listen(host.agentQuestionResolutions, (event) {
         final link = _bySession[event.sessionId];
@@ -704,13 +831,17 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         if (q != null && q.request.turnId == event.turnId) {
           link.questions.remove(event.requestId);
         }
-        _changed();
+        _changed(link: link, shell: false);
       });
     }
     listen(host.agentPermissionRequests, (event) {
       final link = _bySession[event.sessionId];
       if (link == null ||
-          link._pendingPermissions.containsKey(event.requestId)) {
+          link._pendingPermissions.containsKey(event.requestId) ||
+          (link._deferredPermissions?.any(
+                (permission) => permission.request.requestId == event.requestId,
+              ) ??
+              false)) {
         return;
       }
       if (link.runtimeKind == 'codex' &&
@@ -724,16 +855,16 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         permission.unavailableReason = 'Reply unavailable for this run';
       }
       link._pendingPermissions[event.requestId] = permission;
-      link.transcript.addPermission(permission);
-      _changed();
+      link._placePermission(permission);
+      _changed(link: link, shell: false);
     });
     listen(host.agentPermissionResolutions, (event) {
       final link = _bySession[event.sessionId];
       final permission = link?._pendingPermissions.remove(event.requestId);
-      if (permission == null) return;
+      if (link == null || permission == null) return;
       permission.resolution = event;
       permission.replying = false;
-      _changed();
+      _changed(link: link, shell: false);
     });
     listen(host.agentStopResults, (event) {
       final link = _bySession[event.sessionId];
@@ -741,7 +872,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       // One current Stop outcome, replaced (not appended) by its late result.
       link.stopResult = event;
       link.stopping = false;
-      _changed();
+      _changed(link: link);
     });
     listen(host.agentTurnEnds, (event) {
       final link = _bySession[event.sessionId];
@@ -755,7 +886,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         link.error =
             '${event.nativeCode == null ? '' : '${event.nativeCode}: '}${event.nativeMessage}${event.nativeMessageTruncated ? ' [truncated]' : ''}';
       }
-      _changed();
+      _changed(link: link);
     });
     listen(host.agentExits, _exited);
     listen(host.agentCloseFailures, _closeFailed);
@@ -777,6 +908,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       return;
     }
     unawaited(link._events?.cancel());
+    link._finishTranscript();
     link._events = null;
     link.closeRequested = false;
     // The service relinquished transport ownership, but the durable cleanup
@@ -799,10 +931,13 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         'Agent termination not confirmed: ${event.reason}${event.message == null ? '' : ': ${event.message}'}';
     link.closeFailure = failure;
     link.error = link.streamFailed ? '${link.error}\n$failure' : failure;
-    _changed();
+    _changed(link: link);
   }
 
   void detach() {
+    for (final link in _links.values) {
+      link._finishTranscript();
+    }
     _generation++;
     for (final sub in _subscriptions) {
       unawaited(sub.cancel());
@@ -861,7 +996,11 @@ class AgentController extends ChangeNotifier implements ViewCloser {
                   _host?.hello.capabilities.contains(Capability.agent) == true,
       );
     }
-    _childViews.removeWhere((id, _) => !childIds.contains(id));
+    _childViews.removeWhere((id, view) {
+      if (childIds.contains(id)) return false;
+      view.dispose();
+      return true;
+    });
     for (final link in _links.values.toList()) {
       if (ids.contains(link.paneId)) continue;
       _links.remove(link.paneId);
@@ -961,7 +1100,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.errorCode = error.reason;
       link.error = _describe(error);
     }
-    _changed();
+    _changed(link: link);
     return true;
   }
 
@@ -1022,7 +1161,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       'runtimeName': runtimeName,
       if (runtimeKind != 'claude-code') 'runtimeKind': runtimeKind,
     });
-    _changed();
+    _changed(link: link);
     final generation = _generation;
     try {
       final result = await host.startAgent(
@@ -1062,7 +1201,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       _pendingStarts.remove(link);
       if (_pendingStarts.isEmpty) _earlyCloseFailures.clear();
     }
-    _changed();
+    _changed(link: link);
   }
 
   Future<void> continueSession(
@@ -1126,7 +1265,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     link._pendingPermissions.clear();
     link.stopResult = null;
     link.tools = null;
-    _changed();
+    _changed(link: link);
     try {
       AgentContinueResult result;
       try {
@@ -1161,7 +1300,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           restoreSelection();
           link.error = oldError;
           link.errorCode = oldErrorCode;
-          _changed();
+          _changed(link: link);
           return;
         }
         final current = _compatibleRuntimes(
@@ -1188,6 +1327,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         return;
       }
       link.transcript.clear();
+      link.transcriptOrderError = null;
       link.adapter = result.adapter;
       link.capabilities = result.capabilities;
       link.tools = result.tools;
@@ -1212,7 +1352,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     } on ConnectionClosedException {
       if (_current(host, generation)) detach();
     }
-    _changed();
+    _changed(link: link);
   }
 
   RuntimeListResult _compatibleRuntimes(RuntimeListResult list, String kind) =>
@@ -1297,7 +1437,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     } finally {
       _freshSelections.remove(link);
     }
-    _changed();
+    _changed(link: link);
   }
 
   /// Stores [link]'s composer text (bounded at 2 s, as the quit flush is) and
@@ -1396,11 +1536,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     final view = _childViews[paneId];
     if (view == null) return;
     final token = 'view-${++_nextChildToken}';
-    view
-      ..runId = run
-      ..viewToken = token
-      ..status = activity.status ?? '';
-    _changed();
+    view.bindRun(run: run, token: token, status: activity.status ?? '');
     try {
       final result = await host.agentChildHistory(
         AgentChildHistoryParams(
@@ -1442,10 +1578,9 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       if (!identical(_childViews[paneId], view)) return;
       view.end();
     }
-    _changed();
   }
 
-  bool _ompChildEvent(AgentLink link, AgentEvent event) {
+  bool _ompChildEvent(AgentLink link, AgentEvent event, int? textBytes) {
     final run = event.rootThreadId;
     final key = event.threadId;
     if (!link._ompHistoryNegotiated || run == null || key == null) return false;
@@ -1468,8 +1603,8 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           view.rootSessionId == link.sessionId &&
           view.runId == run &&
           view.childKey == key) {
-        view.add(event);
-        return true;
+        view.add(event, textBytes: textBytes);
+        break;
       }
     }
     return rosterChanged;
@@ -1502,6 +1637,27 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.phase = AgentLinkPhase.live;
     }
     link._receivedEvents = 0;
+    link._lastPermissionPosition = 0;
+    link._positionsNegotiated = host.hello.capabilities.contains(
+      Capability.agentStreamOrder,
+    );
+    final ingress = AgentTextIngress((event, textBytes) {
+      if (!_current(host, generation) || !_owns(link)) return;
+      final childEvent = link.runtimeKind == 'omp' && event.isChild;
+      if (childEvent) {
+        if (_ompChildEvent(link, event, textBytes)) link._present();
+      } else {
+        link.transcript.add(event, textBytes: textBytes);
+        link._trimDeferredHistory();
+        link._present();
+        // A natively rejected steer puts the text back in the saved draft.
+        if (event.kind == AgentEventKind.notice &&
+            event.toJson()['draftRestored'] == true) {
+          unawaited(_restoreRejectedSteer(link));
+        }
+      }
+    }, startTimer: startBatchTimer);
+    link._ingress = ingress;
     link.saved = false;
     link.hostLost = false;
     _bySession[link.sessionId!] = link;
@@ -1509,27 +1665,19 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         .attachAgent(link.sessionId!, channel, omp: link.runtimeKind == 'omp')
         .listen(
           (event) {
-            if (!_current(host, generation) || !_owns(link)) return;
-            final childEvent = link.runtimeKind == 'omp' && event.isChild;
-            var changed = true;
-            if (childEvent) {
-              changed = _ompChildEvent(link, event);
-            } else {
-              link.transcript.add(event);
+            if (!_current(host, generation) ||
+                !_owns(link) ||
+                !identical(link._ingress, ingress)) {
+              return;
             }
+            ingress.add(event);
             link._receivedEvents++;
-            // The host put a natively rejected steer back in the stored
-            // draft; an unedited composer shows it again.
-            if (!childEvent &&
-                event.kind == AgentEventKind.notice &&
-                event.toJson()['draftRestored'] == true) {
-              unawaited(_restoreRejectedSteer(link));
-            }
+            link._advancePermissions();
             _drainExited(host, link);
-            if (changed) _changed();
           },
           onError: (Object error) {
             if (!_current(host, generation) || !_owns(link)) return;
+            link._finishTranscript();
             link.streamFailed = true;
             link.error = 'event stream error: $error';
             link.state = AgentState.failed;
@@ -1557,7 +1705,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
                     .then<void>((_) {}, onError: (Object _) {}),
               );
             }
-            _changed();
+            _changed(link: link);
           },
           onDone: () {
             if (!_current(host, generation) || !_owns(link)) return;
@@ -1570,6 +1718,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
             // A normal failed exit is complete at its final record count,
             // before release closes this channel. EOF before that count is
             // evidence of missing data, not successful draining.
+            link._finishTranscript();
             link.streamFailed = true;
             link.error = 'event stream ended before final transcript delivery';
             link.state = AgentState.failed;
@@ -1584,7 +1733,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
                     .then<void>((_) {}, onError: (Object _) {}),
               );
             }
-            _changed();
+            _changed(link: link);
           },
         );
   }
@@ -1605,8 +1754,10 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.error =
           '${ErrorCode.invalidParams}: '
           'Prompt exceeds 256 KiB. Please shorten the prompt and try again.';
+      link._ingress?.flush();
       link.transcript.add(AgentEvent.notice(link.error!));
-      _changed();
+      link._trimDeferredHistory();
+      _changed(link: link, shell: false);
       return;
     }
     final generation = _generation;
@@ -1622,7 +1773,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     link.stopResult = null;
     // The host emits accepted prompts on the ordered event channel, including
     // when the adapter later fails. RPC rejection must not create user history.
-    _changed();
+    _changed(link: link);
     var submitted = false;
     var cleared = false;
     try {
@@ -1653,7 +1804,9 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       if (!_current(host, generation) || !_owns(link)) return;
       link.errorCode = e.reason;
       link.error = _describe(e);
+      link._ingress?.flush();
       link.transcript.add(AgentEvent.notice(link.error!));
+      link._trimDeferredHistory();
     } on ConnectionClosedException {
       if (_current(host, generation)) detach();
     } finally {
@@ -1666,7 +1819,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       if (submission != null) {
         link.draft.endSubmit(submission, accepted: submitted, cleared: cleared);
       }
-      _changed();
+      _changed(link: link);
     }
   }
 
@@ -1682,7 +1835,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     }
     if (utf8.encode(text).length > maxAgentPromptBytes) {
       link.error = 'Steering exceeds 256 KiB';
-      _changed();
+      _changed(link: link, shell: false);
       return;
     }
     final generation = _generation;
@@ -1692,7 +1845,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         : null;
     link.steering = true;
     link.error = null;
-    _changed();
+    _changed(link: link, shell: false);
     var accepted = false;
     var cleared = false;
     try {
@@ -1732,7 +1885,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         link.draft.endSubmit(submission, accepted: accepted, cleared: cleared);
       }
       link.steering = false;
-      _changed();
+      _changed(link: link, shell: false);
     }
   }
 
@@ -1759,7 +1912,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     final generation = _generation;
     question.replying = true;
     link.error = null;
-    _changed();
+    _changed(link: link, shell: false);
     try {
       await host.answerAgentQuestion(
         AgentQuestionAnswerParams(
@@ -1787,7 +1940,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     } on ConnectionClosedException {
       if (_current(host, generation)) detach();
     }
-    _changed();
+    _changed(link: link, shell: false);
   }
 
   Future<void> stop(String paneId) async {
@@ -1797,7 +1950,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     final generation = _generation;
     link.stopping = true;
     link.stopResult = null;
-    _changed();
+    _changed(link: link);
     try {
       await host.stopAgent(link.sessionId!);
     } on RpcException catch (e) {
@@ -1808,7 +1961,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     } on ConnectionClosedException {
       if (_current(host, generation)) detach();
     }
-    _changed();
+    _changed(link: link);
   }
 
   Future<void> replyPermission(
@@ -1831,7 +1984,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     }
     final generation = _generation;
     permission.replying = true;
-    _changed();
+    _changed(link: link, shell: false);
     try {
       await host.replyAgentPermission(
         AgentPermissionReplyParams(
@@ -1869,7 +2022,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     } on ConnectionClosedException {
       if (_current(host, generation)) detach();
     }
-    _changed();
+    _changed(link: link, shell: false);
   }
 
   @override
@@ -1930,7 +2083,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       await _storeDraft(paneId);
       if (!_owns(link)) return;
       if (link.unsavedReason != null && !link.draftWarned) {
-        _changed();
+        _changed(link: link);
         return;
       }
     }
@@ -1952,7 +2105,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     link.closeRequested = true;
     link.phase = AgentLinkPhase.closing;
     link.error = null;
-    _changed();
+    _changed(link: link);
     try {
       // The host rechecks turn state now and owns cancel-before-terminate.
       // Never send a redundant Stop based on evidence from before a dialog.
@@ -1966,7 +2119,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     } on ConnectionClosedException {
       if (_current(host, generation)) detach();
     }
-    _changed();
+    _changed(link: link);
   }
 
   /// What an exit would end in [paneId]'s session, for the exit dialog: its
@@ -2014,7 +2167,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     link.exitStop = true;
     link.phase = AgentLinkPhase.closing;
     link.error = null;
-    _changed();
+    _changed(link: link);
     try {
       // The host rechecks the turn and owns cancel-before-terminate.
       await host.closeAgent(link.sessionId!);
@@ -2023,13 +2176,13 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         link.exitStop = false;
         link.phase = AgentLinkPhase.live;
         link.error = _describe(e);
-        _changed();
+        _changed(link: link);
         return link.error;
       }
     } on ConnectionClosedException {
       if (_current(host, generation)) detach();
     }
-    _changed();
+    _changed(link: link);
     return null;
   }
 
@@ -2039,6 +2192,9 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     if (link == null || host == null || link._exit != null) return;
     final pending = link.phase == AgentLinkPhase.pending;
     link._exit = event;
+    if (!pending && link._lastPermissionPosition > event.eventCount) {
+      link._recordOrderError();
+    }
     link.phase = AgentLinkPhase.ended;
     link.sending = false;
     link.stopping = false;
@@ -2082,7 +2238,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       removePane(link.paneId);
       if (link.historyWarning case final warning?) reportMessage?.call(warning);
     }
-    _changed();
+    _changed(link: link);
   }
 
   void _drainExited(HostLink host, AgentLink link) {
@@ -2097,6 +2253,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     if (releasing != null) return releasing;
     final exit = link._exit;
     if (exit == null) return Future.value();
+    link._finishTranscript();
     _endChildren(link);
     final generation = _generation;
     return link._releasing =
@@ -2144,7 +2301,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         }().whenComplete(() {
           if (_current(host, generation)) {
             link._releasing = null;
-            _changed();
+            _changed(link: link);
           }
         });
   }
@@ -2198,16 +2355,17 @@ class AgentController extends ChangeNotifier implements ViewCloser {
   /// Lets go of [link]. With [store], what is unsaved in its composer is
   /// sent first, so a pane that goes away keeps its draft.
   void _disposeLink(AgentLink link, {bool store = false}) {
+    link._ingress?.discard();
     if (store && !_disposed) {
       unawaited(link.draft.finish());
     } else {
       link.draft.dispose();
     }
     try {
-      SchedulerBinding.instance.addPostFrameCallback((_) => link._dispose());
+      SchedulerBinding.instance.addPostFrameCallback((_) => link.dispose());
       SchedulerBinding.instance.ensureVisualUpdate();
     } on Object {
-      link._dispose();
+      link.dispose();
     }
   }
 
@@ -2223,6 +2381,9 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       _disposeLink(link);
     }
     _links.clear();
+    for (final view in _childViews.values) {
+      view.dispose();
+    }
     _childViews.clear();
     super.dispose();
   }

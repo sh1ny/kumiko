@@ -31,6 +31,7 @@ import 'native_version_probe.dart';
 import 'omp/omp_client.dart';
 import 'omp/omp_driver.dart';
 import 'omp/omp_session_file.dart';
+import 'transcript_record.dart';
 import 'omp/version_probe.dart';
 import 'qualification.dart';
 import 'qualified_adapters.dart';
@@ -175,21 +176,27 @@ class _AgentIO {
 /// It gates the next ACP line at 1 MiB; overshoot is at most one bounded event.
 /// ACP has released its large-line permit before this consumer can pause.
 class AgentEventRelay {
-  AgentEventRelay({this.onPauseChanged});
+  AgentEventRelay({this.onPauseChanged, this.startBatchTimer = Timer.new});
+  final Timer Function(Duration, void Function()) startBatchTimer;
   final void Function(bool paused)? onPauseChanged;
   final Queue<Uint8List> _queue = Queue();
+  static const _queueLimit = 1024 * 1024;
+  TranscriptText? _text;
+  StringBuffer? _continuedText;
+  int _textBytes = 0;
+  Timer? _textDeadline;
   int _bytes = 0;
   int _reserved = 0;
   int get reservedBytes => _reserved;
   bool reserveEarly(int bytes) {
-    if (bytes < 0 || _bytes + _reserved + bytes > 1024 * 1024) return false;
+    if (bytes < 0 || _bytes + _reserved + bytes > _queueLimit) return false;
     _reserved += bytes;
     return true;
   }
 
   void releaseEarly(int bytes) {
     _reserved = max(0, _reserved - bytes);
-    if (_bytes + _reserved < 1024 * 1024) _wake();
+    if (_bytes + _reserved < _queueLimit) _wake();
   }
 
   Future<void> enqueueReserved(RuntimeDelivery delivery) async {
@@ -198,12 +205,9 @@ class AgentEventRelay {
       return;
     }
     delivery.release();
-    for (final line in delivery.lines) {
-      _queue.add(line);
-      _bytes += line.length;
-      _eventCount++;
+    for (final record in delivery.admitRecords()) {
+      _append(record);
     }
-    _pump();
     await _admit();
   }
 
@@ -223,37 +227,115 @@ class AgentEventRelay {
   int get channelQueuedBytes => _writer?.queuedBytes ?? 0;
   int get channelSentBytes => _writer?.sentBytes ?? 0;
 
+  Completer<void>? _testPause;
+
+  Future<void> _waitForPauseForTesting() {
+    if (_paused) return Future.value();
+    if (_closed || _sealed) {
+      throw RpcException(ErrorCode.unknownSession, 'agent relay has ended');
+    }
+    return (_testPause ??= Completer<void>()).future;
+  }
+
+  void _endTestPauseWait() {
+    final waiter = _testPause;
+    _testPause = null;
+    waiter?.completeError(
+      RpcException(
+        ErrorCode.unknownSession,
+        'agent relay ended before pausing',
+      ),
+    );
+  }
+
   void _pause(bool value) {
     if (_paused == value) return;
     _paused = value;
     onPauseChanged?.call(value);
+    if (value) {
+      final waiter = _testPause;
+      _testPause = null;
+      waiter?.complete();
+    }
   }
 
   Future<void> _admit() async {
-    while (!_closed && !_sealed && _bytes + _reserved >= 1024 * 1024) {
+    while (!_closed && !_sealed && _bytes + _reserved >= _queueLimit) {
       _pause(true);
       await (_space ??= Completer<void>()).future;
     }
     _pause(false);
   }
 
-  Future<void> enqueue(Iterable<Uint8List> lines) async {
+  Future<void> enqueue(Iterable<TranscriptRecord> records) async {
     if (_closed || _sealed) return;
-    for (final line in lines) {
+    for (final record in records) {
       await _admit();
       if (_closed || _sealed) return;
-      _queue.add(line);
-      _eventCount++;
-      _bytes += line.length;
-      _pump();
+      _append(record);
     }
-    // A completed enqueue permits ACP to read its next line. Do not complete
+    // Completing enqueue permits the runtime to read its next line. Do not complete
     // while this queue is full, even if the current line had just one event.
     await _admit();
   }
 
+  void _append(TranscriptRecord record) {
+    if (record is! TranscriptText) {
+      flushText();
+      _addLine(record.encode());
+      return;
+    }
+    final previous = _text;
+    if (previous != null &&
+        previous.identity == record.identity &&
+        previous.overhead + _textBytes + record.textBytes <=
+            TranscriptText.limit) {
+      (_continuedText ??= StringBuffer(
+        previous.event.text!,
+      )).write(record.event.text!);
+      _textBytes += record.textBytes;
+      _bytes += record.textBytes;
+    } else {
+      flushText();
+      _text = record;
+      _textBytes = record.textBytes;
+      _bytes += record.bytes;
+      _textDeadline = startBatchTimer(
+        const Duration(milliseconds: 32),
+        flushText,
+      );
+    }
+    if (_text!.overhead + _textBytes == TranscriptText.limit) flushText();
+  }
+
+  /// Admission, not transport delivery: the pending bytes already count
+  /// against this relay. Safe even if the desktop is withholding credit.
+  void flushText() {
+    final text = _text;
+    if (text == null) return;
+    _textDeadline?.cancel();
+    _textDeadline = null;
+    _bytes -= text.overhead + _textBytes;
+    final line = text.encodeText(
+      _continuedText?.toString() ?? text.event.text!,
+    );
+    _text = null;
+    _continuedText = null;
+    _textBytes = 0;
+    _addLine(line);
+    if (_bytes + _reserved < _queueLimit) _wake();
+  }
+
+  void _addLine(Uint8List line) {
+    _queue.add(line);
+    _bytes += line.length;
+    _eventCount++;
+    _pump();
+  }
+
   /// OMP Continue does not admit Send before replay crosses the channel.
   Future<void> flush() async {
+    flushText();
     while (!_closed && !_sealed && _queue.isNotEmpty) {
       await (_space ??= Completer<void>()).future;
     }
@@ -303,7 +385,7 @@ class AgentEventRelay {
           _queue.removeFirst();
           _offset = 0;
         }
-        if (_bytes < 1024 * 1024) _wake();
+        if (_bytes < _queueLimit) _wake();
       }
     } on Object catch (error) {
       if (!_closed) onFailure?.call(error);
@@ -316,13 +398,21 @@ class AgentEventRelay {
   /// A failed producer may have an admission waiting for room; it owns no
   /// accepted record until insertion into the queue above.
   void seal() {
+    flushText();
     _sealed = true;
+    _endTestPauseWait();
     _pause(false);
     _wake();
   }
 
   void close() {
     _closed = true;
+    _endTestPauseWait();
+    _textDeadline?.cancel();
+    _textDeadline = null;
+    _text = null;
+    _continuedText = null;
+    _textBytes = 0;
     _queue.clear();
     _offset = 0;
     _bytes = 0;
@@ -458,6 +548,13 @@ class AgentService {
         'largeLineWaiting': entry.value.io.client.largeLineWaiting,
       },
   };
+
+  /// The test entry point can observe backpressure without polling or sleeping.
+  Future<void> waitForRelayPauseForTesting(String sessionId) {
+    final a = _agents[sessionId];
+    if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
+    return a.relay._waitForPauseForTesting();
+  }
 
   /// Passive test-build diagnostic; the release host exposes no test method.
   /// Only counts are returned, including when a canary deliberately fails.
@@ -1533,6 +1630,7 @@ class AgentService {
           redactToolSecrets(text, _secretsFor(grant), clippedBoundaries: false),
       secrets: () => _secretsFor(grant),
       enqueueEvents: a.relay.enqueue,
+      deadlineFactory: options.agentStopDeadline,
       reserveEarly: a.relay.reserveEarly,
       releaseEarly: a.relay.releaseEarly,
       enqueueReserved: a.relay.enqueueReserved,
@@ -1551,6 +1649,14 @@ class AgentService {
           _notify(a, Method.agentQuestionRequested, p.toJson()),
       onQuestionResolved: (p) =>
           _notify(a, Method.agentQuestionResolved, p.toJson()),
+      onPermissionBoundary: () {
+        a.relay.flushText();
+        return connection.negotiated!.capabilities.contains(
+              Capability.agentStreamOrder,
+            )
+            ? a.relay.eventCount
+            : null;
+      },
       onPermissionRequested: (p) =>
           _notify(a, Method.agentPermissionRequested, p.toJson()),
       onPermissionResolved: (p) =>

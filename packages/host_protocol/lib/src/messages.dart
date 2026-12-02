@@ -93,6 +93,7 @@ abstract final class Capability {
   static const String omp = 'omp';
   static const String ompHistory = 'omp-history';
   static const String agentExtensionsV1 = 'agent-extensions-v1';
+  static const String agentStreamOrder = 'agent-stream-order';
 
   /// `app/quit` and `app/previousExit` (app-exit-and-reopen D1, D5).
   static const String lifecycle = 'lifecycle';
@@ -2462,7 +2463,14 @@ class AgentPermissionRequestedParams {
     required List<AgentPermissionOption> options,
     String? preview,
     bool truncated = false,
+    int? afterEventCount,
   }) {
+    if (afterEventCount != null && afterEventCount < 0) {
+      throw RpcException(
+        ErrorCode.invalidParams,
+        'negative permission position',
+      );
+    }
     final boundedTitle = clampUtf8(title, maxPermissionTitleBytes);
     final boundedPreview = preview == null
         ? null
@@ -2495,6 +2503,7 @@ class AgentPermissionRequestedParams {
           {'optionId': o.optionId, 'name': '', 'kind': o.kind},
       ],
       if (preview != null) 'preview': '',
+      'afterEventCount': ?afterEventCount,
       'truncated': true,
     };
     var remaining = 64 * 1024 - utf8.encode(jsonEncode(skeleton)).length;
@@ -2528,6 +2537,7 @@ class AgentPermissionRequestedParams {
       finalOptions,
       finalPreview,
       changed,
+      afterEventCount,
     );
   }
 
@@ -2538,6 +2548,7 @@ class AgentPermissionRequestedParams {
     this.options,
     this.preview,
     this.truncated,
+    this.afterEventCount,
   );
 
   factory AgentPermissionRequestedParams.fromJson(Json json) =>
@@ -2551,6 +2562,10 @@ class AgentPermissionRequestedParams {
             AgentPermissionOption.fromJson(o),
         ],
         truncated: _opt<bool>(json, 'truncated') ?? false,
+        afterEventCount: switch (json['afterEventCount']) {
+          final int count when count >= 0 => count,
+          _ => null,
+        },
       );
   final String sessionId;
   final String requestId;
@@ -2558,6 +2573,10 @@ class AgentPermissionRequestedParams {
   final String? preview;
   final List<AgentPermissionOption> options;
   final bool truncated;
+
+  /// Position in the session's data stream, not permission authority. The
+  /// receiver treats absent or malformed values as missing after negotiation.
+  final int? afterEventCount;
   Json toJson() => {
     'sessionId': sessionId,
     'requestId': requestId,
@@ -2565,6 +2584,7 @@ class AgentPermissionRequestedParams {
     'options': [for (final o in options) o.toJson()],
     'preview': ?preview,
     if (truncated) 'truncated': true,
+    'afterEventCount': ?afterEventCount,
   };
 }
 

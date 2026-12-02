@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:host_protocol/host_protocol.dart';
 
+import '../agent/agent_session.dart' show AgentDeadline;
 import '../agent/tools/tool_service.dart';
 import '../agent/codex/codex_auth_signal.dart';
 import '../agent/codex/version_probe.dart';
@@ -62,6 +63,9 @@ class TestHostExtension implements HostExtension {
   /// tests with an outer hang guard and explicit terminal and process-exit events.
   /// `KUMIKO_TEST_OMP_CLOSE_MANUAL=1` uses the same waits but allows an
   /// integration test to expire them explicitly after native EOF.
+  /// `KUMIKO_TEST_AGENT_STOP_HELD=1` holds the Stop deadline so a native
+  /// fixture can release a completion barrier after its control ACK.
+  /// `KUMIKO_TEST_NO_AGENT_STREAM_ORDER=1` plays an older host in Hello.
   ///
   /// A test host runs a 2-minute draft deadline when `DRAFT_DEADLINE_MS` is
   /// missing: a hang guard, not a bound under test. A test that needs the
@@ -94,6 +98,9 @@ class TestHostExtension implements HostExtension {
         : null;
     final reconcileHold = env['KUMIKO_TEST_RECONCILE_HELD'] == '1'
         ? _ReconcileHold()
+        : null;
+    final stopClock = env['KUMIKO_TEST_AGENT_STOP_HELD'] == '1'
+        ? _HeldStopClock()
         : null;
     final extension = TestHostExtension(
       qualificationNativeHome: env['KUMIKO_TEST_CODEX_AUDIT_HOME'],
@@ -185,6 +192,9 @@ class TestHostExtension implements HostExtension {
         draftDeadline: millis('DRAFT_DEADLINE_MS') ?? _draftHangGuard,
         draftOpenHeld: env['KUMIKO_TEST_DRAFT_OPEN_HELD'] == '1',
         advertiseLifecycle: env['KUMIKO_TEST_NO_LIFECYCLE'] != '1',
+        advertiseAgentStreamOrder:
+            env['KUMIKO_TEST_NO_AGENT_STREAM_ORDER'] != '1',
+        agentStopDeadline: stopClock?.arm,
         postExitReadDeadline:
             millis('READ_DEADLINE_MS') ??
             HostOptions.defaultPostExitReadDeadline,
@@ -361,6 +371,10 @@ class TestHostExtension implements HostExtension {
       case 'test/draft.releaseOpen':
         EmptyParams.fromJson(params);
         return {'released': host.agents.releaseDraftOpen()};
+      case 'test/agent.waitRelayPause':
+        final p = AgentSessionParams.fromJson(params);
+        await host.agents.waitForRelayPauseForTesting(p.sessionId);
+        return <String, Object?>{};
       case 'test/agent.stats':
         if (params.keys.any(
           (key) => key != 'secretScanRoots' && key != 'secretScanSessionId',
@@ -519,6 +533,23 @@ class _Producer {
       // The desktop closed the channel, or the connection ended.
     }
   }
+}
+
+final class _HeldStopClock {
+  final _pending = <void Function()>{};
+
+  AgentDeadline arm(Duration duration, void Function() fire) {
+    _pending.add(fire);
+    return _HeldStopDeadline(() => _pending.remove(fire));
+  }
+}
+
+final class _HeldStopDeadline implements AgentDeadline {
+  const _HeldStopDeadline(this._cancel);
+  final void Function() _cancel;
+
+  @override
+  void cancel() => _cancel();
 }
 
 /// Grants a test registered through `test/tools.grant`, by id.

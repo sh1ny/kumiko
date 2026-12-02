@@ -72,6 +72,16 @@ Future<int> runOmpFixture(List<String> args) async {
         continue;
       } else if (frame case {'exit': final int status}) {
         return status;
+      } else if (frame case {'awaitGatePort': final int port}) {
+        final socket = await Socket.connect(InternetAddress.loopbackIPv4, port);
+        try {
+          if ((await socket.first).single != 1) {
+            throw const FormatException('invalid fixture gate response');
+          }
+        } finally {
+          socket.destroy();
+        }
+        continue;
       } else {
         stdout.writeln(jsonEncode(substitute(frame, commandId)));
       }

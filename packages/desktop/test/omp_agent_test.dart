@@ -557,6 +557,49 @@ void main() {
     },
   );
 
+  uiTest('OMP: Child streaming rebuilds only its read-only view', (
+    tester,
+  ) async {
+    final host = _host(supportsHistory: true)
+      ..childHistoryAnswers.addAll([queued, queued]);
+    final rig = await children(tester, host, 2);
+    final root = chat(rig).id;
+    final first = await openChild(tester, rig, 1);
+    final second = await openChild(tester, rig, 2);
+    final expected = <Element, String>{
+      tester.element(key('agent-transcript-$root')): 'root',
+      tester.element(
+        inside('omp-child-view-${first.id}', find.byType(ListView)),
+      ): 'first',
+      tester.element(
+        inside('omp-child-view-${second.id}', find.byType(ListView)),
+      ): 'second',
+    };
+    final builds = <String>[];
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (expected[element] case final name?) builds.add(name);
+    };
+    try {
+      host.agentEvent(
+        session(rig),
+        childEvent(
+          1,
+          AgentEvent.text(AgentEventKind.agentText, 'Only the first child'),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(builds, ['first']);
+      expect(
+        find.text('Only the first child', findRichText: true),
+        findsOneWidget,
+      );
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+  });
+
   uiTest(
     'OMP: Two child panes separate history, live content and tool results from the parent',
     (tester) async {

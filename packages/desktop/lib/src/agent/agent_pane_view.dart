@@ -6,6 +6,7 @@ import 'package:host_protocol/host_protocol.dart';
 import '../terminal/profiles_dialog.dart';
 import 'agent_controller.dart';
 import 'native_question_form.dart';
+import 'agent_transcript_list.dart';
 
 class AgentStatusChip extends StatelessWidget {
   const AgentStatusChip(this.label, {super.key, this.compact = false});
@@ -60,56 +61,56 @@ class AgentPaneView extends StatefulWidget {
 }
 
 class _AgentPaneViewState extends State<AgentPaneView> {
-  final ScrollController _scroll = ScrollController();
-  bool _followScheduled = false;
+  AgentLink? _link;
+  bool _visible = false;
+
+  void _relink() {
+    final link = widget.controller.linkOf(widget.paneId);
+    if (!identical(_link, link)) setState(() => _link = link);
+  }
+
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_follow);
+    _link = widget.controller.linkOf(widget.paneId);
+    widget.controller.addListener(_relink);
   }
 
   @override
   void didUpdateWidget(AgentPaneView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_follow);
-      widget.controller.addListener(_follow);
+      oldWidget.controller.removeListener(_relink);
+      widget.controller.addListener(_relink);
     }
+    _link = widget.controller.linkOf(widget.paneId);
   }
 
-  void _follow() {
-    if (_followScheduled ||
-        (_scroll.hasClients && _scroll.position.extentAfter > 80)) {
-      return;
-    }
-    _followScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _followScheduled = false;
-      if (mounted && _scroll.hasClients) {
-        _scroll.jumpTo(_scroll.position.maxScrollExtent);
-      }
-    });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
   }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_follow);
-    _scroll.dispose();
+    widget.controller.removeListener(_relink);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller,
+    listenable: (_visible ? _link : null) ?? const AlwaysStoppedAnimation(0),
     builder: (context, _) {
-      final link = widget.controller.linkOf(widget.paneId);
+      final link = _link;
       if (link == null) return const SizedBox();
-      final entries = link.transcript.entries.toList(growable: false);
-      final hiddenApprovals = link.hiddenPendingPermissions.toList(
-        growable: false,
-      );
       final id = widget.paneId;
       final children = link.ompChildren;
+      final error = [
+        if (link.requiresAuthentication) link.authGuidance,
+        ?link.error,
+        ?link.transcriptOrderError,
+      ].join('\n');
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -181,23 +182,32 @@ class _AgentPaneViewState extends State<AgentPaneView> {
               ),
             ),
           Expanded(
-            child: ListView.builder(
-              key: Key('agent-transcript-$id'),
-              controller: _scroll,
-              padding: const EdgeInsets.all(12),
-              itemCount: entries.length + hiddenApprovals.length,
-              itemBuilder: (context, index) => index < entries.length
-                  ? _entry(link, entries[index])
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Pending approval (earlier entry hidden)'),
-                        _permission(
-                          link,
-                          hiddenApprovals[index - entries.length],
-                        ),
-                      ],
-                    ),
+            child: AgentTranscriptList(
+              listKey: Key('agent-transcript-$id'),
+              key: ObjectKey(link),
+              logicalLines: link.transcript.logicalLines,
+              visible: _visible,
+              rows: [
+                for (final entry in link.transcript.entries)
+                  if (entry.fields['parentThreadId'] == null ||
+                      entry.kind == AgentEventKind.child)
+                    entry
+                  else
+                    const SizedBox.shrink(),
+                for (final approval in link.hiddenPendingPermissions)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        approval.awaitingPosition
+                            ? 'Pending approval'
+                            : 'Pending approval (earlier entry hidden)',
+                      ),
+                      _permission(link, approval),
+                    ],
+                  ),
+              ],
+              literal: (entry) => _entry(link, entry),
             ),
           ),
           if (link.questions.isNotEmpty)
@@ -220,16 +230,14 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 ),
               ),
             ),
-          if (link.error != null || link.requiresAuthentication)
+          if (error.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 140),
                 child: SingleChildScrollView(
                   child: SelectableText(
-                    link.error == null
-                        ? link.authGuidance
-                        : '${link.requiresAuthentication ? '${link.authGuidance}\n' : ''}${link.error}',
+                    error,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -601,43 +609,38 @@ class OmpChildPaneView extends StatelessWidget {
   final String paneId;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    builder: (context, _) {
-      final view = controller.childViewOf(paneId);
-      if (view == null) return const SizedBox();
-      final history = view.history?.entries.toList(growable: false) ?? const [];
-      final live = view.live.entries.toList(growable: false);
-      final hidden =
-          (view.history?.hiddenEntries ?? 0) + view.live.hiddenEntries;
-      final headings = <Widget>[
-        if (view.status.isNotEmpty) Text(_ompChildStatus(view.status)),
-        if (view.availability case final label?) Text(label),
-        if (hidden != 0) Text('Earlier messages hidden ($hidden entries)'),
-        const Text('Earlier history'),
-        if (view.historyStatus case final label?) Text(label),
-      ];
-      final liveStart = headings.length + history.length;
-      return ListView.builder(
-        padding: const EdgeInsets.all(12),
-        itemCount: liveStart + 1 + live.length,
-        itemBuilder: (context, index) {
-          if (index < headings.length) return headings[index];
-          if (index < liveStart) {
-            return _readOnlyEntry(
-              history[index - headings.length],
-              userLabel: 'Input',
-            );
-          }
-          if (index == liveStart) return const Text('Live activity');
-          return _readOnlyEntry(
-            live[index - liveStart - 1],
-            userLabel: 'Input',
-          );
-        },
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final view = controller.childViewOf(paneId);
+    if (view == null) return const SizedBox();
+    return ListenableBuilder(
+      listenable: TickerMode.valuesOf(context).enabled
+          ? view
+          : const AlwaysStoppedAnimation(0),
+      builder: (context, _) {
+        final hidden =
+            (view.history?.hiddenEntries ?? 0) + view.live.hiddenEntries;
+        final headings = <Widget>[
+          if (view.status.isNotEmpty) Text(_ompChildStatus(view.status)),
+          if (view.availability case final label?) Text(label),
+          if (hidden != 0) Text('Earlier messages hidden ($hidden entries)'),
+          const Text('Earlier history'),
+          if (view.historyStatus case final label?) Text(label),
+        ];
+        return AgentTranscriptList(
+          key: ObjectKey(view),
+          logicalLines: view.live.logicalLines,
+          visible: TickerMode.valuesOf(context).enabled,
+          rows: [
+            ...headings,
+            ...?view.history?.entries,
+            const Text('Live activity'),
+            ...view.live.entries,
+          ],
+          literal: (entry) => _readOnlyEntry(entry, userLabel: 'Input'),
+        );
+      },
+    );
+  }
 }
 
 Widget _readOnlyEntry(AgentTranscriptEntry entry, {String userLabel = 'You'}) {

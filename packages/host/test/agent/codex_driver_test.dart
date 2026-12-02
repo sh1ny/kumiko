@@ -4,9 +4,8 @@ import 'dart:convert';
 import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/codex/codex_client.dart';
 
-import 'dart:typed_data';
-
 import 'package:host/src/agent/runtime_driver.dart';
+import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
 
@@ -36,7 +35,7 @@ void main() {
         });
       }
     };
-    driver.normalizeUpdate = (u) => encodeAgentEvent(
+    driver.normalizeUpdate = (u) => TranscriptRecord.project(
       u.event ??
           (u.kind == AgentEventKind.notice
               ? AgentEvent.notice(u.text)
@@ -46,7 +45,7 @@ void main() {
       if (value is RuntimeDelivery) {
         value.release();
         value.after?.call();
-      } else if (value is Iterable<Uint8List>) {
+      } else if (value is Iterable<TranscriptRecord>) {
         value.toList();
       }
     };
@@ -125,7 +124,7 @@ void main() {
     };
     driver.releaseEarly = (bytes) => reserved -= bytes;
     driver.normalizeUpdate = (u) =>
-        encodeAgentEvent(u.event ?? AgentEvent.notice(u.text));
+        TranscriptRecord.project(u.event ?? AgentEvent.notice(u.text));
     final entered = Completer<RuntimeDelivery>(), release = Completer<void>();
     driver.consumeNotification = (value) async {
       if (value is RuntimeDelivery) {
@@ -421,6 +420,190 @@ void main() {
       );
     },
   );
+  for (final retired in [true, false]) {
+    test(
+      retired
+          ? 'Codex cancels an early approval if its turn retires before admission'
+          : 'Codex does not enqueue an early approval beyond its reserved credit',
+      () async {
+        await driver.newSession('/fixture');
+        var reserved = 0;
+        driver.reserveEarly = (bytes) {
+          reserved += bytes;
+          return true;
+        };
+        driver.releaseEarly = (bytes) => reserved -= bytes;
+        final visible = <TranscriptRecord>[];
+        final replies = <Json>[];
+        final admitted = Completer<void>();
+        final barrier = Completer<void>();
+        driver.onPermission = (_) =>
+            TranscriptRecord.project(AgentEvent.notice('overflow' * 1024));
+        final terminal = {
+          'threadId': 'root',
+          'turn': {'id': 'turn', 'status': 'completed', 'items': <Object?>[]},
+        };
+        driver.consumeNotification = (value) async {
+          if (value is! RuntimeDelivery) return;
+          if (retired) {
+            // Correlation and relay admission are separate; retire the turn
+            // after taking the reserved delivery but before admitting it.
+            await peer.client.normalizeNotification!(
+              'turn/completed',
+              terminal,
+            );
+          }
+          value.release();
+          for (final record in value.admitRecords()) {
+            visible.add(record);
+          }
+          value.after?.call();
+          if (retired) admitted.complete();
+        };
+        peer.onWrite = (m) {
+          if (m['method'] == 'turn/start') {
+            peer.event('item/agentMessage/delta', {
+              'threadId': 'root',
+              'turnId': 'turn',
+              'itemId': 'message',
+              'delta': 'retained prefix',
+            });
+            peer.send({
+              'id': 'early-approval',
+              'method': 'item/commandExecution/requestApproval',
+              'params': {
+                'threadId': 'root',
+                'turnId': 'turn',
+                'itemId': 'cmd',
+                'startedAtMs': 1,
+                'command': 'echo early',
+                'availableDecisions': ['accept', 'cancel'],
+              },
+            });
+            peer.result(m['id']!, {
+              'turn': {
+                'id': 'turn',
+                'status': 'inProgress',
+                'items': <Object?>[],
+              },
+            });
+          } else if (m['id'] == 'early-approval') {
+            replies.add(m);
+          } else if (m['id'] == 'admission-barrier') {
+            barrier.complete();
+          }
+        };
+
+        final turn = driver.prompt('root', 'hello');
+        if (retired) {
+          await turn;
+          await admitted.future;
+          await peer.client.reply('admission-barrier', {});
+          await barrier.future;
+          expect(replies.map((m) => m['result']), [
+            {'decision': 'cancel'},
+          ]);
+        } else {
+          await expectLater(
+            turn,
+            throwsA(
+              isA<CodexProtocolException>().having(
+                (e) => e.message,
+                'message',
+                contains('early approval exceeds reserved credit'),
+              ),
+            ),
+          );
+        }
+        expect(reserved, 0);
+        expect(visible.map((record) => utf8.decode(record.encode())), [
+          contains('retained prefix'),
+        ]);
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+  }
+  test(
+    'Codex publishes an early approval between its reserved text records',
+    () async {
+      await driver.newSession('/fixture');
+      final seen = <String>[];
+      final offered = Completer<AgentPermissionRequestedParams>();
+      final finished = Completer<void>();
+      final emit = AgentEventDecoder();
+      final session = AgentSession(
+        sessionId: 'session',
+        driver: driver,
+        runId: 'run',
+        onState: (_) {},
+        onPermissionRequested: (request) {
+          seen.add('permission');
+          offered.complete(request);
+        },
+        onPermissionResolved: (_) {},
+        onStopResult: (_) {},
+        onTurnEnded: (_) => finished.complete(),
+        enqueueEvents: (records) {
+          for (final record in records) {
+            for (final event in emit.add(record.encode())) {
+              if (event.kind == AgentEventKind.agentText) seen.add(event.text!);
+            }
+          }
+        },
+      )..ready(nativeSessionId: 'root');
+      addTearDown(session.dispose);
+      addTearDown(emit.close);
+      void text(String delta) => peer.event('item/agentMessage/delta', {
+        'threadId': 'root',
+        'turnId': 'turn',
+        'itemId': 'message',
+        'delta': delta,
+      });
+      peer.onWrite = (m) {
+        if (m['method'] == 'turn/start') {
+          text('before');
+          peer.send({
+            'id': 'early-approval',
+            'method': 'item/commandExecution/requestApproval',
+            'params': {
+              'threadId': 'root',
+              'turnId': 'turn',
+              'itemId': 'cmd',
+              'startedAtMs': 1,
+              'command': 'echo early',
+              'availableDecisions': ['accept', 'cancel'],
+            },
+          });
+          text('after');
+          peer.result(m['id']!, {
+            'turn': {
+              'id': 'turn',
+              'status': 'inProgress',
+              'items': <Object?>[],
+            },
+          });
+        } else if (m['id'] == 'early-approval') {
+          expect(m['result'], {'decision': 'accept'});
+          peer.event('turn/completed', {
+            'threadId': 'root',
+            'turn': {'id': 'turn', 'status': 'completed', 'items': <Object?>[]},
+          });
+        }
+      };
+      session.acceptPrompt('run');
+      final request = await offered.future;
+      session.permissionReply(
+        request.requestId,
+        request.options
+            .singleWhere((option) => option.kind == 'allow_once')
+            .optionId,
+      );
+      await finished.future;
+      expect(seen, ['before', 'permission', 'after']);
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
   test(
     'child-only dedup eviction emits a visible root omission notice',
     () async {
@@ -428,13 +611,13 @@ void main() {
       final events = <Json>[];
       driver.normalizeUpdate = (u) => [
         if (u.optionalNotice != null)
-          ...encodeAgentEvent(AgentEvent.notice(u.optionalNotice!)),
-        ...encodeAgentEvent(u.event ?? AgentEvent.notice(u.text)),
+          ...TranscriptRecord.project(AgentEvent.notice(u.optionalNotice!)),
+        ...TranscriptRecord.project(u.event ?? AgentEvent.notice(u.text)),
       ];
       driver.consumeNotification = (value) {
-        if (value is Iterable<Uint8List>) {
+        if (value is Iterable<TranscriptRecord>) {
           for (final line in value) {
-            events.add(jsonDecode(utf8.decode(line)) as Json);
+            events.add(jsonDecode(utf8.decode(line.encode())) as Json);
           }
         }
       };
@@ -480,7 +663,7 @@ void main() {
         };
         driver.releaseEarly = (bytes) => reserved -= bytes;
         driver.normalizeUpdate = (u) =>
-            encodeAgentEvent(u.event ?? AgentEvent.notice(u.text));
+            TranscriptRecord.project(u.event ?? AgentEvent.notice(u.text));
         final blocked = Completer<void>();
         RuntimeDelivery? owned;
         driver.consumeNotification = (value) async {
@@ -522,11 +705,11 @@ void main() {
       await driver.newSession('/fixture');
       final events = <Json>[];
       driver.normalizeUpdate = (u) =>
-          encodeAgentEvent(u.event ?? AgentEvent.notice(u.text));
+          TranscriptRecord.project(u.event ?? AgentEvent.notice(u.text));
       driver.consumeNotification = (value) {
-        if (value is Iterable<Uint8List>) {
+        if (value is Iterable<TranscriptRecord>) {
           for (final line in value) {
-            events.add(jsonDecode(utf8.decode(line)) as Json);
+            events.add(jsonDecode(utf8.decode(line.encode())) as Json);
           }
         }
       };
@@ -1048,7 +1231,7 @@ void main() {
         notices++;
         if (!marked.isCompleted) marked.complete();
       }
-      return const <Uint8List>[];
+      return const <TranscriptRecord>[];
     };
     for (var i = 0; i < 4098; i++) {
       peer.event('item/completed', {

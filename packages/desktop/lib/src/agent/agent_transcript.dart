@@ -6,6 +6,20 @@ import 'package:host_protocol/host_protocol.dart';
 const maxTranscriptEntries = 2000;
 const maxTranscriptBytes = 8 * 1024 * 1024;
 
+int transcriptTextBytes(String text) {
+  var bytes = 0;
+  for (final rune in text.runes) {
+    bytes += rune < 0x80
+        ? 1
+        : rune < 0x800
+        ? 2
+        : rune < 0x10000
+        ? 3
+        : 4;
+  }
+  return bytes;
+}
+
 class AgentPermission {
   AgentPermission(this.request);
   final AgentPermissionRequestedParams request;
@@ -13,6 +27,10 @@ class AgentPermission {
   bool unavailable = false;
   String? unavailableReason;
   bool replying = false;
+  bool awaitingPosition = false;
+  late final int transcriptBytes = utf8
+      .encode(jsonEncode(request.toJson()))
+      .length;
   bool get pending => resolution == null && !unavailable;
   String get label {
     final answer = resolution;
@@ -70,10 +88,13 @@ class AgentTranscript {
   int get length => _entries.length;
   int bytes = 0;
   int hiddenEntries = 0;
+
+  /// An arrival cursor, not a count of retained or visually wrapped lines.
+  int logicalLines = 0;
   int get retainedTools => _tools.length;
   String get plainText => _entries.map((e) => e.plainText).join();
 
-  void add(AgentEvent event) {
+  void add(AgentEvent event, {int? textBytes}) {
     final fields = event.toJson()..remove('kind');
     final text = event.text;
     final isText =
@@ -81,13 +102,18 @@ class AgentTranscript {
         event.kind == AgentEventKind.agentText ||
         event.kind == AgentEventKind.thought;
     if (text != null && isText) {
-      final size = utf8.encode(text).length;
+      for (var i = 0; i < text.length; i++) {
+        if (text.codeUnitAt(i) == 10) logicalLines++;
+      }
+      final size = textBytes ??= transcriptTextBytes(text);
       final tail = _entries.lastOrNull;
       if (tail != null &&
           tail.permission == null &&
           tail.kind == event.kind &&
+          tail.fields['rootThreadId'] == fields['rootThreadId'] &&
           tail.fields['threadId'] == fields['threadId'] &&
           tail.fields['parentThreadId'] == fields['parentThreadId'] &&
+          tail.fields['viewToken'] == fields['viewToken'] &&
           tail.textBytes + size <= maxAgentTextEventBytes &&
           tail.fields['truncated'] != true) {
         tail.append(text, size);
@@ -132,7 +158,7 @@ class AgentTranscript {
     }
     final entry = AgentTranscriptEntry(event.kind, fields);
     if (text != null) {
-      entry.append(text, utf8.encode(text).length);
+      entry.append(text, textBytes ?? transcriptTextBytes(text));
       // Text lives in the accumulator, not a second retained JSON copy.
       entry.fields['text'] = '';
       // Other retained fields (thread identities, status) are charged once.
@@ -156,7 +182,7 @@ class AgentTranscript {
       {},
       permission: permission,
     );
-    entry.bytes = utf8.encode(jsonEncode(permission.request.toJson())).length;
+    entry.bytes = permission.transcriptBytes;
     _entries.add(entry);
     bytes += entry.bytes;
     _evict();

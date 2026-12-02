@@ -90,6 +90,83 @@ void main() {
       await a.close();
     });
   }
+  for (final early in [false, true]) {
+    test(
+      'Codex reports live and buffered approval positions before granting transcript credit ($early)',
+      () async {
+        final before = [
+          deltaEvent('before approval'),
+          {
+            'send': {
+              'id': 'ordered-approval',
+              'method': 'item/commandExecution/requestApproval',
+              'params': {
+                'threadId': r'$thread',
+                'turnId': r'$turn',
+                'itemId': 'command',
+                'startedAtMs': 1,
+                'command': 'echo ordered',
+                'availableDecisions': ['accept', 'cancel'],
+              },
+            },
+          },
+        ];
+        final f = NativeFixture(
+          profile,
+          work,
+          script: {
+            'turns': [
+              {
+                if (early) 'beforeResponse': before,
+                'actions': [
+                  if (!early) ...before,
+                  {'waitReply': 'ordered-approval'},
+                  deltaEvent('after approval'),
+                  terminalEvent('completed'),
+                ],
+              },
+            ],
+          },
+        );
+        await f.open(caps: {..._codexCaps, Capability.agentStreamOrder});
+        final a = AgentPeer(f.desktop);
+        await a.start(f.workspace, runtime: 'native');
+        final drained = Completer<void>();
+        await a.attach(
+          credit: false,
+          onEvent: (e) {
+            if (e['kind'] == 'turn') drained.complete();
+          },
+        );
+        final approval = f.desktop.session.notifications.firstWhere(
+          (n) =>
+              n.method == Method.agentPermissionRequested &&
+              n.params['sessionId'] == a.id,
+        );
+        await a.prompt('question');
+        final request = (await approval).params;
+        expect(request['afterEventCount'], 2);
+        expect(a.events, isEmpty);
+        await a.call(Method.agentPermissionReply, {
+          'sessionId': a.id,
+          'requestId': request['requestId'],
+          'optionId': (request['options']! as List).cast<Json>().singleWhere(
+            (o) => o['kind'] == 'allow_once',
+          )['optionId'],
+        });
+        f.desktop.connection.grantInitial(a.started.eventChannel);
+        await drained.future;
+        expect(a.events.map((e) => (e['kind'], e['text'])), [
+          ('user', 'question'),
+          ('agentText', 'before approval'),
+          ('agentText', 'after approval'),
+          ('turn', null),
+        ]);
+        await a.close();
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+  }
   for (final credit in [true, false]) {
     test(
       'Codex: ${credit ? 'Child starts' : 'Child starts with no transcript credit'}',

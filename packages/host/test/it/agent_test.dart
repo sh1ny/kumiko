@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -22,10 +23,13 @@ void main() {
     await deleteTree(work);
     await deleteTree(profile);
   });
-  Future<Desktop> desktop({Map<String, String> env = const {}}) async {
+  Future<Desktop> desktop({
+    Map<String, String> env = const {},
+    Set<String> capabilities = const {},
+  }) async {
     final d = await Desktop.start(
       profile,
-      capabilities: {...testCapabilities, Capability.agent},
+      capabilities: {...testCapabilities, Capability.agent, ...capabilities},
       environment: {
         'KUMIKO_TEST_RUNTIME_PATH': '',
         'KUMIKO_TEST_SHELL_PATH': '',
@@ -640,32 +644,52 @@ void main() {
     );
     noResources();
   });
-  test('40 scripted chunks arrive as ordered agentText events before turnEnded and idle', () async {
-    final (_, a, _) = await session(
-      script: {
-        'prompt': [
-          for (var i = 0; i < 40; i++) {'update': textUpdate('chunk-$i;')},
-        ],
-      },
-    );
-    await a.prompt();
-    await a.wait(Method.agentTurnEnded);
-    await eventually(
-      () => a.events.where((e) => e['kind'] == 'agentText').length == 40,
-    );
-    expect(
-      a.events.where((e) => e['kind'] == 'agentText').map((e) => e['text']),
-      [for (var i = 0; i < 40; i++) 'chunk-$i;'],
-    );
-    expect(a.events.last['kind'], 'turn');
-    final states = a.of(Method.agentState);
-    expect(states.last['state'], 'idle');
-    expect(
-      states.map((p) => p['seq']),
-      orderedEquals((states.map((p) => p['seq'] as int).toList()..sort())),
-    );
-    await a.close();
-  });
+  test(
+    'scripted text retains its order up to the canonical turn boundary',
+    () async {
+      final (desktop, a, _) = await session(
+        attach: false,
+        script: {
+          'prompt': [
+            for (var i = 0; i < 40; i++) {'update': textUpdate('chunk-$i;')},
+          ],
+        },
+      );
+      final dataEnded = Completer<void>();
+      var started = false;
+      final returnedToIdle = desktop.session.notifications.firstWhere((n) {
+        if (n.method != Method.agentState || n.params['sessionId'] != a.id) {
+          return false;
+        }
+        if (n.params['state'] == 'running') started = true;
+        return started && n.params['state'] == 'idle';
+      });
+      await a.attach(
+        onEvent: (event) {
+          if (event['kind'] == 'turn') dataEnded.complete();
+        },
+      );
+      await a.prompt();
+      await a.wait(Method.agentTurnEnded);
+      await returnedToIdle;
+      await dataEnded.future;
+      expect(
+        a.events
+            .where((e) => e['kind'] == 'agentText')
+            .map((e) => e['text'])
+            .join(),
+        [for (var i = 0; i < 40; i++) 'chunk-$i;'].join(),
+      );
+      expect(a.events.last['kind'], 'turn');
+      final states = a.of(Method.agentState);
+      expect(states.last['state'], 'idle');
+      expect(
+        states.map((p) => p['seq']),
+        orderedEquals((states.map((p) => p['seq'] as int).toList()..sort())),
+      );
+      await a.close();
+    },
+  );
   test('unknown update is ignored and later tool plan and text events stay ordered', () async {
     final (_, a, _) = await session(
       script: {
@@ -897,6 +921,58 @@ void main() {
     await b.wait(Method.agentTurnEnded);
     await b.close();
   });
+  test(
+    'ACP reports approval position before granting transcript credit',
+    () async {
+      final d = await desktop(capabilities: {Capability.agentStreamOrder});
+      final workspace = await d.openWorkspace(work.path);
+      await saveAgentFixture(
+        d,
+        work,
+        script: {
+          'prompt': [
+            {'update': textUpdate('before approval')},
+            permissionAction,
+            {'update': textUpdate('after approval')},
+          ],
+        },
+      );
+      final a = AgentPeer(d);
+      await a.start(workspace.workspace.id);
+      final drained = Completer<void>();
+      await a.attach(
+        credit: false,
+        onEvent: (e) {
+          if (e['kind'] == 'turn') drained.complete();
+        },
+      );
+      final approval = d.session.notifications.firstWhere(
+        (n) =>
+            n.method == Method.agentPermissionRequested &&
+            n.params['sessionId'] == a.id,
+      );
+      await a.prompt('question');
+      final request = (await approval).params;
+      expect(request['afterEventCount'], 2);
+      expect(a.events, isEmpty);
+      await a.call(Method.agentPermissionReply, {
+        'sessionId': a.id,
+        'requestId': request['requestId'],
+        'optionId': 'yes',
+      });
+      d.connection.grantInitial(a.started.eventChannel);
+      await drained.future;
+      expect(a.events.map((e) => (e['kind'], e['text'])), [
+        ('user', 'question'),
+        ('agentText', 'before approval'),
+        ('agentText', 'after approval'),
+        ('turn', null),
+      ]);
+      await a.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
   test('ordinary agent RPC smoke: two turns explicit approval Stop close and private durable record', () async {
     const canary = 'kumiko-canary-7f3a';
     final (d, a, report) = await session(

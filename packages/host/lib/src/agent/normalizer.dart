@@ -1,13 +1,13 @@
-import 'dart:typed_data';
-
 import 'package:host_protocol/host_protocol.dart';
+
+import 'transcript_record.dart';
 
 /// Reviewed ACP v1 updates only. The shared event codec is the single source
 /// of truncation/encoded-byte policy. Text is snapshotted and raw-bounded
 /// synchronously, before ACP releases its large-line permit. Its wire encoding
 /// is lazy: escaping must not retain a multi-MiB list behind stalled credit.
 /// Tool/plan normalization eagerly finishes their single bounded event.
-Iterable<Uint8List> normalizeAcpUpdate(Json update) {
+Iterable<TranscriptRecord> normalizeAcpUpdate(Json update, {bool live = true}) {
   AgentEvent? event;
   final kind = update['sessionUpdate'];
   if (kind == 'user_message_chunk' ||
@@ -24,12 +24,13 @@ Iterable<Uint8List> normalizeAcpUpdate(Json update) {
           : kind == 'agent_message_chunk'
           ? AgentEventKind.agentText
           : AgentEventKind.thought;
-      return encodeAgentEvent(
+      return TranscriptRecord.project(
         AgentEvent.fromJson({
           'kind': eventKind.name,
           'text': text,
           if (text.length != source.length) 'truncated': true,
         }),
+        live: live,
       );
     }
   } else if (kind == 'tool_call' || kind == 'tool_call_update') {
@@ -71,7 +72,7 @@ Iterable<Uint8List> normalizeAcpUpdate(Json update) {
       ]);
     }
   }
-  return event == null ? const [] : encodeAgentEvent(event).toList();
+  return event == null ? const [] : TranscriptRecord.project(event).toList();
 }
 
 Iterable<Json> _toolContent(Json item) sync* {

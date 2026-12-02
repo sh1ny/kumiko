@@ -69,7 +69,7 @@ void main() {
           enqueueEvents: (lines) {
             final decoder = AgentEventDecoder();
             for (final line in lines) {
-              events.addAll(decoder.add(line));
+              events.addAll(decoder.add(line.encode()));
             }
             decoder.close();
           },

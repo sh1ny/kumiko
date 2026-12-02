@@ -6,6 +6,7 @@ import 'package:host/src/agent/acp/acp_client.dart';
 import 'package:host/src/agent/agent_service.dart';
 import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/normalizer.dart';
+import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
 
@@ -19,7 +20,241 @@ class _MemoryPipe implements ByteSink {
   Future<void> flush() async {}
 }
 
+class _BatchClock implements Timer {
+  _BatchClock(this._fire);
+  void Function()? _fire;
+
+  @override
+  bool get isActive => _fire != null;
+
+  @override
+  int get tick => 0;
+
+  @override
+  void cancel() => _fire = null;
+
+  void fire() {
+    final fire = _fire!;
+    cancel();
+    fire();
+  }
+}
+
+class _BatchPeer {
+  _BatchPeer(
+    this.relay,
+    this.acp,
+    this.session,
+    this.desktop,
+    this.channel,
+    this.timers,
+  );
+  final AgentEventRelay relay;
+  final AcpPeer acp;
+  final AgentSession session;
+  final Connection desktop;
+  final int channel;
+  final List<_BatchClock> timers;
+  final approvals = <int>[];
+
+  static Future<_BatchPeer> open({String? secret}) async {
+    final forward = _MemoryPipe();
+    final reverse = _MemoryPipe();
+    final desktop = Connection(
+      input: reverse.controller.stream,
+      output: forward,
+    );
+    final host = Connection(
+      input: forward.controller.stream,
+      output: reverse,
+      onHello: (_, _) => HelloInfo.ready('batch-test'),
+    );
+    addTearDown(() {
+      desktop.close();
+      host.close();
+      unawaited(forward.controller.close());
+      unawaited(reverse.controller.close());
+    });
+    await desktop.hello();
+    final id = host.reserveChannels(1).ids.single;
+    final timers = <_BatchClock>[];
+    final relay = AgentEventRelay(
+      startBatchTimer: (delay, fire) {
+        expect(delay, const Duration(milliseconds: 32));
+        final timer = _BatchClock(fire);
+        timers.add(timer);
+        return timer;
+      },
+    );
+    final acp = AcpPeer();
+    late final _BatchPeer peer;
+    final session = AgentSession(
+      sessionId: 'batch',
+      client: acp.client,
+      onState: (_) {},
+      onPermissionRequested: (_) {
+        relay.flushText();
+        peer.approvals.add(relay.eventCount);
+      },
+      onPermissionResolved: (_) {},
+      onStopResult: (_) {},
+      onTurnEnded: (_) {},
+      enqueueEvents: relay.enqueue,
+      redact: secret == null
+          ? null
+          : (text) => text.replaceAll(secret, '<redacted>'),
+      secrets: secret == null ? null : () => [secret],
+    )..ready(nativeSessionId: 'native');
+    peer = _BatchPeer(relay, acp, session, desktop, id, timers);
+    relay.attach(host.attachOutbound(id));
+    addTearDown(() async {
+      session.dispose();
+      relay.close();
+      await acp.dispose();
+    });
+    return peer;
+  }
+
+  void text(String text, {bool thought = false}) {
+    acp.update({
+      'sessionUpdate': thought ? 'agent_thought_chunk' : 'agent_message_chunk',
+      'content': {'type': 'text', 'text': text},
+    });
+  }
+
+  Future<List<AgentEvent>> drain() async {
+    final count = relay.eventCount;
+    final decoder = AgentEventDecoder(allowOmpChildEvents: true);
+    final events = <AgentEvent>[];
+    final done = Completer<void>();
+    final input = desktop.attachInbound(channel).listen((bytes) {
+      events.addAll(decoder.add(bytes));
+      if (events.length >= count && !done.isCompleted) done.complete();
+    });
+    try {
+      if (count != 0) await done.future;
+      decoder.close();
+      return events;
+    } finally {
+      await input.cancel();
+    }
+  }
+}
+
+void _streamingTests() {
+  test('Host flushes a combined record at each ordered boundary', () async {
+    const secret = 'fixture-secret-for-cross-boundary-output';
+    final peer = await _BatchPeer.open(secret: secret);
+    peer.session.acceptPrompt('run');
+    await pumpAcp();
+    final prompt = peer.acp.writes.single['id']!;
+    peer.text('a');
+    peer.text('b');
+    peer.acp.update({
+      'sessionUpdate': 'tool_call',
+      'toolCallId': 'one',
+      'title': 'Read',
+    });
+    peer.text('c');
+    peer.text('d ${secret.substring(0, 10)}');
+    peer.acp.permission('approve');
+    peer.text(secret.substring(10));
+    peer.text('e');
+    peer.acp.result(prompt, {'stopReason': 'end_turn'});
+    await pumpAcp();
+    expect(peer.approvals, [4]);
+    final records = await peer.drain();
+    expect(records.map((record) => (record.kind, record.text)), [
+      (AgentEventKind.user, 'run'),
+      (AgentEventKind.agentText, 'ab'),
+      (AgentEventKind.tool, null),
+      (AgentEventKind.agentText, 'cd '),
+      (AgentEventKind.agentText, '<redacted>e'),
+      (AgentEventKind.turn, null),
+    ]);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('Attribution, escaped byte limits and loss split batches', () async {
+    final peer = await _BatchPeer.open();
+    final first = '\u0001' * 1800;
+    final second = '😀' * 2000;
+    peer.text(first);
+    peer.text(second);
+    peer.text('thinking ', thought: true);
+    await pumpAcp();
+    final thinkingDeadline = peer.timers.last;
+    peer.text('now', thought: true);
+    await pumpAcp();
+    expect(peer.timers.where((timer) => timer.isActive), [thinkingDeadline]);
+    thinkingDeadline.fire();
+
+    final childText = AgentEvent.text(AgentEventKind.agentText, 'first child');
+    final otherText = AgentEvent.text(AgentEventKind.agentText, 'second child');
+    await peer.relay.enqueue([
+      ...TranscriptRecord.project(
+        childText.forOmpChild(rootId: 'root', childKey: 'one'),
+      ),
+      ...TranscriptRecord.project(
+        otherText.forOmpChild(rootId: 'root', childKey: 'two'),
+      ),
+      ...TranscriptRecord.project(
+        AgentEvent.fromJson({
+          'kind': 'agentText',
+          'text': 'clipped',
+          'truncated': true,
+        }).forOmpChild(rootId: 'root', childKey: 'two'),
+      ),
+      ...TranscriptRecord.project(
+        otherText.forOmpChild(rootId: 'root', childKey: 'two'),
+      ),
+      ...encodeAgentEvent(
+        otherText.forOmpChild(
+          rootId: 'root',
+          childKey: 'two',
+          viewToken: 'replay',
+        ),
+      ).map(TranscriptLine.new),
+    ]);
+    final records = await peer.drain();
+    expect(
+      records.map(
+        (record) => (
+          record.kind,
+          record.text,
+          record.threadId,
+          record.viewToken,
+          record.truncated,
+        ),
+      ),
+      [
+        (AgentEventKind.agentText, first, null, null, false),
+        (AgentEventKind.agentText, second, null, null, false),
+        (AgentEventKind.thought, 'thinking now', null, null, false),
+        (AgentEventKind.agentText, 'first child', 'one', null, false),
+        (AgentEventKind.agentText, 'second child', 'two', null, false),
+        (AgentEventKind.agentText, 'clipped', 'two', null, true),
+        (AgentEventKind.agentText, 'second child', 'two', null, false),
+        (AgentEventKind.agentText, 'second child', 'two', 'replay', false),
+      ],
+    );
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('Sealing counts all admitted text before a scheduled flush', () async {
+    final peer = await _BatchPeer.open();
+    peer.text('tail ');
+    peer.text('text');
+    await pumpAcp();
+    expect(peer.relay.eventCount, 0);
+    peer.relay.seal();
+    expect(peer.relay.eventCount, 1);
+    expect(peer.timers.where((timer) => timer.isActive), isEmpty);
+    expect((await peer.drain()).single.text, 'tail text');
+  }, timeout: const Timeout(Duration(minutes: 4)));
+}
+
 void main() {
+  _streamingTests();
+
   test('escaped control text pauses at the relay bound without retaining the large-line permit and resumes losslessly', () async {
     final forward = _MemoryPipe();
     final reverse = _MemoryPipe();

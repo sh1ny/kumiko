@@ -437,6 +437,301 @@ void main() {
             .singleWhere((option) => option['name'] == label)['optionId'],
       });
 
+  Future<Json> notice(
+    AgentPeer peer,
+    String method, {
+    bool Function(Json)? where,
+  }) async {
+    bool matches(Json params) => where?.call(params) ?? true;
+    final previous = peer.of(method).where(matches).lastOrNull;
+    if (previous != null) return previous;
+    return (await peer.desktop.session.notifications.firstWhere(
+      (n) =>
+          n.method == method &&
+          n.params['sessionId'] == peer.id &&
+          matches(n.params),
+    )).params;
+  }
+
+  const streamOrder = 'agent-stream-order';
+  const stopHeldEnvironment = {'KUMIKO_TEST_AGENT_STOP_HELD': '1'};
+
+  test(
+    'Negotiated permission position counts enqueued records without credit',
+    () async {
+      final prefix =
+          'x' * (20 * 1024); // One wire record, not eligible for batching.
+      final fixture = await openFixture(
+        caps: {...ompCaps, streamOrder},
+        script: {
+          'commands': {
+            'prompt': [
+              [
+                accepted(),
+                delta(prefix),
+                approval('ordered', ['Approve', 'Deny']),
+              ],
+            ],
+            'extension_ui_response': [
+              [delta('after'), terminal('completed')],
+            ],
+          },
+        },
+      );
+      final peer = AgentPeer(fixture.desktop);
+      await peer.start(fixture.workspace, runtime: 'scripted-omp');
+      final drained = Completer<void>();
+      await peer.attach(
+        credit: false,
+        onEvent: (event) {
+          if (event['kind'] == 'turn') drained.complete();
+        },
+      );
+      await peer.prompt('before');
+      final request = await notice(peer, Method.agentPermissionRequested);
+      expect(
+        peer.desktop.connection.negotiated!.capabilities,
+        contains(streamOrder),
+      );
+      expect(request['afterEventCount'], 2);
+      expect(peer.events, isEmpty);
+      await answer(peer, request, 'Approve');
+      await notice(peer, Method.agentTurnEnded);
+      fixture.desktop.connection.grantInitial(peer.started.eventChannel);
+      await drained.future;
+      expect(peer.events.map((record) => (record['kind'], record['text'])), [
+        ('user', 'before'),
+        ('agentText', prefix),
+        ('agentText', 'after'),
+        ('turn', null),
+      ]);
+      await peer.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  for (final desktopKnowsOrder in [false, true]) {
+    test(
+      'Older peers can start, continue and answer without placement metadata ($desktopKnowsOrder)',
+      () async {
+        final fixture = await openFixture(
+          caps: {...ompCaps, if (desktopKnowsOrder) streamOrder},
+          environment: {
+            if (desktopKnowsOrder) 'KUMIKO_TEST_NO_AGENT_STREAM_ORDER': '1',
+            'KUMIKO_TEST_QUALIFIED_ADAPTERS':
+                '[["scripted-acp","test-only",["load","resume"]]]',
+          },
+        );
+        final report = await saveAgentFixture(
+          fixture.desktop,
+          fixture.work,
+          script: {
+            'agentCapabilities': {'loadSession': true},
+            'prompt': [permissionAction],
+          },
+        );
+        final initial = AgentPeer(fixture.desktop);
+        await initial.start(fixture.workspace, runtime: 'acp');
+        Future<void> approve(AgentPeer peer) async {
+          await peer.attach();
+          await notice(
+            peer,
+            Method.agentState,
+            where: (params) => params['state'] == 'idle',
+          );
+          await peer.prompt();
+          final request = await notice(peer, Method.agentPermissionRequested);
+          expect(request, isNot(contains('afterEventCount')));
+          await answer(peer, request, 'Allow once');
+          await notice(peer, Method.agentTurnEnded);
+          await peer.close();
+        }
+
+        expect(
+          fixture.desktop.connection.negotiated!.capabilities,
+          isNot(contains(streamOrder)),
+        );
+        await approve(initial);
+        await initial.call(Method.agentRelease);
+        final continued = AgentContinueResult.fromJson(
+          await initial.call(Method.agentContinue),
+        );
+        final resumed = AgentPeer(fixture.desktop)
+          ..started = AgentStartResult(
+            sessionId: initial.id,
+            eventChannel: continued.eventChannel,
+            adapter: continued.adapter,
+            capabilities: continued.capabilities,
+          );
+        await approve(resumed);
+        expect(
+          fixtureReports(report)
+              .where((row) => row.containsKey('permissionOutcome'))
+              .map((row) => row['permissionOutcome']),
+          List.filled(2, {'outcome': 'selected', 'optionId': 'yes'}),
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+  }
+
+  test('OMP approval and Stop acknowledgements precede credit and native completion', () async {
+    final gate = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(gate.close);
+    final nativeAbort = gate.first;
+    final fixture = await openFixture(
+      caps: {...ompCaps, streamOrder},
+      environment: stopHeldEnvironment,
+      script: {
+        'commands': {
+          'prompt': [
+            [
+              accepted(),
+              delta('unread text'),
+              approval('held', ['Approve', 'Deny']),
+            ],
+          ],
+          'abort': [
+            [
+              accepted(),
+              {'awaitGatePort': gate.port},
+              terminal('aborted'),
+            ],
+          ],
+        },
+      },
+    );
+    final peer = AgentPeer(fixture.desktop);
+    await peer.start(fixture.workspace, runtime: 'scripted-omp');
+    await peer.attach(credit: false);
+    await peer.prompt();
+    final request = await notice(peer, Method.agentPermissionRequested);
+    expect(await answer(peer, request, 'Approve'), isEmpty);
+    expect(
+      await notice(peer, Method.agentPermissionResolved),
+      containsPair('outcome', 'selected'),
+    );
+    expect(await peer.call(Method.agentStop), isEmpty);
+    final socket = await nativeAbort;
+    addTearDown(socket.destroy);
+    expect(peer.of(Method.agentStopResult), isEmpty);
+    expect(peer.of(Method.agentTurnEnded), isEmpty);
+    expect(peer.events, isEmpty);
+    expect(
+      fixture.commands
+          .where((command) => command['type'] == 'extension_ui_response')
+          .single,
+      {'type': 'extension_ui_response', 'id': 'held', 'value': 'Approve'},
+    );
+    socket.add([1]);
+    await socket.flush();
+    await socket.close();
+    expect(
+      await notice(peer, Method.agentStopResult),
+      containsPair('outcome', 'stopped'),
+    );
+    await notice(peer, Method.agentTurnEnded);
+    expect(peer.events, isEmpty);
+    fixture.desktop.connection.grantInitial(peer.started.eventChannel);
+    await peer.close();
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  for (final stop in [false, true]) {
+    test(
+      'OMP full relay holds unread approval but not admissible control ($stop)',
+      () async {
+        final chunk = 'x' * (64 * 1024);
+        final fixture = await openFixture(
+          caps: {...ompCaps, streamOrder},
+          environment: stopHeldEnvironment,
+          script: {
+            'commands': {
+              'prompt': [
+                [
+                  accepted(),
+                  for (var n = 0; n < 24; n++) delta(chunk, id: 'm$n'),
+                  approval('behind-relay', ['Approve', 'Deny']),
+                ],
+              ],
+              'extension_ui_response': [
+                [if (!stop) terminal('completed')],
+              ],
+              'abort': [
+                [accepted(), terminal('aborted')],
+              ],
+            },
+          },
+        );
+        await saveAgentFixture(
+          fixture.desktop,
+          fixture.work,
+          id: 'mixed-acp',
+          script: {'holdPrompt': true},
+        );
+        final held = AgentPeer(fixture.desktop);
+        await held.start(fixture.workspace, runtime: 'scripted-omp');
+        final drained = Completer<void>();
+        await held.attach(
+          credit: false,
+          onEvent: (event) {
+            if (event['kind'] == 'turn') drained.complete();
+          },
+        );
+        final other = AgentPeer(fixture.desktop);
+        await other.start(fixture.workspace, runtime: 'mixed-acp');
+        await other.attach();
+        await held.prompt();
+        await held.call('test/agent.waitRelayPause');
+        expect(held.of(Method.agentPermissionRequested), isEmpty);
+        expect(held.events, isEmpty);
+        await other.prompt();
+        expect(await other.call(Method.agentStop), isEmpty);
+        expect(
+          await notice(other, Method.agentStopResult),
+          containsPair('outcome', 'stopped'),
+        );
+        if (stop) {
+          expect(await held.call(Method.agentStop), isEmpty);
+          expect(held.of(Method.agentStopResult), isEmpty);
+        }
+        expect(held.of(Method.agentPermissionRequested), isEmpty);
+        fixture.desktop.connection.grantInitial(held.started.eventChannel);
+        Json? request;
+        if (!stop) {
+          request = await notice(held, Method.agentPermissionRequested);
+          await answer(held, request, 'Approve');
+        }
+        await drained.future;
+        final replies = fixture.commands.where(
+          (c) => c['type'] == 'extension_ui_response',
+        );
+        expect(replies.single, {
+          'type': 'extension_ui_response',
+          'id': 'behind-relay',
+          if (stop) 'cancelled': true else 'value': 'Approve',
+        });
+        if (stop) {
+          expect(held.of(Method.agentPermissionRequested), isEmpty);
+          expect(
+            await notice(held, Method.agentStopResult),
+            containsPair('outcome', 'stopped'),
+          );
+        } else {
+          expect(request!['afterEventCount'], held.events.length - 1);
+          expect(
+            held.events
+                .where((e) => e['kind'] == 'agentText')
+                .fold(0, (n, e) => n + (e['text']! as String).length),
+            24 * chunk.length,
+          );
+        }
+        await held.close();
+        await other.close();
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+  }
+
   test(
     'OMP: Explicit one-shot approval and denial round-trip exact values',
     () async {

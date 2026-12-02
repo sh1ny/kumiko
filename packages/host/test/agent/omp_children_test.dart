@@ -120,7 +120,7 @@ void main() {
       deadlineFactory: (_, fire) => deadline = _StopDeadline(fire),
       enqueueEvents: (lines) {
         events.addAll(
-          lines.map((line) => jsonDecode(utf8.decode(line)) as Json),
+          lines.map((line) => jsonDecode(utf8.decode(line.encode())) as Json),
         );
       },
     )..ready(nativeSessionId: 'native-root');

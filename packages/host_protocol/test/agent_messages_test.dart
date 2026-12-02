@@ -584,6 +584,35 @@ void main() {
     expect(request.requestId, 'r');
   });
 
+  test('permission position survives the control size cap without changing option IDs', () {
+    final request = AgentPermissionRequestedParams.fromJson({
+      'sessionId': 's',
+      'requestId': 'r',
+      'title': '\u0000' * 4096,
+      'preview': '\u0000' * 16384,
+      'options': [
+        for (var i = 0; i < 16; i++)
+          {'optionId': 'o$i', 'kind': 'allow_once', 'name': '\u0000' * 256},
+      ],
+      'afterEventCount': 12345678901234,
+    });
+    final wire = request.toJson();
+    expect(wire['afterEventCount'], 12345678901234);
+    expect(utf8.encode(jsonEncode(wire)).length, lessThanOrEqualTo(64 * 1024));
+    expect(request.options.map((o) => o.optionId), [
+      for (var i = 0; i < 16; i++) 'o$i',
+    ]);
+    for (final invalid in <Object?>[null, -1, 0.5, '13']) {
+      final parsed = AgentPermissionRequestedParams.fromJson({
+        ...wire,
+        'afterEventCount': invalid,
+      });
+      expect(parsed.requestId, 'r');
+      expect(parsed.options.first.optionId, 'o0');
+      expect(parsed.toJson(), isNot(contains('afterEventCount')));
+    }
+  });
+
   test('permission opaque identifiers remain exact; unrepresentable encoded metadata is refused', () {
     const optionId = 'opaque/"值\u0000';
     const kind = 'vendor/"许可';
