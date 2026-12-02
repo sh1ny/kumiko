@@ -102,6 +102,19 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## Lattice fonts
+
+The desktop bundles unmodified static fonts and their SIL Open Font
+License 1.1 notices in [`packages/desktop/assets/fonts/`](packages/desktop/assets/fonts/).
+It does not fetch fonts at runtime.
+
+| Family | Source | SHA-256 |
+|---|---|---|
+| Inter 400/500/600/700 | [`Inter-4.1.zip`](https://github.com/rsms/inter/releases/tag/v4.1), `extras/ttf/` | Archive `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e` |
+| JetBrains Mono 400/600 | [`JetBrainsMono-2.304.zip`](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304), `fonts/ttf/` | Archive `6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf` |
+| Shippori Mincho 600 | [Google Fonts `01fe2d3`](https://github.com/google/fonts/tree/01fe2d31ea04a7d2d294f0698c16544b63bbc87d/ofl/shipporimincho), `ShipporiMincho-SemiBold.ttf` | `bc7925544894a91466449adb73c6d943f50c3e53eb1c74d0673fe2dbafcd4d2d` |
+| Shippori Mincho 700 | [Google Fonts `01fe2d3`](https://github.com/google/fonts/tree/01fe2d31ea04a7d2d294f0698c16544b63bbc87d/ofl/shipporimincho), `ShipporiMincho-Bold.ttf` | `63bc4eddc74793f671c3ab827c5175e773ffbe569d0bf50ee65375ea9e3bc286` |
+
 ## Agent skills
 
 `.claude/skills/` and `.agents/skills/` include the official Dart and Flutter

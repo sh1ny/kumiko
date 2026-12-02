@@ -8,13 +8,13 @@
 | The desktop uses a complete built-in theme | Host is not connected under a light OS preference | `packages/desktop/test/widget_test.dart` | A light OS preference does not restyle Kumiko startup or recovery | red |
 | The desktop uses a complete built-in theme | The native Windows caption follows the selected theme | `packages/desktop/integration_test/windows_caption_test.dart` | The Windows runner applies the selected dark and light caption projections | red |
 | The desktop uses a complete built-in theme | Windows rejects native caption styling | `packages/desktop/test/theme/windows_caption_test.dart` | Caption rejection and a missing handler report a diagnostic and finish startup | red |
-| Theme-owned text, edges and focus stay legible | Contrast across the workbench and overlays | `packages/desktop/test/theme/contrast_test.dart` | Text and strong edges meet their thresholds after compositing | red |
-| Theme-owned text, edges and focus stay legible | A theme change drops a pair below the threshold | `packages/desktop/test/theme/contrast_test.dart` | A low contrast theme reports the failing role, background and state | red |
-| Theme-owned text, edges and focus stay legible | ANSI Black stays usable as a background | `packages/desktop/test/theme/contrast_test.dart` | ANSI Black stays dark and the other fifteen slots are readable on the terminal background | red |
+| Theme-owned text, edges and focus stay legible | Contrast across the workbench and overlays | `packages/desktop/test/theme/contrast_test.dart` | Text and strong edges meet their thresholds after compositing | green |
+| Theme-owned text, edges and focus stay legible | A theme change drops a pair below the threshold | `packages/desktop/test/theme/contrast_test.dart` | A low contrast theme reports the failing role, background and state | green |
+| Theme-owned text, edges and focus stay legible | ANSI Black stays usable as a background | `packages/desktop/test/theme/contrast_test.dart` | ANSI Black stays dark and the other fifteen slots are readable on the terminal background | green |
 | Terminal and diff roles come from the theme | Terminal uses theme colours | `packages/desktop/integration_test/terminal_surface_test.dart` | The engine grid and terminal chrome use the supplied bundle | red |
 | Terminal and diff roles come from the theme | Program specifies colours outside the theme palette | `packages/desktop/integration_test/terminal_surface_test.dart` | Explicit indexed and RGB colours survive the theme | red |
 | Terminal and diff roles come from the theme | Program overrides and resets theme palette entries | `packages/desktop/integration_test/terminal_surface_test.dart` | OSC colour overrides replace theme colours until reset | red |
-| Terminal and diff roles come from the theme | A diff view uses changed lines next to context | `packages/desktop/test/theme/contrast_test.dart` | Diff context, additions, removals and hunk labels each have legible theme pairs | red |
+| Terminal and diff roles come from the theme | A diff view uses changed lines next to context | `packages/desktop/test/theme/contrast_test.dart` | Diff context, additions, removals and hunk labels each have legible theme pairs | green |
 
 The owner approved this build on Itsaplan item 255 (`msg_043b08ec2bb4`). The Windows walk and screenshot posting still require separate evidence.
 
@@ -25,9 +25,9 @@ The owner approved this build on Itsaplan item 255 (`msg_043b08ec2bb4`). The Win
 
 ## 2. Add Lattice, font assets and the contrast gate
 
-- [ ] 2.1 Write the failing contrast, contrast rejection, ANSI Black and diff-pair tests. Add a packaged-font probe that checks each required family and weight against its font bytes and a fallback-only sample. Confirm the tests detect missing Lattice or missing assets.
-- [ ] 2.2 Implement the immutable theme bundle, Lattice values and shared Material projection. Include all roles, DWM caption text and surface, ornament and the composed state pairs. Verify the four contrast tests, including their failure diagnostics and effective alpha blends. Mark the corresponding test-map rows green.
-- [ ] 2.3 Package the approved Inter, JetBrains Mono and Shippori Mincho faces and their OFL notices. Record the pinned upstream sources and checksums, and verify the 20 MiB font budget, manifest and native font probe. No font downloads at runtime.
+- [x] 2.1 Write the failing contrast, contrast rejection, ANSI Black and diff-pair tests. Add a packaged-font probe that checks each required family and weight against its font bytes and a fallback-only sample. Confirm the tests detect missing Lattice or missing assets.
+- [x] 2.2 Implement the immutable theme bundle, Lattice values and shared Material projection. Include all roles, DWM caption text and surface, ornament and the composed state pairs. Verify the four contrast tests, including their failure diagnostics and effective alpha blends. Mark the corresponding test-map rows green.
+- [x] 2.3 Package the approved Inter, JetBrains Mono and Shippori Mincho faces and their OFL notices. Record the pinned upstream sources and checksums, and verify the 20 MiB font budget, manifest and native font probe. No font downloads at runtime.
 
 ## 3. Theme app startup, the workbench and dialogs
 

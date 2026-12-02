@@ -34,3 +34,30 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/inter/OFL.txt
+    - assets/fonts/jetbrains-mono/OFL.txt
+    - assets/fonts/shippori-mincho/OFL.txt
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/inter/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/inter/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/inter/Inter-Bold.ttf
+          weight: 700
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf
+          weight: 600
+    - family: Shippori Mincho
+      fonts:
+        - asset: assets/fonts/shippori-mincho/ShipporiMincho-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/shippori-mincho/ShipporiMincho-Bold.ttf
+          weight: 700

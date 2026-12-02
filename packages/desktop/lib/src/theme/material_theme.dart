@@ -1,0 +1,236 @@
+part of 'kumiko_theme.dart';
+
+const _clear = Color(0x00000000);
+
+enum _Control { primary, tonal, quiet, outlined }
+
+/// Default styling for the Material controls used by the desktop.
+ThemeData materialTheme(KumikoTheme theme) {
+  final s = theme.surfaces;
+  final text = theme.text;
+  final e = theme.edges;
+  final type = theme.typography.material.apply(
+    bodyColor: text.primary,
+    displayColor: text.primary,
+  );
+  final shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(theme.radius.medium),
+  );
+  OutlineInputBorder inputBorder(Color color, {bool focused = false}) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(theme.radius.small),
+        borderSide: BorderSide(
+          color: color,
+          width: focused ? theme.spacing.tight : theme.spacing.hairline,
+        ),
+      );
+
+  return ThemeData(
+    extensions: [theme],
+    brightness: theme.brightness,
+    colorScheme: ColorScheme(
+      brightness: theme.brightness,
+      primary: theme.accent,
+      onPrimary: text.onAccent,
+      primaryContainer: theme.accentSoft,
+      onPrimaryContainer: text.primary,
+      secondary: text.secondary,
+      onSecondary: text.onAccent,
+      secondaryContainer: s.selected,
+      onSecondaryContainer: text.primary,
+      tertiary: theme.status.warning.foreground,
+      onTertiary: text.onAccent,
+      tertiaryContainer: theme.status.warning.background,
+      onTertiaryContainer: text.primary,
+      error: theme.status.error.foreground,
+      onError: text.onAccent,
+      errorContainer: theme.status.error.background,
+      onErrorContainer: text.primary,
+      surface: s.base,
+      onSurface: text.primary,
+      onSurfaceVariant: text.secondary,
+      surfaceDim: s.sunken,
+      surfaceBright: s.raised,
+      surfaceContainerLowest: s.sunken,
+      surfaceContainerLow: s.raised,
+      surfaceContainer: s.raised,
+      surfaceContainerHigh: s.selected,
+      surfaceContainerHighest: s.selected,
+      inverseSurface: text.primary,
+      onInverseSurface: s.base,
+      inversePrimary: text.onAccent,
+      outline: e.strong,
+      outlineVariant: e.subtle,
+      shadow: theme.scrim,
+      scrim: theme.scrim,
+      surfaceTint: _clear,
+    ),
+    fontFamily: theme.typography.bodyFamily,
+    textTheme: type,
+    applyElevationOverlayColor: false,
+    scaffoldBackgroundColor: s.base,
+    canvasColor: s.raised,
+    cardColor: s.raised,
+    primaryColor: theme.accent,
+    disabledColor: text.muted,
+    dividerColor: e.subtle,
+    hintColor: text.muted,
+    focusColor: s.selected,
+    hoverColor: s.selected,
+    highlightColor: s.selected,
+    splashFactory: NoSplash.splashFactory,
+    iconTheme: IconThemeData(color: text.secondary),
+    appBarTheme: AppBarThemeData(
+      backgroundColor: s.raised,
+      foregroundColor: text.primary,
+      surfaceTintColor: _clear,
+      titleTextStyle: type.titleLarge,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: s.raised,
+      surfaceTintColor: _clear,
+      titleTextStyle: type.headlineSmall,
+      contentTextStyle: type.bodyMedium,
+      barrierColor: theme.scrim,
+      shape: shape,
+    ),
+    cardTheme: CardThemeData(
+      color: s.raised,
+      surfaceTintColor: _clear,
+      shape: shape,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: s.raised,
+      shape: shape,
+      surfaceTintColor: _clear,
+      textStyle: type.bodyMedium,
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? type.bodyMedium?.copyWith(color: text.muted)
+            : type.bodyMedium,
+      ),
+    ),
+    inputDecorationTheme: InputDecorationThemeData(
+      filled: true,
+      fillColor: s.sunken,
+      labelStyle: type.bodySmall?.copyWith(color: text.secondary),
+      hintStyle: type.bodySmall?.copyWith(color: text.muted),
+      helperStyle: type.bodySmall?.copyWith(color: text.muted),
+      errorStyle: type.bodySmall?.copyWith(
+        color: theme.status.error.foreground,
+      ),
+      border: inputBorder(e.strong),
+      enabledBorder: inputBorder(e.strong),
+      disabledBorder: inputBorder(e.strong),
+      focusedBorder: inputBorder(e.focus, focused: true),
+      errorBorder: inputBorder(theme.status.error.foreground),
+      focusedErrorBorder: inputBorder(
+        theme.status.error.foreground,
+        focused: true,
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: _button(theme, _Control.primary),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: _button(theme, _Control.outlined),
+    ),
+    textButtonTheme: TextButtonThemeData(style: _button(theme, _Control.quiet)),
+    iconButtonTheme: IconButtonThemeData(style: _button(theme, _Control.quiet)),
+    listTileTheme: ListTileThemeData(
+      textColor: text.primary,
+      iconColor: text.secondary,
+      selectedColor: text.primary,
+      selectedTileColor: s.selected,
+    ),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: theme.accent,
+      selectionColor: theme.accentSoft,
+      selectionHandleColor: theme.accent,
+    ),
+    dividerTheme: DividerThemeData(
+      color: e.subtle,
+      thickness: theme.spacing.hairline,
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: theme.accent,
+      linearTrackColor: s.sunken,
+    ),
+    scrollbarTheme: ScrollbarThemeData(
+      thumbColor: WidgetStatePropertyAll(e.strong),
+      radius: Radius.circular(theme.radius.small),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: s.raised,
+        border: Border.all(color: e.strong),
+        borderRadius: BorderRadius.circular(theme.radius.small),
+      ),
+      textStyle: type.bodySmall,
+    ),
+  );
+}
+
+ButtonStyle tonalControl(KumikoTheme theme) => _button(theme, _Control.tonal);
+
+ButtonStyle _button(KumikoTheme theme, _Control control) {
+  final shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(theme.radius.small),
+  );
+  return ButtonStyle(
+    shape: WidgetStatePropertyAll(shape),
+    backgroundColor: WidgetStateProperty.resolveWith(
+      (states) => _buttonPaint(theme, control, states).background,
+    ),
+    foregroundColor: WidgetStateProperty.resolveWith(
+      (states) => _buttonPaint(theme, control, states).foreground,
+    ),
+    iconColor: WidgetStateProperty.resolveWith(
+      (states) => _buttonPaint(theme, control, states).foreground,
+    ),
+    overlayColor: const WidgetStatePropertyAll(_clear),
+    side: WidgetStateProperty.resolveWith((states) {
+      final paint = _buttonPaint(theme, control, states);
+      if (paint.edge == null) return BorderSide.none;
+      return BorderSide(
+        color: paint.edge!,
+        width: states.contains(WidgetState.focused)
+            ? theme.spacing.tight
+            : theme.spacing.hairline,
+      );
+    }),
+  );
+}
+
+({Color foreground, Color background, Color? edge}) _buttonPaint(
+  KumikoTheme t,
+  _Control control,
+  Set<WidgetState> states,
+) {
+  final disabled = states.contains(WidgetState.disabled);
+  final focused = !disabled && states.contains(WidgetState.focused);
+  final active =
+      !disabled &&
+      (states.contains(WidgetState.hovered) ||
+          states.contains(WidgetState.pressed));
+  return (
+    foreground: switch (control) {
+      _ when disabled => t.text.muted,
+      _Control.primary => t.text.onAccent,
+      _Control.quiet => t.text.secondary,
+      _ => t.text.primary,
+    },
+    background: switch (control) {
+      _Control.primary => disabled ? t.surfaces.selected : t.accent,
+      _Control.tonal => active ? t.accentSoft : t.surfaces.selected,
+      _Control.outlined => active ? t.surfaces.selected : t.surfaces.raised,
+      _Control.quiet => active ? t.surfaces.selected : _clear,
+    },
+    edge: switch (control) {
+      _Control.primary when focused => t.text.onAccent,
+      _ when focused => t.edges.focus,
+      _Control.outlined => t.edges.strong,
+      _ => null,
+    },
+  );
+}
