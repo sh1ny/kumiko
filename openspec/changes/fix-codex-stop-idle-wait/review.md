@@ -1,6 +1,3 @@
-The pin checks out: `mise.toml:5` uses Flutter 3.50.1, which bundles Dart 3.14.0. Here is the replacement review.
-
-```markdown
 # Review
 
 ## Metadata
@@ -79,4 +76,3 @@ CHANGES_APPLIED: yes
 ## Rebuttals
 
 1. **Round-4 Required Change 1 (macOS watch readiness sentinel). Accepted.** The rebuttal cites the call chain at the pinned 3.14.0 tag: `file_patch.dart:345-373,514-524,589-599`, `file_system_watcher.cc` `FileSystemWatcher_WatchPath`, and `file_system_watcher_macos.cc:104-110,124-143,160-168`. It shows that the FSEvents stream is started and flushed synchronously inside `listen()`. The reviewer's contrary claim had no file citation. The SDK version is confirmed by `mise.toml:5`. Local PR CI runs the suite on all three OSes, which tests the behaviour as well.
-```
