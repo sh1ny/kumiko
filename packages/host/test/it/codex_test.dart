@@ -15,6 +15,126 @@ const _codexCaps = {
   Capability.codex,
   Capability.agentExtensionsV1,
 };
+const _holdStopDeadline = {'KUMIKO_TEST_AGENT_STOP_HELD': '1'};
+
+Future<void> _observeControl(
+  AgentPeer peer,
+  String description,
+  Future<void> Function() act,
+  bool Function(HostNotification) done,
+) async {
+  final events = StreamIterator(
+    peer.desktop.session.notifications.where((event) {
+      if (event.params['sessionId'] != peer.id) return false;
+      if (event.method == Method.agentExited ||
+          event.method == Method.agentCloseFailed) {
+        fail('${event.method} while waiting for $description: ${event.params}');
+      }
+      return done(event);
+    }),
+  );
+  addTearDown(events.cancel);
+  try {
+    final observed = events.moveNext().then((found) {
+      if (!found) fail('Host disconnected before $description for ${peer.id}');
+    });
+    await Future.wait<void>([observed, act()], eagerError: true);
+  } finally {
+    await events.cancel();
+  }
+}
+
+Future<void> _promptAndObserve(
+  AgentPeer peer,
+  String method, [
+  String text = 'hello',
+]) => _observeControl(
+  peer,
+  method,
+  () => peer.prompt(text),
+  (event) => event.method == method,
+);
+
+/// Stop result and idle are separate notifications. Arm before Stop and wait
+/// for an idle newer than Stopping, not the idle from an earlier turn. If Stop
+/// addresses the root, its turn end must also arrive before a new prompt.
+Future<void> _stopAndObserve(
+  AgentPeer peer,
+  String outcome, {
+  Matcher? rootError,
+}) {
+  int? lastSeq;
+  String? state;
+  var gotResult = false;
+  var gotIdle = false;
+  var gotTurnEnd = rootError == null;
+  return _observeControl(
+    peer,
+    'Stop completion ($outcome)',
+    () => peer.call(Method.agentStop),
+    (event) {
+      final params = event.params;
+      switch (event.method) {
+        case Method.agentState:
+          final nextState = params['state'] as String;
+          final seq = params['seq'] as int;
+          final previousSeq = lastSeq;
+          if (previousSeq == null
+              ? nextState != 'stopping'
+              : seq <= previousSeq) {
+            return false;
+          }
+          lastSeq = seq;
+          state = nextState;
+          if (nextState == 'idle') {
+            expect(
+              gotResult,
+              isTrue,
+              reason: 'Idle arrived before Stop result',
+            );
+            gotIdle = true;
+          }
+        case Method.agentStopResult:
+          expect(lastSeq, isNotNull, reason: 'Stop result before Stopping');
+          expect(gotResult, isFalse, reason: 'Duplicate Stop result');
+          expect(params['outcome'], outcome);
+          if (outcome == 'notConfirmed') {
+            expect(state, 'stopping');
+            expect(params['late'], isNot(true));
+            return true;
+          }
+          gotResult = true;
+        case Method.agentTurnEnded:
+          if (rootError != null) {
+            expect(params['error'], rootError);
+            gotTurnEnd = true;
+          }
+      }
+      return gotResult && gotIdle && gotTurnEnd;
+    },
+  );
+}
+
+Future<void> _waitForInterruptReport(NativeFixture fixture) async {
+  bool received() => fixture.reports.any(
+    (row) => (row['received'] as Json?)?['method'] == 'turn/interrupt',
+  );
+  final changes = StreamIterator(
+    fixture.report.parent.watch().where((_) => received()),
+  );
+  addTearDown(changes.cancel);
+  try {
+    // Subscribe before reading the report so an append cannot be missed.
+    final changed = changes.moveNext();
+    if (received()) {
+      changed.ignore();
+    } else if (!await changed) {
+      fail('Watch ended before interrupt receipt in ${fixture.report.path}');
+    }
+  } finally {
+    await changes.cancel();
+  }
+}
 
 void main() {
   late Directory profile;
@@ -364,20 +484,13 @@ void main() {
             ],
           },
         );
-        await f.open();
+        await f.open(env: unsupported ? const {} : _holdStopDeadline);
         final a = await f.start();
-        await a.prompt();
-        await a.wait(Method.agentTurnEnded);
-        await a.call(Method.agentStop);
-        final result = await a.wait(
-          Method.agentStopResult,
-          within: const Duration(seconds: 14),
-        );
-        expect(result['outcome'], unsupported ? 'notConfirmed' : 'stopped');
-        expect(
-          a.of(Method.agentState).last['state'],
-          unsupported ? 'stopping' : 'idle',
-        );
+        await _promptAndObserve(a, Method.agentTurnEnded);
+        await Future.wait<void>([
+          if (unsupported) _waitForInterruptReport(f),
+          _stopAndObserve(a, unsupported ? 'notConfirmed' : 'stopped'),
+        ], eagerError: true);
         expect(
           f.requests
               .where((r) => r['method'] == 'turn/interrupt')
@@ -427,13 +540,10 @@ void main() {
           ],
         },
       );
-      await f.open();
+      await f.open(env: _holdStopDeadline);
       final a = await f.start();
-      await a.prompt();
-      await a.wait(Method.agentPermissionRequested);
-      await a.call(Method.agentStop);
-      final outcome = await a.wait(Method.agentStopResult);
-      expect(outcome['outcome'], aggregate.$2);
+      await _promptAndObserve(a, Method.agentPermissionRequested);
+      await _stopAndObserve(a, aggregate.$2, rootError: isNull);
       expect(
         f.requests
             .where((r) => r['method'] == 'turn/interrupt')
@@ -441,9 +551,7 @@ void main() {
             .toSet(),
         {'root-thread', 'child-a'},
       );
-      expect(a.of(Method.agentState).last['state'], 'idle');
-      await a.prompt('still live');
-      await eventually(() => a.of(Method.agentTurnEnded).length == 2);
+      await _promptAndObserve(a, Method.agentTurnEnded, 'still live');
       await a.close();
     });
   }
@@ -4229,65 +4337,67 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
   test(
     'Codex: Stop aggregation holds for an auth-required root turn',
     () async {
-      final f = await fixture({
-        'turns': [
-          {
-            'actions': [
-              nativeEvent('thread/started', {
-                'thread': {
-                  'id': 'child-a',
-                  'parentThreadId': 'root-thread',
-                  'status': {'type': 'active'},
-                },
-              }),
-              nativeEvent('turn/started', {
-                'threadId': 'child-a',
-                'turn': {
-                  'id': 'child-a-turn',
-                  'status': 'inProgress',
-                  'items': <Object?>[],
-                  'error': null,
-                },
-              }),
-              {
-                'send': {
-                  'id': 'ready-child',
-                  'method': 'item/commandExecution/requestApproval',
-                  'params': {
-                    'threadId': 'child-a',
-                    'turnId': 'child-a-turn',
-                    'itemId': 'ready',
-                    'startedAtMs': 1,
-                    'command': 'echo ready',
-                    'cwd': '/fixture',
-                    'availableDecisions': ['accept', 'decline'],
+      final f = await fixture(
+        {
+          'turns': [
+            {
+              'actions': [
+                nativeEvent('thread/started', {
+                  'thread': {
+                    'id': 'child-a',
+                    'parentThreadId': 'root-thread',
+                    'status': {'type': 'active'},
+                  },
+                }),
+                nativeEvent('turn/started', {
+                  'threadId': 'child-a',
+                  'turn': {
+                    'id': 'child-a-turn',
+                    'status': 'inProgress',
+                    'items': <Object?>[],
+                    'error': null,
+                  },
+                }),
+                {
+                  'send': {
+                    'id': 'ready-child',
+                    'method': 'item/commandExecution/requestApproval',
+                    'params': {
+                      'threadId': 'child-a',
+                      'turnId': 'child-a-turn',
+                      'itemId': 'ready',
+                      'startedAtMs': 1,
+                      'command': 'echo ready',
+                      'cwd': '/fixture',
+                      'availableDecisions': ['accept', 'decline'],
+                    },
                   },
                 },
-              },
-              {'waitInterrupt': true},
-              failed401(),
-              {'waitInterrupt': 'child-a-turn'},
-              nativeEvent('turn/completed', {
-                'threadId': 'child-a',
-                'turn': {
-                  'id': 'child-a-turn',
-                  'status': 'interrupted',
-                  'items': <Object?>[],
-                  'error': null,
-                },
-              }),
-            ],
-          },
-        ],
-      }, turnSignal);
+                {'waitInterrupt': true},
+                failed401(),
+                {'waitInterrupt': 'child-a-turn'},
+                nativeEvent('turn/completed', {
+                  'threadId': 'child-a',
+                  'turn': {
+                    'id': 'child-a-turn',
+                    'status': 'interrupted',
+                    'items': <Object?>[],
+                    'error': null,
+                  },
+                }),
+              ],
+            },
+          ],
+        },
+        {...turnSignal, ..._holdStopDeadline},
+      );
       final a = await f.start();
-      await a.prompt();
-      await a.wait(Method.agentPermissionRequested);
-      await a.call(Method.agentStop);
-      final ended = await a.wait(Method.agentTurnEnded);
-      expect(ended['error'], ErrorCode.authRequired);
-      await a.wait(Method.agentStopResult);
-      expect(a.of(Method.agentState).last['state'], 'idle');
+      await _promptAndObserve(a, Method.agentPermissionRequested);
+      await _stopAndObserve(
+        a,
+        'endedWithError',
+        rootError: equals(ErrorCode.authRequired),
+      );
       await a.close();
     },
   );
