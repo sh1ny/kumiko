@@ -63,6 +63,7 @@ M3 extends Agents mode with personal agents and adds Planning, the last mode. Ow
 
 - [M1-F1: Windows terminal close latency](../docs/qualification/m1-close.md#m1-f1-windows-terminal-close-latency) - User-approved deferral at M1 close; investigate the recorded 359.3 ms acknowledgement against the unchanged 250 ms bound. This remains open and is not reported as passing.
 - M2-F1: [Agent chat composer keys](https://github.com/sh1ny/kumiko/issues/11). The `agent-chat-composer-keys` change adds Enter to send, Shift+Enter for a line break, and Up to recall the last accepted prompt in an empty composer across Codex, Claude Code, and OMP. This is separate from `omp-rpc-history-and-children` and comes before it. Status follows the change's archive on main.
+- [M2-F2: Full live OMP qualification on Windows](../docs/qualification/omp-rpc.md#attempt-3-omp-1921-after-the-windows-quit-fix) - The owner approved deferring the full run when `omp-rpc-qualification` merged (PR #51). Run the full live qualification on the fixed build only after the owner approves the run and with the owner watching; OMP 19.2.1 remains not qualified until it passes.
 
 ## Done
 
