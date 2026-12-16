@@ -71,20 +71,25 @@ class AgentPeer {
   Future<void> attach({
     bool credit = true,
     void Function(Json)? onEvent,
+    void Function(int)? onBytes,
   }) async {
     final stream = desktop.connection.attachInbound(
       started.eventChannel,
       grantInitial: false,
     );
-    data = stream
-        .cast<List<int>>()
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen((line) {
-          final event = jsonDecode(line) as Json;
-          events.add(event);
-          onEvent?.call(event);
-        });
+    final bytes = onBytes == null
+        ? stream.cast<List<int>>()
+        : stream.map<List<int>>((chunk) {
+            onBytes(chunk.length);
+            return chunk;
+          });
+    data = bytes.transform(utf8.decoder).transform(const LineSplitter()).listen(
+      (line) {
+        final event = jsonDecode(line) as Json;
+        events.add(event);
+        onEvent?.call(event);
+      },
+    );
     await call(Method.agentAttach);
     if (credit) desktop.connection.grantInitial(started.eventChannel);
   }

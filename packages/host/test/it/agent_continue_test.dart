@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -350,6 +351,8 @@ void main() {
     await a.close();
     expect(agentRows(profile).single, row);
   });
+  // Only the replay's progress guard decides whether delivery has stalled;
+  // the package's wall-clock timeout must not interrupt ongoing progress.
   test('Continue load replay uses bounded ordinary relay and delivers every event after credit resumes', () async {
     final d = await desktop();
     final text = 'x' * (32 * 1024);
@@ -366,13 +369,74 @@ void main() {
     );
     final a = AgentPeer(d);
     await continuePeer(a, row['id'] as String);
-    await a.attach(credit: false);
+    const stallGuard = Duration(seconds: 60);
+    final replayed = Completer<void>();
+    Timer? guard;
+    var sawIdle = false;
+    var receivedBytes = 0;
+    var grantedBytes = 0;
+    var consumedSinceRefill = 0;
+
+    void progress() {
+      if (replayed.isCompleted) return;
+      guard?.cancel();
+      if (sawIdle && a.events.length == 258) {
+        replayed.complete();
+      } else {
+        guard = Timer(stallGuard, () {
+          replayed.completeError(
+            TimeoutException('No Continue replay progress', stallGuard),
+          );
+        });
+      }
+    }
+
+    await a.attach(
+      credit: false,
+      onEvent: (_) {
+        if (guard != null) progress();
+      },
+      onBytes: (length) {
+        receivedBytes += length;
+        // The unpaused inbound stream refills after consuming half a window.
+        // Count credit granted by the receiver, not when it reaches the host.
+        consumedSinceRefill += length;
+        if (consumedSinceRefill * 2 >= channelWindow) {
+          grantedBytes += consumedSinceRefill;
+          consumedSinceRefill = 0;
+        }
+      },
+    );
     await waitFixture(report, (p) => p['blockedWrite'] == true);
     expect(a.events, isEmpty);
     expect(a.of(Method.agentState).any((p) => p['state'] == 'idle'), isFalse);
-    d.connection.grantInitial(a.started.eventChannel);
-    await a.wait(Method.agentState, where: (p) => p['state'] == 'idle');
-    await eventually(() => a.events.length == 258);
+
+    final states = d.session.notifications.listen((n) {
+      if (n.method != Method.agentState || n.params['sessionId'] != a.id) {
+        return;
+      }
+      sawIdle |= n.params['state'] == 'idle';
+      progress();
+    });
+    try {
+      progress();
+      grantedBytes = channelWindow;
+      d.connection.grantInitial(a.started.eventChannel);
+      await replayed.future;
+    } on TimeoutException {
+      final processes = readReports(work);
+      print(
+        'Continue replay stalled: events=${a.events.length}, '
+        'receivedBytes=$receivedBytes, '
+        'receiverOutstandingCredit=${grantedBytes - receivedBytes}, '
+        'states=${a.of(Method.agentState)}, exits=${a.of(Method.agentExited)}, '
+        'processes=${processes.map((p) => '${p.role}:${p.pid}:alive=${p.alive}').toList()}',
+      );
+      rethrow;
+    } finally {
+      guard?.cancel();
+      await states.cancel();
+    }
     expect(a.events.first, containsPair('phase', 'start'));
     expect(a.events.last, containsPair('phase', 'end'));
     expect(
@@ -389,7 +453,7 @@ void main() {
       isEmpty,
     );
     await a.close();
-  });
+  }, timeout: Timeout.none);
 
   test('Continue with resume only: notice earlier messages not shown then idle; next prompt reaches same native session', () async {
     final d = await desktop();
