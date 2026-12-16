@@ -105,7 +105,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pump();
+    await tester.pumpAndSettle();
     final bar = find.byType(TerminalSearchBar).hitTestable();
     final barInset =
         tester.getTopLeft(bar) - tester.getTopLeft(find.byKey(key));
