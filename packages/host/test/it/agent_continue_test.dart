@@ -351,8 +351,8 @@ void main() {
     await a.close();
     expect(agentRows(profile).single, row);
   });
-  // Only the replay's progress guard decides whether delivery has stalled;
-  // the package's wall-clock timeout must not interrupt ongoing progress.
+  // The replay guard measures inactivity. The generous framework timeout
+  // also bounds the setup and cleanup RPCs outside the replay.
   test('Continue load replay uses bounded ordinary relay and delivers every event after credit resumes', () async {
     final d = await desktop();
     final text = 'x' * (32 * 1024);
@@ -411,11 +411,15 @@ void main() {
     expect(a.events, isEmpty);
     expect(a.of(Method.agentState).any((p) => p['state'] == 'idle'), isFalse);
 
+    var lastState = a.of(Method.agentState).lastOrNull?['state'];
     final states = d.session.notifications.listen((n) {
       if (n.method != Method.agentState || n.params['sessionId'] != a.id) {
         return;
       }
-      sawIdle |= n.params['state'] == 'idle';
+      final state = n.params['state'];
+      if (state == lastState) return;
+      lastState = state;
+      sawIdle |= state == 'idle';
       progress();
     });
     try {
@@ -453,7 +457,7 @@ void main() {
       isEmpty,
     );
     await a.close();
-  }, timeout: Timeout.none);
+  }, timeout: const Timeout(Duration(minutes: 15)));
 
   test('Continue with resume only: notice earlier messages not shown then idle; next prompt reaches same native session', () async {
     final d = await desktop();
