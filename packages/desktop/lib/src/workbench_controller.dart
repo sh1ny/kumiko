@@ -576,6 +576,9 @@ class WorkbenchController extends ChangeNotifier {
           'Cannot add the pane: a tab holds at most $maxPanesPerTab panes.',
         LayoutRefusal.stateTooLarge => 'The view state is too large.',
         LayoutRefusal.nothingToMove => 'There is nothing to move.',
+        LayoutRefusal.wrongSurface =>
+          'A pane stays in the folder it belongs to.',
+        LayoutRefusal.workspaceInUse => 'Close the panes of this folder first.',
         LayoutRefusal.unknownTab ||
         LayoutRefusal.unknownPane ||
         LayoutRefusal.unknownSplit => 'That item is no longer there.',

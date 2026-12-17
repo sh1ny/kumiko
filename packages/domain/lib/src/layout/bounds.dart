@@ -28,5 +28,15 @@ const double minSplitRatio = 0.1;
 /// Largest allowed split ratio.
 const double maxSplitRatio = 0.9;
 
-/// The only supported document format.
+/// The working-set document format read and written by [decodeLayout].
 const int layoutFormat = 2;
+
+/// The format of one surface's stored layout (ADR 0021).
+const int surfaceLayoutFormat = 3;
+
+/// Maximum encoded size of the whole workbench snapshot, every surface
+/// together, in UTF-8 bytes (384 KiB, design D4).
+const int maxWorkbenchBytes = 393216;
+
+/// Maximum number of surfaces: 64 workspaces plus Scratch.
+const int maxSurfaces = 65;
