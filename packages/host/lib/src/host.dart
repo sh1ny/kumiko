@@ -402,7 +402,7 @@ class Host {
     }
     switch (method) {
       case Method.workbenchSave:
-        final p = WorkbenchSaveParamsV1.fromJson(params);
+        final p = WorkbenchSaveParams.fromJson(params);
         return (await _workbench!.save(p)).toJson();
       case Method.workbenchLoad:
         return _workbench!.load().toJson();

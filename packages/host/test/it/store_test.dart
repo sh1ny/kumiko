@@ -79,7 +79,7 @@ void main() {
 
     expect(error.reason, ErrorCode.storeNewer);
     expect(error.data['storeVersion'], 99);
-    expect(error.data['supportedVersion'], 7);
+    expect(error.data['supportedVersion'], 8);
     expect(error.data['path'], dbPath(profile));
     expect(File(dbPath(profile)).readAsBytesSync(), before);
   });

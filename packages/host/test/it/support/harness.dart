@@ -310,16 +310,23 @@ class Desktop {
         await _call(Method.workspaceRemove, WorkspaceRemoveParams(id).toJson()),
       );
 
-  Future<WorkbenchLoadResultV1> loadWorkbench() async =>
-      WorkbenchLoadResultV1.fromJson(await _call(Method.workbenchLoad, {}));
+  Future<WorkbenchLoadResult> loadWorkbench() async =>
+      WorkbenchLoadResult.fromJson(await _call(Method.workbenchLoad, {}));
 
-  Future<WorkbenchSaveResult> saveWorkbench(Json layout, int revision) async =>
-      WorkbenchSaveResult.fromJson(
-        await _call(
-          Method.workbenchSave,
-          WorkbenchSaveParamsV1(layout: layout, revision: revision).toJson(),
-        ),
-      );
+  Future<WorkbenchSaveResult> saveWorkbench(
+    Json workbench,
+    int revision, {
+    bool dismissNotice = false,
+  }) async => WorkbenchSaveResult.fromJson(
+    await _call(
+      Method.workbenchSave,
+      WorkbenchSaveParams(
+        workbench: workbench,
+        revision: revision,
+        dismissNotice: dismissNotice,
+      ).toJson(),
+    ),
+  );
 
   // --- profiles ----------------------------------------------------------
 
