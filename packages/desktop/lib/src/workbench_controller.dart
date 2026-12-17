@@ -337,7 +337,7 @@ class WorkbenchController extends ChangeNotifier {
       unawaited(_askPreviousExit(link, generation));
     }
 
-    final WorkbenchLoadResult result;
+    final WorkbenchLoadResultV1 result;
     try {
       result = await link.workbenchLoad();
     } on RpcException catch (e) {

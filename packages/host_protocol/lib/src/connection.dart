@@ -154,7 +154,7 @@ class Connection {
   Connection({
     required Stream<List<int>> input,
     required ByteSink output,
-    this.versions = const VersionRange(1, 1),
+    this.versions = protocolVersions,
     this.capabilities = const {},
     this.onHello,
     this.onRequest,

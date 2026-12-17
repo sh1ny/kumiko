@@ -1712,7 +1712,7 @@ void main() {
       final link = linkWith(null);
       // The load snapshot still has A checking, then is held.
       link.loadAnswers.add(
-        WorkbenchLoadResult(
+        WorkbenchLoadResultV1(
           layout: null,
           restoreError: null,
           revision: 0,
@@ -1750,7 +1750,7 @@ void main() {
       );
       // The load snapshot is taken at cleanup revision 1, then held.
       link.loadAnswers.add(
-        WorkbenchLoadResult(
+        WorkbenchLoadResultV1(
           layout: null,
           restoreError: null,
           revision: 0,

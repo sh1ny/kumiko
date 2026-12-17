@@ -290,6 +290,10 @@ T _enum<T extends Enum>(List<T> values, Json json, String key) {
 
 // --- hello ---------------------------------------------------------------
 
+/// The protocol versions this release speaks: version 2 only (project
+/// surfaces, design D10). Both programs ship together.
+const VersionRange protocolVersions = VersionRange(2, 2);
+
 class VersionRange {
   const VersionRange(this.min, this.max);
 
@@ -480,6 +484,9 @@ const int maxUnitsPerWorkspaceInList = 10;
 const int maxUnitsPage = 100;
 const int maxReasonBytes = 256;
 const int maxPathBytes = 4096;
+
+/// Unreadable surfaces in one load answer: the 64 workspaces plus Scratch.
+const int maxUnreadableSurfaces = 65;
 
 /// [value] cut to at most [maxBytes] of UTF-8, on a character boundary.
 String clampUtf8(String value, int maxBytes) {
@@ -887,8 +894,10 @@ class WorkspaceRecord {
   };
 }
 
-class WorkbenchLoadResult {
-  WorkbenchLoadResult({
+/// The version 1 load answer, kept only until the host and the desktop move
+/// to [WorkbenchLoadResult].
+class WorkbenchLoadResultV1 {
+  WorkbenchLoadResultV1({
     required this.revision,
     required this.workspaces,
     required this.cleanupRevision,
@@ -896,7 +905,7 @@ class WorkbenchLoadResult {
     this.restoreError,
   }) : assert(layout == null || restoreError == null);
 
-  factory WorkbenchLoadResult.fromJson(Json json) {
+  factory WorkbenchLoadResultV1.fromJson(Json json) {
     final layout = _opt<Json>(json, 'layout');
     final restoreError = _opt<String>(json, 'restoreError');
     if (layout != null && restoreError != null) {
@@ -905,7 +914,7 @@ class WorkbenchLoadResult {
         'layout and restoreError are exclusive',
       );
     }
-    return WorkbenchLoadResult(
+    return WorkbenchLoadResultV1(
       layout: layout,
       restoreError: restoreError,
       revision: _req<int>(json, 'revision'),
@@ -935,10 +944,12 @@ class WorkbenchLoadResult {
   };
 }
 
-class WorkbenchSaveParams {
-  const WorkbenchSaveParams({required this.layout, required this.revision});
+/// The version 1 save request, kept only until the host and the desktop move
+/// to [WorkbenchSaveParams].
+class WorkbenchSaveParamsV1 {
+  const WorkbenchSaveParamsV1({required this.layout, required this.revision});
 
-  factory WorkbenchSaveParams.fromJson(Json json) => WorkbenchSaveParams(
+  factory WorkbenchSaveParamsV1.fromJson(Json json) => WorkbenchSaveParamsV1(
     layout: _req<Json>(json, 'layout'),
     revision: _req<int>(json, 'revision'),
   );
@@ -950,6 +961,113 @@ class WorkbenchSaveParams {
   final int revision;
 
   Json toJson() => {'layout': layout, 'revision': revision};
+}
+
+/// A stored surface the host did not load, and why (ADR 0021 decision 6).
+class UnreadableSurface {
+  const UnreadableSurface({required this.workspace, required this.reason});
+
+  factory UnreadableSurface.fromJson(Json json) => UnreadableSurface(
+    workspace: _opt<String>(json, 'workspace'),
+    reason: _req<String>(json, 'reason'),
+  );
+
+  /// The workspace of the surface; null for Scratch.
+  final String? workspace;
+  final String reason;
+
+  Json toJson() => {
+    'workspace': workspace,
+    'reason': clampUtf8(reason, maxReasonBytes),
+  };
+}
+
+/// The `workbench/load` answer of protocol version 2.
+class WorkbenchLoadResult {
+  WorkbenchLoadResult({
+    required this.workbench,
+    required this.revision,
+    required this.workspaces,
+    required this.cleanupRevision,
+    this.unreadable = const [],
+    this.upgradeNotice,
+  }) : assert(unreadable.length <= maxUnreadableSurfaces);
+
+  factory WorkbenchLoadResult.fromJson(Json json) {
+    final unreadable = _list<Json>(json, 'unreadable');
+    if (unreadable.length > maxUnreadableSurfaces) {
+      throw RpcException(
+        ErrorCode.invalidParams,
+        'at most $maxUnreadableSurfaces unreadable surfaces',
+      );
+    }
+    return WorkbenchLoadResult(
+      workbench: _req<Json>(json, 'workbench'),
+      unreadable: [for (final u in unreadable) UnreadableSurface.fromJson(u)],
+      upgradeNotice: _opt<Json>(json, 'upgradeNotice'),
+      revision: _req<int>(json, 'revision'),
+      workspaces: [
+        for (final w in _list<Json>(json, 'workspaces'))
+          WorkspaceRecord.fromJson(w),
+      ],
+      cleanupRevision: _req<int>(json, 'cleanupRevision'),
+    );
+  }
+
+  /// The readable surfaces and the window state, opaque to the protocol:
+  /// `{selected, sidebarCollapsed, surfaces: [{workspace, layout}]}`.
+  final Json workbench;
+
+  /// Stored surfaces that were not loaded, kept in the store.
+  final List<UnreadableSurface> unreadable;
+
+  /// The notice of the store upgrade, shown until it is dismissed.
+  final Json? upgradeNotice;
+  final int revision;
+  final List<WorkspaceRecord> workspaces;
+  final int cleanupRevision;
+
+  Json toJson() => {
+    'workbench': workbench,
+    'unreadable': [for (final u in unreadable) u.toJson()],
+    'upgradeNotice': ?upgradeNotice,
+    'revision': revision,
+    'workspaces': [for (final w in workspaces) w.toJson()],
+    'cleanupRevision': cleanupRevision,
+  };
+}
+
+/// The `workbench/save` request of protocol version 2: the whole workbench
+/// under one revision (design D2).
+class WorkbenchSaveParams {
+  const WorkbenchSaveParams({
+    required this.workbench,
+    required this.revision,
+    this.dismissNotice = false,
+  });
+
+  factory WorkbenchSaveParams.fromJson(Json json) => WorkbenchSaveParams(
+    workbench: _req<Json>(json, 'workbench'),
+    revision: _req<int>(json, 'revision'),
+    dismissNotice: _opt<bool>(json, 'dismissNotice') ?? false,
+  );
+
+  /// Every surface with a tab and the window state, as in
+  /// [WorkbenchLoadResult.workbench].
+  final Json workbench;
+
+  /// The revision the caller last saw; a different stored one is rejected as
+  /// `stale-revision`.
+  final int revision;
+
+  /// The user closed the upgrade notice: the save clears it.
+  final bool dismissNotice;
+
+  Json toJson() => {
+    'workbench': workbench,
+    'revision': revision,
+    'dismissNotice': dismissNotice,
+  };
 }
 
 class WorkbenchSaveResult {
@@ -2286,10 +2404,12 @@ class AgentRecord {
     this.adapterVersion,
     this.continueUnavailable,
     this.historyUnconfirmed,
+    this.workspace,
   });
   factory AgentRecord.fromJson(Json json) => AgentRecord(
     known: _req<bool>(json, 'known'),
     workspaceAvailable: _req<bool>(json, 'workspaceAvailable'),
+    workspace: _opt<String>(json, 'workspace'),
     targetPath: _opt<String>(json, 'targetPath'),
     adapterVersion: _opt<String>(json, 'adapterVersion'),
     continueUnavailable: _opt<String>(json, 'continueUnavailable'),
@@ -2301,9 +2421,14 @@ class AgentRecord {
   final String? adapterVersion;
   final String? continueUnavailable;
   final String? historyUnconfirmed;
+
+  /// The workspace the session started in; null when it has none (design
+  /// D11).
+  final String? workspace;
   Json toJson() => {
     'known': known,
     'workspaceAvailable': workspaceAvailable,
+    'workspace': ?workspace,
     'targetPath': ?targetPath,
     'adapterVersion': ?adapterVersion,
     'continueUnavailable': ?continueUnavailable,
@@ -2312,19 +2437,33 @@ class AgentRecord {
 }
 
 /// Map keyed by requested Kumiko session id (not an array with implicit order).
+///
+/// The host answers with the records that fit one control message and names
+/// the requested ids it held back; the desktop asks again for those.
 class AgentRecordsResult {
-  const AgentRecordsResult(this.records);
-  factory AgentRecordsResult.fromJson(Json json) => AgentRecordsResult({
-    for (final entry in _req<Json>(json, 'records').entries)
-      entry.key: AgentRecord.fromJson(
-        entry.value is Json
-            ? entry.value! as Json
-            : throw RpcException(ErrorCode.invalidParams, 'invalid record'),
-      ),
-  });
+  const AgentRecordsResult(this.records, {this.heldBack = const []});
+  factory AgentRecordsResult.fromJson(Json json) {
+    final heldBack = _list<String>(json, 'heldBack');
+    if (heldBack.length > maxAgentRecordIds) {
+      throw RpcException(
+        ErrorCode.invalidParams,
+        'at most $maxAgentRecordIds held-back ids',
+      );
+    }
+    return AgentRecordsResult({
+      for (final entry in _req<Json>(json, 'records').entries)
+        entry.key: AgentRecord.fromJson(
+          entry.value is Json
+              ? entry.value! as Json
+              : throw RpcException(ErrorCode.invalidParams, 'invalid record'),
+        ),
+    }, heldBack: heldBack);
+  }
   final Map<String, AgentRecord> records;
+  final List<String> heldBack;
   Json toJson() => {
     'records': {for (final e in records.entries) e.key: e.value.toJson()},
+    'heldBack': heldBack,
   };
 }
 

@@ -73,8 +73,8 @@ Future<void> settle() async {
 
 /// Two connections wired to each other. B answers `hello`.
 (Connection, Connection) connectedPair({
-  VersionRange versionsA = const VersionRange(1, 1),
-  VersionRange versionsB = const VersionRange(1, 1),
+  VersionRange versionsA = protocolVersions,
+  VersionRange versionsB = protocolVersions,
   Set<String> capabilitiesA = const {},
   Set<String> capabilitiesB = const {},
   HelloHandler? onHelloB,

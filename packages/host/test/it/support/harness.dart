@@ -310,14 +310,14 @@ class Desktop {
         await _call(Method.workspaceRemove, WorkspaceRemoveParams(id).toJson()),
       );
 
-  Future<WorkbenchLoadResult> loadWorkbench() async =>
-      WorkbenchLoadResult.fromJson(await _call(Method.workbenchLoad, {}));
+  Future<WorkbenchLoadResultV1> loadWorkbench() async =>
+      WorkbenchLoadResultV1.fromJson(await _call(Method.workbenchLoad, {}));
 
   Future<WorkbenchSaveResult> saveWorkbench(Json layout, int revision) async =>
       WorkbenchSaveResult.fromJson(
         await _call(
           Method.workbenchSave,
-          WorkbenchSaveParams(layout: layout, revision: revision).toJson(),
+          WorkbenchSaveParamsV1(layout: layout, revision: revision).toJson(),
         ),
       );
 

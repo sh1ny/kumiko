@@ -153,8 +153,8 @@ Rows marked green are unchanged scenarios with a passing test; their group re-ru
 
 ## 4. Move the protocol to version 2
 
-- [ ] 4.1 Write failing tests in `packages/host_protocol/test/workbench_messages_test.dart` and `packages/host_protocol/test/hello_test.dart`: `workbench/load` and `workbench/save` in their new shape with surfaces, unreadable reasons and the window state; the saved-session answer with its workspace and the ids held back; only protocol version 2 accepted on either side. Verify they fail on the version 1 shapes.
-- [ ] 4.2 Change the messages and the protocol version (D10). Verify `mise run test:host_protocol` passes.
+- [x] 4.1 Write failing tests in `packages/host_protocol/test/workbench_messages_test.dart` and `packages/host_protocol/test/hello_test.dart`: `workbench/load` and `workbench/save` in their new shape with surfaces, unreadable reasons and the window state; the saved-session answer with its workspace and the ids held back; only protocol version 2 accepted on either side. Verify they fail on the version 1 shapes.
+- [x] 4.2 Change the messages and the protocol version (D10). Verify `mise run test:host_protocol` passes.
 
 ## 5. Store and load surfaces in the host
 

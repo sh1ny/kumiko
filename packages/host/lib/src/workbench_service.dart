@@ -68,7 +68,7 @@ class WorkbenchService {
   /// workspace that no longer exists is dropped from the returned layout; the
   /// stored document is left as it is (the next save replaces it). Only format
   /// 2 is decoded; anything else is a restore error.
-  WorkbenchLoadResult load() {
+  WorkbenchLoadResultV1 load() {
     final stored = _personal();
     final decoded = _decodeStored(stored.layout);
     var layout = decoded.layout;
@@ -77,7 +77,7 @@ class WorkbenchService {
         for (final w in workspaces.rows()) w.id,
       });
     }
-    return WorkbenchLoadResult(
+    return WorkbenchLoadResultV1(
       layout: layout == null ? null : layoutToJson(layout),
       restoreError: decoded.error,
       revision: stored.revision,
@@ -87,7 +87,7 @@ class WorkbenchService {
   }
 
   /// Validates and stores [params] when its revision is above the stored one.
-  Future<WorkbenchSaveResult> save(WorkbenchSaveParams params) async {
+  Future<WorkbenchSaveResult> save(WorkbenchSaveParamsV1 params) async {
     final LayoutDocument document;
     final String encoded;
     try {

@@ -143,12 +143,12 @@ class FakeHostLink implements HostLink {
   }
 
   @override
-  Future<WorkbenchLoadResult> workbenchLoad() {
+  Future<WorkbenchLoadResultV1> workbenchLoad() {
     calls.add('workbench/load');
     return _answer(
       loadAnswers,
       loadGate,
-      () => WorkbenchLoadResult(
+      () => WorkbenchLoadResultV1(
         layout: storedLayout,
         restoreError: storedLayout == null ? restoreError : null,
         revision: layoutRevision,

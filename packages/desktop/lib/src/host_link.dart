@@ -44,7 +44,7 @@ abstract interface class HostLink {
 
   /// `workbench/load`: the stored layout, the workspaces and the cleanup
   /// revision.
-  Future<WorkbenchLoadResult> workbenchLoad();
+  Future<WorkbenchLoadResultV1> workbenchLoad();
 
   /// `workbench/save`. The host stores the layout only when [revision] is
   /// above its stored one; otherwise it fails with `stale-revision`
