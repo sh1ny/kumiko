@@ -137,7 +137,7 @@ Rows marked green are unchanged scenarios with a passing test; their group re-ru
 
 ## 1. Record the decision
 
-- [ ] 1.1 Write ADR 0021, *One surface per workspace*: one stored layout per workspace and one for Scratch under one revision, format 3, grouping never moves a pane (C6), every save a complete snapshot (C10), and a load answer that holds surfaces back rather than pass the control message (C12). It supersedes ADR 0011 decision 3 and amends ADR 0009 decisions 1 and 6 (D3). Update the state, limits and ADR rows of `openspec/architecture.md`. Verify that both documents name the same tables, limits and amended decisions, and that C6, C10 and C12 are in the ADR.
+- [x] 1.1 Write ADR 0021, *One surface per workspace*: one stored layout per workspace and one for Scratch under one revision, format 3, grouping never moves a pane (C6), every save a complete snapshot (C10), and a load answer that holds surfaces back rather than pass the control message (C12). It supersedes ADR 0011 decision 3 and amends ADR 0009 decisions 1 and 6 (D3). Update the state, limits and ADR rows of `openspec/architecture.md`. Verify that both documents name the same tables, limits and amended decisions, and that C6, C10 and C12 are in the ADR.
 
 ## 2. Model every surface in the domain
 
