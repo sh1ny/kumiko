@@ -326,13 +326,83 @@ void main() {
       },
     );
 
-    test('terminal without workspace starts in home', () async {
+    String scratch() => joinPath(joinPath(home.path, 'Kumiko'), 'scratch');
+
+    test("a Scratch terminal creates Kumiko/scratch under the test's home and "
+        'starts in it', () async {
+      final desktop = await start();
+      await desktop.saveFixtureProfile();
+      expect(Directory(scratch()).existsSync(), isFalse);
+
+      final t = await shell(desktop);
+
+      expect(Directory(scratch()).existsSync(), isTrue);
+      expect(real(decodedToken(t.text, 'CWD')!), real(scratch()));
+    });
+
+    test('a Scratch terminal starts in an existing Scratch folder and leaves '
+        'its files unchanged', () async {
+      Directory(scratch()).createSync(recursive: true);
+      final notes = File(joinPath(scratch(), 'notes.txt'))
+        ..writeAsStringSync('mine');
       final desktop = await start();
       await desktop.saveFixtureProfile();
 
       final t = await shell(desktop);
 
-      expect(real(decodedToken(t.text, 'CWD')!), real(home.path));
+      expect(real(decodedToken(t.text, 'CWD')!), real(scratch()));
+      expect(notes.readAsStringSync(), 'mine');
+      // The fixture shell writes its own report beside it.
+      expect(
+        Directory(scratch()).listSync().map((e) => e.path),
+        contains(notes.path),
+      );
+    });
+
+    test('a Scratch folder held in the resolver past its deadline (fired '
+        'explicitly) refuses the launch with the path, and no shell starts '
+        'after release', () async {
+      final desktop = await start();
+      await desktop.saveFixtureProfile();
+      await desktop.resolveFault(scratch(), hang: true);
+
+      final pending = rpcFailure(desktop.openTerminal('fixture'));
+      await eventually(() async {
+        final stats =
+            await desktop.connection.request('test/agent.stats', {}) as Json;
+        return (stats['heldResolutions'] as Json)[scratch()] == 1;
+      }, reason: 'the Scratch folder must be held in the resolver');
+      await desktop.connection.request('test/resolve.expire', {
+        'path': scratch(),
+      });
+      final error = await pending;
+      await desktop.releaseResolve(scratch());
+
+      expect(error.reason, ErrorCode.targetUnavailable);
+      expect(error.message, contains(scratch()));
+      expect(error.message, contains('did not answer'));
+      expect(error.data['path'], scratch());
+      // The released call gives its slot back; the next launch runs, and it
+      // is the only shell started.
+      await shell(desktop);
+      expect(LedgerView(profile).units(), hasLength(1));
+    });
+
+    test("a file in the Scratch folder's place refuses the launch with the "
+        'path and reason and starts no shell', () async {
+      Directory(joinPath(home.path, 'Kumiko')).createSync();
+      File(scratch()).writeAsStringSync('not a folder');
+      final desktop = await start();
+      await desktop.saveFixtureProfile();
+
+      final error = await rpcFailure(desktop.openTerminal('fixture'));
+
+      expect(error.reason, ErrorCode.targetUnavailable);
+      expect(error.message, contains(scratch()));
+      expect(error.data['path'], scratch());
+      expect(error.data['detail'], isNotEmpty);
+      expect(File(scratch()).readAsStringSync(), 'not a folder');
+      expect(LedgerView(profile).units(), isEmpty);
     });
 
     test('a profile cwd wins over the workspace directory', () async {
@@ -569,8 +639,8 @@ void main() {
       expect(t.text, isNot(contains('SIZE:0x')));
     });
 
-    test('interactive fixture CLI reads input and writes output in a Personal '
-        'terminal with no workspace', () async {
+    test('a coding-agent CLI fixture runs with normal input and output in a '
+        'Scratch terminal', () async {
       final desktop = await start();
       await desktop.saveFixtureProfile();
       final t = await shell(desktop);
@@ -578,6 +648,10 @@ void main() {
       await t.send('echo hello from the cli');
 
       await t.waitForText('ECHO:hello from the cli;');
+      expect(
+        real(decodedToken(t.text, 'CWD')!),
+        real(joinPath(joinPath(home.path, 'Kumiko'), 'scratch')),
+      );
       expect(LedgerView(profile).units().single['kind'], 'terminal');
       expect(LedgerView(profile).workspaces(), isEmpty);
     });

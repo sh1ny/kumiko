@@ -904,7 +904,7 @@ class AgentService {
     final records = await Future.wait([
       for (final id in params.sessionIds.toSet()) _inspectRecord(id),
     ]);
-    return AgentRecordsResult(Map.fromEntries(records));
+    return fitRecords(records, budget: recordsAnswerBudget);
   }
 
   Future<MapEntry<String, AgentRecord>> _inspectRecord(String id) async {
@@ -923,6 +923,7 @@ class AgentService {
             ? ompLocatorUnavailable
             : null,
         historyUnconfirmed: omp ? record!.historyUnconfirmed : null,
+        workspace: record?.target.workspaceId,
         workspaceAvailable:
             result is ResolveFound &&
             result.directory.id == record!.target.identity,
@@ -2515,4 +2516,44 @@ class AgentService {
           _disposeIo(io),
     ]);
   }
+}
+
+/// Bytes a saved-session answer may take, leaving room in the control
+/// message for the JSON-RPC envelope around it.
+const int recordsAnswerBudget = maxControlMessage - 1024;
+
+/// The answer holding [records] in order while it fits [budget] encoded
+/// bytes; the rest are named as held back for the desktop to ask again
+/// (project-surfaces design D11). The first record is always answered, so
+/// each answer makes progress.
+AgentRecordsResult fitRecords(
+  List<MapEntry<String, AgentRecord>> records, {
+  required int budget,
+}) {
+  int size(Object? json) => utf8.encode(jsonEncode(json)).length;
+  // `{"records":{},"heldBack":[]}` plus a separator per entry.
+  var used = size(const AgentRecordsResult({}).toJson());
+  final kept = <String, AgentRecord>{};
+  final heldBack = <String>[];
+  for (final e in records) {
+    final entry = size(e.key) + 1 + size(e.value.toJson()) + 1;
+    final named = size(e.key) + 1;
+    if (heldBack.isEmpty && (kept.isEmpty || used + entry <= budget)) {
+      kept[e.key] = e.value;
+      used += entry;
+    } else {
+      heldBack.add(e.key);
+      used += named;
+    }
+  }
+  // Names of held-back ids also take room: give back answered records until
+  // the whole answer fits.
+  while (kept.length > 1 && used > budget) {
+    final last = kept.keys.last;
+    final value = kept.remove(last)!;
+    used -= size(last) + 1 + size(value.toJson()) + 1;
+    heldBack.insert(0, last);
+    used += size(last) + 1;
+  }
+  return AgentRecordsResult(kept, heldBack: heldBack);
 }

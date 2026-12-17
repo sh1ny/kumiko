@@ -243,6 +243,62 @@ void main() {
     await a.call(Method.agentRelease);
     expect(d.connection.isClosed, isFalse);
   });
+  test('a saved-session answer holds back records past one control message '
+      'and names them', () async {
+    final d = await desktop();
+    final ws = (await d.openWorkspace(work.path)).workspace.id;
+    await d.session.quit();
+    // A target path of 4,096 bytes that JSON escapes six times over.
+    final escaped = '\u0001' * (maxPathBytes - 8);
+    final ids = [for (var i = 0; i < 96; i++) 'chat-$i'];
+    await withStore(profile, (store) {
+      for (final id in ids) {
+        store.execute(
+          'INSERT INTO agent_session(id, runtime_kind, runtime_profile_id, '
+          'adapter_name, adapter_version, native_session_id, role, '
+          'target_host, target_path, target_identity, workspace_id, '
+          "created_at, updated_at) VALUES (?, 'claude-code', NULL, 'seed', "
+          "'1', ?, 'coding', 'local', ?, 'seed:0', ?, 'x', 'x')",
+          [id, 'native-$id', '$escaped$id', ws],
+        );
+      }
+    });
+    await d.restart();
+    await d.waitState();
+
+    final answered = <String, AgentRecord>{};
+    var asked = ids;
+    var rounds = 0;
+    while (asked.isNotEmpty) {
+      rounds++;
+      final raw = await d.connection.request(
+        Method.agentRecords,
+        AgentRecordsParams(asked).toJson(),
+      ) as Json;
+      expect(
+        utf8.encode(jsonEncode(raw)).length,
+        lessThanOrEqualTo(maxControlMessage),
+      );
+      final result = AgentRecordsResult.fromJson(raw);
+      expect(result.records, isNotEmpty, reason: 'each answer makes progress');
+      expect(
+        {...result.records.keys, ...result.heldBack},
+        asked.toSet(),
+        reason: 'every id asked for is answered or named as held back',
+      );
+      answered.addAll(result.records);
+      asked = result.heldBack;
+    }
+
+    expect(rounds, greaterThan(1));
+    expect(answered.keys, unorderedEquals(ids));
+    for (final id in ids) {
+      expect(answered[id]!.known, isTrue);
+      expect(answered[id]!.workspace, ws);
+      expect(answered[id]!.targetPath, '$escaped$id');
+    }
+  });
+
   test('agent/start requires workspaceId and refuses unknown workspace before spawn', () async {
     final d = await desktop();
     await expectLater(

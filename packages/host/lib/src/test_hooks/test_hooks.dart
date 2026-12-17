@@ -340,6 +340,13 @@ class TestHostExtension implements HostExtension {
           TestResolveReleaseParams.fromJson(params).path,
         );
         return <String, Object?>{};
+      case 'test/resolve.expire':
+        final path = params['path'];
+        if (path is! String) {
+          throw RpcException(ErrorCode.invalidParams, 'missing "path"');
+        }
+        host.terminals.workspaces.resolver.expire(path);
+        return <String, Object?>{};
       case 'test/tools.state':
       case 'test/tools.grant':
       case 'test/tools.bind':

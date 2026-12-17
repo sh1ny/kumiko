@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io';
 import 'dart:isolate';
 
 import 'package:process_containment/process_containment.dart';
@@ -43,8 +44,9 @@ final class ResolveStarved extends ResolveResult {
 typedef _Wire = (String? realPath, String? id, String? detail);
 
 class _Queued {
-  _Queued(this.path);
+  _Queued(this.path, {required this.create});
   final String path;
+  final bool create;
   final Completer<ResolveResult> done = Completer();
 }
 
@@ -74,13 +76,36 @@ class WorkspaceResolver {
   /// Resolves [path]. With [queue] a call waits for a slot; without it a call
   /// that finds every slot held gets [ResolveBusy] at once. The slot is taken
   /// before this returns, so the order of calls is the order of slots.
-  Future<ResolveResult> resolve(String path, {required bool queue}) {
-    if (_held < slots) return _run(path);
+  Future<ResolveResult> resolve(String path, {required bool queue}) =>
+      _admit(path, queue: queue, create: false);
+
+  /// Creates the directory [path] when it is missing, with its parents, then
+  /// resolves it like [resolve] with a queue: the same slots and deadline
+  /// (project-surfaces design D9).
+  Future<ResolveResult> ensureDirectory(String path) =>
+      _admit(path, queue: true, create: true);
+
+  Future<ResolveResult> _admit(
+    String path, {
+    required bool queue,
+    required bool create,
+  }) {
+    if (_held < slots) return _run(path, create: create);
     if (!queue) return Future.value(const ResolveBusy());
     if (_hung >= slots) return Future.value(const ResolveStarved());
-    final waiting = _Queued(path);
+    final waiting = _Queued(path, create: create);
     _queue.add(waiting);
     return waiting.done.future;
+  }
+
+  /// The deadlines of the calls running per path, so a test can fire them.
+  final Map<String, List<void Function()>> _deadlines = {};
+
+  /// Fires the deadline of every call of [path] now, as if it had passed.
+  void expire(String path) {
+    for (final fire in [...?_deadlines[path]]) {
+      fire();
+    }
   }
 
   /// Shares interactive filesystem admission and deadline with directory
@@ -91,7 +116,7 @@ class WorkspaceResolver {
     required T timedOut,
   }) => _held >= slots ? Future.value(busy) : _wait(inspect(), timedOut);
 
-  Future<ResolveResult> _run(String path) {
+  Future<ResolveResult> _run(String path, {bool create = false}) {
     final fault = faults.takeResolveFault(path);
     ReceivePort? hangPort;
     if (fault != null && fault.hang) {
@@ -104,6 +129,7 @@ class WorkspaceResolver {
       path,
       fault?.delay.inMilliseconds ?? 0,
       hangPort?.sendPort,
+      create,
     );
 
     return _wait(
@@ -115,6 +141,7 @@ class WorkspaceResolver {
       ),
       const ResolveTimedOut(),
       onReturned: () => hangPort?.close(),
+      key: path,
     );
   }
 
@@ -122,19 +149,31 @@ class WorkspaceResolver {
     Future<T> call,
     T timeoutResult, {
     void Function()? onReturned,
+    String? key,
   }) {
     _held++;
     final done = Completer<T>();
     var timedOut = false;
-    final timer = Timer(timeout, () {
+    var returned = false;
+    void fire() {
+      if (timedOut || returned) return;
       timedOut = true;
       _hung++;
       done.complete(timeoutResult);
       _starveQueue();
-    });
+    }
+
+    final timer = Timer(timeout, fire);
+    if (key != null) (_deadlines[key] ??= []).add(fire);
 
     void release() {
+      returned = true;
       timer.cancel();
+      if (key != null) {
+        final fires = _deadlines[key];
+        fires?.remove(fire);
+        if (fires != null && fires.isEmpty) _deadlines.remove(key);
+      }
       onReturned?.call();
       if (timedOut) {
         // Late: it only gives its slot back.
@@ -160,7 +199,7 @@ class WorkspaceResolver {
   void _pump() {
     while (_queue.isNotEmpty && _held < slots) {
       final next = _queue.removeFirst();
-      _run(next.path).then(next.done.complete);
+      _run(next.path, create: next.create).then(next.done.complete);
     }
   }
 
@@ -176,27 +215,34 @@ class WorkspaceResolver {
   /// The closure captures only its three arguments, so nothing of the host
   /// goes to the isolate. The delay and the hang come after the call, so a
   /// slow result is the state of the folder when the call started.
-  static Future<_Wire> _spawn(String path, int delayMs, SendPort? hang) =>
-      Isolate.run<_Wire>(() async {
-        _Wire wire;
-        try {
-          final r = directoryIdentity(path);
-          wire = switch (r) {
-            ResolvedDirectory() => (r.realPath, r.id, null),
-            TargetUnavailable() => (null, null, r.detail),
-          };
-        } on Object catch (e) {
-          wire = (null, null, 'resolution failed: $e');
-        }
-        if (delayMs > 0) {
-          await Future<void>.delayed(Duration(milliseconds: delayMs));
-        }
-        if (hang != null) {
-          final release = ReceivePort();
-          hang.send(release.sendPort);
-          await release.first;
-          release.close();
-        }
-        return wire;
-      });
+  static Future<_Wire> _spawn(
+    String path,
+    int delayMs,
+    SendPort? hang,
+    bool create,
+  ) => Isolate.run<_Wire>(() async {
+    _Wire wire;
+    try {
+      if (create) Directory(path).createSync(recursive: true);
+      final r = directoryIdentity(path);
+      wire = switch (r) {
+        ResolvedDirectory() => (r.realPath, r.id, null),
+        TargetUnavailable() => (null, null, r.detail),
+      };
+    } on FileSystemException catch (e) {
+      wire = (null, null, e.osError?.message ?? e.message);
+    } on Object catch (e) {
+      wire = (null, null, 'resolution failed: $e');
+    }
+    if (delayMs > 0) {
+      await Future<void>.delayed(Duration(milliseconds: delayMs));
+    }
+    if (hang != null) {
+      final release = ReceivePort();
+      hang.send(release.sendPort);
+      await release.first;
+      release.close();
+    }
+    return wire;
+  });
 }
