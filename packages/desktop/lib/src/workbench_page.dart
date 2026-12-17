@@ -90,8 +90,8 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       body: ListenableBuilder(
         listenable: controller,
         builder: (context, _) {
-          final layout = controller.layout;
-          if (layout == null) {
+          final document = controller.document;
+          if (document == null) {
             final error = controller.loadError;
             return Center(
               child: error != null
@@ -117,7 +117,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               Expanded(
                 child: Row(
                   children: [
-                    if (layout.sidebarCollapsed)
+                    if (document.sidebarCollapsed)
                       _CollapsedStrip(controller: controller)
                     else
                       _Sidebar(controller: controller),
@@ -154,8 +154,22 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                   builder: (_) => _CleanupDialog.shared(cleanup!),
                 ),
         ),
+      if (controller.upgradeNotice case final notice?)
+        _Banner(
+          key: const Key('upgrade-notice'),
+          color: scheme.tertiaryContainer,
+          text: notice,
+          actions: [
+            TextButton(
+              key: const Key('upgrade-notice-ok'),
+              onPressed: controller.dismissUpgradeNotice,
+              child: const Text('OK'),
+            ),
+          ],
+        ),
       if (controller.restoreNotice case final notice?)
         _Banner(
+          key: const Key('restore-notice'),
           color: scheme.tertiaryContainer,
           text: notice,
           actions: [
@@ -197,6 +211,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
 class _Banner extends StatelessWidget {
   const _Banner({
+    super.key,
     required this.color,
     required this.text,
     this.actions = const [],
@@ -328,9 +343,8 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KumikoTheme.of(context);
     final space = tokens.spacing;
-    final layout = controller.layout!;
-    final selected = layout.selectedWorkspace;
-    final personalSelected = selected == null;
+    final selected = controller.selectedWorkspace;
+    final scratchSelected = selected == null;
     return SizedBox(
       key: const Key('sidebar'),
       width: LayoutGeometry.sidebar,
@@ -360,12 +374,12 @@ class _Sidebar extends StatelessWidget {
             FocusOutline(
               builder: (node) => ListTile(
                 focusNode: node,
-                key: const Key('personal'),
+                key: const Key('scratch'),
                 dense: true,
-                selected: personalSelected,
-                onTap: controller.selectPersonal,
-                leading: const Icon(Icons.person_outline),
-                title: const Text('Personal'),
+                selected: scratchSelected,
+                onTap: controller.selectScratch,
+                leading: const Icon(Icons.edit_note),
+                title: const Text('Scratch'),
               ),
             ),
             Padding(
@@ -593,9 +607,16 @@ class _CleanupDialogState extends State<_CleanupDialog> {
 String newTerminalShortcutLabel() =>
     defaultTargetPlatform == TargetPlatform.macOS ? 'Cmd+T' : 'Ctrl+Shift+T';
 
+/// The workbench page's context, which outlives the button a launch or a
+/// close started from: the empty state and a tab leave on a switch, and the
+/// prompts they asked for must still appear (design D8).
+BuildContext workbenchContextOf(BuildContext context) =>
+    context.findAncestorStateOfType<_WorkbenchPageState>()?.context ?? context;
+
 /// Runs a terminal launch (the launcher, New terminal, the shortcut, or a
 /// pane's split) and the prompts it may need: a profile to choose, or none
-/// to add.
+/// to add. The surface is fixed by the first call and carried through the
+/// profile choice (design D8).
 Future<void> launchTerminalFlow(
   BuildContext context,
   WorkbenchController controller, {
@@ -603,9 +624,15 @@ Future<void> launchTerminalFlow(
   SplitDirection direction = SplitDirection.horizontal,
   bool choose = false,
   String? profileId,
+  LaunchTarget? target,
 }) async {
+  context = workbenchContextOf(context);
   final result = splitOf == null
-      ? await controller.launchTerminal(profileId: profileId, choose: choose)
+      ? await controller.launchTerminal(
+          profileId: profileId,
+          choose: choose,
+          target: target,
+        )
       : await controller.splitWithTerminal(
           splitOf,
           direction,
@@ -631,6 +658,7 @@ Future<void> launchTerminalFlow(
           splitOf: splitOf,
           direction: direction,
           profileId: chosen,
+          target: result.target,
         );
       }
     case TerminalLaunchKind.noProfile:
@@ -645,10 +673,13 @@ Future<void> _closePanes(
   BuildContext context,
   WorkbenchController controller,
   List<String> paneIds,
-) => controller.requestClose(paneIds, (warnings) async {
-  if (!context.mounted) return false;
-  return showCloseWarning(context, warnings);
-});
+) {
+  final page = workbenchContextOf(context);
+  return controller.requestClose(paneIds, (warnings) async {
+    if (!page.mounted) return false;
+    return showCloseWarning(page, warnings);
+  });
+}
 
 /// The tab strip over the active tab's pane tree, or the empty state.
 class _CentralArea extends StatelessWidget {
@@ -658,38 +689,44 @@ class _CentralArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final layout = controller.layout!;
-    final active = layout.active;
+    final document = controller.document!;
+    final active = document.selectedSurface.active;
     return Column(
       key: const Key('central-area'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _TabStrip(controller: controller),
         Expanded(
-          child: active == null
-              ? _EmptyState(controller: controller)
-              // Every tab stays mounted, only the active one shown: a
-              // terminal view keeps its scroll, selection and search while
-              // its tab is in the background.
-              : Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    for (final t in layout.tabs)
-                      KeyedSubtree(
-                        key: ValueKey('tab-body-${t.id}'),
-                        child: Offstage(
-                          offstage: t.id != active.id,
-                          child: TickerMode(
-                            enabled: t.id == active.id,
-                            child: ExcludeFocus(
-                              excluding: t.id != active.id,
-                              child: _NodeView(controller, t.root),
-                            ),
-                          ),
+          // Every tab of every surface stays mounted, only the selected
+          // surface's active one shown: a terminal or chat keeps its scroll,
+          // selection and search while its tab or folder is out of view
+          // (design D7). The empty state covers them when the selected
+          // surface has no tab.
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (final surface in document.surfaces.values)
+                for (final t in surface.tabs)
+                  KeyedSubtree(
+                    key: ValueKey('tab-body-${t.id}'),
+                    child: Offstage(
+                      offstage: t.id != active?.id,
+                      child: TickerMode(
+                        enabled: t.id == active?.id,
+                        child: ExcludeFocus(
+                          excluding: t.id != active?.id,
+                          child: _NodeView(controller, t.root),
                         ),
                       ),
-                  ],
+                    ),
+                  ),
+              if (active == null)
+                KeyedSubtree(
+                  key: const ValueKey('empty-state-body'),
+                  child: _EmptyState(controller: controller),
                 ),
+            ],
+          ),
         ),
       ],
     );
@@ -705,7 +742,7 @@ class _TabStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KumikoTheme.of(context);
     final layout = controller.layout!;
-    final selected = layout.selectedWorkspace;
+    final selected = controller.selectedWorkspace;
     final reason = controller.terminalsUnavailableReason;
     final suffix = reason == null ? '' : ' ($reason)';
     final ompUnavailable = controller.ompUnavailableReason;
@@ -1154,7 +1191,7 @@ class _SplitView extends StatelessWidget {
   /// Moves the divider by [share] from the current ratio: several updates
   /// can arrive before the rebuild that would refresh [node].
   void _drag(double share) {
-    final current = controller.layout?.splitNode(node.id)?.ratio ?? node.ratio;
+    final current = controller.ratioOf(node.id) ?? node.ratio;
     controller.setRatio(node.id, current + share);
   }
 
@@ -1215,8 +1252,7 @@ class _PaneView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final layout = controller.layout!;
-    final focused = layout.focusedPane == pane.id;
+    final focused = controller.focusedInSurface(pane.id);
     return Column(
       key: Key('pane-${pane.id}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1257,7 +1293,7 @@ class _PaneHeader extends StatelessWidget {
         : controller.workspace(pane.workspace!);
     final unavailable = workspace?.availability == Availability.unavailable;
     final reason = controller.terminalsUnavailableReason;
-    final tab = controller.layout!.tabOf(pane.id);
+    final tab = controller.document!.tabOf(pane.id);
     final canMove = tab != null && tab.paneCount > 1;
     String splitTip(String label) =>
         reason == null ? label : '$label ($reason)';
@@ -1439,7 +1475,7 @@ class _PaneBody extends StatelessWidget {
         key: ValueKey('agent-view-${pane.id}'),
         controller: controller.agents,
         paneId: pane.id,
-        focused: controller.layout!.focusedPane == pane.id,
+        focused: controller.focusedInSurface(pane.id),
         chooseRuntimeProfile: (profiles) => chooseRecoveryRuntime(
           context,
           controller,

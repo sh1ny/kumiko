@@ -357,7 +357,7 @@ void main() {
 
     _ompState(env, root, 7);
     await flush(tester);
-    final layout = jsonOf(env.rig.layout);
+    final layout = jsonOf(env.rig.controller.document!);
     final quit = await _quit(env, tester);
     expect(quit.answer, AppExitResponse.exit);
     expect(env.host.storedLayout, layout);
@@ -366,7 +366,7 @@ void main() {
       ..storedLayout = env.host.storedLayout
       ..agentRecordMap.addAll(env.host.agentRecordMap);
     final reopened = await pumpRig(tester, reopenedHost);
-    expect(jsonOf(reopened.layout), layout);
+    expect(jsonOf(reopened.controller.document!), layout);
     expect(
       find.text('This subagent view is from an earlier run.'),
       findsNWidgets(2),
@@ -468,10 +468,7 @@ void main() {
           env.host.storedDrafts[link.sessionId]?.text,
           'half-written prompt',
         );
-        expect(
-          (env.host.saves.last.layout['sidebar']! as Map)['collapsed'],
-          isTrue,
-        );
+        expect(env.host.saves.last.layout['sidebarCollapsed'], isTrue);
         expect(env.host.quitAnnounced, isTrue);
         expect(env.host.quitCalled, isTrue);
         expect(env.shutdowns, 1);
@@ -971,7 +968,7 @@ void main() {
       final before = layoutToJson(env.rig.layout);
       final saves = env.host.saves.length;
       env.controller.setSidebarCollapsed(true);
-      env.controller.selectPersonal();
+      env.controller.selectScratch();
       await _wait(tester, 3000);
 
       expect(layoutToJson(env.rig.layout), before);

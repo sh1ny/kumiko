@@ -104,7 +104,7 @@ class ExitCoordinator extends ChangeNotifier {
 
   /// The rows of the dialog, in layout order, derived from live state.
   List<ExitItem> get items {
-    final layout = workbench.layout;
+    final layout = workbench.document;
     if (layout == null) return const [];
     final out = <ExitItem>[];
     for (final pane in layout.panes) {
@@ -344,7 +344,7 @@ class ExitCoordinator extends ChangeNotifier {
     final next = previous.then((_) async {
       final ids = [
         for (final id in workbench.terminals.livePaneIds)
-          if (workbench.layout?.pane(id) != null) id,
+          if (workbench.document?.pane(id) != null) id,
       ];
       final work = ids.isEmpty
           ? const <String, String>{}
@@ -371,7 +371,7 @@ class ExitCoordinator extends ChangeNotifier {
   /// A Stop is done when its unit ended; one the host could not confirm moves
   /// to the failed set, which no later state removes.
   void _settleStops() {
-    final layout = workbench.layout;
+    final layout = workbench.document;
     for (final id in [..._failed.keys]) {
       if (layout?.pane(id) == null) _failed.remove(id);
     }

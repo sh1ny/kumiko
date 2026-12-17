@@ -102,7 +102,6 @@ void main() {
       await rig.controller.removeRuntimeProfile('P');
       await rig.controller.setDefaultRuntimeProfile('Q');
       await _continueUnavailable(tester, rig);
-      rig.controller.selectWorkspace('B');
 
       await tester.tap(key('agent-new-$pane'));
       await flush(tester);
@@ -165,7 +164,6 @@ void main() {
       await rig.controller.removeRuntimeProfile('P');
       await _continueUnavailable(tester, rig);
       original.prompt.text = 'keep my unsent recovery draft';
-      rig.controller.selectWorkspace('B');
 
       await tester.tap(key('agent-new-$pane'));
       await flush(tester);

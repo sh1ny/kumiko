@@ -780,14 +780,18 @@ void main() {
     final host = _host(supportsHistory: true);
     final rig = await children(tester, host, 1);
     final root = chat(rig).id;
-    rig.controller.splitPane(root, SplitDirection.horizontal, paneOf('other'));
+    rig.controller.splitPane(
+      root,
+      SplitDirection.horizontal,
+      paneOf('other', ws: 'A'),
+    );
     final others = ['other'];
     var direction = SplitDirection.vertical;
     while (others.length < maxPanesPerTab - 1) {
       for (final parent in others.toList()) {
         if (others.length == maxPanesPerTab - 1) break;
         final id = 'other-${others.length}';
-        rig.controller.splitPane(parent, direction, paneOf(id));
+        rig.controller.splitPane(parent, direction, paneOf(id, ws: 'A'));
         others.add(id);
       }
       direction = direction == SplitDirection.vertical
@@ -796,12 +800,12 @@ void main() {
     }
     rig.controller.focusPane(root);
     await flush(tester);
-    final before = jsonOf(rig.layout);
+    final before = jsonOf(rig.controller.document!);
     await tester.ensureVisible(key(opener(1)));
     await tester.tap(key(opener(1)));
     await flush(tester);
     expect(rig.controller.message, contains('a tab holds at most'));
-    expect(jsonOf(rig.layout), before);
+    expect(jsonOf(rig.controller.document!), before);
     expect(host.childHistoryRequests, isEmpty);
     expect(host.agentCloses, isEmpty);
   });

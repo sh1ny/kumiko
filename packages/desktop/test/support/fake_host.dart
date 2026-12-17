@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:desktop/src/host_link.dart';
+import 'package:domain/domain.dart';
 import 'package:host_protocol/host_protocol.dart';
 
 HelloResult helloResult({
@@ -87,17 +88,24 @@ class FakeHostLink implements HostLink {
 
   // --- workbench / workspace scripting ------------------------------------
 
-  /// The stored layout and its revision, as `workbench/load` answers them.
+  /// The stored workbench (format 3 surfaces and the window state) and its
+  /// revision, as `workbench/load` answers them; null is a fresh store.
   Json? storedLayout;
-  String? restoreError;
+
+  /// Surfaces the host could not read, as `workbench/load` answers them. A
+  /// save that holds a tab of one replaces it, as the host does (design D3).
+  List<UnreadableSurface> unreadable = [];
+
+  /// The stored upgrade notice; a save with `dismissNotice` clears it.
+  Json? upgradeNotice;
   int layoutRevision = 0;
   int cleanupRevision = 1;
 
   /// The known workspaces, in order.
   final List<WorkspaceRecord> records = [];
 
-  /// Each save's layout and revision, in call order.
-  final List<({Json layout, int revision})> saves = [];
+  /// Each save's workbench, revision and notice flag, in call order.
+  final List<({Json layout, int revision, bool dismissNotice})> saves = [];
 
   /// Per-call answers, consumed first-in first-out before the defaults: an
   /// `Exception` or `Error` is thrown, anything else is the result.
@@ -143,14 +151,16 @@ class FakeHostLink implements HostLink {
   }
 
   @override
-  Future<WorkbenchLoadResultV1> workbenchLoad() {
+  Future<WorkbenchLoadResult> workbenchLoad() {
     calls.add('workbench/load');
     return _answer(
       loadAnswers,
       loadGate,
-      () => WorkbenchLoadResultV1(
-        layout: storedLayout,
-        restoreError: storedLayout == null ? restoreError : null,
+      () => WorkbenchLoadResult(
+        workbench:
+            storedLayout ?? workbenchToJson(const WorkbenchDocument.initial()),
+        unreadable: [...unreadable],
+        upgradeNotice: upgradeNotice,
         revision: layoutRevision,
         workspaces: [...records],
         cleanupRevision: cleanupRevision,
@@ -159,14 +169,31 @@ class FakeHostLink implements HostLink {
   }
 
   @override
-  Future<WorkbenchSaveResult> workbenchSave(Json layout, int revision) {
+  Future<WorkbenchSaveResult> workbenchSave(
+    Json layout,
+    int revision, {
+    bool dismissNotice = false,
+  }) {
     calls.add('workbench/save $revision');
-    saves.add((layout: layout, revision: revision));
+    saves.add((
+      layout: layout,
+      revision: revision,
+      dismissNotice: dismissNotice,
+    ));
     return _answer(saveAnswers, saveGate, () {
       // The host stores a save only above its stored revision (design D6).
       if (revision <= layoutRevision) throw staleRevision(layoutRevision);
       storedLayout = layout;
       layoutRevision = revision;
+      if (dismissNotice) upgradeNotice = null;
+      final saved = {
+        for (final s in layout['surfaces']! as List)
+          (s as Map)['workspace'] as String?,
+      };
+      unreadable = [
+        for (final u in unreadable)
+          if (!saved.contains(u.workspace)) u,
+      ];
       return WorkbenchSaveResult(revision);
     });
   }
@@ -374,9 +401,13 @@ class FakeHostLink implements HostLink {
   /// The newest terminal opened.
   FakeTerminal get lastTerminal => terminals.values.last;
 
+  /// Holds the `profile/list` answer until it completes.
+  Completer<void>? profileListGate;
+
   @override
   Future<ProfileListResult> profileList() async {
     calls.add('profile/list');
+    await profileListGate?.future;
     return profiles;
   }
 
@@ -626,9 +657,13 @@ class FakeHostLink implements HostLink {
   Stream<AgentCloseFailedParams> get agentCloseFailures =>
       agentCloseFailureSource.stream;
 
+  /// Holds the `runtime/list` answer until it completes.
+  Completer<void>? runtimeListGate;
+
   @override
   Future<RuntimeListResult> runtimeList() async {
     calls.add('runtime/list');
+    await runtimeListGate?.future;
     return runtimes;
   }
 

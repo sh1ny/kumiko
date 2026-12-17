@@ -7,6 +7,7 @@ import '../layout_geometry.dart';
 import '../theme/focus_outline.dart';
 import '../theme/kumiko_theme.dart';
 import '../workbench_controller.dart';
+import '../workbench_page.dart' show workbenchContextOf;
 
 String runtimeProfileExample(TargetPlatform platform) =>
     platform == TargetPlatform.windows
@@ -139,6 +140,9 @@ Future<void> launchAgentFlow(
   String? workspaceId,
   String runtimeKind = 'claude-code',
 }) async {
+  // The page's context: the button that started the launch may leave on a
+  // switch before the profile answer (design D8).
+  context = workbenchContextOf(context);
   final result = await controller.launchAgent(
     choose: choose,
     profileId: profileId,

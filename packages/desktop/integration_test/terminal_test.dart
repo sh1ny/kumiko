@@ -72,7 +72,7 @@ void main() {
 
     testWidgets(
       'first launch shows the empty state; New terminal opens a terminal in '
-      'Personal and Split right a second shell',
+      'Scratch and Split right a second shell',
       (tester) async {
         final os = HostOs.current;
         final hostPath = resolveHostExecutable(
@@ -105,7 +105,7 @@ void main() {
         );
         final c = _controller(tester);
         expect(c.layout!.tabs, isEmpty, reason: 'a fresh profile has no tab');
-        expect(c.layout!.selectedWorkspace, isNull, reason: 'Personal');
+        expect(c.selectedWorkspace, isNull, reason: 'Scratch');
         expect(find.byKey(const Key('empty-state')), findsOneWidget);
         expect(find.text('New terminal'), findsOneWidget);
 

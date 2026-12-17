@@ -128,16 +128,16 @@ void main() {
     }
 
     testWidgets(
-      'fresh profile opens Personal with no tab, the empty state and no prompt',
+      'fresh profile opens Scratch with no tab, the empty state and no prompt',
       (tester) async {
         await launch(tester);
 
         final layout = _controller(tester).layout!;
         expect(layout.tabs, isEmpty);
         expect(layout.activeTab, isNull);
-        expect(layout.selectedWorkspace, isNull);
+        expect(_controller(tester).selectedWorkspace, isNull);
 
-        expect(find.text('Personal'), findsOneWidget);
+        expect(find.text('Scratch'), findsOneWidget);
         expect(find.byKey(const Key('empty-state')), findsOneWidget);
         expect(find.text('No tab is open.'), findsOneWidget);
         expect(find.byKey(const Key('new-terminal')), findsOneWidget);

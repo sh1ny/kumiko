@@ -16,7 +16,7 @@ import 'package:host_protocol/host_protocol.dart';
 import 'fake_host.dart';
 import 'fake_terminal_surface.dart';
 
-// --- layout fixtures (format 2) -----------------------------------------------
+// --- layout fixtures ----------------------------------------------------------
 
 const Set<String> terminalCapabilities = {
   Capability.workbench,
@@ -63,22 +63,83 @@ LayoutTabNode tabOf(String id, LayoutNode root, {String? focused}) =>
       focusedPane: focused ?? root.panes.first.id,
     );
 
+/// Stands for "the surface of the active tab" in [docOf]'s `selected`.
+const Object activeSurface = _ActiveSurface();
+
+final class _ActiveSurface {
+  const _ActiveSurface();
+}
+
+/// A layout fixture; [workbenchOf] groups its tabs by surface. `selected`
+/// names the workspace to select (null for Scratch); left out, it is the
+/// workspace of the active tab, so the active tab is the one shown.
 LayoutDocument docOf(
   List<LayoutTabNode> tabs, {
   String? active,
-  String? selected,
+  Object? selected = activeSurface,
   bool collapsed = false,
   List<String> recent = const [],
-}) => LayoutDocument(
-  tabs: tabs,
-  activeTab: tabs.isEmpty ? null : (active ?? tabs.first.id),
-  recent: recent,
-  sidebarCollapsed: collapsed,
-  selectedWorkspace: selected,
-);
+}) {
+  final activeTab = tabs.isEmpty ? null : (active ?? tabs.first.id);
+  return LayoutDocument(
+    tabs: tabs,
+    activeTab: activeTab,
+    recent: recent,
+    sidebarCollapsed: collapsed,
+    selectedWorkspace: identical(selected, activeSurface)
+        ? (activeTab == null
+              ? null
+              : tabs.firstWhere((t) => t.id == activeTab).panes.first.workspace)
+        : selected as String?,
+  );
+}
 
-Json jsonOf(LayoutDocument d) =>
-    jsonDecode(jsonEncode(layoutToJson(d))) as Json;
+/// [d]'s tabs placed in their workspaces' surfaces, with [d]'s selection
+/// and sidebar state. Every pane of a tab must share one workspace.
+WorkbenchDocument workbenchOf(LayoutDocument d) {
+  final tabs = <String?, List<LayoutTabNode>>{};
+  for (final t in d.tabs) {
+    final bound = {for (final p in t.panes) p.workspace};
+    if (bound.length != 1) {
+      throw ArgumentError('tab ${t.id} holds panes of several surfaces');
+    }
+    (tabs[bound.single] ??= []).add(t);
+  }
+  return WorkbenchDocument(
+    surfaces: {
+      for (final e in tabs.entries)
+        e.key: LayoutDocument(
+          tabs: e.value,
+          activeTab: e.value.any((t) => t.id == d.activeTab)
+              ? d.activeTab
+              : e.value.first.id,
+          recent: [
+            for (final r in d.recent)
+              if (e.value.any((t) => t.root.panes.any((p) => p.id == r))) r,
+          ],
+          sidebarCollapsed: false,
+          selectedWorkspace: null,
+        ),
+    },
+    selected: d.selectedWorkspace,
+    sidebarCollapsed: d.sidebarCollapsed,
+  );
+}
+
+/// The stored form of [d]: a workbench for `workbench/load`, from a layout
+/// grouped as [workbenchOf] does or from a [WorkbenchDocument].
+Json jsonOf(Object d) => jsonDecode(
+  jsonEncode(
+    workbenchToJson(switch (d) {
+      final WorkbenchDocument w => w,
+      final LayoutDocument l => workbenchOf(l),
+      _ => throw ArgumentError.value(d, 'd'),
+    }),
+  ),
+) as Json;
+
+/// The stored workbench [json] decoded.
+WorkbenchDocument storedOf(Json json) => workbenchFromJson(json);
 
 // --- widget test plumbing -------------------------------------------------------
 
