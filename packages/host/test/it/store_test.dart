@@ -40,7 +40,7 @@ void main() {
     expect(instance['desktop_pid'], pid);
     final db = sql.sqlite3.open(dbPath(profile), mode: sql.OpenMode.readOnly);
     addTearDown(db.close);
-    expect(db.select('PRAGMA user_version').single.values.first, 7);
+    expect(db.select('PRAGMA user_version').single.values.first, 8);
   });
 
   test('hello reports store-migration-failed', () async {

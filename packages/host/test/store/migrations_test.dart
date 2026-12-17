@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:host/src/profile_lock.dart';
@@ -398,7 +399,11 @@ void main() {
       final before = old.select('SELECT * FROM agent_session').single.values;
       old.close();
 
-      final migrated = Store.open(profile, lock);
+      final migrated = Store.open(
+        profile,
+        lock,
+        migrations: schemaMigrations.take(7).toList(),
+      );
       try {
         expect(migrated.userVersion, 7);
         expect(migrated.select('SELECT * FROM agent_session').single.values, [
@@ -419,7 +424,11 @@ void main() {
         throwsA(isA<StoreNewer>().having((e) => e.storeVersion, 'version', 7)),
       );
       expect(dbFile().readAsBytesSync(), bytesBeforeRefusal);
-      final reopened = Store.open(profile, lock);
+      final reopened = Store.open(
+        profile,
+        lock,
+        migrations: schemaMigrations.take(7).toList(),
+      );
       addTearDown(reopened.close);
       expect(reopened.select('SELECT * FROM agent_session').single.values, [
         ...before,
@@ -850,6 +859,210 @@ void main() {
       ),
       throwsA(isA<SqliteException>()),
     );
+  });
+
+  group('v8 one surface per workspace', () {
+    List<MigrationStep> upToV7() => schemaMigrations.take(7).toList();
+
+    /// A v7 store with workspaces A and B, a saved session of A and the
+    /// working_set row holding [layout].
+    void seedV7({String? layout, int revision = 0}) {
+      Store.open(profile, lock, migrations: upToV7())
+        ..execute("INSERT INTO workspace VALUES ('A', '/a', 'ia', 'a', 'x')")
+        ..execute("INSERT INTO workspace VALUES ('B', '/b', 'ib', 'b', 'x')")
+        ..execute(
+          "INSERT INTO agent_session VALUES ('s1', 'claude', NULL, 'acp', "
+          "'1', 'native', 'coding', 'local', '/a', 'ia', 'A', 'x', 'x', "
+          'NULL, NULL)',
+        )
+        ..execute(
+          'UPDATE working_set SET layout = ?, layout_format = ?, revision = ?',
+          [layout, layout == null ? null : 2, revision],
+        )
+        ..close();
+    }
+
+    String v2(List<Object?> tabs, {String? selected, String? active}) =>
+        jsonEncode({
+          'format': 2,
+          'tabs': tabs,
+          'activeTab':
+              active ?? (tabs.isEmpty ? null : (tabs.first! as Map)['id']),
+          'recent': <String>[],
+          'sidebar': {'collapsed': true, 'selected': selected},
+        });
+
+    Map<String, Object?> pane(String id, String? ws) => {
+      'type': 'pane',
+      'id': id,
+      'kind': 'terminal',
+      'workspace': ws,
+      'item': id,
+      'state': <String, Object?>{},
+    };
+
+    Map<String, Object?> tab(String id, Map<String, Object?> root) => {
+      'id': id,
+      'focusedPane': root['id'],
+      'root': root,
+    };
+
+    List<List<Object?>> rows(Store s, String table) => [
+      for (final r in s.select('SELECT * FROM $table ORDER BY 1')) r.values,
+    ];
+
+    test('v7 moves each tab to its surface, keeps the revision and the '
+        'window state, and stores the notice', () {
+      seedV7(
+        layout: v2([
+          tab('t1', pane('a1', 'A')),
+          tab('t2', pane('b1', 'B')),
+          tab('t3', pane('n1', null)),
+        ], selected: 'A'),
+        revision: 9,
+      );
+      final store = Store.open(profile, lock);
+      addTearDown(store.close);
+      expect(store.userVersion, 8);
+      final surfaces = {
+        for (final r in store.select('SELECT * FROM surface'))
+          r['id']: jsonDecode(r['layout'] as String),
+      };
+      expect(surfaces.keys, unorderedEquals(['A', 'B', 'scratch']));
+      expect(
+        store.select('SELECT unreadable FROM surface').map((r) => r.values),
+        everyElement([null]),
+      );
+      final state = store.select('SELECT * FROM workbench_state').single;
+      expect(state['id'], 1);
+      expect(state['selected'], 'A');
+      expect(state['sidebar_collapsed'], 1);
+      expect(state['revision'], 9);
+      expect(jsonDecode(state['upgrade_notice'] as String), {
+        'splitTabs': 0,
+        'leftOut': 0,
+        'unreadable': null,
+      });
+    });
+
+    test('v8 with no layout, or after v4 discarded format 1, leaves every '
+        'surface empty, Scratch selected and no notice', () {
+      seedV7();
+      final store = Store.open(profile, lock);
+      expect(store.userVersion, 8);
+      expect(rows(store, 'surface'), isEmpty);
+      final state = store.select('SELECT * FROM workbench_state').single;
+      expect(state['selected'], isNull);
+      expect(state['upgrade_notice'], isNull);
+      store.close();
+    });
+
+    test('a format 1 store upgrades through v8 to Scratch with no tabs and '
+        'no notice, workspaces kept', () {
+      Store.open(profile, lock, migrations: schemaMigrations.take(3).toList())
+        ..execute("INSERT INTO workspace VALUES ('A', '/a', 'ia', 'a', 'x')")
+        ..execute(
+          "UPDATE working_set SET layout = '{\"format\":1}', "
+          'layout_format = 1, revision = 4',
+        )
+        ..close();
+      final store = Store.open(profile, lock);
+      addTearDown(store.close);
+      expect(store.userVersion, currentSchemaVersion);
+      expect(rows(store, 'surface'), isEmpty);
+      final state = store.select('SELECT * FROM workbench_state').single;
+      expect(state['selected'], isNull);
+      expect(state['upgrade_notice'], isNull);
+      expect(state['revision'], 4);
+      expect(store.select('SELECT id FROM workspace').single['id'], 'A');
+    });
+
+    test('an unreadable v7 layout upgrades to empty surfaces with the reason '
+        'in the notice; workspaces and session records stay', () {
+      seedV7(layout: '{"format":2,"tabs":"broken"}', revision: 3);
+      final store = Store.open(profile, lock);
+      addTearDown(store.close);
+      expect(rows(store, 'surface'), isEmpty);
+      final notice = jsonDecode(
+        store
+                .select('SELECT upgrade_notice FROM workbench_state')
+                .single
+                .values
+                .first!
+            as String,
+      ) as Map;
+      expect(notice['unreadable'], contains('tabs must be a list'));
+      expect(rows(store, 'workspace').length, 2);
+      expect(rows(store, 'agent_session').single.first, 's1');
+    });
+
+    test('the working_set row is byte-identical after the upgrade and after '
+        'later saves, readable or not', () {
+      for (final layout in [
+        v2([tab('t1', pane('a1', 'A'))], selected: 'A'),
+        '{"format":2,"tabs":"broken"}',
+      ]) {
+        for (final suffix in ['', '-wal', '-shm']) {
+          final f = File('${dbFile().path}$suffix');
+          if (f.existsSync()) f.deleteSync();
+        }
+        seedV7(layout: layout, revision: 2);
+        final raw = sqlite3.open(dbFile().path);
+        final before = raw.select('SELECT * FROM working_set').single.values;
+        raw.close();
+
+        final store = Store.open(profile, lock);
+        expect(store.select('SELECT * FROM working_set').single.values, before);
+        // A later save, as the workbench service writes one.
+        store
+          ..execute(
+            "INSERT OR REPLACE INTO surface VALUES ('B', '{}', NULL, 'z')",
+          )
+          ..execute('UPDATE workbench_state SET revision = revision + 1');
+        expect(store.select('SELECT * FROM working_set').single.values, before);
+        store.close();
+      }
+    });
+
+    test('a fault inside the v8 step rolls back to v7; the next open '
+        'migrates', () {
+      final layout = v2([tab('t1', pane('a1', 'A'))], selected: 'A');
+      seedV7(layout: layout, revision: 5);
+      final faulty = <MigrationStep>[
+        ...upToV7(),
+        (db) {
+          schemaMigrations[7](db);
+          throw StateError('injected');
+        },
+      ];
+      expect(
+        () => Store.open(profile, lock, migrations: faulty),
+        throwsA(
+          isA<StoreMigrationFailed>()
+              .having((e) => e.fromVersion, 'from', 7)
+              .having((e) => e.toVersion, 'to', 8),
+        ),
+      );
+      final raw = sqlite3.open(dbFile().path);
+      expect(raw.select('PRAGMA user_version').single.values.first, 7);
+      expect(
+        raw.select(
+          "SELECT name FROM sqlite_master WHERE name IN "
+          "('surface', 'workbench_state')",
+        ),
+        isEmpty,
+      );
+      expect(
+        raw.select('SELECT layout FROM working_set').single['layout'],
+        layout,
+      );
+      raw.close();
+
+      final store = Store.open(profile, lock);
+      addTearDown(store.close);
+      expect(store.userVersion, 8);
+      expect(store.select('SELECT id FROM surface').single['id'], 'A');
+    });
   });
 }
 

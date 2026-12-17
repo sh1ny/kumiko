@@ -1,15 +1,22 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:sqlite3/sqlite3.dart';
 
 import '../profile_lock.dart';
+import 'layout_v8.dart';
 import 'store_error.dart';
 
 /// One forward migration step. It runs inside its own transaction, together
 /// with the `user_version` bump.
 typedef MigrationStep = void Function(Database db);
 
-/// Forward-only host schema. Version 7 stores OMP locators and save warnings.
+/// Forward-only host schema. Version 8 stores one layout per surface
+/// (ADR 0021).
+///
+/// C2: `working_set` holds the layout from before version 8. Nothing reads
+/// or writes it after the version 8 step, which leaves it unchanged as the
+/// way back if a conversion fault shows up later.
 final List<MigrationStep> schemaMigrations = <MigrationStep>[
   (db) {
     db.execute('''
@@ -138,7 +145,60 @@ CREATE TABLE agent_session(
       'ALTER TABLE agent_session ADD COLUMN omp_history_unconfirmed TEXT',
     );
   },
+  _v8Surfaces,
 ];
+
+/// v8 (project-surfaces D1, D5, D6): one `surface` row per workspace or
+/// Scratch with a tab, and the single `workbench_state` row. The format 2
+/// layout is converted by [convertLayoutToSurfaces]; `working_set` is left
+/// unchanged.
+void _v8Surfaces(Database db) {
+  final old = db
+      .select("SELECT layout, revision FROM working_set WHERE id = 'personal'")
+      .single;
+  final workspaces = [
+    for (final r in db.select('SELECT id FROM workspace ORDER BY rowid'))
+      r['id'] as String,
+  ];
+  final converted = convertLayoutToSurfaces(
+    old['layout'] as String?,
+    workspaces,
+  );
+  db.execute('''
+CREATE TABLE surface(
+  id TEXT PRIMARY KEY,
+  layout TEXT NOT NULL,
+  unreadable TEXT,
+  updated_at TEXT NOT NULL
+)''');
+  db.execute('''
+CREATE TABLE workbench_state(
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  selected TEXT,
+  sidebar_collapsed INTEGER NOT NULL CHECK (sidebar_collapsed IN (0, 1)),
+  upgrade_notice TEXT,
+  revision INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+)''');
+  const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+  for (final e in converted.surfaces.entries) {
+    db.execute(
+      'INSERT INTO surface(id, layout, unreadable, updated_at) '
+      'VALUES (?, ?, NULL, $now)',
+      [e.key, jsonEncode(e.value)],
+    );
+  }
+  db.execute(
+    'INSERT INTO workbench_state(id, selected, sidebar_collapsed, '
+    'upgrade_notice, revision, updated_at) VALUES (1, ?, ?, ?, ?, $now)',
+    [
+      converted.selected,
+      converted.sidebarCollapsed ? 1 : 0,
+      converted.notice == null ? null : jsonEncode(converted.notice!.toJson()),
+      old['revision'] as int,
+    ],
+  );
+}
 
 int get currentSchemaVersion => schemaMigrations.length;
 
