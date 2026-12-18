@@ -86,7 +86,7 @@ void main() {
         HostLauncher(
           executable: hostPath,
           profileDir: profile.path,
-          capabilities: const {Capability.workbench, Capability.terminal},
+          capabilities: const {...workbenchCapabilities, Capability.terminal},
         ),
       );
       await tester.pumpWidget(

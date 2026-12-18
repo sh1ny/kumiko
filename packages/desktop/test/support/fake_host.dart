@@ -9,8 +9,8 @@ import 'package:host_protocol/host_protocol.dart';
 HelloResult helloResult({
   HostState state = HostState.ready,
   String hostVersion = '0.1.0',
-  int version = 1,
-  Set<String> capabilities = const {Capability.workbench},
+  int version = 3,
+  Set<String> capabilities = workbenchCapabilities,
 }) => HelloResult(
   version: version,
   capabilities: capabilities,
@@ -91,6 +91,7 @@ class FakeHostLink implements HostLink {
   /// The stored workbench (format 3 surfaces and the window state) and its
   /// revision, as `workbench/load` answers them; null is a fresh store.
   Json? storedLayout;
+  List<String> hiddenPanels = const [];
 
   /// Surfaces the host could not read, as `workbench/load` answers them. A
   /// save that holds a tab of one replaces it, as the host does (design D3).
@@ -169,9 +170,17 @@ class FakeHostLink implements HostLink {
   }
 
   @override
+  Future<ProjectPreferencesResult> projectPreferences(int revision) async {
+    calls.add('project/preferences $revision');
+    if (revision != layoutRevision) throw staleRevision(layoutRevision);
+    return ProjectPreferencesResult(hiddenPanels);
+  }
+
+  @override
   Future<WorkbenchSaveResult> workbenchSave(
     Json layout,
     int revision, {
+    List<String> hiddenPanels = const [],
     bool dismissNotice = false,
   }) {
     calls.add('workbench/save $revision');
@@ -184,6 +193,7 @@ class FakeHostLink implements HostLink {
       // The host stores a save only above its stored revision (design D6).
       if (revision <= layoutRevision) throw staleRevision(layoutRevision);
       storedLayout = layout;
+      this.hiddenPanels = hiddenPanels;
       layoutRevision = revision;
       if (dismissNotice) upgradeNotice = null;
       final saved = {
@@ -251,6 +261,7 @@ class FakeHostLink implements HostLink {
     calls.add('workspace/remove $id');
     return _answer(removeAnswers, removeGate, () {
       records.removeWhere((r) => r.id == id);
+      hiddenPanels = hiddenPanels.where((w) => w != id).toList();
       return WorkspaceRemoveResult(++layoutRevision);
     });
   }

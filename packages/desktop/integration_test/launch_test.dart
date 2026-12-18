@@ -60,7 +60,7 @@ void main() {
       final launcher = HostLauncher(
         executable: hostPath,
         profileDir: profile.path,
-        capabilities: const {Capability.workbench},
+        capabilities: workbenchCapabilities,
       );
       final connect = launcherConnector(launcher);
 

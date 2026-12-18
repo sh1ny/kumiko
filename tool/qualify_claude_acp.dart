@@ -253,7 +253,11 @@ class _Host {
       await HostLauncher(
         executable: executable,
         profileDir: profile.path,
-        capabilities: {Capability.workbench, Capability.agent},
+        capabilities: {
+          Capability.workbench,
+          Capability.projectFrame,
+          Capability.agent,
+        },
         environment: {
           // Always override an inherited test override, including discovery and
           // the unqualified run. No environment value can change production data.

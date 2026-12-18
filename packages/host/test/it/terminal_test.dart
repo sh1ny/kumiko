@@ -802,7 +802,11 @@ void main() {
       'terminal opens on a host with no agent capability or session',
       () async {
         final desktop = await start(
-          capabilities: {Capability.workbench, Capability.terminal},
+          capabilities: {
+            Capability.workbench,
+            Capability.projectFrame,
+            Capability.terminal,
+          },
         );
         await desktop.saveFixtureProfile(cwd: work.path);
 
@@ -812,6 +816,7 @@ void main() {
         await t.waitForText('ECHO:works;');
         expect(desktop.session.hello.capabilities, {
           Capability.workbench,
+          Capability.projectFrame,
           Capability.terminal,
         });
       },

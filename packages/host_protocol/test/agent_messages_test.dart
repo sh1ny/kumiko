@@ -698,7 +698,11 @@ void main() {
 
   test('agent methods fail method-not-available; terminal and workbench keep working', () async {
     for (final absentAtHost in [true, false]) {
-      final common = {Capability.terminal, Capability.workbench};
+      final common = {
+        Capability.terminal,
+        Capability.workbench,
+        Capability.projectFrame,
+      };
       final (desktop, host) = connectedPair(
         capabilitiesA: {...common, if (absentAtHost) Capability.agent},
         capabilitiesB: {...common, if (!absentAtHost) Capability.agent},

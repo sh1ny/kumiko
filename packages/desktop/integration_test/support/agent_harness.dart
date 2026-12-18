@@ -54,7 +54,7 @@ class AgentHarness {
       executable: host,
       profileDir: profile.absolute.path,
       capabilities: const {
-        Capability.workbench,
+        ...workbenchCapabilities,
         Capability.terminal,
         Capability.agent,
         Capability.lifecycle,

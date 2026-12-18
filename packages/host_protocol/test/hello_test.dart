@@ -100,9 +100,7 @@ void main() {
     expect(n?.capabilities, {'b'});
   });
 
-  test('this release speaks protocol version 2 only, on either side', () async {
-    expect(protocolVersions.min, 2);
-    expect(protocolVersions.max, 2);
+  test('P2 Stale or incompatible peer: version 3 only', () async {
     final pipe = PipeSink();
     expect(
       Connection(input: const Stream.empty(), output: pipe).versions,
@@ -116,18 +114,93 @@ void main() {
     final (desktop, host) = connectedPair();
     addTearDown(host.close);
     addTearDown(desktop.close);
-    expect((await desktop.hello()).version, 2);
+    expect((await desktop.hello()).version, 3);
 
     for (final (a, b) in [
-      (const VersionRange(1, 1), protocolVersions),
-      (protocolVersions, const VersionRange(1, 1)),
+      (const VersionRange(1, 2), protocolVersions),
+      (protocolVersions, const VersionRange(2, 2)),
+      (const VersionRange(4, 4), protocolVersions),
+      (protocolVersions, const VersionRange(4, 4)),
     ]) {
       final (d, h) = connectedPair(versionsA: a, versionsB: b);
       addTearDown(h.close);
       addTearDown(d.close);
       final error = await _failure(d.hello());
       expect(error?.reason, ErrorCode.incompatibleVersion);
+      expect(h.negotiated, isNull);
+      expect(d.negotiated, isNull);
     }
+  });
+
+  const frame = {'workbench', 'projectFrame'};
+  const guarded = [
+    'project/list',
+    'project/open',
+    'project/create',
+    'project/forget',
+  ];
+
+  test('P2 Stale or incompatible peer: missing projectFrame', () async {
+    for (final missingAtHost in [true, false]) {
+      final handled = <String>[];
+      final (desktop, host) = connectedPair(
+        capabilitiesA: missingAtHost ? frame : {'workbench'},
+        capabilitiesB: missingAtHost ? {'workbench'} : frame,
+        onRequestB: (method, params) => handled.add(method),
+      );
+      addTearDown(host.close);
+      addTearDown(desktop.close);
+      await desktop.hello();
+      for (final method in [
+        ...guarded,
+        'project/check',
+        'project/preferences',
+        'workbench/load',
+        'workbench/save',
+        'workspace/open',
+        'workspace/list',
+        'workspace/check',
+        'workspace/remove',
+      ]) {
+        final error = await _failure(desktop.request(method));
+        expect(error?.reason, ErrorCode.methodNotAvailable, reason: method);
+      }
+      expect(handled, isEmpty);
+    }
+  });
+
+  test('P2 Stale or incompatible peer: invalid generation', () async {
+    final handled = <String>[];
+    final (desktop, host) = connectedPair(
+      capabilitiesA: frame,
+      capabilitiesB: frame,
+      onRequestB: (method, params) {
+        handled.add(method);
+        return {'generation': params['generation']};
+      },
+    );
+    addTearDown(host.close);
+    addTearDown(desktop.close);
+    await desktop.hello();
+
+    for (final method in guarded) {
+      for (final bad in [null, -1, 0, '1', 1.5, true]) {
+        final error = await _failure(
+          desktop.request(method, {'generation': ?bad}),
+        );
+        expect(error?.reason, ErrorCode.invalidParams, reason: '$method $bad');
+      }
+    }
+    expect(handled, isEmpty);
+    expect(
+      await desktop.request('project/list', {
+        'repository': 'r',
+        'generation': 1,
+        'kind': 'worktrees',
+      }),
+      {'generation': 1},
+    );
+    expect(handled, ['project/list']);
   });
 
   test('disjoint ranges fail with both ranges', () async {

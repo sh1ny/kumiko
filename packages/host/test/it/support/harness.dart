@@ -22,6 +22,7 @@ const String fixtureReportSuffix = '.out';
 
 const Set<String> testCapabilities = {
   Capability.workbench,
+  Capability.projectFrame,
   Capability.terminal,
   Capability.lifecycle,
   Capability.testUnits,
@@ -313,10 +314,19 @@ class Desktop {
   Future<WorkbenchLoadResult> loadWorkbench() async =>
       WorkbenchLoadResult.fromJson(await _call(Method.workbenchLoad, {}));
 
+  Future<ProjectPreferencesResult> preferences(int revision) async =>
+      ProjectPreferencesResult.fromJson(
+        await _call(
+          Method.projectPreferences,
+          ProjectPreferencesParams(revision).toJson(),
+        ),
+      );
+
   Future<WorkbenchSaveResult> saveWorkbench(
     Json workbench,
     int revision, {
     bool dismissNotice = false,
+    List<String> hiddenPanels = const [],
   }) async => WorkbenchSaveResult.fromJson(
     await _call(
       Method.workbenchSave,
@@ -324,6 +334,7 @@ class Desktop {
         workbench: workbench,
         revision: revision,
         dismissNotice: dismissNotice,
+        hiddenPanels: hiddenPanels,
       ).toJson(),
     ),
   );
@@ -514,6 +525,7 @@ class RawHost {
     Directory profile, {
     Map<String, String>? environment,
     Set<String> capabilities = testCapabilities,
+    VersionRange versions = protocolVersions,
     bool holdInJob = true,
     void Function(List<int> chunk)? tap,
   }) async {
@@ -539,6 +551,7 @@ class RawHost {
     final connection = Connection(
       input: input.stream,
       output: IOSinkAdapter(process.stdin),
+      versions: versions,
       capabilities: capabilities,
       onNotification: (method, params) {
         if (method == Method.cleanupState &&

@@ -16,6 +16,7 @@ import 'support/workbench_support.dart';
 
 const agentCapabilities = {
   Capability.workbench,
+  Capability.projectFrame,
   Capability.terminal,
   Capability.agent,
 };

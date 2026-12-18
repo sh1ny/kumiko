@@ -23,6 +23,7 @@ FakeHostLink _host({bool supportsOmp = true, bool supportsHistory = false}) {
     hello: helloResult(
       capabilities: {
         Capability.workbench,
+        Capability.projectFrame,
         Capability.terminal,
         Capability.agent,
         if (supportsOmp) Capability.omp,

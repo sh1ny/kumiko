@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_alacritty/flutter_alacritty.dart' show RustLib;
 import 'package:host_protocol/host_protocol.dart';
 
+import 'src/host_link.dart';
 import 'src/host_location.dart';
 import 'src/launcher_link.dart';
 import 'src/spike/terminal_spike.dart';
@@ -43,7 +44,7 @@ Future<void> main() async {
               os: os,
             ),
             profileDir: profileDir,
-            capabilities: const {Capability.workbench, Capability.terminal},
+            capabilities: const {...workbenchCapabilities, Capability.terminal},
           ),
         );
   runApp(

@@ -37,7 +37,7 @@ void main() {
       Method.workspaceList,
       Method.workspaceRemove,
     ]) {
-      expect(methodCapability[m], Capability.workbench, reason: m);
+      expect(methodCapability[m], 'projectFrame', reason: m);
     }
     expect(Method.workbenchLoad, 'workbench/load');
     expect(Method.workbenchSave, 'workbench/save');
@@ -92,6 +92,31 @@ void main() {
     }
     expect(record().toJson().containsKey('reason'), isFalse);
     expect(record().toJson()['availability'], 'available');
+  });
+
+  test('P2 checked folders retain their generation and membership', () {
+    final json = {
+      ...record().toJson(),
+      'generation': 12,
+      'membership': {
+        'group': 'g',
+        'repository': 'r',
+        'checkout': 'c',
+        'kind': 'folder',
+        'relativePath': 'b',
+        'branch': 'main',
+      },
+    };
+    final change = WorkspaceChanged.fromJson({
+      'workspace': json,
+      'cleanupRevision': 1,
+    });
+    expect(change.workspace.toJson(), json);
+    for (final bad in [null, -1, 0, '12', false]) {
+      expectInvalid(
+        () => WorkspaceRecord.fromJson({...json, 'generation': bad}),
+      );
+    }
   });
 
   test('WorkspaceRecord rejects bad input', () {
@@ -256,6 +281,48 @@ void main() {
       3,
     );
     expectInvalid(() => WorkbenchSaveResult.fromJson({}));
+  });
+
+  test('P3 Preferences load separately: save beside the snapshot', () {
+    final snapshot = workbench();
+    final json = {
+      'workbench': snapshot,
+      'revision': 2,
+      'hiddenPanels': ['w1'],
+    };
+    final saved = WorkbenchSaveParams.fromJson(json);
+    expect(saved.toJson()['hiddenPanels'], ['w1']);
+    expect(saved.workbench, snapshot);
+    expect(
+      WorkbenchSaveParams(
+        workbench: snapshot,
+        revision: 2,
+      ).toJson()['hiddenPanels'],
+      isEmpty,
+    );
+  });
+
+  test('P3 malformed and oversized panel sets cannot replace preferences', () {
+    final json = {'workbench': workbench(), 'revision': 2};
+    // Array, quotes and 8190 escaped backslashes: exactly 16 KiB.
+    final full = ['\\' * 8190];
+    for (final bad in [
+      null,
+      'w1',
+      [false],
+      [''],
+      ['w1', 'w1'],
+      ['${full.single}a'],
+    ]) {
+      expectInvalid(
+        () => WorkbenchSaveParams.fromJson({...json, 'hiddenPanels': bad}),
+      );
+    }
+    expect(
+      WorkbenchSaveParams.fromJson({...json, 'hiddenPanels': full})
+          .toJson()['hiddenPanels'],
+      full,
+    );
   });
 
   test('WorkspaceOpenParams is bounded by maxPathBytes', () {

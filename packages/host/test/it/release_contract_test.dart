@@ -272,8 +272,8 @@ void main() {
       );
       expect(
         session.hello.capabilities,
-        contains(Capability.workbench),
-        reason: 'the release host serves workspaces and the workbench',
+        containsAll([Capability.workbench, Capability.projectFrame]),
+        reason: 'the release host serves the project frame and workbench',
       );
 
       final calls = <String, Object>{
@@ -399,7 +399,11 @@ void main() {
       final session = await HostLauncher(
         executable: releaseHostExecutable(),
         profileDir: profile.path,
-        capabilities: {Capability.agent, Capability.workbench},
+        capabilities: {
+          Capability.agent,
+          Capability.workbench,
+          Capability.projectFrame,
+        },
         environment: {
           'KUMIKO_TEST_QUALIFIED_ADAPTERS':
               '[["scripted-acp","test-only",["load","resume"]]]',
@@ -430,7 +434,11 @@ void main() {
     final session = await HostLauncher(
       executable: releaseHostExecutable(),
       profileDir: profile.path,
-      capabilities: {Capability.workbench, ...codexCaps},
+      capabilities: {
+        Capability.workbench,
+        Capability.projectFrame,
+        ...codexCaps,
+      },
       environment: {
         'KUMIKO_TEST_CODEX_PROBE_ARGS': jsonEncode([
           '--test-fixture',

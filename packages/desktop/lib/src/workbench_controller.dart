@@ -193,7 +193,7 @@ class WorkbenchController extends ChangeNotifier {
        _hasEngine = surfaceFactory != null,
        scratchPath = scratchPath ?? defaultScratchPath() {
     _saver = LayoutSaver(save: _save);
-    _saver.addListener(notifyListeners);
+    _saver.addListener(_onSaverChanged);
     terminals = TerminalController(
       surfaceFactory: surfaceFactory ?? _noSurface,
       removePane: removePane,
@@ -264,6 +264,8 @@ class WorkbenchController extends ChangeNotifier {
   final Map<String, String> _profileNames = {};
 
   List<WorkspaceRecord> _workspaces = const [];
+  final Set<String> _hiddenPanels = {};
+  final Set<String> _editedPanels = {};
   final Map<String, int> _seq = {};
 
   /// Per workspace: the `cleanupRevision` its cleanup fields were applied at.
@@ -361,6 +363,7 @@ class WorkbenchController extends ChangeNotifier {
   Future<void> attach(HostLink link) async {
     final generation = ++_generation;
     _detachLink();
+    _listLoaded = false;
     _link = link;
     terminals.attach(link);
     agents.attach(link);
@@ -368,7 +371,6 @@ class WorkbenchController extends ChangeNotifier {
     _profiles = null;
     _loadError = null;
     _loading = _doc == null;
-    _listLoaded = false;
     _listRequested = 0;
     _latestStateRevision = 0;
     _heldChanges = [];
@@ -387,9 +389,22 @@ class WorkbenchController extends ChangeNotifier {
       unawaited(_askPreviousExit(link, generation));
     }
 
-    final WorkbenchLoadResult result;
+    WorkbenchLoadResult result;
+    ProjectPreferencesResult preferences;
     try {
-      result = await link.workbenchLoad();
+      // A stale preference read invalidates the entire load. Start over
+      // once; a second race leaves saving disabled rather than looping.
+      for (var attempt = 0; ; attempt++) {
+        result = await link.workbenchLoad();
+        if (_stale(generation)) return;
+        try {
+          preferences = await link.projectPreferences(result.revision);
+          break;
+        } on RpcException catch (e) {
+          if (_stale(generation)) return;
+          if (e.reason != ErrorCode.staleRevision || attempt != 0) rethrow;
+        }
+      }
     } on RpcException catch (e) {
       if (_stale(generation)) return;
       _failLoad(e.message.isEmpty ? e.reason : e.message);
@@ -401,6 +416,22 @@ class WorkbenchController extends ChangeNotifier {
     }
     if (_stale(generation)) return;
 
+    final known = {for (final w in result.workspaces) w.id};
+    if (!known.containsAll(preferences.hiddenPanels)) {
+      _failLoad('panel preferences refer to an unknown workspace');
+      return;
+    }
+    // Keep unsaved toggles across Restart host, not stale preferences for
+    // unrelated folders. An older host snapshot is replaced as a whole.
+    _editedPanels.retainAll(known);
+    if (result.revision >= _saver.acknowledged) {
+      _hiddenPanels.retainAll(_editedPanels);
+      for (final id in preferences.hiddenPanels) {
+        if (!_editedPanels.contains(id)) _hiddenPanels.add(id);
+      }
+    } else {
+      _hiddenPanels.retainAll(known);
+    }
     _workspaces = [...result.workspaces];
     _seq
       ..clear()
@@ -440,7 +471,6 @@ class WorkbenchController extends ChangeNotifier {
       _doc ??= const WorkbenchDocument.initial();
     }
     _loading = false;
-    final known = {for (final w in _workspaces) w.id};
     final repaired = _doc!.repairSelection(known);
     final repairedChanged = _encode(repaired) != _encode(_doc!);
     _doc = repaired;
@@ -511,14 +541,27 @@ class WorkbenchController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _onSaverChanged() {
+    if (!_saver.dirty) _editedPanels.clear();
+    notifyListeners();
+  }
+
   Future<WorkbenchSaveResult> _save(Json workbench, int revision) {
     final link = _link;
     if (link == null) {
       throw RpcException(ErrorCode.internalError, 'the host is gone');
     }
+    if (!_listLoaded) {
+      // A dirty layout may still be pending when a replacement host starts.
+      // Keep it dirty until attach can retry with a matched snapshot.
+      throw RpcException(ErrorCode.internalError, 'workbench not loaded');
+    }
     return link.workbenchSave(
       workbench,
       revision,
+      hiddenPanels: _hiddenPanels.isEmpty
+          ? const []
+          : _hiddenPanels.toList(growable: false),
       dismissNotice: _noticeDismissed,
     );
   }
@@ -1370,6 +1413,26 @@ class WorkbenchController extends ChangeNotifier {
     _commit(d.setRatio(splitId, ratio));
   }
 
+  /// The wide Sessions preference, independent of the folder's tabs.
+  bool panelHidden(String? workspaceId) => _hiddenPanels.contains(workspaceId);
+
+  void setPanelHidden(String? workspaceId, bool hidden) {
+    final d = _doc;
+    if (_frozen ||
+        d == null ||
+        workspaceId == null ||
+        _removing.contains(workspaceId) ||
+        workspace(workspaceId) == null) {
+      return;
+    }
+    final changed = hidden
+        ? _hiddenPanels.add(workspaceId)
+        : _hiddenPanels.remove(workspaceId);
+    if (!changed) return;
+    _editedPanels.add(workspaceId);
+    _saver.change(workbenchToJson(d));
+  }
+
   void setSidebarCollapsed(bool collapsed) {
     final d = _doc;
     if (d == null || d.sidebarCollapsed == collapsed) return;
@@ -1569,6 +1632,8 @@ class WorkbenchController extends ChangeNotifier {
       ];
       _seq.remove(id);
       _cleanupOf.remove(id);
+      _hiddenPanels.remove(id);
+      _editedPanels.remove(id);
       _removed.add(id);
       _saver.raiseCounter(result.revision);
       final removed = _doc!.removeWorkspace(id).document;
@@ -1699,7 +1764,7 @@ class WorkbenchController extends ChangeNotifier {
     agents.removeListener(notifyListeners);
     agents.removeListener(_onTerminals);
     agents.dispose();
-    _saver.removeListener(notifyListeners);
+    _saver.removeListener(_onSaverChanged);
     _saver.dispose();
     super.dispose();
   }

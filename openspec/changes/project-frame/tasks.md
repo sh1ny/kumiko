@@ -10,8 +10,8 @@
 | local-store → Frame preferences survive empty surfaces | Last tab closed | `packages/host/test/store/frame_preferences_test.dart` | S4 Last tab closed | green |
 | local-store → Frame preferences survive empty surfaces | Stale snapshot | `packages/host/test/store/frame_preferences_test.dart` | S5 Stale snapshot | green |
 | desktop-host-protocol → Project operations require a compatible host | Discovery spans replies | `packages/host/test/it/project_protocol_test.dart` | P1 Discovery spans replies | red |
-| desktop-host-protocol → Project operations require a compatible host | Stale or incompatible peer | `packages/host/test/it/project_protocol_test.dart` | P2 Stale or incompatible peer | red |
-| desktop-host-protocol → Project mutations report their actual outcome | Preferences load separately | `packages/host/test/it/project_protocol_test.dart` | P3 Preferences load separately | red |
+| desktop-host-protocol → Project operations require a compatible host | Stale or incompatible peer | `packages/host/test/it/project_protocol_test.dart` | P2 Stale or incompatible peer | green |
+| desktop-host-protocol → Project mutations report their actual outcome | Preferences load separately | `packages/host/test/it/project_protocol_test.dart` | P3 Preferences load separately | green |
 | desktop-host-protocol → Project mutations report their actual outcome | Verified open | `packages/host/test/it/project_protocol_test.dart` | P4 Verified open | red |
 | desktop-host-protocol → Project mutations report their actual outcome | Stale removal | `packages/host/test/it/project_protocol_test.dart` | P5 Stale removal | red |
 | desktop-host-protocol → Project mutations report their actual outcome | Lost creation result | `packages/desktop/test/project_actions_test.dart` | P6 Lost creation result | red |
@@ -77,8 +77,8 @@ Use the row IDs in the Test name column. For each red task run the named files t
 
 ## 3. Establish protocol and load state
 
-- [ ] 3.1 Write failing P2–P3 for incompatible ranges, missing capability, invalid generation, preference revision mismatch and control budget. Confirm rejection and preservation assertions catch the old contract.
-- [ ] 3.2 Implement protocol 3, typed project messages, revision-matched preference read and whole-save integration. Replace old peer ranges in both peers and fixtures. Verify P2–P3 green and check host protocol and desktop handshake callers.
+- [x] 3.1 Write failing P2–P3 for incompatible ranges, missing capability, invalid generation, preference revision mismatch and control budget. Confirm rejection and preservation assertions catch the old contract.
+- [x] 3.2 Implement protocol 3, typed project messages, revision-matched preference read and whole-save integration. Replace old peer ranges in both peers and fixtures. Verify P2–P3 green and check host protocol and desktop handshake callers.
 
 ## 4. Check and group saved folders
 

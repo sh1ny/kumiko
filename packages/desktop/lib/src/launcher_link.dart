@@ -168,9 +168,19 @@ class SessionLink implements HostLink {
       WorkbenchLoadResult.fromJson(await _request(Method.workbenchLoad, {}));
 
   @override
+  Future<ProjectPreferencesResult> projectPreferences(int revision) async =>
+      ProjectPreferencesResult.fromJson(
+        await _request(
+          Method.projectPreferences,
+          ProjectPreferencesParams(revision).toJson(),
+        ),
+      );
+
+  @override
   Future<WorkbenchSaveResult> workbenchSave(
     Json workbench,
     int revision, {
+    List<String> hiddenPanels = const [],
     bool dismissNotice = false,
   }) async => WorkbenchSaveResult.fromJson(
     await _request(
@@ -178,6 +188,7 @@ class SessionLink implements HostLink {
       WorkbenchSaveParams(
         workbench: workbench,
         revision: revision,
+        hiddenPanels: hiddenPanels,
         dismissNotice: dismissNotice,
       ).toJson(),
     ),

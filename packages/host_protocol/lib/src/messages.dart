@@ -9,6 +9,7 @@ export 'package:domain/domain.dart'
     show maxProfileArgBytes, maxProfileArgs, maxProfileBytes, maxProfileEnv;
 
 part 'codex_messages.dart';
+part 'project_messages.dart';
 
 /// Every wire message of the protocol, hand-written, used by both sides
 /// (design D5, D8, D10). Parsing failures throw [RpcException] with
@@ -24,6 +25,12 @@ abstract final class Method {
   static const String cleanupRetry = 'cleanup/retry';
   static const String cleanupConfirm = 'cleanup/confirm';
   static const String workspaceChanged = 'workspace/changed';
+  static const String projectCheck = 'project/check';
+  static const String projectList = 'project/list';
+  static const String projectOpen = 'project/open';
+  static const String projectCreate = 'project/create';
+  static const String projectForget = 'project/forget';
+  static const String projectPreferences = 'project/preferences';
   static const String workbenchLoad = 'workbench/load';
   static const String workbenchSave = 'workbench/save';
   static const String workspaceOpen = 'workspace/open';
@@ -84,6 +91,7 @@ abstract final class Method {
 
 abstract final class Capability {
   static const String workbench = 'workbench';
+  static const String projectFrame = 'projectFrame';
   static const String testUnits = 'test.units';
   static const String testChannels = 'test.channels';
   static const String testFaults = 'test.faults';
@@ -104,12 +112,18 @@ const supportedRuntimeKinds = ['claude-code', 'codex', 'omp'];
 
 /// The capability a method needs; methods not listed need none.
 const Map<String, String> methodCapability = {
-  Method.workbenchLoad: Capability.workbench,
-  Method.workbenchSave: Capability.workbench,
-  Method.workspaceOpen: Capability.workbench,
-  Method.workspaceCheck: Capability.workbench,
-  Method.workspaceList: Capability.workbench,
-  Method.workspaceRemove: Capability.workbench,
+  Method.workbenchLoad: Capability.projectFrame,
+  Method.workbenchSave: Capability.projectFrame,
+  Method.workspaceOpen: Capability.projectFrame,
+  Method.workspaceCheck: Capability.projectFrame,
+  Method.workspaceList: Capability.projectFrame,
+  Method.workspaceRemove: Capability.projectFrame,
+  Method.projectCheck: Capability.projectFrame,
+  Method.projectList: Capability.projectFrame,
+  Method.projectOpen: Capability.projectFrame,
+  Method.projectCreate: Capability.projectFrame,
+  Method.projectForget: Capability.projectFrame,
+  Method.projectPreferences: Capability.projectFrame,
   Method.testUnitLaunch: Capability.testUnits,
   Method.testUnitEnd: Capability.testUnits,
   Method.testChannelOpen: Capability.testChannels,
@@ -174,6 +188,7 @@ abstract final class ErrorCode {
   static const String storeUnreadable = 'store-unreadable';
   static const String layoutInvalid = 'layout-invalid';
   static const String staleRevision = 'stale-revision';
+  static const String staleGeneration = 'stale-generation';
   static const String staleRun = 'stale-run';
   static const String resolveTimeout = 'resolve-timeout';
   static const String workspaceCap = 'workspace-cap';
@@ -290,9 +305,8 @@ T _enum<T extends Enum>(List<T> values, Json json, String key) {
 
 // --- hello ---------------------------------------------------------------
 
-/// The protocol versions this release speaks: version 2 only (project
-/// surfaces, design D10). Both programs ship together.
-const VersionRange protocolVersions = VersionRange(2, 2);
+/// Both bundled peers speak only the project frame protocol.
+const VersionRange protocolVersions = VersionRange(3, 3);
 
 class VersionRange {
   const VersionRange(this.min, this.max);
@@ -856,18 +870,29 @@ class WorkspaceRecord {
     required this.seq,
     required this.cleanup,
     this.reason,
-  });
+    this.generation,
+    this.membership,
+  }) : assert((generation == null) == (membership == null)),
+       assert(generation == null || generation > 0);
 
-  factory WorkspaceRecord.fromJson(Json json) => WorkspaceRecord(
-    id: _req<String>(json, 'id'),
-    path: _req<String>(json, 'path'),
-    label: _req<String>(json, 'label'),
-    identity: _req<String>(json, 'identity'),
-    availability: Availability.fromJson(json, 'availability'),
-    reason: _opt<String>(json, 'reason'),
-    seq: _req<int>(json, 'seq'),
-    cleanup: WorkspaceCleanup.fromJson(_req<Json>(json, 'cleanup')),
-  );
+  factory WorkspaceRecord.fromJson(Json json) {
+    final checked =
+        json.containsKey('generation') || json.containsKey('membership');
+    return WorkspaceRecord(
+      id: _req<String>(json, 'id'),
+      path: _req<String>(json, 'path'),
+      label: _req<String>(json, 'label'),
+      identity: _req<String>(json, 'identity'),
+      availability: Availability.fromJson(json, 'availability'),
+      reason: _opt<String>(json, 'reason'),
+      seq: _req<int>(json, 'seq'),
+      cleanup: WorkspaceCleanup.fromJson(_req<Json>(json, 'cleanup')),
+      generation: checked ? projectGeneration(json) : null,
+      membership: checked
+          ? ProjectMembership.fromJson(_req<Json>(json, 'membership'))
+          : null,
+    );
+  }
 
   final String id;
   final String path;
@@ -882,6 +907,11 @@ class WorkspaceRecord {
   final int seq;
   final WorkspaceCleanup cleanup;
 
+  /// Absent together until checked. Unlike [seq], this generation is shared
+  /// by all members and discoveries of a checked project.
+  final int? generation;
+  final ProjectMembership? membership;
+
   Json toJson() => {
     'id': id,
     'path': clampUtf8(path, maxPathBytes),
@@ -891,6 +921,8 @@ class WorkspaceRecord {
     if (reason != null) 'reason': clampUtf8(reason!, maxReasonBytes),
     'seq': seq,
     'cleanup': cleanup.toJson(),
+    'generation': ?generation,
+    'membership': ?membership?.toJson(),
   };
 }
 
@@ -913,7 +945,7 @@ class UnreadableSurface {
   };
 }
 
-/// The `workbench/load` answer of protocol version 2.
+/// Read panel preferences separately at this answer's revision.
 class WorkbenchLoadResult {
   WorkbenchLoadResult({
     required this.workbench,
@@ -968,19 +1000,22 @@ class WorkbenchLoadResult {
   };
 }
 
-/// The `workbench/save` request of protocol version 2: the whole workbench
-/// under one revision (design D2).
+/// The whole workbench and its panel preferences under one revision.
 class WorkbenchSaveParams {
   const WorkbenchSaveParams({
     required this.workbench,
     required this.revision,
     this.dismissNotice = false,
+    this.hiddenPanels = const [],
   });
 
   factory WorkbenchSaveParams.fromJson(Json json) => WorkbenchSaveParams(
     workbench: _req<Json>(json, 'workbench'),
     revision: _req<int>(json, 'revision'),
     dismissNotice: _opt<bool>(json, 'dismissNotice') ?? false,
+    hiddenPanels: json.containsKey('hiddenPanels')
+        ? _hiddenPanels(json)
+        : const [],
   );
 
   /// Every surface with a tab and the window state, as in
@@ -994,10 +1029,14 @@ class WorkbenchSaveParams {
   /// The user closed the upgrade notice: the save clears it.
   final bool dismissNotice;
 
+  /// Saved workspace IDs, independently budgeted from [workbench].
+  final List<String> hiddenPanels;
+
   Json toJson() => {
     'workbench': workbench,
     'revision': revision,
     'dismissNotice': dismissNotice,
+    'hiddenPanels': hiddenPanels,
   };
 }
 

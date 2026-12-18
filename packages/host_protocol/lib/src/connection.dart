@@ -543,6 +543,15 @@ class Connection {
         if (handler == null) {
           throw RpcException(ErrorCode.methodNotAvailable, method);
         }
+        // No generation-bound operation may reach a handler without a
+        // well-formed generation. Only the host can check that it is current.
+        switch (method) {
+          case Method.projectList:
+          case Method.projectOpen:
+          case Method.projectCreate:
+          case Method.projectForget:
+            projectGeneration(params);
+        }
         result = await handler(method, params);
       }
       _reply(id, result: result);

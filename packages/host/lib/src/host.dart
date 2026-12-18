@@ -109,6 +109,7 @@ class Host {
       output: IOSinkAdapter(stdout.nonBlocking),
       capabilities: {
         Capability.workbench,
+        Capability.projectFrame,
         Capability.terminal,
         Capability.agent,
         Capability.codex,
@@ -406,6 +407,9 @@ class Host {
         return (await _workbench!.save(p)).toJson();
       case Method.workbenchLoad:
         return _workbench!.load().toJson();
+      case Method.projectPreferences:
+        final p = ProjectPreferencesParams.fromJson(params);
+        return _workbench!.preferences(p.revision).toJson();
       case Method.workspaceList:
         return _workspaces!.list().toJson();
       case Method.workspaceOpen:

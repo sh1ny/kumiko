@@ -102,6 +102,7 @@ void main() {
       hello: helloResult(
         capabilities: {
           Capability.workbench,
+          Capability.projectFrame,
           Capability.terminal,
           Capability.agent,
         },
@@ -1406,6 +1407,77 @@ void main() {
   });
 
   group('workbench', () {
+    test(
+      'P3 preserves empty-folder preferences except for forgotten IDs',
+      () async {
+        final host = linkWith(
+          docOf([], selected: 'A'),
+          records: [workspaceRecord('A'), workspaceRecord('B')],
+        )..hiddenPanels = ['A', 'B'];
+        final c = WorkbenchController(picker: NoPicker());
+        addTearDown(c.dispose);
+        await c.attach(host);
+        expect(c.panelHidden('A'), isTrue);
+        expect(c.panelHidden('B'), isTrue);
+        await c.removeWorkspace('A');
+        await c.flush();
+
+        expect(host.hiddenPanels, ['B']);
+        expect(c.selectedWorkspace, isNull);
+        expect(c.workspace('A'), isNull);
+        expect(c.panelHidden('A'), isFalse);
+        c.setPanelHidden('A', true);
+        c.setPanelHidden(null, true);
+        expect(c.saver.dirty, isFalse);
+        c.setPanelHidden('B', false);
+        expect(c.panelHidden('B'), isFalse);
+        await c.flush();
+        expect(host.hiddenPanels, isEmpty);
+        c.setPanelHidden('B', true);
+        await c.flush();
+        expect(host.hiddenPanels, ['B']);
+      },
+    );
+
+    test('P3 refuses preferences outside the loaded workspace set', () async {
+      final host = FakeHostLink()..hiddenPanels = ['gone'];
+      final c = WorkbenchController(picker: NoPicker());
+      addTearDown(c.dispose);
+      await c.attach(host);
+
+      expect(c.loadError, isNotNull);
+      expect(c.document, isNull);
+      c.setSidebarCollapsed(true);
+      await c.flush();
+      expect(host.saves, isEmpty);
+    });
+
+    test('P3 blocks dirty saves while a replacement host loads', () async {
+      final c = WorkbenchController(picker: NoPicker());
+      addTearDown(c.dispose);
+      await c.attach(linkWith(null, records: [workspaceRecord('A')]));
+      c.detach();
+      c.setSidebarCollapsed(true);
+      c.setPanelHidden('A', true);
+
+      final second = FakeHostLink()
+        ..records.addAll([workspaceRecord('A'), workspaceRecord('B')])
+        ..hiddenPanels = ['B']
+        ..layoutRevision = 8
+        ..loadGate = Completer<void>();
+      final attaching = c.attach(second);
+      await c.flush();
+      final premature = second.saves.toList();
+      second.loadGate!.complete();
+      await attaching;
+      await c.flush();
+
+      expect(premature, isEmpty);
+      expect(second.saves.single.revision, 9);
+      expect(second.saves.single.layout['sidebarCollapsed'], isTrue);
+      expect(second.hiddenPanels, unorderedEquals(['A', 'B']));
+    });
+
     uiTest('while the host reconciles, the selected surface and its tabs '
         'show at once', (tester) async {
       final layout = docOf([

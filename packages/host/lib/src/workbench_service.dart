@@ -8,9 +8,8 @@ import 'store/store.dart';
 import 'workbench_store.dart';
 import 'workspace_service.dart';
 
-/// `workbench/load`, `workbench/save` and the workspace removal that depends
-/// on the stored surfaces. The host is the only writer of the `surface` and
-/// `workbench_state` rows.
+/// Workbench layouts, panel preferences and workspace removal share a
+/// single stored revision.
 class WorkbenchService {
   WorkbenchService({
     required Store store,
@@ -33,6 +32,9 @@ class WorkbenchService {
     workspaces.startLoadChecks(),
     cleanupRevision: ledger.revision,
   );
+
+  ProjectPreferencesResult preferences(int revision) =>
+      ProjectPreferencesResult(_surfaces.hiddenPanels(revision));
 
   /// Validates [params] and stores the whole snapshot under its revision, in
   /// one transaction, when that revision is above the stored one.
@@ -58,6 +60,7 @@ class WorkbenchService {
         document,
         params.revision,
         dismissNotice: params.dismissNotice,
+        hiddenPanels: params.hiddenPanels,
       );
     });
     return WorkbenchSaveResult(params.revision);

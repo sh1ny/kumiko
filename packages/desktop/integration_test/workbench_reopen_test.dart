@@ -41,7 +41,7 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
 WorkbenchController _controller(WidgetTester tester) =>
     tester.widget<WorkbenchPage>(find.byType(WorkbenchPage)).controller;
 
-const _withTerminals = {Capability.workbench, Capability.terminal};
+const _withTerminals = {...workbenchCapabilities, Capability.terminal};
 
 /// A shell in a new tab of the selected surface; returns the tab's id.
 Future<String> _terminalTab(WidgetTester tester) async {
@@ -97,7 +97,7 @@ void main() {
     Future<void> launch(
       WidgetTester tester, [
       List<String> picks = const [],
-      Set<String> capabilities = const {Capability.workbench},
+      Set<String> capabilities = workbenchCapabilities,
     ]) async {
       final os = HostOs.current;
       final hostPath = resolveHostExecutable(

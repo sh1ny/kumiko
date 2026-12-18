@@ -13,6 +13,7 @@ import 'support/workbench_support.dart';
 
 const _capabilities = {
   Capability.workbench,
+  Capability.projectFrame,
   Capability.terminal,
   Capability.agent,
 };
