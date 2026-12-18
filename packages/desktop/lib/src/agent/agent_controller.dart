@@ -98,6 +98,11 @@ class AgentLink extends ChangeNotifier {
   /// is not known to match, so it takes no text and offers no Continue
   /// until the record arrives (D11). A failed read leaves it set.
   bool awaitingRecord = false;
+
+  /// This pane's session is known to belong to its folder: it was started
+  /// here, or its record said so. A session's folder never changes, so a
+  /// restarted host's record check does not take its composer away.
+  bool folderConfirmed = false;
   String? get continueUnavailable => runtimeKind != 'omp'
       ? null
       : !_ompHistoryNegotiated
@@ -1123,7 +1128,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.saved = false;
       link.mismatch = null;
       link.savedPath = null;
-      link.awaitingRecord = link.sessionId != null;
+      link.awaitingRecord = link.sessionId != null && !link.folderConfirmed;
     }
     _assignComposerOwners(loadDrafts: false);
     // The host answers with the records that fit one message and names the
@@ -1148,6 +1153,9 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           final record = records.records[link.sessionId];
           if (record == null) continue;
           link.awaitingRecord = false;
+          if (record.known && record.workspace == link.workspaceId) {
+            link.folderConfirmed = true;
+          }
           link.known = record.known;
           link.saved = record.known;
           link._continueUnavailable = record.continueUnavailable;
@@ -1288,6 +1296,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         return;
       }
       link.sessionId = result.sessionId;
+      link.folderConfirmed = true;
       link.known = true;
       link.draft.bind(result.sessionId, storedRevision: 0);
       link.adapter = result.adapter;

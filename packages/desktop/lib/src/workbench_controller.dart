@@ -431,7 +431,7 @@ class WorkbenchController extends ChangeNotifier {
       }
       for (final u in result.unreadable) {
         notices.add(
-          'The saved tabs of ${_surfaceName(u.workspace)} could not be '
+          'The saved tabs of ${folderName(u.workspace)} could not be '
           'restored: ${u.reason}. They are kept until a tab there is saved.',
         );
       }

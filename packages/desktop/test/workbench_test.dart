@@ -800,6 +800,26 @@ void main() {
       expect(key('restore-notice'), findsNothing);
     });
 
+    uiTest('a restore notice for one of two folders with the same name gives '
+        'its path', (tester) async {
+      final link = linkWith(
+        docOf([tabOf('tb', overviewOf('pb', 'B'))], selected: 'B'),
+        records: [
+          workspaceRecord('A', label: 'app', path: '/work/one/app'),
+          workspaceRecord('B', label: 'app', path: '/work/two/app'),
+        ],
+      );
+      link.unreadable = [
+        const UnreadableSurface(workspace: 'A', reason: 'damaged'),
+      ];
+      await pumpWorkbench(tester, link);
+
+      final text = tester.widget<Text>(
+        inside('restore-notice', find.byType(Text)).first,
+      );
+      expect(text.data, contains('app (/work/one/app)'));
+    });
+
     uiTest('a stored workbench that fails validation on the desktop opens '
         'Scratch empty with the reason', (tester) async {
       final link = linkWith(null);

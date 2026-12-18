@@ -362,16 +362,23 @@ void main() {
     test('a Scratch folder held in the resolver past its deadline (fired '
         'explicitly) refuses the launch with the path, and no shell starts '
         'after release', () async {
-      final desktop = await start();
+      // The deadline is fired below; the real one only guards against a hang.
+      final desktop = await start(
+        environment: {'KUMIKO_TEST_RESOLVE_TIMEOUT_MS': '600000'},
+      );
       await desktop.saveFixtureProfile();
       await desktop.resolveFault(scratch(), hang: true);
 
       final pending = rpcFailure(desktop.openTerminal('fixture'));
-      await eventually(() async {
-        final stats =
-            await desktop.connection.request('test/agent.stats', {}) as Json;
-        return (stats['heldResolutions'] as Json)[scratch()] == 1;
-      }, reason: 'the Scratch folder must be held in the resolver');
+      await eventually(
+        () async {
+          final stats =
+              await desktop.connection.request('test/agent.stats', {}) as Json;
+          return (stats['heldResolutions'] as Json)[scratch()] == 1;
+        },
+        within: const Duration(minutes: 2),
+        reason: 'the Scratch folder must be held in the resolver',
+      );
       await desktop.connection.request('test/resolve.expire', {
         'path': scratch(),
       });
@@ -382,8 +389,19 @@ void main() {
       expect(error.message, contains(scratch()));
       expect(error.message, contains('did not answer'));
       expect(error.data['path'], scratch());
-      // The released call gives its slot back; the next launch runs, and it
-      // is the only shell started.
+      // The released call returns late and its result is dropped: once it
+      // has given its slot back, still no shell has started.
+      await eventually(
+        () async {
+          final stats =
+              await desktop.connection.request('test/agent.stats', {}) as Json;
+          return stats['hungResolutions'] == 0;
+        },
+        within: const Duration(minutes: 2),
+        reason: 'the released resolution must return',
+      );
+      expect(LedgerView(profile).units(), isEmpty);
+      // The next launch runs, and it is the only shell started.
       await shell(desktop);
       expect(LedgerView(profile).units(), hasLength(1));
     });

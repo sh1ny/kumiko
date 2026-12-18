@@ -302,6 +302,54 @@ void main() {
     expect(load().revision, 1);
   });
 
+  test('a snapshot that fits only because it leaves out null fields is '
+      'refused, so every stored workbench loads again', () async {
+    addWorkspace('A');
+    await save(workbench({'A': surface('A', 2)}), 1);
+    final before = rows();
+
+    // Scratch panes with no workspace and no item: the stored form writes
+    // both as null, about 30 bytes more for each of the 100 panes.
+    final layout = surface(null, 100, stateBytes: 3000);
+    final panes = <Json>[];
+    void strip(Json node) {
+      if (node['type'] == 'pane') {
+        node
+          ..remove('workspace')
+          ..remove('item');
+        panes.add(node);
+      } else {
+        strip(node['first']! as Json);
+        strip(node['second']! as Json);
+      }
+    }
+
+    for (final t in (layout['tabs']! as List).cast<Json>()) {
+      strip(t['root']! as Json);
+    }
+    final snapshot = workbench({null: layout});
+    final size = utf8.encode(jsonEncode(snapshot)).length;
+    var extra = maxWorkbenchBytes - 500 - size;
+    for (final p in panes) {
+      final state = p['state']! as Json;
+      final add = extra < 1000 ? extra : 1000;
+      state['pad'] = '${state['pad']}${'x' * add}';
+      extra -= add;
+    }
+    expect(extra, 0);
+    expect(
+      utf8.encode(jsonEncode(snapshot)).length,
+      lessThan(maxWorkbenchBytes),
+    );
+
+    final e = await refused(save(snapshot, 2));
+
+    expect(e.reason, ErrorCode.layoutInvalid);
+    expect(e.message, contains('$maxWorkbenchBytes'));
+    expect(rows(), before);
+    expect(load().unreadable, isEmpty);
+  });
+
   group('an unreadable surface', () {
     setUp(() {
       addWorkspace('A');

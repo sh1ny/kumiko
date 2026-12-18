@@ -71,6 +71,9 @@ class WorkspaceResolver {
   /// Slots held by calls that timed out and have not returned.
   int _hung = 0;
 
+  /// Calls that timed out and have not returned yet, for the test host.
+  int get hung => _hung;
+
   final Queue<_Queued> _queue = Queue();
 
   /// Resolves [path]. With [queue] a call waits for a slot; without it a call

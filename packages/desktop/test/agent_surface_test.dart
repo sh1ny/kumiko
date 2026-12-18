@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:desktop/src/agent/agent_controller.dart';
+import 'package:desktop/src/layout_geometry.dart';
 import 'package:domain/domain.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 
@@ -140,6 +142,44 @@ void main() {
       expect(link.canContinue, isFalse);
       expect(key('agent-prompt-p1'), findsNothing);
       expect(key('agent-awaiting-record-p1'), findsOneWidget);
+    });
+
+    uiTest("a mismatched chat's notice with a long saved path stays within "
+        'its bound in a split pane and scrolls', (tester) async {
+      final host = _host(
+        [
+          tabOf(
+            't1',
+            splitOf(
+              's1',
+              _chat('pa', 'A', 'sb'),
+              _chat('p2', 'A', 's2'),
+              direction: SplitDirection.vertical,
+            ),
+          ),
+        ],
+        {'sb': 'B', 's2': 'A'},
+      );
+      final long = '/${'deep/' * 800}end';
+      host.agentRecordMap['sb'] = AgentRecord(
+        known: true,
+        workspaceAvailable: true,
+        workspace: 'B',
+        targetPath: long,
+      );
+      final rig = await pumpRig(tester, host);
+      expect(_link(rig, 'pa').mismatch, contains('bravo'));
+
+      final notice = tester.getRect(key('agent-mismatch-pa'));
+      expect(notice.height, lessThanOrEqualTo(LayoutGeometry.agentErrorHeight));
+      expect(
+        find.descendant(
+          of: key('agent-mismatch-pa'),
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     uiTest("a chat naming another workspace's session shows that folder with "

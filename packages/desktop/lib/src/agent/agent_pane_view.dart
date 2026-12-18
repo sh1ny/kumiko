@@ -384,11 +384,20 @@ class _AgentPaneViewState extends State<AgentPaneView> {
           if (link.mismatch case final mismatch?)
             Padding(
               padding: EdgeInsets.all(space.sm),
-              child: SelectableText(
-                link.savedPath == null
-                    ? mismatch
-                    : '$mismatch Saved in ${link.savedPath}.',
+              // A saved path can be long: the notice scrolls within the
+              // same bound as the error display.
+              child: ConstrainedBox(
                 key: Key('agent-mismatch-$id'),
+                constraints: const BoxConstraints(
+                  maxHeight: LayoutGeometry.agentErrorHeight,
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    link.savedPath == null
+                        ? mismatch
+                        : '$mismatch Saved in ${link.savedPath}.',
+                  ),
+                ),
               ),
             )
           else if (link.awaitingRecord)

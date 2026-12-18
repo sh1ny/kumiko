@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:host/src/ledger.dart';
 import 'package:host/src/profile_lock.dart';
 import 'package:host/src/store/store.dart';
 import 'package:host/src/store/store_error.dart';
+import 'package:host/src/workbench_store.dart';
+import 'package:host_protocol/host_protocol.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
@@ -1013,13 +1016,51 @@ void main() {
 
         final store = Store.open(profile, lock);
         expect(store.select('SELECT * FROM working_set').single.values, before);
-        // A later save, as the workbench service writes one.
-        store
-          ..execute(
-            "INSERT OR REPLACE INTO surface VALUES ('B', '{}', NULL, 'z')",
-          )
-          ..execute('UPDATE workbench_state SET revision = revision + 1');
-        expect(store.select('SELECT * FROM working_set').single.values, before);
+        // Two later saves through the workbench store itself.
+        final surfaces = WorkbenchStore(store, Ledger(store));
+        for (final selected in ['B', 'A']) {
+          final revision = surfaces.load([], cleanupRevision: 0).revision;
+          surfaces.save(
+            WorkbenchSaveParams(
+              workbench: {
+                'selected': selected,
+                'sidebarCollapsed': false,
+                'surfaces': [
+                  {
+                    'workspace': 'B',
+                    'layout': {
+                      'format': 3,
+                      'tabs': [
+                        {
+                          'id': 'tb',
+                          'focusedPane': 'pb',
+                          'root': {
+                            'type': 'pane',
+                            'id': 'pb',
+                            'kind': 'terminal',
+                            'workspace': 'B',
+                            'item': 'pb',
+                            'state': <String, Object?>{},
+                          },
+                        },
+                      ],
+                      'activeTab': 'tb',
+                      'recent': <String>[],
+                    },
+                  },
+                ],
+              },
+              revision: revision + 1,
+              dismissNotice: true,
+            ),
+            {'A', 'B'},
+          );
+          expect(
+            store.select('SELECT * FROM working_set').single.values,
+            before,
+          );
+        }
+        expect(rows(store, 'surface').map((r) => r.first), contains('B'));
         store.close();
       }
     });

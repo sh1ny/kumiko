@@ -166,6 +166,19 @@ class WorkbenchStore {
     } on LayoutInvalid catch (e) {
       throw RpcException(ErrorCode.layoutInvalid, e.reason);
     }
+    // The rows are stored in their canonical form, which writes out fields
+    // the snapshot may leave out; a load reads that form against the same
+    // bound, so it is checked too.
+    var stored = 0;
+    for (final surface in document.surfaces.values) {
+      stored += utf8.encode(encodeSurface(surface)).length;
+    }
+    if (stored > maxWorkbenchBytes) {
+      throw RpcException(
+        ErrorCode.layoutInvalid,
+        'the workbench exceeds $maxWorkbenchBytes bytes as stored',
+      );
+    }
     final unknown = document.boundWorkspaces.difference(known);
     if (unknown.isNotEmpty) {
       throw RpcException(

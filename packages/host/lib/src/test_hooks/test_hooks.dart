@@ -402,6 +402,7 @@ class TestHostExtension implements HostExtension {
         return {
           'sessions': host.agents.snapshot(),
           'heldResolutions': host.faults.heldResolutions,
+          'hungResolutions': host.terminals.workspaces.resolver.hung,
           if (scanRoots != null)
             'secretAudit': await host.agents.auditToolFilesForTesting(
               scanSession! as String,
