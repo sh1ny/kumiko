@@ -158,9 +158,14 @@ void main() {
     await reader.waitForText('ready-21');
     // The child stays in the same process, blocked on input. Quoting keeps
     // terminal echo from satisfying either acknowledgement.
-    send('sh -c \'echo star""ted; read answer; echo resu""med-\$answer\'\n');
+    send(
+      'PS1=stopped-\'\$((30+1))>\'; '
+      'sh -c \'echo star""ted; read answer; echo resu""med-\$answer\'\n',
+    );
     await reader.waitForText('started');
     send('\x1a'); // Ctrl+Z
+    // Do not let the child's pending read consume the start of `jobs`.
+    await reader.waitForText('stopped-31>');
     send('echo jobs-\$((10+1)); jobs -s -p; echo end-\$((10+2))\n');
     await reader.waitFor(
       (t) => RegExp(r'jobs-11\r?\n[0-9]+\r?\nend-12').hasMatch(t),
