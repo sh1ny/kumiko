@@ -110,7 +110,7 @@ Rows marked green are unchanged scenarios with a passing test; their group re-ru
 | workbench-layout → A view's workspace binding never changes | A save that puts a pane in the wrong surface | `packages/host/test/workbench_test.dart` | a save whose surface for B holds a pane of A is refused layout-invalid and changes nothing | green |
 | workbench-layout → A view's workspace binding never changes | Bound workspace becomes unavailable | `packages/desktop/test/workbench_test.dart` | a pane bound to an unavailable workspace keeps its binding and shows unavailable | green |
 | workbench-layout → Layout is saved through the host and restored on reopen | Quit and reopen | `packages/desktop/integration_test/workbench_reopen_test.dart` | workbench reopen > quit and reopen restores tab order, a split tab with its direction and ratio, panes, the active tab and the focused pane | green |
-| workbench-layout → Layout is saved through the host and restored on reopen | Reopen with tabs in several surfaces | `packages/desktop/integration_test/workbench_reopen_test.dart` | quit and reopen restores A, B and Scratch with their tabs, splits and active tabs, and B selected | red |
+| workbench-layout → Layout is saved through the host and restored on reopen | Reopen with tabs in several surfaces | `packages/desktop/integration_test/workbench_reopen_test.dart` | quit and reopen restores A, B and Scratch with their tabs, splits and active tabs, and B selected | green |
 | workbench-layout → Layout is saved through the host and restored on reopen | Closed tab stays closed | `packages/host/test/it/workbench_test.dart` | a closed tab is absent after save, host restart and load | green |
 | workbench-layout → Layout is saved through the host and restored on reopen | Closed pane stays closed | `packages/host/test/it/workbench_test.dart` | a closed pane is absent and its sibling holds its place | green |
 | workbench-layout → Layout is saved through the host and restored on reopen | Desktop killed after a change | `packages/desktop/test/workbench_test.dart` | workbench > a change survives killing the desktop after the save period | green |
@@ -202,9 +202,9 @@ Rows marked green are unchanged scenarios with a passing test; their group re-ru
 
 ## 12. Check the whole change on Windows
 
-- [ ] 12.1 Write and run `packages/desktop/integration_test/workbench_reopen_test.dart` *Reopen with tabs in several surfaces* against the test host bundle, as CI runs it, and re-run *Quit and reopen* there. Verify both pass and flip the row green.
-- [ ] 12.2 Run `mise run check`, `mise run test:host`, `mise run audit` and `openspec validate project-surfaces --strict`. Record the results against the build's revision. Do not rerun a red test unchanged.
-- [ ] 12.3 [evidence] Capture the running Windows window: two folders and Scratch with their own tabs, the empty state of a folder with no tabs, the upgrade notice, a folder's agent status, the approval mark on the collapsed sidebar, a close warning naming its folder and the exit dialog with hidden work. Give the images to the coordinator for Itsaplan item 507 and record when they are posted → evidence/windows-surfaces.md
+- [x] 12.1 Write and run `packages/desktop/integration_test/workbench_reopen_test.dart` *Reopen with tabs in several surfaces* against the test host bundle, as CI runs it, and re-run *Quit and reopen* there. Verify both pass and flip the row green.
+- [x] 12.2 Run `mise run check`, `mise run test:host`, `mise run audit` and `openspec validate project-surfaces --strict`. Record the results against the build's revision. Do not rerun a red test unchanged.
+- [x] 12.3 [evidence] Capture the running Windows window: two folders and Scratch with their own tabs, the empty state of a folder with no tabs, the upgrade notice, a folder's agent status, the approval mark on the collapsed sidebar, a close warning naming its folder and the exit dialog with hidden work. Give the images to the coordinator for Itsaplan item 507 and record when they are posted → evidence/windows-surfaces.md
 - [ ] 12.4 [user] Walk the Windows build: switch between two folders and Scratch while a shell and a chat work, and judge whether switching keeps each folder as it was left and feels immediate. Record the owner's result on item 507.
 
 ## Workflow follow-up

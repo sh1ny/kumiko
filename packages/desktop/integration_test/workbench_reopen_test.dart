@@ -6,6 +6,8 @@ import 'package:desktop/src/folder_picker.dart';
 import 'package:desktop/src/host_link.dart';
 import 'package:desktop/src/host_location.dart';
 import 'package:desktop/src/launcher_link.dart';
+import 'package:desktop/src/terminal/alacritty_surface.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:desktop/src/workbench_page.dart';
 import 'package:domain/domain.dart';
@@ -39,8 +41,32 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
 WorkbenchController _controller(WidgetTester tester) =>
     tester.widget<WorkbenchPage>(find.byType(WorkbenchPage)).controller;
 
+const _withTerminals = {Capability.workbench, Capability.terminal};
+
+/// A shell in a new tab of the selected surface; returns the tab's id.
+Future<String> _terminalTab(WidgetTester tester) async {
+  final c = _controller(tester);
+  final tabs = c.layout!.tabs.length;
+  await c.launchTerminal();
+  await _pumpUntil(tester, () => c.layout!.tabs.length == tabs + 1);
+  await tester.pumpAndSettle();
+  return c.layout!.tabs.last.id;
+}
+
+/// Moves tab [moved] into a split of tab [into], to the right.
+Future<void> _splitInto(WidgetTester tester, String into, String moved) async {
+  await tester.tap(find.byKey(Key('tab-$into')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(Key('tab-menu-$moved')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(Key('move-split-right-$moved')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(AlacrittySurface.init);
 
   group('workbench reopen', () {
     late Directory profile;
@@ -69,6 +95,7 @@ void main() {
     Future<void> launch(
       WidgetTester tester, [
       List<String> picks = const [],
+      Set<String> capabilities = const {Capability.workbench},
     ]) async {
       final os = HostOs.current;
       final hostPath = resolveHostExecutable(
@@ -80,7 +107,7 @@ void main() {
         HostLauncher(
           executable: hostPath,
           profileDir: profile.path,
-          capabilities: const {Capability.workbench},
+          capabilities: capabilities,
         ),
       );
       await tester.pumpWidget(
@@ -89,13 +116,16 @@ void main() {
           hostPath: hostPath,
           onExit: () {},
           folderPicker: _QueuePicker([...picks]),
+          surfaceFactory: AlacrittySurface.forTheme(latticeTheme),
         ),
       );
       await _pumpUntil(
         tester,
         () =>
             find.byType(WorkbenchPage).evaluate().isNotEmpty &&
-            _controller(tester).layout != null,
+            _controller(tester).layout != null &&
+            (!capabilities.contains(Capability.terminal) ||
+                _controller(tester).profiles != null),
       );
     }
 
@@ -155,13 +185,9 @@ void main() {
       'quit and reopen restores tab order, a split tab with its direction '
       'and ratio, panes, the active tab and the focused pane',
       (tester) async {
-        final names = ['alpha', 'bravo', 'charlie'];
-        for (final n in names) {
-          Directory('${folders.path}/$n').createSync();
-        }
-        final real = [for (final n in names) '${folders.path}/$n'];
+        Directory('${folders.path}/alpha').createSync();
 
-        await launch(tester, real);
+        await launch(tester, ['${folders.path}/alpha'], _withTerminals);
         final c = _controller(tester);
 
         Future<void> openFolder() async {
@@ -179,25 +205,20 @@ void main() {
           expect(c.layout!.tabs, hasLength(tabs));
         }
 
-        // alpha and bravo in two tabs; bravo moves into a split of alpha's.
+        // alpha's overview and a shell in two tabs; the shell moves into a
+        // split of the overview's tab. Every pane of a tab belongs to its
+        // surface's workspace.
         await openFolder();
         await openOverview(1);
         final alphaTab = c.layout!.tabs.single.id;
-        await openFolder();
-        await openOverview(2);
-        final bravoTab = c.layout!.tabs.last.id;
-        await tester.tap(find.byKey(Key('tab-$alphaTab')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(Key('tab-menu-$bravoTab')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(Key('move-split-right-$bravoTab')));
-        await tester.pumpAndSettle();
+        final shellTab = await _terminalTab(tester);
+        await _splitInto(tester, alphaTab, shellTab);
         expect(c.layout!.tabs, hasLength(1));
         final split = c.layout!.tabs.single.root as SplitNode;
 
-        // A third tab, charlie's, which stays after the split tab.
-        await openFolder();
-        await openOverview(2);
+        // A third tab, another shell, which stays after the split tab.
+        await _terminalTab(tester);
+        expect(c.layout!.tabs, hasLength(2));
 
         // A non-default ratio, by dragging the handle.
         await tester.tap(find.byKey(Key('tab-$alphaTab')));
@@ -225,10 +246,10 @@ void main() {
 
         await quit(tester);
 
-        await launch(tester);
+        await launch(tester, const [], _withTerminals);
         await _pumpUntil(
           tester,
-          () => _controller(tester).workspaces.length == 3,
+          () => _controller(tester).workspaces.length == 1,
         );
         final after = _controller(tester).layout!;
         expect(_controller(tester).restoreNotice, isNull);
@@ -252,6 +273,103 @@ void main() {
           expect(find.byKey(Key('pane-${p.id}')), findsOneWidget);
         }
         expect(find.byKey(Key('focused-pane-$second')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'quit and reopen restores A, B and Scratch with their tabs, splits and '
+      'active tabs, and B selected',
+      (tester) async {
+        for (final n in ['alpha', 'bravo']) {
+          Directory('${folders.path}/$n').createSync();
+        }
+        await launch(tester, [
+          '${folders.path}/alpha',
+          '${folders.path}/bravo',
+        ], _withTerminals);
+        final c = _controller(tester);
+        expect(c.selectedWorkspace, isNull);
+
+        Future<void> openFolder() async {
+          final before = c.workspaces.length;
+          await tester.tap(find.text('Open folder'));
+          await _pumpUntil(tester, () => c.workspaces.length == before + 1);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> openOverview() async {
+          final tabs = c.layout!.tabs.length;
+          await tester.tap(find.byKey(const Key('add-tab')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Workspace overview').last);
+          await tester.pumpAndSettle();
+          expect(c.layout!.tabs, hasLength(tabs + 1));
+        }
+
+        // Scratch: a terminal tab split right.
+        await tester.tap(find.byKey(const Key('new-terminal')));
+        await _pumpUntil(tester, () => c.layout!.paneCount == 1);
+        final shell = c.layout!.focusedPane!;
+        await tester.tap(find.byKey(Key('split-right-$shell')));
+        await _pumpUntil(tester, () => c.layout!.paneCount == 2);
+        expect(c.layout!.tabs.single.root, isA<SplitNode>());
+
+        // A: the overview with a shell split into its tab, then a second
+        // shell tab; the split tab is active.
+        await openFolder();
+        final a = c.selectedWorkspace!;
+        await openOverview();
+        final aFirst = c.layout!.tabs.single.id;
+        await _splitInto(tester, aFirst, await _terminalTab(tester));
+        await _terminalTab(tester);
+        await tester.tap(find.byKey(Key('tab-$aFirst')));
+        await tester.pumpAndSettle();
+
+        // B: the overview and a shell tab with the overview active; B stays
+        // selected.
+        await openFolder();
+        final b = c.selectedWorkspace!;
+        expect(b, isNot(a));
+        await openOverview();
+        final bFirst = c.layout!.tabs.single.id;
+        await _terminalTab(tester);
+        await tester.tap(find.byKey(Key('tab-$bFirst')));
+        await tester.pumpAndSettle();
+
+        final before = c.document!;
+        expect(before.selected, b);
+        expect(before.surface(null).tabs.single.root, isA<SplitNode>());
+        expect(before.surface(a).tabs, hasLength(2));
+        expect(before.surface(a).tabs.first.root, isA<SplitNode>());
+        expect(before.surface(a).activeTab, aFirst);
+        expect(before.surface(b).tabs, hasLength(2));
+        expect(before.surface(b).activeTab, bFirst);
+        final json = workbenchToJson(before);
+
+        await quit(tester);
+
+        await launch(tester, const [], _withTerminals);
+        await _pumpUntil(
+          tester,
+          () => _controller(tester).workspaces.length == 2,
+        );
+        final reopened = _controller(tester);
+        expect(reopened.restoreNotice, isNull);
+        expect(workbenchToJson(reopened.document!), json);
+        expect(reopened.selectedWorkspace, b);
+        expect(find.byKey(Key('tab-$bFirst')), findsOneWidget);
+
+        // Each surface shows its own tabs when selected.
+        reopened.selectWorkspace(a);
+        await tester.pumpAndSettle();
+        expect(find.byKey(Key('tab-$aFirst')), findsOneWidget);
+        expect(find.byKey(Key('tab-$bFirst')), findsNothing);
+        reopened.selectScratch();
+        await tester.pumpAndSettle();
+        for (final p in reopened.layout!.panes) {
+          expect(find.byKey(Key('pane-${p.id}')), findsOneWidget);
+        }
+        expect(find.byKey(Key('tab-$aFirst')), findsNothing);
       },
     );
   });
