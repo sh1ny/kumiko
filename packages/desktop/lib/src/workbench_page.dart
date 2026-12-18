@@ -931,6 +931,9 @@ class _TabStrip extends StatelessWidget {
           children: [
             Expanded(
               child: SingleChildScrollView(
+                // Each surface keeps its own scroll position, so a short
+                // strip never clamps a long one's.
+                key: PageStorageKey<String?>(selected),
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [

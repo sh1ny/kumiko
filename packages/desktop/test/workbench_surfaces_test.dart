@@ -152,6 +152,48 @@ void main() {
       expect((rig.layout.tabs.single.root as PaneNode).workspace, opened);
       expect(rig.controller.document!.surface('A').tabs, hasLength(2));
     });
+    uiTest("switching between A's long tab strip and B's short one keeps "
+        "A's scroll position", (tester) async {
+      await pumpRig(
+        tester,
+        _host(
+          docOf(
+            [
+              for (var i = 1; i <= 30; i++)
+                tabOf('a$i', paneOf('pa$i', ws: 'A')),
+              tabOf('b1', overviewOf('pb1', 'B')),
+            ],
+            active: 'a30',
+            selected: 'A',
+          ),
+        ),
+      );
+      ScrollPosition strip() => tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: key('tab-strip'),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+
+      final end = strip().maxScrollExtent;
+      expect(end, greaterThan(0));
+      strip().jumpTo(end);
+      await tester.pump();
+
+      await tester.tap(key('ws-B'));
+      await tester.pump();
+      expect(strip().pixels, 0);
+
+      await tester.tap(key('ws-A'));
+      await tester.pump();
+      expect(strip().pixels, end);
+      expect(
+        tester.getRect(key('tab-a30')).right,
+        lessThanOrEqualTo(tester.getRect(key('tab-strip')).right),
+      );
+    });
   });
 
   group('hidden surfaces', () {
