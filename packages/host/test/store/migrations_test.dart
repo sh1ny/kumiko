@@ -558,7 +558,7 @@ void main() {
   test('newer user_version is refused unchanged', () {
     final db = sqlite3.open(dbFile().path);
     db.execute('CREATE TABLE t(x)');
-    db.execute('PRAGMA user_version = 9');
+    db.execute('PRAGMA user_version = ${currentSchemaVersion + 1}');
     db.close();
     final before = dbFile().readAsBytesSync();
     final namesBefore = names();
@@ -568,7 +568,7 @@ void main() {
       throwsA(
         isA<StoreNewer>()
             .having((e) => e.code, 'code', 'store-newer')
-            .having((e) => e.storeVersion, 'store', 9)
+            .having((e) => e.storeVersion, 'store', currentSchemaVersion + 1)
             .having(
               (e) => e.supportedVersion,
               'supported',
@@ -926,7 +926,7 @@ void main() {
       );
       final store = Store.open(profile, lock);
       addTearDown(store.close);
-      expect(store.userVersion, 8);
+      expect(store.userVersion, currentSchemaVersion);
       final surfaces = {
         for (final r in store.select('SELECT * FROM surface'))
           r['id']: jsonDecode(r['layout'] as String),
@@ -952,7 +952,7 @@ void main() {
         'surface empty, Scratch selected and no notice', () {
       seedV7();
       final store = Store.open(profile, lock);
-      expect(store.userVersion, 8);
+      expect(store.userVersion, currentSchemaVersion);
       expect(rows(store, 'surface'), isEmpty);
       final state = store.select('SELECT * FROM workbench_state').single;
       expect(state['selected'], isNull);
@@ -1101,7 +1101,7 @@ void main() {
 
       final store = Store.open(profile, lock);
       addTearDown(store.close);
-      expect(store.userVersion, 8);
+      expect(store.userVersion, currentSchemaVersion);
       expect(store.select('SELECT id FROM surface').single['id'], 'A');
     });
   });

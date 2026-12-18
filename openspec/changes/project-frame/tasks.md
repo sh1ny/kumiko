@@ -4,11 +4,11 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| local-store → The project frame preserves surface layouts | Existing surfaces | `packages/host/test/store/frame_v9_test.dart` | S1 Existing surfaces | red |
-| local-store → The project frame preserves surface layouts | Earlier mixed tab | `packages/host/test/store/frame_v9_test.dart` | S2 Earlier mixed tab | red |
-| local-store → The project frame preserves surface layouts | Interrupted upgrade | `packages/host/test/store/frame_v9_test.dart` | S3 Interrupted upgrade | red |
-| local-store → Frame preferences survive empty surfaces | Last tab closed | `packages/host/test/store/frame_v9_test.dart` | S4 Last tab closed | red |
-| local-store → Frame preferences survive empty surfaces | Stale snapshot | `packages/host/test/store/frame_v9_test.dart` | S5 Stale snapshot | red |
+| local-store → The project frame preserves surface layouts | Existing surfaces | `packages/host/test/store/frame_v9_test.dart` | S1 Existing surfaces | green |
+| local-store → The project frame preserves surface layouts | Earlier mixed tab | `packages/host/test/store/frame_v9_test.dart` | S2 Earlier mixed tab | green |
+| local-store → The project frame preserves surface layouts | Interrupted upgrade | `packages/host/test/store/frame_v9_test.dart` | S3 Interrupted upgrade | green |
+| local-store → Frame preferences survive empty surfaces | Last tab closed | `packages/host/test/store/frame_preferences_test.dart` | S4 Last tab closed | green |
+| local-store → Frame preferences survive empty surfaces | Stale snapshot | `packages/host/test/store/frame_preferences_test.dart` | S5 Stale snapshot | green |
 | desktop-host-protocol → Project operations require a compatible host | Discovery spans replies | `packages/host/test/it/project_protocol_test.dart` | P1 Discovery spans replies | red |
 | desktop-host-protocol → Project operations require a compatible host | Stale or incompatible peer | `packages/host/test/it/project_protocol_test.dart` | P2 Stale or incompatible peer | red |
 | desktop-host-protocol → Project mutations report their actual outcome | Preferences load separately | `packages/host/test/it/project_protocol_test.dart` | P3 Preferences load separately | red |
@@ -72,8 +72,8 @@ Use the row IDs in the Test name column. For each red task run the named files t
 
 ## 2. Upgrade the store
 
-- [ ] 2.1 Write failing S1–S5 against real profile stores. Include an injected step failure, interruption at a transaction barrier, older-host refusal, old unreadable bytes, v4 discard regression, unknown kinds, orphan notices and a full v8 snapshot. Confirm the old store lacks preference support.
-- [ ] 2.2 Implement D2 and the preference transaction in D6 without rewriting format 3. Verify S1–S5 green and rerun layout_v8_test.dart including existing notice and split tests.
+- [x] 2.1 Write failing S1–S5 against real profile stores. Include an injected step failure, interruption at a transaction barrier, older-host refusal, old unreadable bytes, v4 discard regression, unknown kinds, orphan notices and a full v8 snapshot. Confirm the old store lacks preference support.
+- [x] 2.2 Implement D2 and the preference transaction in D6 without rewriting format 3. Verify S1–S5 green and rerun layout_v8_test.dart including existing notice and split tests.
 
 ## 3. Establish protocol and load state
 
