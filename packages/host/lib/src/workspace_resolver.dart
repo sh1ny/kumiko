@@ -48,6 +48,12 @@ class _Queued {
   final String path;
   final bool create;
   final Completer<ResolveResult> done = Completer();
+
+  /// For a directory to create (Scratch): how long it has waited, its
+  /// deadline timer and the deadline itself, which runs from the queueing.
+  final Stopwatch waited = Stopwatch()..start();
+  Timer? timer;
+  void Function()? deadline;
 }
 
 /// Runs `directoryIdentity` in isolates (design D5): at most
@@ -97,8 +103,37 @@ class WorkspaceResolver {
     if (!queue) return Future.value(const ResolveBusy());
     if (_hung >= slots) return Future.value(const ResolveStarved());
     final waiting = _Queued(path, create: create);
+    if (create) {
+      // A Scratch folder's deadline covers its wait for a slot too: when it
+      // passes first, the request leaves the queue and never runs.
+      void fire() {
+        if (!_queue.remove(waiting)) return;
+        _forget(path, fire);
+        waiting.done.complete(const ResolveTimedOut());
+      }
+
+      waiting
+        ..deadline = fire
+        ..timer = Timer(timeout, fire);
+      (_deadlines[path] ??= []).add(fire);
+    }
     _queue.add(waiting);
     return waiting.done.future;
+  }
+
+  /// Requests waiting for a slot, for the test host.
+  int get queued => _queue.length;
+
+  /// Drops the deadline of a queued request that leaves the queue.
+  void _dequeued(_Queued q) {
+    q.timer?.cancel();
+    if (q.deadline case final fire?) _forget(q.path, fire);
+  }
+
+  void _forget(String path, void Function() fire) {
+    final fires = _deadlines[path];
+    fires?.remove(fire);
+    if (fires != null && fires.isEmpty) _deadlines.remove(path);
   }
 
   /// The deadlines of the calls running per path, so a test can fire them.
@@ -119,7 +154,11 @@ class WorkspaceResolver {
     required T timedOut,
   }) => _held >= slots ? Future.value(busy) : _wait(inspect(), timedOut);
 
-  Future<ResolveResult> _run(String path, {bool create = false}) {
+  Future<ResolveResult> _run(
+    String path, {
+    bool create = false,
+    Duration? budget,
+  }) {
     final fault = faults.takeResolveFault(path);
     ReceivePort? hangPort;
     if (fault != null && fault.hang) {
@@ -145,6 +184,7 @@ class WorkspaceResolver {
       const ResolveTimedOut(),
       onReturned: () => hangPort?.close(),
       key: path,
+      budget: budget,
     );
   }
 
@@ -153,6 +193,7 @@ class WorkspaceResolver {
     T timeoutResult, {
     void Function()? onReturned,
     String? key,
+    Duration? budget,
   }) {
     _held++;
     final done = Completer<T>();
@@ -166,7 +207,7 @@ class WorkspaceResolver {
       _starveQueue();
     }
 
-    final timer = Timer(timeout, fire);
+    final timer = Timer(budget ?? timeout, fire);
     if (key != null) (_deadlines[key] ??= []).add(fire);
 
     void release() {
@@ -202,7 +243,14 @@ class WorkspaceResolver {
   void _pump() {
     while (_queue.isNotEmpty && _held < slots) {
       final next = _queue.removeFirst();
-      _run(next.path, create: next.create).then(next.done.complete);
+      _dequeued(next);
+      // A queued Scratch folder keeps what is left of its deadline.
+      final left = next.deadline == null ? null : timeout - next.waited.elapsed;
+      _run(
+        next.path,
+        create: next.create,
+        budget: left == null || left > Duration.zero ? left : Duration.zero,
+      ).then(next.done.complete);
     }
   }
 
@@ -211,7 +259,9 @@ class WorkspaceResolver {
   void _starveQueue() {
     if (_hung < slots) return;
     while (_queue.isNotEmpty) {
-      _queue.removeFirst().done.complete(const ResolveStarved());
+      final q = _queue.removeFirst();
+      _dequeued(q);
+      q.done.complete(const ResolveStarved());
     }
   }
 

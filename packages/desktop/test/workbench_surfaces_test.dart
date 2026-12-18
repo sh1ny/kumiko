@@ -377,9 +377,11 @@ void main() {
       expect((a.tabs.last.root as PaneNode).kind, 'agent-chat');
     });
 
-    uiTest('a profile choice needed after a switch is shown over B and opens '
-        'the terminal in A', (tester) async {
-      final link = _host(_twoSurfaces());
+    uiTest("a profile choice needed after a switch from A's empty state is "
+        'shown over B and opens the terminal in A', (tester) async {
+      final link = _host(
+        docOf([tabOf('b1', overviewOf('pb1', 'B'))], selected: 'A'),
+      );
       link.profiles = ProfileListResult(
         profiles: link.profiles.profiles,
         defaultId: 'builtin:gone',
@@ -387,10 +389,14 @@ void main() {
       );
       final rig = await pumpRig(tester, link);
       link.profileListGate = Completer<void>();
-      unawaited(launchTerminalFlow(_page(tester), rig.controller));
+      // The button that started the launch leaves the tree with A's empty
+      // state.
+      await tester.tap(key('new-terminal'));
       await tester.pump();
 
       rig.controller.selectWorkspace('B');
+      await tester.pump();
+      expect(key('new-terminal'), findsNothing);
       await tester.pump();
       link.profileListGate!.complete();
       await flush(tester);
@@ -404,7 +410,7 @@ void main() {
 
       expect(rig.controller.selectedWorkspace, 'B');
       expect(link.opened.single.workspaceId, 'A');
-      expect(rig.controller.document!.surface('A').tabs, hasLength(3));
+      expect(rig.controller.document!.surface('A').tabs, hasLength(1));
       expect(rig.layout.tabs.single.id, 'b1');
     });
 

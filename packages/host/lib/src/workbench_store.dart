@@ -94,7 +94,11 @@ class WorkbenchStore {
         continue;
       }
       try {
-        readable[w] = reader.read(w, row.layout);
+        // The answer carries each surface re-encoded, and the desktop
+        // measures it that way: the stored text is read on its own, then
+        // its canonical form is what counts against the shared bound.
+        final alone = SurfaceReader().read(w, row.layout);
+        readable[w] = reader.readJson(w, surfaceToJson(alone));
       } on LayoutInvalid catch (e) {
         _mark(w, e.reason);
         unreadable[w] = e.reason;

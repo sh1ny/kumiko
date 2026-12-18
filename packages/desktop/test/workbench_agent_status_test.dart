@@ -234,14 +234,26 @@ void main() {
   );
 
   group('agent status on the folder list', () {
-    uiTest('a pending request shows on A\'s entry while B is selected and is '
-        'still pending with its options after A is selected', (tester) async {
+    uiTest('a pending request survives moving its chat into another tab, '
+        "shows on A's entry while B is selected, and is still pending with "
+        'its options and unanswered after A is selected', (tester) async {
       final host = _folders();
       final rig = await pumpRig(tester, host);
       final (pane, id) = await _chatInA(tester, rig);
+      final chatTab = rig.layout.activeTab!;
       host.agentState(id, AgentState.waitingApproval, 1);
       _request(host, id, 'request');
       await tester.pump();
+
+      // The chat moves into a split of another of A's tabs.
+      await rig.controller.launchTerminal();
+      await flush(tester);
+      final otherTab = rig.layout.activeTab!;
+      expect(otherTab, isNot(chatTab));
+      rig.controller.moveTabIntoSplit(chatTab, SplitDirection.horizontal);
+      await flush(tester);
+      expect(rig.layout.tab(chatTab), isNull);
+      expect(rig.layout.tab(otherTab)!.panes.map((p) => p.id), contains(pane));
 
       rig.controller.selectWorkspace('B');
       await tester.pump();
@@ -257,6 +269,8 @@ void main() {
         'reject',
       ]);
       expect(_status(tester, 'A'), 'Waiting for approval');
+      expect(rig.layout.tab(otherTab)!.panes.map((p) => p.id), contains(pane));
+      expect(host.agentReplies, isEmpty);
     });
 
     uiTest('approval waiting in hidden A shows on A\'s entry and B stays '

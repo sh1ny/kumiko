@@ -71,18 +71,20 @@ void main() {
   group('workbench reopen', () {
     late Directory profile;
     late Directory folders;
+    late Directory home;
     HostLink? link;
 
     setUp(() {
       profile = Directory.systemTemp.createTempSync('kumiko_it_profile_');
       folders = Directory.systemTemp.createTempSync('kumiko_it_folders_');
+      home = Directory.systemTemp.createTempSync('kumiko_it_home_');
     });
 
     tearDown(() async {
       await link?.quit();
       link = null;
       await Future<void>.delayed(const Duration(milliseconds: 500));
-      for (final d in [profile, folders]) {
+      for (final d in [profile, folders, home]) {
         try {
           d.deleteSync(recursive: true);
         } on FileSystemException {
@@ -108,6 +110,9 @@ void main() {
           executable: hostPath,
           profileDir: profile.path,
           capabilities: capabilities,
+          // Scratch is created under the host's home: a test home keeps it
+          // out of the real one.
+          environment: {'USERPROFILE': home.path, 'HOME': home.path},
         ),
       );
       await tester.pumpWidget(

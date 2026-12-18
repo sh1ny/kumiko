@@ -55,18 +55,24 @@ void main() {
 
   group('terminal', () {
     late Directory profile;
+    late Directory home;
     HostLink? link;
 
-    setUp(() => profile = Directory.systemTemp.createTempSync('kumiko_it_'));
+    setUp(() {
+      profile = Directory.systemTemp.createTempSync('kumiko_it_');
+      home = Directory.systemTemp.createTempSync('kumiko_it_home_');
+    });
 
     tearDown(() async {
       await link?.quit();
       link = null;
       await Future<void>.delayed(const Duration(milliseconds: 500));
-      try {
-        profile.deleteSync(recursive: true);
-      } on FileSystemException {
-        // Best effort: the host may still be releasing its log file.
+      for (final d in [profile, home]) {
+        try {
+          d.deleteSync(recursive: true);
+        } on FileSystemException {
+          // Best effort: the host may still be releasing its log file.
+        }
       }
     });
 
@@ -85,6 +91,9 @@ void main() {
             executable: hostPath,
             profileDir: profile.path,
             capabilities: const {Capability.workbench, Capability.terminal},
+            // Scratch is created under the host's home: a test home keeps
+            // it out of the real one.
+            environment: {'USERPROFILE': home.path, 'HOME': home.path},
           ),
         );
         await tester.pumpWidget(

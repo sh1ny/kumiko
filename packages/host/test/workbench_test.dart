@@ -350,6 +350,52 @@ void main() {
     expect(load().unreadable, isEmpty);
   });
 
+  test(
+    'a stored surface that fits only because it leaves out null fields '
+    'is held unreadable, and the others load as the desktop reads them',
+    () async {
+      addWorkspace('A');
+      storeSurface('A', surface('A', 2));
+      // Scratch panes with no workspace and no item, stored just under the
+      // bound; written back in full they pass it.
+      final layout = surface(null, 100, stateBytes: 3000);
+      final panes = <Json>[];
+      void strip(Json node) {
+        if (node['type'] == 'pane') {
+          node
+            ..remove('workspace')
+            ..remove('item');
+          panes.add(node);
+        } else {
+          strip(node['first']! as Json);
+          strip(node['second']! as Json);
+        }
+      }
+
+      for (final t in (layout['tabs']! as List).cast<Json>()) {
+        strip(t['root']! as Json);
+      }
+      var extra =
+          maxWorkbenchBytes - 200 - utf8.encode(jsonEncode(layout)).length;
+      for (final p in panes) {
+        final state = p['state']! as Json;
+        final add = extra < 1000 ? extra : 1000;
+        state['pad'] = '${state['pad']}${'x' * add}';
+        extra -= add;
+      }
+      expect(extra, 0);
+      storeSurface(null, layout);
+
+      final answer = load();
+
+      expect([for (final u in answer.unreadable) u.workspace], [null]);
+      expect(loaded(answer).keys, ['A']);
+      expect(rows()['scratch']!.unreadable, contains('$maxWorkbenchBytes'));
+      // The desktop reads the answer with the same bound.
+      expect(workbenchFromJson(answer.workbench).surfaces.keys, ['A']);
+    },
+  );
+
   group('an unreadable surface', () {
     setUp(() {
       addWorkspace('A');

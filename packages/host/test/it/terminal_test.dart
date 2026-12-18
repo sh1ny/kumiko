@@ -406,6 +406,62 @@ void main() {
       expect(LedgerView(profile).units(), hasLength(1));
     });
 
+    test('a Scratch folder waiting for a resolver slot past its deadline '
+        '(fired explicitly) refuses the launch, and no shell starts once the '
+        'slots free', () async {
+      final desktop = await start(
+        environment: {'KUMIKO_TEST_RESOLVE_TIMEOUT_MS': '600000'},
+      );
+      await desktop.saveFixtureProfile();
+      Future<Json> stats() async =>
+          await desktop.connection.request('test/agent.stats', {}) as Json;
+
+      // Every slot is held by a folder that does not answer.
+      final busy = [
+        for (var i = 0; i < 4; i++)
+          Directory(joinPath(home.path, 'busy$i'))..createSync(),
+      ];
+      final opens = <Future<Object?>>[];
+      for (final d in busy) {
+        await desktop.resolveFault(d.path, hang: true);
+        opens.add(
+          desktop
+              .openWorkspace(d.path)
+              .then<Object?>((r) => r, onError: (_) => null),
+        );
+      }
+      await eventually(
+        () async => ((await stats())['heldResolutions']! as Json).length == 4,
+        within: const Duration(minutes: 2),
+        reason: 'every resolver slot must be held',
+      );
+
+      final pending = rpcFailure(desktop.openTerminal('fixture'));
+      await eventually(
+        () async => (await stats())['queuedResolutions'] == 1,
+        within: const Duration(minutes: 2),
+        reason: 'the Scratch folder must wait for a slot',
+      );
+      await desktop.connection.request('test/resolve.expire', {
+        'path': scratch(),
+      });
+      final error = await pending;
+
+      expect(error.reason, ErrorCode.targetUnavailable);
+      expect(error.message, contains(scratch()));
+      expect(error.message, contains('did not answer'));
+
+      for (final d in busy) {
+        await desktop.releaseResolve(d.path);
+      }
+      await Future.wait(opens);
+      final after = await stats();
+      expect(after['queuedResolutions'], 0);
+      expect(after['hungResolutions'], 0);
+      expect(LedgerView(profile).units(), isEmpty);
+      expect(Directory(scratch()).existsSync(), isFalse);
+    });
+
     test("a file in the Scratch folder's place refuses the launch with the "
         'path and reason and starts no shell', () async {
       Directory(joinPath(home.path, 'Kumiko')).createSync();
