@@ -57,7 +57,7 @@ The + menu SHALL offer one entry per supported agent (Claude Code, Codex, OMP, a
 
 ### Requirement: Another profile starts once from one picker
 
-The + menu SHALL offer **Start with another profile...**, which lists every runtime profile grouped by agent with each agent's default marked. Picking a profile SHALL start it once in a new tab. The agent's default SHALL change only when the user ticks **Make it the default**, which SHALL start unticked here. Cancel SHALL open no tab.
+The + menu SHALL offer **Start with another profile...**, which lists every profile of a supported agent, grouped by agent, with each agent's default marked. Picking a profile SHALL start it once in a new tab. The agent's default SHALL change only when the user ticks **Make it the default**, which SHALL start unticked here. Cancel SHALL open no tab.
 
 #### Scenario: Start a non-default profile once
 
@@ -77,11 +77,23 @@ The + menu SHALL offer **Start with another profile...**, which lists every runt
 
 - **THEN** no session starts with another profile, and the user is told that `codex-personal` no longer exists
 
-#### Scenario: Making it the default is refused
+#### Scenario: Storing the default fails for a valid pick
 
-- **WHEN** the user ticks **Make it the default** and the host refuses to store the default
+- **WHEN** the user picks the Codex profile `codex-personal` with **Make it the default** ticked, `codex-personal` still exists, and the host fails to store the default
 
-- **THEN** the session still starts with the picked profile, the default is unchanged, and the refusal is shown with its reason
+- **THEN** the session still starts with `codex-personal`, the default is unchanged, and the failure is shown with its reason
+
+#### Scenario: The pick is no longer valid when setting the default
+
+- **WHEN** the user picks the Codex row `work` with **Make it the default** ticked, and `work` has since been removed or now belongs to another agent
+
+- **THEN** the default is refused, no default changes, no session starts, the user is told `work` is no longer a Codex profile, and the profiles are listed again
+
+#### Scenario: Removed after the default is stored, before the start
+
+- **WHEN** the user picks `codex-personal` with the box ticked, the host stores it as the Codex default, and `codex-personal` is removed before the start request
+
+- **THEN** the start is refused because the profile no longer exists, no other profile starts, and the Codex default is reported missing
 
 #### Scenario: Default stored but the list after it fails
 
@@ -100,6 +112,12 @@ The + menu SHALL offer **Start with another profile...**, which lists every runt
 - **WHEN** the picker is open and the user presses Down twice, Space, then Enter
 
 - **THEN** focus moves to the third profile, **Make it the default** is ticked, and that profile starts with the box's value applied
+
+#### Scenario: Continue after the default is stored but the list fails
+
+- **WHEN** Continue opens the picker for a saved Codex chat, the user picks `codex-work` with the box ticked, the host stores it, and the following list fails
+
+- **THEN** the same native thread continues once with `codex-work`, and the labels show the new default after the next successful list
 
 #### Scenario: Continue asks for a profile
 
@@ -168,44 +186,6 @@ When a folder's surface has no tab, the empty state SHALL show one button per su
 - **WHEN** the Codex default `codex-nightly` no longer exists
 
 - **THEN** the Codex group shows that its default `codex-nightly` is missing until the user sets another
-
-### Requirement: Each profile row shows its command and settings
-
-Each row of a supported agent's group SHALL show the profile name, its command as the user would type it, and a summary of Model, Reasoning effort and Permissions, and SHALL offer **Edit**. A built-in row SHALL offer **Reset** instead of **Remove**, and only after the user has changed it. Paths, Node and adapter scripts SHALL appear only in the form's Advanced section. Source: owner, item 540.
-
-#### Scenario: Claude Code row
-
-- **WHEN** the built-in Claude Code profile runs the ACP adapter with `node.exe`
-
-- **THEN** its row shows `claude` as its command, not the `node.exe` path, and offers **Edit**
-
-#### Scenario: Built-in row after a change
-
-- **WHEN** the user has set Permissions on `Codex (built-in)`
-
-- **THEN** its row summary shows Full access in the warning colour and offers **Reset**, and offers no **Remove**
-
-### Requirement: One profile form for every agent
-
-**Edit**, **Add <agent> profile** and **Copy as new profile** SHALL open one form with Name, Command, Model, Reasoning effort, Permissions, Arguments, Environment, an Advanced section and **Default for <agent>**. Model SHALL offer Agent default, the runtime's reported models and **Other...**. Effort and Permissions SHALL offer their default first, and any level the runtime cannot honour disabled with its reason. The kind SHALL be fixed once saved. Source: owner, item 540.
-
-#### Scenario: Disabled level
-
-- **WHEN** the user opens Permissions on an OMP profile and OMP cannot honour Approve for me
-
-- **THEN** Approve for me is listed, disabled, with the reason, and cannot be chosen
-
-#### Scenario: A model the runtime did not report
-
-- **WHEN** the user chooses **Other...** on the Codex form and types `gpt-6.3-astra-preview`
-
-- **THEN** the profile saves with that model
-
-#### Scenario: Permissions for all agents
-
-- **WHEN** the user sets **Permissions for all agents** to Accept edits at the top of Runtime profiles
-
-- **THEN** every row with unset Permissions shows "same as all agents (accept edits)"
 
 ### Requirement: Profiles of an unsupported kind are read-only
 
