@@ -38,6 +38,11 @@ void main() {
   Directory workspace(String name) =>
       Directory(joinPath(root.path, name))..createSync();
 
+  /// Scratch under the test's home: the execution target of a terminal
+  /// opened without a workspace.
+  Directory scratch() =>
+      Directory(joinPath(joinPath(root.path, 'Kumiko'), 'scratch'));
+
   Future<Desktop> start(Map<String, String> environment) async {
     final desktop = await Desktop.start(
       profile,
@@ -161,9 +166,10 @@ void main() {
       expect(row['state'], 'unresolved');
       expect(row['unresolved_reason'], matches(unconfirmedReason));
       expect(row['pid'], isNull, reason: 'the pid is diagnostic only');
-      // A terminal opened without a workspace is attributed to HOME.
+      // A terminal opened without a workspace is attributed to Scratch,
+      // even when its profile starts it in another directory.
       expect(
-        await desktop.launchRefusal(root, TestFixture.sleeper),
+        await desktop.launchRefusal(scratch(), TestFixture.sleeper),
         ErrorCode.cleanupUnresolved,
       );
     },
@@ -203,7 +209,7 @@ void main() {
       reason: 'no failed-spawn-scan-error event for the unit',
     );
     expect(
-      await desktop.launchRefusal(root, TestFixture.sleeper),
+      await desktop.launchRefusal(scratch(), TestFixture.sleeper),
       ErrorCode.cleanupUnresolved,
     );
   }, skip: skipOnWindows);
