@@ -89,6 +89,18 @@ final class GitInstallation {
           pipes: true,
         );
 
+  ContainedUnit? _writer;
+  Completer<void>? _writeDone;
+  bool _stopping = false;
+  Future<TerminationResult>? _termination;
+
+  Future<void> _stopWrite() async {
+    _stopping = true;
+    final unit = _writer;
+    if (unit != null) _termination ??= unit.terminate();
+    await _writeDone?.future;
+  }
+
   // Unlike reads, the lifetime of a write cannot end at a reply deadline.
   Future<void> addWorktree(
     String source,
@@ -96,36 +108,47 @@ final class GitInstallation {
     String destination,
     String checkedCommit,
   ) async {
-    final unit = await _spawn('git-write-$pid', source, [
-      '-c',
-      'submodule.recurse=false',
-      'worktree',
-      'add',
-      '-b',
-      branch,
-      '--',
-      destination,
-      checkedCommit,
-    ]);
-    final pipes = unit.pipes!;
-    final tail = _DiagnosticTail();
+    if (_stopping) throw const GitReadFailure('Host is shutting down.');
+    final done = _writeDone = Completer<void>();
     try {
-      await Future.wait<void>([
-        pipes.stdin.close(),
-        pipes.stdout.drain<void>(),
-        pipes.stderr.forEach(tail.add),
-        unit.exitCode.then<void>((_) {}),
+      final unit = _writer = await _spawn('git-write-$pid', source, [
+        '-c',
+        'submodule.recurse=false',
+        'worktree',
+        'add',
+        '-b',
+        branch,
+        '--',
+        destination,
+        checkedCommit,
       ]);
-      final status = await unit.exitCode;
-      if (status != 0) {
-        throw GitReadFailure(
-          'Git worktree add failed ($status): ${tail.text}',
-          gitExitCode: status > 0 && status <= 255 ? status : null,
-        );
+      // Shutdown may have started while the native spawn was in flight.
+      if (_stopping) _termination ??= unit.terminate();
+      final pipes = unit.pipes!;
+      final tail = _DiagnosticTail();
+      try {
+        await Future.wait<void>([
+          pipes.stdin.close(),
+          pipes.stdout.drain<void>(),
+          pipes.stderr.forEach(tail.add),
+          unit.exitCode.then<void>((_) {}),
+        ]);
+        final status = await unit.exitCode;
+        if (status != 0) {
+          throw GitReadFailure(
+            'Git worktree add failed ($status): ${tail.text}',
+            gitExitCode: status > 0 && status <= 255 ? status : null,
+          );
+        }
+      } finally {
+        _writer = null;
+        await _termination;
+        if (unit is WindowsUnit) unit.close();
+        await pipes.close();
       }
     } finally {
-      if (unit is WindowsUnit) unit.close();
-      await pipes.close();
+      _writeDone = null;
+      done.complete();
     }
   }
 }
@@ -208,9 +231,13 @@ final class GitReader {
       _queue.removeFirst().replace();
     }
     if (_running == 0 && !drained.isCompleted) drained.complete();
-    return drained.future;
+    final installed = _installed;
+    if (installed == null) return drained.future;
+    return Future.wait<void>([drained.future, installed._stopWrite()])
+        .then((_) {});
   }
 
+  GitInstallation? _installed;
   Future<GitInstallation>? _installation;
 
   Future<GitInstallation> installation() => _installation ??= _install();
@@ -220,7 +247,9 @@ final class GitReader {
     final differentOwner = assumeDifferentOwnerForTesting;
     final shim = _shim;
     try {
-      return await Isolate.run(() => _locate(env, differentOwner, shim));
+      final git = await Isolate.run(() => _locate(env, differentOwner, shim));
+      if (_drained != null) await git._stopWrite();
+      return _installed = git;
     } on GitReadFailure {
       _installation = null;
       rethrow;

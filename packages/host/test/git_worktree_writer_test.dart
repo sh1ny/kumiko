@@ -10,7 +10,8 @@ import 'package:path/path.dart' as p;
 import 'package:process_containment/process_containment.dart';
 import 'package:test/test.dart';
 
-import 'it/support/host_build.dart';
+import 'it/support/harness.dart'
+    show buildTestHost, eventually, testHostExecutable;
 
 void main() {
   if (!Platform.isWindows) setUpAll(buildTestHost);
@@ -189,6 +190,43 @@ void main() {
       expect(await git(['branch', '--list', 'start']), isEmpty);
     },
   );
+
+  test('shutdown terminates and reaps a running POSIX writer', () async {
+    final executable = File(p.join(temp.path, 'git'))
+      ..writeAsStringSync(
+        '#!/bin/sh\necho \$\$ > ready\nexec /bin/cat < blocked\n',
+      );
+    chmodPath(executable.path, 0x1c0);
+    final fifo = await Process.run('mkfifo', [
+      'blocked',
+    ], workingDirectory: source);
+    expect(fifo.exitCode, 0);
+    final reader = GitReader(
+      environment: {...environment, 'PATH': temp.path},
+      shimExecutable: testHostExecutable(),
+    );
+    final installation = await reader.installation();
+    final writing = expectLater(
+      installation.addWorktree(source, 'topic', destination, tip),
+      throwsA(isA<GitReadFailure>()),
+    );
+    final ready = File(p.join(source, 'ready'));
+    late int child;
+    late int start;
+    try {
+      await eventually(
+        () => ready.existsSync() && ready.readAsStringSync().endsWith('\n'),
+        within: const Duration(minutes: 2),
+        reason: 'Git writer did not signal readiness',
+      );
+      child = int.parse(ready.readAsStringSync().trim());
+      start = processStartTime(child)!;
+    } finally {
+      await reader.shutdown();
+    }
+    expect(isProcessAlive(child, start), isFalse);
+    await writing;
+  }, skip: Platform.isWindows);
 
   test('E26 refuses repository checkout filters before any write', () async {
     for (final key in [

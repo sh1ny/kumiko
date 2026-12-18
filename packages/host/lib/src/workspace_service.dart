@@ -88,9 +88,13 @@ class WorkspaceService {
   late final GitWorktreeWriter _writer;
   bool _shuttingDown = false;
 
-  Future<void> shutdown() {
+  Completer<void>? _creationDone;
+
+  Future<void> shutdown() async {
     _shuttingDown = true;
-    return _probe.reader.shutdown();
+    final creation = _creationDone?.future;
+    await _probe.reader.shutdown();
+    await creation;
   }
 
   ({ProjectCreateParams request, Set<String> members})? _creation;
@@ -769,7 +773,9 @@ class WorkspaceService {
           gitExitCode: exitCode,
         );
 
+    if (_shuttingDown) return failure('Host is shutting down.');
     if (_creation != null) return failure('Worktree creation is in progress.');
+    _creationDone = Completer<void>();
     _creation = (
       request: params,
       members: {
@@ -813,12 +819,14 @@ class WorkspaceService {
       );
       timer?.cancel();
       if (deadline.isCompleted) return await deadline.future;
+      if (_shuttingDown) return failure('Host is shutting down.');
 
       final created = await _probe.checkoutAt(
         path,
         repository,
         ProjectRowKind.worktree,
       );
+      if (_shuttingDown) return failure('Host is shutting down.');
       final project = created.project;
       if (project.membership.branch != params.branch ||
           project.membership.commit != base.commit ||
@@ -864,12 +872,15 @@ class WorkspaceService {
     } finally {
       timer?.cancel();
       try {
-        if (outcome == ProjectCreateOutcome.unknown ||
-            outcome == ProjectCreateOutcome.createdNotOpened) {
+        if (!_shuttingDown &&
+            (outcome == ProjectCreateOutcome.unknown ||
+                outcome == ProjectCreateOutcome.createdNotOpened)) {
           await _refreshAfterWrite(repository);
         }
       } finally {
         _creation = null;
+        _creationDone!.complete();
+        _creationDone = null;
       }
     }
   }

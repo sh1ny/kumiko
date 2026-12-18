@@ -521,6 +521,26 @@ void _writerCases() {
     },
   );
 
+  test('shutdown waits for the admitted write without reopening it', () async {
+    final pending = service.createProject(params);
+    await writer.started.future;
+    final events = <String>[];
+    final shutdown = service.shutdown().then((_) => events.add('shutdown'));
+    try {
+      final refused = await service.createProject(params);
+      expect(refused.outcome, ProjectCreateOutcome.refused);
+      expect(refused.reason, contains('shutting down'));
+      events.add('release');
+    } finally {
+      writer.release.complete();
+      await shutdown;
+    }
+    expect(events, ['release', 'shutdown']);
+    expect((await pending).outcome, ProjectCreateOutcome.unknown);
+    expect(service.rows().single.id, row.id);
+    expect(writer.calls, 1);
+  });
+
   test('a different branch is rediscovered but never opened', () async {
     writer.checkoutBranch = 'different';
     final pending = service.createProject(params);
