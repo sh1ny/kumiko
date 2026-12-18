@@ -178,8 +178,8 @@ void main() {
     await desktop.resolveFault(old, hang: true);
 
     final open = desktop.openWorkspace(moved.path);
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    await desktop.removeWorkspace(first.id);
+    await waitHeld(desktop, old);
+    await desktop.forgetProject(forgetDecision(first, revision: 0));
     await desktop.releaseResolve(old);
     final again = await open;
 
@@ -557,15 +557,16 @@ void main() {
     final desktop = await start();
     final opened = (await desktop.openWorkspace(dir.path)).workspace;
 
-    final removed = await desktop.removeWorkspace(opened.id);
+    final decision = forgetDecision(opened, revision: 0);
+    final removed = await desktop.forgetProject(decision);
 
-    expect(removed.revision, 0);
+    expect(removed.revision, 1);
     expect((await desktop.listWorkspaces()).workspaces, isEmpty);
     expect(LedgerView(profile).workspaces(), isEmpty);
     expect(File(joinPath(dir.path, 'keep.txt')).readAsStringSync(), 'mine');
     expect(
-      await refusal(desktop.removeWorkspace(opened.id)),
-      ErrorCode.unknownWorkspace,
+      await refusal(desktop.forgetProject(decision)),
+      ErrorCode.staleGeneration,
     );
 
     await stopHost(desktop);
@@ -574,17 +575,17 @@ void main() {
     expect((await desktop.loadWorkbench()).workspaces, isEmpty);
   });
 
-  test('remove leaves a selection naming another workspace and the '
-      'revision', () async {
+  test('remove preserves another selection at the next revision', () async {
     final desktop = await start();
     final a = (await desktop.openWorkspace(folder('sa').path)).workspace;
     final b = (await desktop.openWorkspace(folder('sb').path)).workspace;
     final doc = const WorkbenchDocument.initial().select(b.id);
     await desktop.saveWorkbench(workbenchToJson(doc), 3);
 
-    final removed = await desktop.removeWorkspace(a.id);
+    final removed = await desktop.forgetProject(forgetDecision(a, revision: 3));
 
-    expect(removed.revision, 3);
+    expect(removed.revision, 4);
+    expect(removed.selected, b.id);
     final load = await desktop.loadWorkbench();
     expect(workbenchFromJson(load.workbench).selected, b.id);
   });
@@ -595,7 +596,9 @@ void main() {
     final doc = const WorkbenchDocument.initial().select(opened.id);
     await desktop.saveWorkbench(workbenchToJson(doc), 3);
 
-    final removed = await desktop.removeWorkspace(opened.id);
+    final removed = await desktop.forgetProject(
+      forgetDecision(opened, revision: 3),
+    );
 
     expect(removed.revision, 4);
     expect(LedgerView(profile).workspaces(), isEmpty);
@@ -626,7 +629,7 @@ void main() {
       opened.id,
       where: (w) => w.availability == Availability.checking,
     );
-    await desktop.removeWorkspace(opened.id);
+    await desktop.forgetProject(forgetDecision(opened, revision: 0));
     await desktop.releaseResolve(opened.path);
     expect(await check, ErrorCode.unknownWorkspace);
     expect((await desktop.listWorkspaces()).workspaces, isEmpty);
@@ -668,8 +671,14 @@ void main() {
     expect(load.revision, 3);
     expect(load.unreadable, isEmpty);
     expect(load.workbench['surfaces'], hasLength(1));
+    final checked = await desktop.waitChange(
+      opened.id,
+      where: (w) => w.availability != Availability.checking,
+    );
     expect(
-      await refusal(desktop.removeWorkspace(opened.id)),
+      await refusal(
+        desktop.forgetProject(forgetDecision(checked.workspace, revision: 3)),
+      ),
       ErrorCode.workspaceInUse,
     );
     expect(LedgerView(profile).workspaces(), hasLength(1));

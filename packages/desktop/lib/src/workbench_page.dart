@@ -12,6 +12,7 @@ import 'agent/runtime_profiles_dialog.dart';
 import 'cleanup_controller.dart';
 import 'cleanup_list_view.dart';
 import 'layout_geometry.dart';
+import 'project_forget_dialog.dart';
 import 'terminal/profiles_dialog.dart';
 import 'terminal/terminal_pane_view.dart';
 import 'theme/focus_outline.dart';
@@ -394,10 +395,67 @@ class _CollapsedStrip extends StatelessWidget {
   }
 }
 
-class _Sidebar extends StatelessWidget {
+class _Sidebar extends StatefulWidget {
   const _Sidebar({required this.controller});
 
   final WorkbenchController controller;
+
+  @override
+  State<_Sidebar> createState() => _SidebarState();
+}
+
+class _SidebarState extends State<_Sidebar> {
+  final _folded = <String>{};
+
+  WorkbenchController get controller => widget.controller;
+
+  List<Widget> _rows(String? selected) {
+    // Anchor each group's actions to its main checkout when saved. A project
+    // with no saved main still needs one place to review all saved folders.
+    final owners = <String, WorkspaceRecord>{};
+    final multiple = <String>{};
+    final rows = controller.workspaces;
+    for (final row in rows) {
+      final membership = controller.displayMembership(row);
+      if (membership == null) continue;
+      final group = membership.group;
+      if (owners.containsKey(group)) {
+        multiple.add(group);
+        if (membership.kind != ProjectRowKind.main) continue;
+      }
+      owners[group] = row;
+    }
+    _folded.retainAll(multiple);
+
+    final tiles = <Widget>[];
+    for (final row in rows) {
+      final group = controller.displayMembership(row)?.group;
+      final owner = owners[group] ?? row;
+      final folded = _folded.contains(group);
+      if (folded && owner.id != row.id) continue;
+      tiles.add(
+        _WorkspaceTile(
+          key: ValueKey('ws-tile-${row.id}'),
+          controller: controller,
+          record: row,
+          selected: selected == row.id,
+          owner: owner,
+          folded: folded,
+          toggleFold:
+              owner.id == row.id && group != null && multiple.contains(group)
+              ? () => setState(() {
+                  if (!_folded.remove(group)) _folded.add(group);
+                })
+              : null,
+          reveal: (id) {
+            if (_folded.contains(group)) setState(() => _folded.remove(group));
+            controller.selectWorkspace(id);
+          },
+        ),
+      );
+    }
+    return tiles;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -455,19 +513,7 @@ class _Sidebar extends StatelessWidget {
                     ?.copyWith(color: tokens.text.muted),
               ),
             ),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final w in controller.workspaces)
-                    _WorkspaceTile(
-                      key: ValueKey('ws-tile-${w.id}'),
-                      controller: controller,
-                      record: w,
-                      selected: selected == w.id,
-                    ),
-                ],
-              ),
-            ),
+            Expanded(child: ListView(children: _rows(selected))),
             Padding(
               padding: EdgeInsets.all(space.sm),
               child: FilledButton.tonal(
@@ -489,18 +535,25 @@ class _WorkspaceTile extends StatelessWidget {
     required this.controller,
     required this.record,
     required this.selected,
+    required this.owner,
+    required this.folded,
+    required this.toggleFold,
+    required this.reveal,
   });
 
   final WorkbenchController controller;
   final WorkspaceRecord record;
   final bool selected;
+  final WorkspaceRecord owner;
+  final bool folded;
+  final VoidCallback? toggleFold;
+  final ValueChanged<String> reveal;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = KumikoTheme.of(context);
     final space = tokens.spacing;
-    final bound = controller.isBound(record.id);
     final unavailable = record.availability == Availability.unavailable;
     return Material(
       key: Key('ws-${record.id}'),
@@ -521,6 +574,16 @@ class _WorkspaceTile extends StatelessWidget {
               children: [
                 Row(
                   children: [
+                    if (toggleFold != null)
+                      IconButton(
+                        key: Key('fold-${record.id}'),
+                        tooltip: folded ? 'Expand project' : 'Fold project',
+                        style: _compactButton,
+                        icon: Icon(
+                          folded ? Icons.chevron_right : Icons.expand_more,
+                        ),
+                        onPressed: toggleFold,
+                      ),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -534,23 +597,16 @@ class _WorkspaceTile extends StatelessWidget {
                         ],
                       ),
                     ),
-                    IconButton(
-                      key: Key('remove-${record.id}'),
-                      tooltip: bound ? 'Close its panes first' : 'Remove',
-                      iconSize: space.icon,
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: bound
-                          ? null
-                          : () => controller.removeWorkspace(record.id),
+                    ProjectActions(
+                      controller: controller,
+                      row: record,
+                      owner: owner,
+                      folded: folded,
+                      reveal: reveal,
                     ),
                   ],
                 ),
                 _FolderStatus(controller: controller, workspaceId: record.id),
-                if (bound)
-                  Text(
-                    "${record.label}'s panes must be closed first.",
-                    style: theme.textTheme.bodySmall,
-                  ),
                 if (record.availability == Availability.checking)
                   Text('Checking...', style: theme.textTheme.bodySmall),
                 if (unavailable) ...[

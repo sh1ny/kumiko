@@ -557,6 +557,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     required this.savePaneState,
     required this.focusPane,
     this.splitOmpChild,
+    this.canLaunch,
     this.reportMessage,
     this.startBatchTimer = Timer.new,
   });
@@ -564,6 +565,8 @@ class AgentController extends ChangeNotifier implements ViewCloser {
   final void Function(String paneId, Json state) savePaneState;
   final void Function(String paneId) focusPane;
   final String? Function(String parentPaneId, Json state)? splitOmpChild;
+  final bool Function()? canLaunch;
+  bool get _launchBlocked => canLaunch?.call() == false;
   final void Function(String)? reportMessage;
   final AgentBatchTimerFactory startBatchTimer;
   final Map<String, OmpChildView> _childViews = {};
@@ -1234,6 +1237,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     final host = _host;
     if (host == null ||
         _disposed ||
+        _launchBlocked ||
         !host.hello.capabilities.contains(Capability.agent)) {
       return;
     }
@@ -1334,6 +1338,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     if (link == null ||
         host == null ||
         !link.canContinue ||
+        _launchBlocked ||
         _freshSelections.contains(link)) {
       return;
     }
@@ -1362,6 +1367,13 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.phase = AgentLinkPhase.ended;
       link.state = oldState;
       link.saved = wasSaved;
+    }
+
+    void cancelSelection() {
+      restoreSelection();
+      link.error = oldError;
+      link.errorCode = oldErrorCode;
+      _changed(link: link);
     }
 
     // Reserve before the await so two Continue clicks cannot race a duplicate.
@@ -1412,19 +1424,14 @@ class AgentController extends ChangeNotifier implements ViewCloser {
             link.phase != AgentLinkPhase.pending) {
           return;
         }
+        if (_launchBlocked) return cancelSelection();
         final selected = await chooseProfile(profiles);
         if (!_current(host, generation) ||
             !_owns(link) ||
             link.phase != AgentLinkPhase.pending) {
           return;
         }
-        if (selected == null) {
-          restoreSelection();
-          link.error = oldError;
-          link.errorCode = oldErrorCode;
-          _changed(link: link);
-          return;
-        }
+        if (selected == null || _launchBlocked) return cancelSelection();
         final current = _compatibleRuntimes(
           await host.runtimeList(),
           link.runtimeKind,
@@ -1434,6 +1441,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
             link.phase != AgentLinkPhase.pending) {
           return;
         }
+        if (_launchBlocked) return cancelSelection();
         if (!current.profiles.any((profile) => profile.id == selected)) {
           throw RpcException(
             ErrorCode.noRuntimeProfile,
@@ -1499,13 +1507,17 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     if (link == null ||
         host == null ||
         !link.canNewSession ||
+        _launchBlocked ||
         _refuseNativePeer(link, host) ||
         !_freshSelections.add(link)) {
       return;
     }
     final generation = _generation;
     bool current() =>
-        _current(host, generation) && _owns(link) && link.canNewSession;
+        _current(host, generation) &&
+        _owns(link) &&
+        link.canNewSession &&
+        !_launchBlocked;
     try {
       var list = await host.runtimeList();
       list = _compatibleRuntimes(list, link.runtimeKind);

@@ -29,31 +29,32 @@ void main() {
     return desktop;
   }
 
+  Future<String> gitIn(Directory root, List<String> args) async {
+    final result = await Process.run(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.invalid',
+        '-c',
+        'commit.gpgSign=false',
+        ...args,
+      ],
+      workingDirectory: root.path,
+      environment: {
+        'GIT_CONFIG_NOSYSTEM': '1',
+        'GIT_CONFIG_GLOBAL': joinPath(root.path, 'no-global'),
+      },
+    );
+    expect(result.exitCode, 0, reason: 'git $args: ${result.stderr}');
+    return (result.stdout as String).trim();
+  }
+
   test('P1 Discovery spans replies', () async {
     final root = tempDir('paged_project_');
     addTearDown(() => deleteTree(root));
-    Future<String> git(List<String> args) async {
-      final result = await Process.run(
-        'git',
-        [
-          '-c',
-          'user.name=Test',
-          '-c',
-          'user.email=test@example.invalid',
-          '-c',
-          'commit.gpgSign=false',
-          ...args,
-        ],
-        workingDirectory: root.path,
-        environment: {
-          'GIT_CONFIG_NOSYSTEM': '1',
-          'GIT_CONFIG_GLOBAL': joinPath(root.path, 'no-global'),
-        },
-      );
-      expect(result.exitCode, 0, reason: 'git $args: ${result.stderr}');
-      return (result.stdout as String).trim();
-    }
-
+    Future<String> git(List<String> args) => gitIn(root, args);
     await git(['init', '-b', 'trunk']);
     await git(['commit', '--allow-empty', '-m', 'base']);
     final tip = await git(['rev-parse', 'HEAD']);
@@ -151,6 +152,81 @@ void main() {
       ErrorCode.staleGeneration,
     );
     expect(LedgerView(profile).workspaces().single['id'], row.id);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('P5 Stale removal', () async {
+    final root = tempDir('forget_project_');
+    addTearDown(() => deleteTree(root));
+    await gitIn(root, ['init', '-b', 'trunk']);
+    await gitIn(root, ['commit', '--allow-empty', '-m', 'base']);
+    final sub = Directory(joinPath(root.path, 'child'))..createSync();
+    final desktop = await start();
+    await desktop.waitState();
+    await desktop.loadWorkbench();
+    final first = (await desktop.openWorkspace(root.path)).workspace;
+    final child = (await desktop.openWorkspace(sub.path)).workspace;
+    final ids = [first.id, child.id];
+    expect(child.membership!.group, first.membership!.group);
+    final rows = LedgerView(profile).workspaces();
+
+    Future<void> refuse(ProjectForgetParams decision, String reason) async {
+      expect(
+        await failureReason(() => desktop.forgetProject(decision)),
+        reason,
+      );
+      expect(LedgerView(profile).workspaces(), rows);
+    }
+
+    // Joining changed both the generation and the exact membership. Check
+    // them independently so neither can stand in for the other.
+    await refuse(forgetDecision(first, revision: 0), ErrorCode.staleGeneration);
+    await refuse(
+      forgetDecision(first, revision: 0, ids: ids),
+      ErrorCode.staleGeneration,
+    );
+    await refuse(forgetDecision(child, revision: 0), ErrorCode.staleGeneration);
+    await refuse(
+      forgetDecision(child, revision: 0, ids: [child.id, 'stranger']),
+      ErrorCode.staleGeneration,
+    );
+    final old = forgetDecision(child, revision: 0, ids: ids);
+    final selected = const WorkbenchDocument.initial().select(child.id);
+    await desktop.saveWorkbench(
+      workbenchToJson(selected),
+      1,
+      hiddenPanels: ids,
+    );
+    await refuse(old, ErrorCode.staleRevision);
+    await refuse(
+      forgetDecision(
+        child,
+        revision: 1,
+        ids: ids,
+        acknowledgedUnreadable: [first.id],
+      ),
+      ErrorCode.staleGeneration,
+    );
+    final withTab = selected
+        .openTab(
+          child.id,
+          PaneNode(
+            id: 'p',
+            kind: 'workspace-overview',
+            workspace: child.id,
+            item: child.id,
+          ),
+          tabId: 't',
+        )
+        .document!;
+    await desktop.saveWorkbench(workbenchToJson(withTab), 2, hiddenPanels: ids);
+    await refuse(
+      forgetDecision(child, revision: 2, ids: ids),
+      ErrorCode.workspaceInUse,
+    );
+    final after = await desktop.loadWorkbench();
+    expect(after.revision, 2);
+    expect(after.workbench, workbenchToJson(withTab));
+    expect((await desktop.preferences(2)).hiddenPanels, unorderedEquals(ids));
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   group('P2 Stale or incompatible peer', () {

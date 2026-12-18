@@ -296,33 +296,68 @@ class WorkbenchStore {
     return params.revision;
   }
 
-  /// Deletes the surface of workspace [id] before the workspace row goes:
-  /// refused `workspace-in-use` when a readable surface of it is stored; an
-  /// unreadable one is deleted. Clearing a selection or panel preference
-  /// advances the revision once. Call inside a transaction.
-  int removeWorkspace(String id) => _guard(() {
-    final row = _store.select('SELECT unreadable FROM surface WHERE id = ?', [
-      id,
-    ]);
-    if (row.isNotEmpty && row.single['unreadable'] == null) {
+  /// The caller holds the transaction and has matched the checked group.
+  /// Compare the persisted decision before deleting any row, including a
+  /// copy that a load may have marked unreadable without changing revision.
+  ProjectForgetResult forgetProject(ProjectForgetParams params) => _guard(() {
+    final state = _state();
+    if (params.revision != state.revision) {
+      throw staleRevision(state.revision, 'The saved workbench changed.');
+    }
+    const members = '(SELECT value FROM json_each(?))';
+    final ids = [jsonEncode(params.ids)];
+    final rows = _store.select(
+      'SELECT w.id, s.id AS surface_id, s.unreadable FROM workspace w '
+      'LEFT JOIN surface s ON s.id = w.id WHERE w.id IN $members',
+      ids,
+    );
+    if (rows.length != params.ids.length) {
       throw RpcException(
-        ErrorCode.workspaceInUse,
-        'a pane is bound to this workspace',
+        ErrorCode.staleGeneration,
+        'The saved folders changed.',
       );
     }
-    _store.execute('DELETE FROM surface WHERE id = ?', [id]);
-    final removed = _store.select(
-      'DELETE FROM frame_preference WHERE workspace_id = ? RETURNING workspace_id',
-      [id],
+    final acknowledged = params.acknowledgedUnreadable.toSet();
+    for (final row in rows) {
+      if (row['surface_id'] == null) continue;
+      if (row['unreadable'] == null) {
+        throw RpcException(
+          ErrorCode.workspaceInUse,
+          'Close all tabs in this project first.',
+        );
+      }
+      if (!acknowledged.remove(row['id'])) {
+        throw RpcException(
+          ErrorCode.staleGeneration,
+          'An unreadable saved copy was not confirmed.',
+        );
+      }
+    }
+    if (acknowledged.isNotEmpty) {
+      throw RpcException(
+        ErrorCode.staleGeneration,
+        'The unreadable saved copies changed.',
+      );
+    }
+    _store.execute('DELETE FROM surface WHERE id IN $members', ids);
+    _store.execute(
+      'DELETE FROM frame_preference WHERE workspace_id IN $members',
+      ids,
     );
-    final state = _state();
-    if (state.selected != id && removed.isEmpty) return state.revision;
+    _store.execute('DELETE FROM workspace WHERE id IN $members', ids);
+    final selected = params.ids.contains(state.selected)
+        ? null
+        : state.selected;
     final next = state.revision + 1;
     _store.execute(
-      'UPDATE workbench_state SET selected = NULLIF(selected, ?), revision = ?, '
-      'updated_at = $_now',
-      [id, next],
+      'UPDATE workbench_state SET selected = ?, revision = ?, updated_at = $_now',
+      [selected, next],
     );
-    return next;
+    return ProjectForgetResult(
+      generation: params.generation,
+      revision: next,
+      removed: params.ids,
+      selected: selected,
+    );
   });
 }

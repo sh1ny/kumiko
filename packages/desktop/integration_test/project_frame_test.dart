@@ -190,6 +190,110 @@ void main() {
     await h.writeFrom(shell, folder, 'returned');
     await h.quit(tester);
   }, timeout: guard);
+
+  testWidgets('E19 Removed workspace was the sidebar selection', (
+    tester,
+  ) async {
+    final h = _Projects(tester);
+    addTearDown(h.dispose);
+    final linked = Directory(p.join(h.root.path, 'linked'));
+    final c = await h.openRepository(worktree: linked);
+    final main = c.selectedWorkspace!;
+    final note = File(p.join(linked.path, 'unsaved.txt'))
+      ..writeAsStringSync('keep this work');
+
+    // Leave history but no tab in the project, and a real tab in Scratch.
+    final chat = await h.newChat(tester);
+    final session = c.agents.linkOf(chat)!.sessionId!;
+    await c.requestClose([chat], (_) async => true);
+    await h.until(tester, () => c.layout!.tabs.isEmpty, 'chat closed');
+    await tester.tap(find.byKey(const Key('scratch')));
+    await tester.pump();
+    final shell = await h.shell();
+    final scratchTab = c.layout!.tabs.single.id;
+    await h.link!.closeTerminal(shell.terminalId!);
+    await h.until(
+      tester,
+      () => shell.status == TerminalStatus.ended,
+      'Scratch shell exited',
+    );
+
+    h.picked = linked;
+    await tester.tap(find.text('Open folder'));
+    await h.until(tester, () => c.selectedWorkspace != null, 'worktree opened');
+    await tester.pumpAndSettle();
+    final child = c.selectedWorkspace!;
+    final member = c.workspace(child)!.membership!;
+    expect(member.kind, ProjectRowKind.worktree);
+    expect(member.group, c.workspace(main)!.membership!.group);
+    expect(c.workspaces, hasLength(2));
+    expect(c.layout!.tabs, isEmpty);
+
+    final menu = find.byKey(Key('project-menu-$main'));
+    expect(menu, findsOneWidget);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('remove-$main')));
+    await tester.pumpAndSettle();
+    expect(c.selectedWorkspace, child);
+    expect(c.workspaces, hasLength(2));
+    await tester.tap(find.byKey(const Key('confirm-forget')));
+    await h.until(
+      tester,
+      () => c.workspaces.length != 2 || c.message != null,
+      'project removal answered',
+    );
+    await tester.pumpAndSettle();
+
+    void expectScratch(WorkbenchController workbench) {
+      expect(workbench.workspaces, isEmpty, reason: workbench.message);
+      expect(workbench.selectedWorkspace, isNull);
+      expect(workbench.layout!.tabs.single.id, scratchTab);
+      expect(find.byKey(Key('tab-$scratchTab')), findsOneWidget);
+      expect(find.byKey(Key('ws-$main')), findsNothing);
+      expect(find.byKey(Key('ws-$child')), findsNothing);
+    }
+
+    expectScratch(c);
+    await h.quit(tester);
+    final reopened = await h.startWorkbench();
+    await tester.pump();
+    expectScratch(reopened);
+    expect(note.readAsStringSync(), 'keep this work');
+    final history = await h.link!.agentRecords([session]);
+    expect(history.records[session]!.known, isTrue);
+
+    // Opening the main checkout from Scratch must not re-save its sibling.
+    h.picked = h.workspace;
+    await tester.tap(find.byKey(const Key('add-tab')));
+    await tester.pumpAndSettle();
+    expect(find.text('Workspace overview (needs a workspace)'), findsOneWidget);
+    final open = find.byKey(const Key('open-folder'));
+    await tester.ensureVisible(open);
+    await tester.pumpAndSettle();
+    await tester.tap(open);
+    await h.until(
+      tester,
+      () => reopened.selectedWorkspace != null,
+      'main checkout reopened',
+    );
+    final root = reopened.workspaces.single;
+    expect(reopened.selectedWorkspace, root.id);
+    expect(root.membership!.branch, 'frame');
+    final pages = reopened.projectPages(root.membership!.repository!)!;
+    await pages.load(0);
+    expect(pages.error, isNull);
+    final discovery = Iterable.generate(pages.itemCount, pages.entryAt)
+        .whereType<ProjectListEntry>()
+        .singleWhere((entry) => entry.branch == 'linked');
+    expect(discovery.savedId, isNull);
+    expect(discovery.reason, isNull);
+    expect(
+      FileSystemEntity.identicalSync(discovery.path!, linked.path),
+      isTrue,
+    );
+    await h.quit(tester);
+  }, timeout: guard);
 }
 
 Future<String> _outcome(Future<Object> request) async {
@@ -225,18 +329,19 @@ class _Projects extends AgentHarness implements FolderPicker {
     }
   }
 
-  Future<WorkbenchController> openRepository() async {
+  late final _environment = {
+    for (final entry in Platform.environment.entries)
+      if (!entry.key.toUpperCase().startsWith('GIT_')) entry.key: entry.value,
+    'HOME': root.path,
+    'USERPROFILE': root.path,
+    'GIT_CONFIG_NOSYSTEM': '1',
+    'GIT_CONFIG_GLOBAL': p.join(root.path, 'no-global-config'),
+    'GIT_TERMINAL_PROMPT': '0',
+  };
+
+  Future<WorkbenchController> openRepository({Directory? worktree}) async {
     profile.createSync();
     workspace.createSync();
-    final environment = {
-      for (final entry in Platform.environment.entries)
-        if (!entry.key.toUpperCase().startsWith('GIT_')) entry.key: entry.value,
-      'HOME': root.path,
-      'USERPROFILE': root.path,
-      'GIT_CONFIG_NOSYSTEM': '1',
-      'GIT_CONFIG_GLOBAL': p.join(root.path, 'no-global-config'),
-      'GIT_TERMINAL_PROMPT': '0',
-    };
     for (final args in [
       ['init', '--template=', '--initial-branch=frame'],
       [
@@ -249,53 +354,18 @@ class _Projects extends AgentHarness implements FolderPicker {
         '-m',
         'fixture',
       ],
+      if (worktree != null) ['worktree', 'add', '-b', 'linked', worktree.path],
     ]) {
       final result = await Process.run(
         'git',
         args,
         workingDirectory: workspace.path,
-        environment: environment,
+        environment: _environment,
         includeParentEnvironment: false,
       );
       expect(result.exitCode, 0, reason: '${result.stderr}');
     }
-    final launcher = HostLauncher(
-      executable: host,
-      profileDir: profile.path,
-      capabilities: const {
-        ...workbenchCapabilities,
-        Capability.terminal,
-        Capability.agent,
-        Capability.lifecycle,
-        Capability.testFaults,
-      },
-      includeParentEnvironment: false,
-      environment: {
-        ...environment,
-        'KUMIKO_TEST_RESOLVE_TIMEOUT_MS': '300000',
-        'KUMIKO_TEST_RUNTIME_PATH': '',
-        'KUMIKO_TEST_SHELL_PATH': '',
-        'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-            '[["scripted-acp","test-only",["load","resume"]]]',
-      },
-    );
-    await tester.pumpWidget(
-      KumikoApp(
-        connector: () async => link = SessionLink(await launcher.start()),
-        hostPath: host,
-        onExit: () {},
-        folderPicker: this,
-        surfaceFactory: AlacrittySurface.forTheme(latticeTheme),
-      ),
-    );
-    await until(
-      tester,
-      () =>
-          find.byType(WorkbenchPage).evaluate().isNotEmpty &&
-          controller(tester).layout != null,
-      'workbench loaded',
-    );
-    final c = controller(tester);
+    final c = await startWorkbench();
     await c.saveProfile(shellProfile('shell'));
     await c.setDefaultProfile('shell');
     await c.saveRuntimeProfile(
@@ -319,6 +389,46 @@ class _Projects extends AgentHarness implements FolderPicker {
     await tester.pump();
     expect(c.workspaces.single.availability, Availability.available);
     return c;
+  }
+
+  Future<WorkbenchController> startWorkbench() async {
+    final launcher = HostLauncher(
+      executable: host,
+      profileDir: profile.path,
+      capabilities: const {
+        ...workbenchCapabilities,
+        Capability.terminal,
+        Capability.agent,
+        Capability.lifecycle,
+        Capability.testFaults,
+      },
+      includeParentEnvironment: false,
+      environment: {
+        ..._environment,
+        'KUMIKO_TEST_RESOLVE_TIMEOUT_MS': '300000',
+        'KUMIKO_TEST_RUNTIME_PATH': '',
+        'KUMIKO_TEST_SHELL_PATH': '',
+        'KUMIKO_TEST_QUALIFIED_ADAPTERS':
+            '[["scripted-acp","test-only",["load","resume"]]]',
+      },
+    );
+    await tester.pumpWidget(
+      KumikoApp(
+        connector: () async => link = SessionLink(await launcher.start()),
+        hostPath: host,
+        onExit: () {},
+        folderPicker: this,
+        surfaceFactory: AlacrittySurface.forTheme(latticeTheme),
+      ),
+    );
+    await until(
+      tester,
+      () =>
+          find.byType(WorkbenchPage).evaluate().isNotEmpty &&
+          controller(tester).layout != null,
+      'workbench loaded',
+    );
+    return controller(tester);
   }
 
   ShellProfile shellProfile(String id, {String? cwd}) => ShellProfile(

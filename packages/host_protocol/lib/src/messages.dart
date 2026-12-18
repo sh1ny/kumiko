@@ -35,7 +35,6 @@ abstract final class Method {
   static const String workbenchSave = 'workbench/save';
   static const String workspaceOpen = 'workspace/open';
   static const String workspaceList = 'workspace/list';
-  static const String workspaceRemove = 'workspace/remove';
   static const String testUnitLaunch = 'test/unit.launch';
   static const String testUnitEnd = 'test/unit.end';
   static const String testChannelOpen = 'test/channel.open';
@@ -115,7 +114,6 @@ const Map<String, String> methodCapability = {
   Method.workbenchSave: Capability.projectFrame,
   Method.workspaceOpen: Capability.projectFrame,
   Method.workspaceList: Capability.projectFrame,
-  Method.workspaceRemove: Capability.projectFrame,
   Method.projectCheck: Capability.projectFrame,
   Method.projectList: Capability.projectFrame,
   Method.projectOpen: Capability.projectFrame,
@@ -1111,24 +1109,6 @@ class WorkspaceListResult {
     'workspaces': [for (final w in workspaces) w.toJson()],
     'cleanupRevision': cleanupRevision,
   };
-}
-
-class WorkspaceRemoveParams {
-  const WorkspaceRemoveParams(this.id);
-  factory WorkspaceRemoveParams.fromJson(Json json) =>
-      WorkspaceRemoveParams(_req<String>(json, 'id'));
-  final String id;
-  Json toJson() => {'id': id};
-}
-
-class WorkspaceRemoveResult {
-  const WorkspaceRemoveResult(this.revision);
-  factory WorkspaceRemoveResult.fromJson(Json json) =>
-      WorkspaceRemoveResult(_req<int>(json, 'revision'));
-
-  /// The new stored layout revision.
-  final int revision;
-  Json toJson() => {'revision': revision};
 }
 
 /// Params of the `workspace/changed` notification.

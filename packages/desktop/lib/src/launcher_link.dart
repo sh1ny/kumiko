@@ -226,12 +226,9 @@ class SessionLink implements HostLink {
       WorkspaceListResult.fromJson(await _request(Method.workspaceList, {}));
 
   @override
-  Future<WorkspaceRemoveResult> workspaceRemove(String id) async =>
-      WorkspaceRemoveResult.fromJson(
-        await _request(
-          Method.workspaceRemove,
-          WorkspaceRemoveParams(id).toJson(),
-        ),
+  Future<ProjectForgetResult> projectForget(ProjectForgetParams params) async =>
+      ProjectForgetResult.fromJson(
+        await _request(Method.projectForget, params.toJson()),
       );
 
   @override

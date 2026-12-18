@@ -75,8 +75,8 @@ abstract interface class HostLink {
   /// `workspace/list`.
   Future<WorkspaceListResult> workspaceList();
 
-  /// `workspace/remove`: forgets workspace [id].
-  Future<WorkspaceRemoveResult> workspaceRemove(String id);
+  /// `project/forget`: forgets exactly the confirmed, saved members.
+  Future<ProjectForgetResult> projectForget(ProjectForgetParams params);
 
   /// `profile/list` (capability `terminal`).
   Future<ProfileListResult> profileList();

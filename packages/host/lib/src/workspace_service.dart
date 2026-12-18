@@ -142,10 +142,26 @@ class WorkspaceService {
     return r == null ? null : (identity: r.identity, path: r.path);
   }
 
-  /// Forgets what the host remembers of a workspace whose row is gone.
-  void forget(String id) {
-    _latest.remove(id);
-    _shown.remove(id);
+  /// An outstanding check does not change the last published membership
+  /// until it settles. A decision about that exact group can still commit.
+  void requireForgetGroup(ProjectForgetParams params) {
+    final remaining = params.ids.toSet();
+    for (final entry in _shown.entries) {
+      final shown = entry.value;
+      if (shown.result.membership.group != params.group) continue;
+      if (shown.generation != params.generation ||
+          !remaining.remove(entry.key)) {
+        _staleProject();
+      }
+    }
+    if (remaining.isNotEmpty) _staleProject();
+  }
+
+  void invalidateForgotten(List<String> ids) {
+    for (final id in ids) {
+      _latest.remove(id);
+      _shown.remove(id);
+    }
   }
 
   // --- records -------------------------------------------------------------
@@ -688,10 +704,6 @@ class WorkspaceService {
       log.event('workspace-check-failed', code: e.reason);
     }
   }
-
-  /// Deletes the row of [id]; the caller holds the transaction.
-  void deleteRow(String id) =>
-      _guard(() => _store.execute('DELETE FROM workspace WHERE id = ?', [id]));
 
   // --- helpers -------------------------------------------------------------
 

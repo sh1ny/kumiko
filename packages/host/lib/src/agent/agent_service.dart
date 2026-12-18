@@ -499,7 +499,8 @@ class AgentService {
     faults: workspaces.resolver.faults,
     timeout: options.resolveTimeout,
   );
-  final _continuing = <String>{};
+  final _starting = <WorkspaceAdmission>{};
+  final _continuing = <String, String?>{};
   final _agents = <String, _Agent>{};
   final _io = <_AgentIO>{};
   final _random = Random.secure();
@@ -777,6 +778,11 @@ class AgentService {
     if (_current(a)) connection.notify(method, params);
   }
 
+  bool usesWorkspace(String id) =>
+      _starting.any((a) => a.record.id == id) ||
+      _continuing.containsValue(id) ||
+      _agents.values.any((a) => !a.exited && a.record.target.workspaceId == id);
+
   Future<AgentStartResult> start(AgentStartParams params) async {
     _toolAuditRunStarted = true;
     _available();
@@ -795,6 +801,19 @@ class AgentService {
       );
     }
     final admission = WorkspaceAdmission(workspaces, workspace);
+    _starting.add(admission);
+    try {
+      return await _start(params, admission);
+    } finally {
+      _starting.remove(admission);
+    }
+  }
+
+  Future<AgentStartResult> _start(
+    AgentStartParams params,
+    WorkspaceAdmission admission,
+  ) async {
+    final workspace = admission.record;
     final resolved = await workspaces.resolver.resolve(
       workspace.path,
       queue: false,
@@ -1006,7 +1025,7 @@ class AgentService {
       _requireCodexPeer();
     }
     final previous = _agents[record.id];
-    if (_continuing.contains(record.id) ||
+    if (_continuing.containsKey(record.id) ||
         (previous != null && !previous.exited)) {
       throw RpcException(
         ErrorCode.turnRunning,
@@ -1016,7 +1035,7 @@ class AgentService {
     }
     // Reserve before target resolution's first await. A second request cannot
     // resolve or spawn while this record is being initialized.
-    _continuing.add(record.id);
+    _continuing[record.id] = record.target.workspaceId;
     try {
       // Detached history keeps its original target. Only a still-saved
       // workspace adds a project check; never look up a substitute by path.

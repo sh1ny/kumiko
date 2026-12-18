@@ -248,7 +248,10 @@ void main() {
       await publish(
         workspaceRecord('root', seq: 3, availability: Availability.unavailable),
       );
-      expect(c.displayMembership(c.workspace('root')!), isNull);
+      final failed = c.displayMembership(c.workspace('root')!)!;
+      expect(failed.kind, ProjectRowKind.standalone);
+      expect(failed.checkout, isNull);
+      expect(failed.branch, isNull);
       expect(c.selectedWorkspace, 'root');
     },
   );

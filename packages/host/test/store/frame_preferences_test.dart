@@ -123,10 +123,18 @@ void main() {
 
   test('forgetting an unselected folder retires its preference revision', () {
     save(1, snapshot(), ['A', 'B']);
-    ledger.inTransaction(() {
-      surfaces.removeWorkspace('B');
-      store.execute("DELETE FROM workspace WHERE id = 'B'");
-    });
+    ledger.inTransaction(
+      () => surfaces.forgetProject(
+        const ProjectForgetParams(
+          group: 'folder:B',
+          generation: 1,
+          revision: 1,
+          ids: ['B'],
+          acknowledgedUnreadable: [],
+        ),
+      ),
+    );
+    expect(store.select('SELECT id FROM workspace').single['id'], 'A');
     known.remove('B');
     final restored = load();
     expect(restored.revision, 2);

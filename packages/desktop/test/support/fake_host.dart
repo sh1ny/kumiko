@@ -44,6 +44,8 @@ WorkspaceRecord workspaceRecord(
   String? reason,
   int seq = 1,
   int cleanupGroups = 0,
+  int generation = 1,
+  ProjectMembership? membership,
 }) => WorkspaceRecord(
   id: id,
   path: path ?? '/work/$id',
@@ -53,6 +55,14 @@ WorkspaceRecord workspaceRecord(
   reason: reason,
   seq: seq,
   cleanup: WorkspaceCleanup(groups: cleanupGroups),
+  generation: availability == Availability.checking ? null : generation,
+  membership: availability == Availability.checking
+      ? null
+      : membership ??
+            ProjectMembership(
+              group: 'group-$id',
+              kind: ProjectRowKind.standalone,
+            ),
 );
 
 /// A scripted [HostLink]: no process, no wire.
@@ -119,7 +129,8 @@ class FakeHostLink implements HostLink {
   final List<ProjectListParams> projectLists = [];
   final List<ProjectOpenParams> projectOpens = [];
   final Queue<Object> listAnswers = Queue();
-  final Queue<Object> removeAnswers = Queue();
+  final Queue<Object> projectForgetAnswers = Queue();
+  final List<ProjectForgetParams> projectForgets = [];
 
   /// Held answers: the call is recorded at once but does not answer until
   /// the gate completes.
@@ -130,7 +141,7 @@ class FakeHostLink implements HostLink {
   Completer<void>? projectListGate;
   Completer<void>? projectOpenGate;
   Completer<void>? listGate;
-  Completer<void>? removeGate;
+  Completer<void>? projectForgetGate;
 
   final StreamController<WorkspaceChanged> _changes =
       StreamController.broadcast();
@@ -285,12 +296,32 @@ class FakeHostLink implements HostLink {
   }
 
   @override
-  Future<WorkspaceRemoveResult> workspaceRemove(String id) {
-    calls.add('workspace/remove $id');
-    return _answer(removeAnswers, removeGate, () {
-      records.removeWhere((r) => r.id == id);
-      hiddenPanels = hiddenPanels.where((w) => w != id).toList();
-      return WorkspaceRemoveResult(++layoutRevision);
+  Future<ProjectForgetResult> projectForget(ProjectForgetParams params) {
+    calls.add('project/forget ${params.group}');
+    projectForgets.add(params);
+    return _answer(projectForgetAnswers, projectForgetGate, () {
+      if (params.revision != layoutRevision) {
+        throw staleRevision(layoutRevision);
+      }
+      final ids = params.ids.toSet();
+      records.removeWhere((r) => ids.contains(r.id));
+      hiddenPanels = hiddenPanels.where((id) => !ids.contains(id)).toList();
+      if (unreadable.isNotEmpty) {
+        unreadable = [
+          for (final u in unreadable)
+            if (!ids.contains(u.workspace)) u,
+        ];
+      }
+      final layout = storedLayout;
+      if (layout != null && ids.contains(layout['selected'])) {
+        storedLayout = {...layout, 'selected': null};
+      }
+      return ProjectForgetResult(
+        generation: params.generation,
+        revision: ++layoutRevision,
+        removed: params.ids,
+        selected: storedLayout?['selected'] as String?,
+      );
     });
   }
 

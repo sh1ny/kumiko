@@ -13,7 +13,7 @@
 | desktop-host-protocol → Project operations require a compatible host | Stale or incompatible peer | `packages/host/test/it/project_protocol_test.dart` | P2 Stale or incompatible peer | green |
 | desktop-host-protocol → Project mutations report their actual outcome | Preferences load separately | `packages/host/test/it/project_protocol_test.dart` | P3 Preferences load separately | green |
 | desktop-host-protocol → Project mutations report their actual outcome | Verified open | `packages/host/test/it/project_protocol_test.dart` | P4 Verified open | red |
-| desktop-host-protocol → Project mutations report their actual outcome | Stale removal | `packages/host/test/it/project_protocol_test.dart` | P5 Stale removal | red |
+| desktop-host-protocol → Project mutations report their actual outcome | Stale removal | `packages/host/test/it/project_protocol_test.dart` | P5 Stale removal | green |
 | desktop-host-protocol → Project mutations report their actual outcome | Lost creation result | `packages/desktop/test/project_actions_test.dart` | P6 Lost creation result | red |
 | execution-workspaces → A local directory opens as a workspace | Open a checkout | `packages/host/test/it/project_folders_test.dart` | E1 Open a checkout | green |
 | execution-workspaces → A local directory opens as a workspace | Directory is not a repository | `packages/host/test/it/project_folders_test.dart` | E2 Directory is not a repository | green |
@@ -33,11 +33,11 @@
 | execution-workspaces → Discovery is not an open | More rows than slots | `packages/host/test/it/project_folders_test.dart` | E16 More rows than slots | green |
 | execution-workspaces → Discovery is not an open | At capacity | `packages/host/test/it/project_folders_test.dart` | E17 At capacity | green |
 | execution-workspaces → Discovery is not an open | Discovery becomes stale | `packages/host/test/it/project_folders_test.dart` | E18 Discovery becomes stale | green |
-| execution-workspaces → Forget a project without changing its files | Removed workspace was the sidebar selection | `packages/desktop/integration_test/project_frame_test.dart` | E19 Removed workspace was the sidebar selection | red |
-| execution-workspaces → Forget a project without changing its files | Unreadable saved copy | `packages/host/test/it/project_forget_test.dart` | E20 Unreadable saved copy | red |
-| execution-workspaces → Forget a project without changing its files | Confirmation and cancellation | `packages/desktop/test/project_actions_test.dart` | E21 Confirmation and cancellation | red |
-| execution-workspaces → Forget a project without changing its files | Removal during a check | `packages/host/test/it/project_forget_test.dart` | E22 Removal during a check | red |
-| execution-workspaces → Forget a project without changing its files | Hidden child has tabs | `packages/desktop/test/project_actions_test.dart` | E23 Hidden child has tabs | red |
+| execution-workspaces → Forget a project without changing its files | Removed workspace was the sidebar selection | `packages/desktop/integration_test/project_frame_test.dart` | E19 Removed workspace was the sidebar selection | green |
+| execution-workspaces → Forget a project without changing its files | Unreadable saved copy | `packages/host/test/it/project_forget_test.dart` | E20 Unreadable saved copy | green |
+| execution-workspaces → Forget a project without changing its files | Confirmation and cancellation | `packages/desktop/test/project_actions_test.dart` | E21 Confirmation and cancellation | green |
+| execution-workspaces → Forget a project without changing its files | Removal during a check | `packages/host/test/it/project_forget_test.dart` | E22 Removal during a check | green |
+| execution-workspaces → Forget a project without changing its files | Hidden child has tabs | `packages/desktop/test/project_actions_test.dart` | E23 Hidden child has tabs | green |
 | execution-workspaces → New worktree creates and opens one checkout | Pick a base from a worktree | `packages/desktop/test/project_actions_test.dart` | E24 Pick a base from a worktree | red |
 | execution-workspaces → New worktree creates and opens one checkout | Successful creation | `packages/host/test/it/project_create_test.dart` | E25 Successful creation | red |
 | execution-workspaces → New worktree creates and opens one checkout | Cancel or reject before writing | `packages/host/test/it/project_create_test.dart` | E26 Cancel or reject before writing | red |
@@ -94,8 +94,8 @@ Use the row IDs in the Test name column. For each red task run the named files t
 
 ## 6. Forget a project
 
-- [ ] 6.1 Write failing P5 and E19–E23. Hold a launch, removal flush and late refresh independently; inject a failed transaction and a lost reply. Verify the tests detect partial deletes, stale selection and deletion without unreadable-copy acknowledgement.
-- [ ] 6.2 Implement D7 group removal, including acknowledged unreadable IDs in the request, exact confirmation list, pending-launch labels and navigation to blocking rows. Verify P5 and E19–E23 green after reopening the store and checking disk and session history.
+- [x] 6.1 Write failing P5 and E19–E23. Hold a launch, removal flush and late refresh independently; inject a failed transaction and a lost reply. Verify the tests detect partial deletes, stale selection and deletion without unreadable-copy acknowledgement.
+- [x] 6.2 Implement D7 group removal, including acknowledged unreadable IDs in the request, exact confirmation list, pending-launch labels and navigation to blocking rows. Verify P5 and E19–E23 green after reopening the store and checking disk and session history.
 
 ## 7. Create a worktree
 

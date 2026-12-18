@@ -35,7 +35,7 @@ void main() {
       Method.workspaceOpen,
       Method.projectCheck,
       Method.workspaceList,
-      Method.workspaceRemove,
+      Method.projectForget,
     ]) {
       expect(methodCapability[m], 'projectFrame', reason: m);
     }
@@ -44,7 +44,7 @@ void main() {
     expect(Method.workspaceOpen, 'workspace/open');
     expect(Method.projectCheck, 'project/check');
     expect(Method.workspaceList, 'workspace/list');
-    expect(Method.workspaceRemove, 'workspace/remove');
+    expect(Method.projectForget, 'project/forget');
     expect(Method.workspaceChanged, 'workspace/changed');
     // Notifications are not gated, like cleanup/state.
     expect(methodCapability.containsKey(Method.workspaceChanged), isFalse);
@@ -364,26 +364,14 @@ void main() {
     expect(l.workspaces.single.id, 'w1');
     expect(l.cleanupRevision, 7);
     expectInvalid(() => WorkspaceListResult.fromJson({'workspaces': []}));
-
-    expect(
-      WorkspaceRemoveResult.fromJson(const WorkspaceRemoveResult(8).toJson())
-          .revision,
-      8,
-    );
   });
 
-  test('ProjectCheck and Remove params round-trip', () {
+  test('ProjectCheck params round-trip', () {
     expect(
       ProjectCheckParams.fromJson(const ProjectCheckParams('w').toJson()).id,
       'w',
     );
-    expect(
-      WorkspaceRemoveParams.fromJson(const WorkspaceRemoveParams('w').toJson())
-          .id,
-      'w',
-    );
     expectInvalid(() => ProjectCheckParams.fromJson({}));
-    expectInvalid(() => WorkspaceRemoveParams.fromJson({'id': 1}));
   });
 
   test('WorkspaceChanged round-trips', () {

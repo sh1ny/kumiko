@@ -8,7 +8,7 @@ import 'store/store.dart';
 import 'workbench_store.dart';
 import 'workspace_service.dart';
 
-/// Workbench layouts, panel preferences and workspace removal share a
+/// Workbench layouts, panel preferences and project removal share a
 /// single stored revision.
 class WorkbenchService {
   WorkbenchService({
@@ -16,12 +16,14 @@ class WorkbenchService {
     required this.ledger,
     required this.workspaces,
     required this.faults,
+    required this.inUse,
   }) : _surfaces = WorkbenchStore(store, ledger);
 
   final WorkbenchStore _surfaces;
   final Ledger ledger;
   final WorkspaceService workspaces;
   final HostFaults faults;
+  final bool Function(String id) inUse;
 
   /// Returns at once with every workspace *checking*; the checks run on and
   /// each ends in a `workspace/changed`. A selection naming a workspace that
@@ -43,12 +45,12 @@ class WorkbenchService {
   /// unreadable. A marked row is never opened again; only a save that
   /// replaces it, or removal of its workspace, ends that.
   Future<WorkbenchSaveResult> save(WorkbenchSaveParams params) async {
-    final document = _surfaces.validate(params, {
-      for (final w in workspaces.rows()) w.id,
-    });
     while (faults.layoutSaveHangs) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
+    final document = _surfaces.validate(params, {
+      for (final w in workspaces.rows()) w.id,
+    });
     ledger.inTransaction(() {
       if (faults.layoutSaveFails && params.revision > _surfaces.revision) {
         throw RpcException(
@@ -66,18 +68,21 @@ class WorkbenchService {
     return WorkbenchSaveResult(params.revision);
   }
 
-  /// Removes workspace [id] unless a readable surface of it is stored. Its
-  /// unreadable surface, if any, goes with it. A selection naming [id] is
-  /// cleared at the next revision, in the same transaction as the row
-  /// deletion. Returns the layout revision.
-  WorkspaceRemoveResult removeWorkspace(String id) {
-    workspaces.requireRow(id);
-    final revision = ledger.inTransaction(() {
-      final revision = _surfaces.removeWorkspace(id);
-      workspaces.deleteRow(id);
-      return revision;
+  /// No await separates the last membership and launch checks from commit.
+  /// Only invalidate checks after commit: a failed delete leaves the whole
+  /// group, including its published generation, usable.
+  ProjectForgetResult forgetProject(ProjectForgetParams params) {
+    final result = ledger.inTransaction(() {
+      workspaces.requireForgetGroup(params);
+      if (params.ids.any(inUse)) {
+        throw RpcException(
+          ErrorCode.workspaceInUse,
+          'A terminal or chat is open or starting in this project.',
+        );
+      }
+      return _surfaces.forgetProject(params);
     });
-    workspaces.forget(id);
-    return WorkspaceRemoveResult(revision);
+    workspaces.invalidateForgotten(result.removed);
+    return result;
   }
 }

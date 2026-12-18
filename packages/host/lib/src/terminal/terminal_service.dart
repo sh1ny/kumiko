@@ -57,6 +57,7 @@ class _PendingCleanup {
 class _Terminal {
   _Terminal({
     required this.id,
+    required this.workspaceId,
     required this.reservation,
     required this.unitId,
     required this.unit,
@@ -66,6 +67,7 @@ class _Terminal {
   });
 
   final String id;
+  final String? workspaceId;
   final ChannelReservation reservation;
   final String unitId;
   final ContainedUnit unit;
@@ -149,6 +151,7 @@ class TerminalService {
   final HostLog log;
 
   final Map<String, _Terminal> _terminals = {};
+  final _starting = <WorkspaceAdmission>{};
   final List<_PendingCleanup> _pending = [];
   final Random _random = Random.secure();
   int _opening = 0;
@@ -196,6 +199,12 @@ class TerminalService {
 
   _Terminal _require(String id) => _terminals[id] ?? (throw _unknown(id));
 
+  bool usesWorkspace(String id) =>
+      _starting.any((a) => a.record.id == id) ||
+      _terminals.values.any(
+        (t) => t.status != TerminalStatus.ended && t.workspaceId == id,
+      );
+
   // --- open ----------------------------------------------------------------
 
   /// `terminal/open` (design D4): reserve two channel slots, resolve the
@@ -203,9 +212,24 @@ class TerminalService {
   /// answer with the ids once the spawn is confirmed executed.
   Future<TerminalOpenResult> open(TerminalOpenParams params) async {
     final workspaceId = params.workspaceId;
-    final admission = workspaceId == null
-        ? null
-        : WorkspaceAdmission(workspaces, workspaces.requireRow(workspaceId));
+    if (workspaceId == null) return _open(params, null);
+    final admission = WorkspaceAdmission(
+      workspaces,
+      workspaces.requireRow(workspaceId),
+    );
+    _starting.add(admission);
+    try {
+      return await _open(params, admission);
+    } finally {
+      _starting.remove(admission);
+    }
+  }
+
+  Future<TerminalOpenResult> _open(
+    TerminalOpenParams params,
+    WorkspaceAdmission? admission,
+  ) async {
+    final workspaceId = params.workspaceId;
     final profile = await profiles.find(params.profileId);
     if (profile == null) {
       throw RpcException(
@@ -272,6 +296,7 @@ class TerminalService {
       if (handles == null) throw StateError('terminal unit without a PTY');
       final t = _Terminal(
         id: _newId(),
+        workspaceId: workspaceId,
         reservation: reservation,
         unitId: unitId,
         unit: unit,

@@ -183,6 +183,19 @@ List<Map<String, Object?>> readHostLog(Directory profile) {
   ];
 }
 
+ProjectForgetParams forgetDecision(
+  WorkspaceRecord row, {
+  required int revision,
+  List<String>? ids,
+  List<String> acknowledgedUnreadable = const [],
+}) => ProjectForgetParams(
+  group: row.membership!.group,
+  generation: row.generation!,
+  revision: revision,
+  ids: ids ?? [row.id],
+  acknowledgedUnreadable: acknowledgedUnreadable,
+);
+
 /// The desktop stand-in: the 4.4 launcher with test capabilities and helpers
 /// for the host's test and cleanup methods.
 class Desktop {
@@ -306,10 +319,11 @@ class Desktop {
   Future<WorkspaceListResult> listWorkspaces() async =>
       WorkspaceListResult.fromJson(await _call(Method.workspaceList, {}));
 
-  Future<WorkspaceRemoveResult> removeWorkspace(String id) async =>
-      WorkspaceRemoveResult.fromJson(
-        await _call(Method.workspaceRemove, WorkspaceRemoveParams(id).toJson()),
-      );
+  Future<ProjectForgetResult> forgetProject(
+    ProjectForgetParams decision,
+  ) async => ProjectForgetResult.fromJson(
+    await _call(Method.projectForget, decision.toJson()),
+  );
 
   Future<WorkbenchLoadResult> loadWorkbench() async =>
       WorkbenchLoadResult.fromJson(await _call(Method.workbenchLoad, {}));

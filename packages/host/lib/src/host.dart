@@ -318,7 +318,7 @@ class Host {
       faults: faults,
       options: options,
     );
-    _terminals = TerminalService(
+    final terminals = _terminals = TerminalService(
       connection: _connection,
       units: units,
       profiles: profiles,
@@ -335,7 +335,7 @@ class Host {
       log: (op, {code}) => log.event(op, code: code),
     );
     faults.onDraftRelease = drafts.releaseHeld;
-    _agents = AgentService(
+    final agents = _agents = AgentService(
       profileDirectory: profile,
       connection: _connection,
       units: units,
@@ -353,6 +353,7 @@ class Host {
       ledger: ledger,
       workspaces: workspaces,
       faults: faults,
+      inUse: (id) => terminals.usesWorkspace(id) || agents.usesWorkspace(id),
     );
     final cleanup = _cleanup = CleanupService(
       ledger: ledger,
@@ -424,9 +425,9 @@ class Host {
       case Method.projectOpen:
         final p = ProjectOpenParams.fromJson(params);
         return (await _workspaces!.openProject(p)).toJson();
-      case Method.workspaceRemove:
-        final p = WorkspaceRemoveParams.fromJson(params);
-        return _workbench!.removeWorkspace(p.id).toJson();
+      case Method.projectForget:
+        final p = ProjectForgetParams.fromJson(params);
+        return _workbench!.forgetProject(p).toJson();
     }
     switch (method) {
       case Method.profileList:
