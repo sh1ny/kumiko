@@ -3,331 +3,245 @@
 ## Metadata
 
 - **Change:** `agent-transcript-structure`
-- **Round:** 4
+- **Round:** 5
 - **Tier:** FULL
+- **Prior round:** REVISE — one Critical finding (C5) and four Moderate findings (M4, M10, M11, M12). The owner requested another review after the revisions.
 - **Reviewer:** OpenAI Codex
-- **Prior round:** REVISE — two Critical and four Moderate findings.
-- **Reviewed:** Proposal, design, all four specification deltas, relevant existing requirements and architecture contracts, ADRs 0002, 0012, 0016, 0017, 0018 and 0020, cited implementation ranges, round-3 findings and author responses, and both installed testing skills.
+- **Reviewed:** Proposal, design, all four specification deltas, relevant existing requirements and architecture contracts, ADRs 0002, 0012, 0016, 0017, 0018 and 0020, cited implementation ranges, round-4 findings and author responses, and both installed testing skills.
 - **Scope:** Design decisions and specification contracts. The approved drawing, single Ctrl+O binding and pane header content are excluded.
-- **Evidence limit:** The app-server 0.179.0 schema was not independently regenerated. Schema-specific observations rely on the supplied evidence. No Codex session was launched.
+- **Evidence limit:** The app-server 0.179.0 schema was not independently regenerated. Schema-specific conclusions rely on the supplied evidence. No Codex session was launched.
 
 ## Findings
 
 ### Critical (blocking)
 
-#### C5. ACP input names still bypass secret redaction
+None.
 
-**Location:** `design.md` D8, D10 and carried constraint C6; `specs/desktop-host-protocol/spec.md`, *New presentation strings are redacted like the old ones*.
+**C5 is resolved.** D10 now explicitly requires redaction of mapped presentation strings on every route, including ACP input names and serialized nested object keys. It correctly distinguishes that operation from the existing recursive redaction of JSON values.
 
-The revised design correctly extends OMP's presentation-field redaction to `input`, `subject` and `verb`. It also correctly requires final byte bounds after redaction.
-
-The remaining problem is D10's assertion:
-
-> ACP's whole-JSON redaction already covers `rawInput` before mapping.
-
-It covers string **values**, not object **keys**.
-
-The implementation at `packages/host/lib/src/agent/tool_secret_redaction.dart:41-49` recursively redacts map values while retaining their original keys:
-
-```dart
-for (final e in m.entries)
-  e.key! as String: redactToolJson(e.value, redact),
-```
-
-`agent_session.dart:523` applies that transformation before calling `normalizeAcpUpdate`. The current normalizer drops raw input altogether. The proposed mapping introduces a new projection of the surviving keys into display strings.
-
-Consider an ACP input of this form, using a known fixture secret:
-
-```json
-{
-  "<known-run-secret>": "ordinary value"
-}
-```
-
-The pre-normalization redactor leaves the key intact. D8 converts it into an input entry:
-
-```json
-{
-  "name": "<known-run-secret>",
-  "value": "ordinary value"
-}
-```
-
-A typical encoded 256-bit secret can fit within the 64-byte name allowance. The input bound therefore does not guarantee its removal.
-
-Nested object keys present the same problem when the mapper serializes a non-string value into a JSON-text prefix. The original key becomes part of a display string after the existing ACP redaction has finished.
-
-This is a new exposure of data that the existing normalizer never sends. It violates both the revised protocol requirement and `openspec/specs/agent-tool-access/spec.md:101`.
-
-The implementation also distinguishes protected boundary fragments from arbitrary fragments: `tool_secret_redaction.dart:5-36` protects matching boundary fragments of at least four characters. The revised clipped-secret scenario should reflect that distinction or require redaction before any potentially lossy conversion.
-
-**Required resolution:** Apply redaction to the mapped ACP presentation strings, including input names and serialized nested values, before their final encoded bounds. Do not rely exclusively on pre-normalization JSON traversal. Preserve routing identities and native argument lookup semantics.
-
-Add deterministic ACP fixtures covering:
-
-- A known secret in a top-level input key.
-- A known secret in a nested object key.
-- A secret crossing the input-value clipping boundary.
-- Live and history delivery through the actual encoded event path.
-
-Keep the newly added OMP coverage. The OMP portion of the previous finding is resolved.
+The revised protocol scenarios cover the exposure identified in round 4. The clipped-secret scenario also matches the existing boundary-fragment policy rather than promising protection the implementation does not provide.
 
 ### Moderate
 
-#### M4. The revised newline-heavy fixture still exceeds the encoded content-item bound
+#### M13. The preview cache cannot serve every specified state transition
 
-**Location:** `specs/agent-transcript-display/spec.md`, *Diff counts come from the host*, scenario *Newline-heavy output*; `design.md` D6 and Resource Bounds.
+**Location:** `design.md` D6 and Resource Bounds; `specs/agent-transcript-display/spec.md`, *Long output starts folded with a preview*; `specs/agent-sessions/spec.md`, *Sparse tool updates keep earlier normalized fields*.
 
-The author replaced the impossible 200,000-line case with:
+D6 specifies that the desktop scans content when it changes and retains:
 
-> a Run's received output is 30,000 one-character lines within the content bound
+> the offsets of the first 12 diff lines or the last 4 text lines in the retained content
 
-That fits a **raw UTF-8** allowance of 64 KiB, but not the existing **encoded JSON** content-item allowance.
+The display requirement chooses a preview by **state first**, then category. A status-only update can therefore change which portion of unchanged content must be displayed.
 
-For a single command-output text item containing one ASCII character per line:
+Consider an admitted edit:
 
-| Representation | Minimum bytes |
-|---|---:|
-| 30,000 ASCII characters | 30,000 |
-| 29,999 LF separators in raw text | 29,999 |
-| Raw text total | 59,999 |
-| 29,999 LF separators encoded as `\n` | 59,998 |
-| Encoded string contents | **89,998** |
-| Existing encoded content-item bound | **65,536** |
+1. A running edit supplies a 100-line diff.
+2. While running, the folded card must show the last four received lines.
+3. A status-only update reports success.
+4. The folded card must now show the first twelve diff lines.
 
-The JSON object and string delimiters increase the encoded size further.
+The reverse problem occurs when an edit carrying a diff subsequently fails without replacing its content.
 
-This matters because:
+The existing merge at `packages/desktop/lib/src/agent/agent_transcript.dart:125-153` preserves content on a status-only update. The new M12 replacement rule deliberately preserves its diff metadata too. Neither causes the content-change scan described in D6.
 
-- `packages/host/lib/src/agent/runtime_driver.dart:1870-1896` emits one cumulative command-output text item.
-- `packages/host_protocol/lib/src/agent_events.dart:305-320,376-410` measures the encoded item and truncates its string values to fit.
-- `packages/desktop/lib/src/agent/agent_transcript.dart:125-153` replaces supplied content rather than accumulating successive snapshots.
+A cache containing only the first twelve offsets cannot supply the running or failed tail. A cache containing only the tail cannot supply the completed edit preview. Rescanning on every render would contradict the intended bounded preview mechanism.
 
-Consequently, a Codex Run using the ordinary command-output path cannot deliver the specified 30,000 one-character lines in that item.
+**Required resolution:** Specify one of two bounded strategies in D6 and Resource Bounds:
 
-The scenario could be constructed with multiple independently bounded content items, but it does not say so and would no longer exercise the ordinary single-item command path.
+- Retain up to twelve leading diff offsets **and** four trailing received-line offsets; or
+- Rebuild the relevant offsets when a state or category transition changes the preview policy, even when content is unchanged.
 
-The remainder of the M4 response is sound. Explicit `diffFormat`, host-provided counts, the equal-length replacement rule and the literal-plus/minus new-file case resolve the earlier representation ambiguity.
+The first strategy is simpler and needs at most sixteen offsets per entry. Neither requires copied output text or a full line index.
 
-Two smaller gaps remain:
+Add deterministic running-to-success and running-to-failure fixtures with unchanged diff content.
 
-- The new oversized-output scenario covers a Run, not the previously requested truncated diff. The distinction matters because diff counts describe the whole native diff while preview line counts describe received content.
-- D6 gives a rule for counting old and new texts but does not define whether an absent required text means creation, deletion or incomplete data in every admitted diff shape. The existing ACP normalization at `normalizer.dart:90-97` can omit either field.
+#### M14. The new Codex dynamic-tool mapping lacks a positive delivery contract
 
-**Required resolution:** Use a single-item fixture that fits the encoded bound, such as 20,000 one-character ASCII lines, or explicitly specify several independently bounded content items. Add a truncated-diff fixture and define the handling of incomplete diff data without claiming counts unsupported by the native event.
+**Location:** `design.md` D1, D2 and A6; `specs/agent-sessions/spec.md`, *The host maps Codex items to shared terms*; `specs/desktop-host-protocol/spec.md`, *Normalized transcript fields require a compatible peer*.
 
-#### M10. The new first-event rule conflicts with existing Codex validation
+The revised plan explicitly introduces a previously absent tool family:
 
-**Location:** `specs/agent-sessions/spec.md`, *A tool's first event may be terminal*; `design.md` D1, D2, T2 and Failure & Visibility.
+> `dynamicToolCall` to other (verb its tool name), with input from the item's `arguments` when present.
 
-The revised historical completion and neutral-state rules are improvements. They correctly avoid inventing a running transition for a historical item.
+The capability gate correctly excludes it for older peers. However, the only scenario that specifically names `dynamicToolCall` verifies that it remains absent without negotiation.
 
-However, the new requirement also states:
+The current adapter at `packages/host/lib/src/agent/runtime_driver.dart:1980-2008` has a dedicated MCP path followed by a command/file-change whitelist. A dynamic call currently falls through without becoming a tool event.
 
-> A first event with an unknown status or no status SHALL carry no state and show a neutral mark.
+Consequently, there is no existing output conversion for this new family that the builder can simply preserve. The revised contract establishes its category, verb, input and status mapping, but does not establish what happens to reported result content or failure details.
 
-And:
+An implementation that emits the tool's name and status but discards every result could satisfy the explicit dynamic-call mapping and capability scenarios. That would be inconsistent with the proposal's shared tool-output behavior.
 
-> An event without a tool identity SHALL be dropped as today.
+**Required resolution:** Define the supported dynamic-call result projection against the declared app-server version. State which reported result content becomes bounded display content, how unsupported result shapes are handled, and whether a reported failure carries displayable error information.
 
-These statements describe different behavior from the current Codex adapter.
+Add positive negotiated scenarios for:
 
-| Native input | Existing Codex behavior |
-|---|---|
-| Unknown string status on a command or file change | Accepted as a native status; suitable for neutral normalization. |
-| Missing or non-string command/file-change status | Throws `CodexProtocolException('invalid tool status')` at `runtime_driver.dart:2007-2008`. |
-| Missing or non-string MCP status | Returns no item at `runtime_driver.dart:2139-2143`. |
-| Missing, empty or oversized native item identity | `_identity` throws at `runtime_driver.dart:1900,2379-2387`. |
+- A started call followed by completion, updating one card.
+- A failed call with reported output or error information.
+- A historical dynamic call first seen completed.
 
-The historical path uses the same item mapping through `runtime_driver.dart:1199-1204`. The distinction applies to replay as well as live traffic.
+Keep the existing older-peer exclusion. If the schema provides no usable output for a particular shape, specify that absence rather than inventing output.
 
-A missing mandatory native field is not equivalent to an admitted event with an unknown optional presentation field. The revised design does not say whether it intends to relax Codex's existing native protocol validation. D2's compatibility promise makes that omission consequential.
+#### M15. The input conversion's bounded-work claim needs an explicit limit for rejected entries
 
-T2 also omits direct initial transitions to `Declined` and `Incomplete`, although the normative mapping now permits those reported states without requiring a previous running event.
+**Location:** `design.md` D3, D8 and Resource Bounds; `specs/agent-sessions/spec.md`, *Tool input becomes named entries*; `specs/desktop-host-protocol/spec.md`, *Normalized fields have fixed byte bounds*.
 
-**Required resolution:** Separate native admission from normalized-state interpretation.
+The revised design correctly bounds **retained input** and directs conversion to stop once the retained prefix is decided. The ordinary case is substantially improved.
 
-- Preserve existing native validation for malformed mandatory fields unless changing it is an explicit design decision.
-- Apply neutral fallback to admitted events lacking usable state evidence.
-- Distinguish invalid native identities from valid native identities whose composed display identity exceeds D3's bound.
-- Add first-seen declined, incomplete and status-less update cases, plus malformed Codex core-item cases.
+There is still a distinction between the output budget and the work needed to discover that output.
 
-This does not require turn ownership or any M2-F5 mechanism.
+Consider a native argument object containing:
 
-#### M11. The oversized-identity notice has no bounded deduplication policy
+- Many entries whose encoded names exceed 64 bytes.
+- A final entry with a short, valid name.
 
-**Location:** `design.md` D1, D3, State & Ownership and Resource Bounds; `specs/desktop-host-protocol/spec.md`, *A tool call with an oversized identity is omitted visibly*.
+Under the stated drop order, each oversized name is discarded, consuming no space in the retained 4 KiB input list. The final valid entry may still fit. The mapper therefore cannot stop merely because the source has supplied substantially more than 4 KiB.
 
-D3 now correctly applies the 4 KiB identity limit to the emitted composite identity. It correctly rejects truncation as a way to make identities fit.
+This differs from the existing OMP conversion at `omp_tool_activity.dart:117-129`, where the serialized argument prefix consumes a fixed budget regardless of whether an entry would later be useful.
 
-The remaining issue is the requirement to send **one notice per omitted call**.
+The current design does not say whether bounded work means bounded by the native frame limit or by a separate conversion budget. Its resource table describes only retained bytes.
 
-A Codex command can produce:
+This is not an unlimited-memory finding: the existing native frame boundary still matters. It is an unresolved work-accounting contract for the new conversion.
 
-1. A start event.
-2. Multiple cumulative output updates.
-3. A completion event.
+**Required resolution:** State the intended work bound explicitly. Either document the existing admitted native-frame bound as the worst-case traversal limit, with no construction of discarded values, or introduce a fixed inspection budget and mark uninspected input as clipped.
 
-The output updates use the same composite key at `runtime_driver.dart:1870-1896`. A straightforward check at each projection would therefore emit repeated notices for one omitted call.
+Preserve independent lookup of the designated OMP subject. A late `path` argument must not disappear merely because the display-input traversal stopped.
 
-The design's new mapping functions are pure. The state-ownership table introduces no owner for remembering omitted identities, and the resource table provides no bound or retirement rule for such a collection.
-
-Keeping every oversized identity until the session closes would introduce a new unbounded history of the very values the design rejects. Relying on receiving a start or completion is also insufficient for replay, first-seen updates and missing terminal frames.
-
-This is separate from the arithmetic of C2, which is now correct.
-
-**Required resolution:** Specify the notice's scope and bounded ownership. A coalesced omission notice per bounded activity scope would avoid indefinite identity retention. If exactly one notice per call is required, define the tracking cap, retirement behavior and overflow visibility.
-
-Add a fixture with an oversized composite identity, several output updates and completion. Verify that notices do not multiply and subsequent valid tools remain visible.
-
-#### M12. Sparse content replacement can leave stale diff summaries
-
-**Location:** `design.md` D2 and D6; `specs/agent-sessions/spec.md`, *Sparse tool updates keep earlier normalized fields*; `specs/agent-transcript-display/spec.md`, *Diff counts come from the host*.
-
-The sparse-update rule now has a specific replacement policy for `input` and `inputClipped`. It does not provide an equivalent policy for the newly introduced content-derived fields:
-
-- `linesAdded`
-- `linesRemoved`
-- `diffFormat`
-
-Consider these two admitted updates for one call:
-
-| Update | Content | Normalized fields |
-|---|---|---|
-| First | A diff | `linesAdded: 8`, `linesRemoved: 2`, `diffFormat: texts` |
-| Second | A replacement text-only result | No diff fields |
-
-The current desktop merge replaces `content` but retains absent fields. It explicitly clears only content-loss metadata before the merge (`agent_transcript.dart:130-145`).
-
-Under the revised general sparse rule, the item can therefore display the replacement text together with obsolete `+8 −2` counts. D6's preview rebuild does not itself clear normalized metadata.
-
-The same issue arises when a new diff replaces an old one but the new counts are unavailable.
-
-**Required resolution:** Treat diff metadata as belonging to its content snapshot. A status-only update should preserve it. A replacement content snapshot should replace or clear its associated diff metadata according to an explicit rule.
-
-Add fixtures for diff-to-text replacement, status-only preservation and replacement by a diff of unknown completeness.
+Add a fixture containing many rejected names followed by an admissible argument. Verify the selected behavior with conversion-operation counts, not elapsed time.
 
 ### Suggestions
 
-#### S1. Most source citations now support their claims
+#### S1. The source citations now support the main implementation claims
 
-The following table records the implementation citation audit. Paths are relative to the packages named in the design.
+The following audit records the cited implementation ranges. Paths are relative to the packages named in the design.
 
 | Citation | Assessment |
 |---|---|
-| `agent_transcript.dart:6-7,77,125-153` | Supported. Entry and byte caps, normal-end comparison, merge and 32-status limit are present. |
+| `agent_transcript.dart:6-7,77,125-153` | Supported. Entry and byte caps, normal-end comparison, sparse merge and the 32-status limit are present. |
 | `agent_pane_view.dart:157-166,206-256,597,695,702-709,754-756` | Supported. Transcript placement, question separation, shared renderer and normal-end suppression are present. |
 | `agent_transcript_list.dart:124-126,161-164,307-321` | Supported. The list owns focus, keyboard scrolling and internal padding. |
 | Desktop `LogicalKeyboardKey.keyO` search | No explicit binding found. A4's real-shell widget test remains appropriate. |
-| `normalizer.dart:36-59,75` | Supported. Raw input is absent, metadata is forwarded without the proposed clamps, and projection occurs within normalization. |
-| `runtime_driver.dart:1614-1624,1663-1669,1741` | Supported. The listed notifications, terminal mapping and item dispatch exist. |
-| `runtime_driver.dart:1870-1896,1980-2106,2167` | Supported. Cumulative command prefix, recognized item dispatch, file changes, command titles and MCP kind are present. |
-| `runtime_driver.dart:2096,2722-2723` | Supported. The tool identity is composed from native values. |
-| `omp_driver.dart:564-578,755-759,843-857` | Supported. Synthetic completion, normal completion, abort and native error handling are correctly distinguished. |
-| `omp_children.dart:200-213`, `omp_driver.dart:808`, `agent_session.dart:245-250` | Supported. Child completion feeds native Stop settlement rather than a general transcript turn event. |
-| `omp_tool_activity.dart:16,62-80,115-129,175-180,191-198` | Supported. Bounded argument conversion, native title and explicit incomplete update are present. |
-| `agent_session.dart:405,523,591` | Partially supported. Line 523 covers ACP pre-normalization redaction; line 405 covers native mapped events. Neither establishes that ACP object keys are redacted. See C5. |
-| `agent_session.dart:650-665,674-713` | Supported. Both the ordered event and turn-ended control notification use the result's stop reason. |
-| `omp_driver.dart:504-518,811-840` | Supported for the named bypass and redaction mechanisms. Add `:268,422` to establish the history encoder's actual wiring. |
-| `transcript_record.dart:25` | Supported. The record projection calls the agent event encoder directly. |
+| `normalizer.dart:36-59,75` | Supported. ACP retains selected metadata, drops raw input and projects within normalization. |
+| `runtime_driver.dart:1614-1624,1663-1669,1741` | Supported. Notification admission, terminal mapping and item dispatch exist. |
+| `runtime_driver.dart:1870-1896,1980-2106,2167` | Supported. Cumulative command prefix, item dispatch, file changes, command titles and MCP kind are present. |
+| `runtime_driver.dart:2007-2008,2379-2387` | Supported. Invalid mandatory statuses and native identities remain distinct from optional presentation-field fallback. |
+| `runtime_driver.dart:2096,2722-2723` | Supported. Tool identity is composed from native values. |
+| `omp_driver.dart:564-578,755-759,843-857` | Supported. Synthetic completion, ordinary completion, abort and native errors are distinguished. |
+| `omp_children.dart:200-213`, `omp_driver.dart:808`, `agent_session.dart:245-250` | Supported. Child results feed native Stop settlement rather than ordinary transcript turn events. |
+| `omp_tool_activity.dart:16,62-80,115-129,175-180,191-198` | Supported. Argument-prefix conversion, native title and explicit incomplete updates exist. D8 correctly identifies the need to adapt the conversion rather than reuse its finished text. |
+| `agent_session.dart:405,523,591` | Supported for the respective native-event and ACP redaction routes. D10 now correctly states the limitation of pre-mapping JSON redaction. |
+| `tool_secret_redaction.dart:5-36,41-49` | Supported. Boundary protection starts at four characters, and map keys survive recursive JSON-value redaction. |
+| `agent_session.dart:650-665,674-713` | Supported. The ordered event and turn-ended control notification both use the result's stop reason. |
+| `omp_driver.dart:268,422,504-518,811-840` | Supported. History encoder wiring, replay delivery, child projection and presentation-field redaction are present. |
+| `transcript_record.dart:25` | Supported. Record projection calls the agent event encoder directly. |
 | `agent_events.dart:76-93,124-158,283-368` | Supported. Attribution validation, unknown-key retention, fixed-base accounting, content-prefix selection and fallback are present. |
 | `messages.dart:84-99,420-426` | Supported. Capability constants and mutual intersection are present. |
 
-The distinction between encoded and raw bytes deserves one additional citation: `agent_events.dart:376-410`, which establishes the per-item encoded bound relevant to M4.
+Two evidence improvements remain worthwhile:
 
-The app-server status vocabulary remains dependent on the supplied schema evidence. The claim that Codex file changes always contain unified patch text should also have its own evidence reference; the cited adapter code establishes where `diff` is stored, not what syntax the runtime guarantees for every change kind.
+- Cite `agent_events.dart:376-410` for the encoded per-item truncation behavior.
+- Provide the schema or recorded evidence for D6's assertion that every relevant Codex file-change diff uses unified syntax. The adapter citation establishes that a string is accepted and placed in `newText`; it does not establish the string's grammar. The existing Codex fixture at `packages/host/test/it/codex_test.dart:5953-5964` uses a minimal `+x` string, not a complete unified patch.
 
-#### S2. Reconcile residual wording about mixed peers and child results
+These are evidence improvements, not grounds for assuming the supplied schema claims are false.
 
-D9 now correctly applies the root `end_turn` correction independently of the new capability.
+#### S2. Make encoded-string accounting terminology exact
 
-Three passages still use broader earlier wording:
+D3's fixed-part arithmetic remains sound:
 
-- The protocol delta says that without the capability each side sends and expects its previous events.
-- Flow & State Gaps says mixed peers fall back to today's events and rendering.
-- The proposal's Impact section still names `omp_children.dart` under changed OMP turn results, although D9 explicitly leaves those results unchanged.
+| Allowance | KiB |
+|---|---:|
+| Tool identity | 4 |
+| Three thread attributions | 12 |
+| Title | 4 |
+| Status and tool kind | 0.125 |
+| Locations | 32 |
+| Subject | 1 |
+| Verb | 0.125 |
+| Input | 4 |
+| **Total** | **57.25** |
+| **Remaining below 64 KiB** | **6.75** |
 
-Narrow the first two statements to tool-event compatibility and remove the obsolete child-result impact.
+The remainder is ample for the enumerated key names, delimiters, integer fields and markers.
 
-Add the missing **new desktop / old host** completion scenario. With an old OMP host still emitting `completed`, the new desktop should apply the ordinary non-`end_turn` fallback. It must not infer a runtime-specific exception.
+One terminology detail matters at exact boundaries. `packages/host_protocol/lib/src/messages.dart:533-546` defines `clampJsonString` in terms of encoded string **contents**, excluding enclosing quotes. The delta sometimes describes bounds as the encoded JSON size of a string.
 
-These edits clarify an otherwise sound compatibility decision.
+Specify that individual string allowances follow `clampJsonString`'s convention, while aggregate list, location and event allowances include their complete JSON serialization. This avoids disagreement over two bytes in boundary tests without altering the design.
 
-#### S3. Make the capability and redaction diagrams match the intended ordering
+#### S3. Clarify two residual fallback cases
 
-T1 and T4 have improved. T4 now retains native `status` and shows the correct input-entry shape.
+The new neutral-state requirement is under *A tool's first event may be terminal*, but its normative sentence says:
 
-T1 still labels the mapper-to-event edge as carrying already-clamped optional fields and shows all event delivery passing through `AgentSession` projection. D2 and D10 correctly describe a more complicated reality: ACP projects within normalization, and OMP child and history paths can project or encode independently.
+> An admitted event with an unknown status ... SHALL carry no state and show a neutral mark.
 
-Show the shared invariant across those routes:
+The separate sparse-update requirement and Codex unknown-status scenario correctly require an existing running mark to survive.
 
-1. Derive presentation fields from admitted native data.
-2. Redact every resulting presentation string.
-3. Apply final encoded bounds.
-4. Encode and deliver under the negotiated capability.
+Add “first” before “admitted event” in the neutral-state sentence. That makes the intended distinction explicit.
 
-Also repair the carried-constraint formatting. C5 has lost its kind and destination, which appear appended to C6. The Codex rejected-alternative annotation belongs to C5; the redaction invariant belongs to C6.
+Similarly, distinguish a genuinely empty argument object from an object whose entries were all discarded. The latter must produce `input: []` with `inputClipped: true`; an intact empty object has not necessarily suffered loss. The current “with no entry left” wording can be read either way.
 
-#### S4. Tighten preview memory and conversion-work accounting
+#### S4. The protocol gate and the M2-F5 split are coherent
 
-D6's choice to retain a count and a small set of preview lines is preferable to a full line index.
+The principal architecture decisions are sound.
 
-The resource table should distinguish retained line count from retained bytes. Four lines can still contain nearly an entire content item, and twelve lines can contain most of an event. If preview strings are copied, the existing transcript byte accounting does not automatically include the copies.
+- **ADR 0002:** Optional tool fields and newly projected dynamic tool events are behind a mutually negotiated additive capability. No protocol version bump is needed.
+- **ADR 0012:** The new `state` is tool presentation metadata on the credited transcript channel. It does not replace sequenced agent state, authorize operations or settle Stop. The bounded string representation of arguments does not tunnel native runtime frames.
+- **ADRs 0016 and 0018:** Mapping a recognized native tool name to a shared display category and reading its designated argument does not invent a native operation, location or outcome. The existing OMP root-card requirement remains compatible with preserving the native name and reported input and output.
+- **ADR 0020:** Semantic status, diff and divider roles keep appearance in the desktop.
 
-Prefer bounded offsets into the retained content, or explicitly account for copied preview data within the transcript's memory policy.
+A3 remains an important prerequisite. Verify the OMP tool names and argument keys before implementing the mapping table. Unknown tools must remain unknown rather than being classified from an incidental argument.
 
-Similarly, D8 should state that entry conversion stops once the retained input prefix is determined. A native object containing many small entries should not require constructing every converted entry before discarding the suffix. Direct lookup of the designated subject remains independent of that prefix.
+D9 is also coherent. Both root completion paths should emit `end_turn`, independently of the new capability. Existing subagent results retain their Stop-settlement meaning. The reverse mixed-peer scenario now correctly allows an older host's `completed` line to remain visible.
 
-Both properties can be tested using retained metadata and conversion work counts, without elapsed-time assertions.
+None of the remaining findings requires turn ownership, inferred settlement of running calls, a shared ending field or a working indicator. Those remain appropriately deferred to M2-F5.
 
-#### S5. Retain the scope split and event-driven verification strategy
+#### S5. The scenarios can be verified without elapsed-time assertions
 
-The owner's S6 split remains coherent.
+The revised scenarios are compatible with ADR 0017 and the installed testing skills.
 
-The retained requirements do not need a shared ending field, inferred turn ownership or a working-line mechanism. Existing OMP `incomplete` activity is adapter evidence, not a desktop inference about a turn's unfinished calls.
+| Behavior | Deterministic evidence |
+|---|---|
+| Running line before completion | Deliver the start fixture, inspect the transcript, then release completion. |
+| Sparse updates and replay | Deliver ordered fixtures and assert the resulting fields and card identity. |
+| Fixed-part and content limits | Measure encoded JSON bytes and inspect retained fields and loss markers. |
+| Secret redaction | Inspect encoded live, child and replay events using known fixture secrets. |
+| Conversion and preview work | Count inspected entries and retained offsets. |
+| Ctrl+O and individual toggles | Send key or pointer events, pump the widget tree and inspect state. |
+| Scroll anchoring | Compare widget coordinates and scroll extents after layout. |
+| Eviction and pane movement | Drive explicit eviction and remount operations. |
+| OMP normal completion | Deliver the native result and inspect both ordered and control messages. |
 
-The architecture decisions are otherwise sound:
+The revised 20,000-line case is feasible as a single encoded text item: 20,000 one-byte characters and 19,999 escaped LF separators require 59,998 bytes before the small JSON wrapper, below 65,536 bytes.
 
-- **ADR 0002:** The new optional tool fields and newly admitted dynamic calls fit a mutually negotiated additive capability.
-- **ADR 0012:** Display metadata remains on the credited transcript channel. It does not grant permission, replace native Stop evidence or determine sequenced agent state.
-- **ADRs 0016 and 0018:** Deriving a display category from a recognized native tool name and a subject from its designated argument is compatible with OMP's native authority and existing root-card requirement. It does not invent a native operation or outcome.
-- **ADR 0017:** No proposed scenario inherently requires a wall-clock assertion. The M4 problem is an encoded-size contradiction, not a timing requirement.
-- **ADR 0020:** Semantic theme roles for marks, diffs and the transcript edge keep appearance in the desktop.
+No scenario inherently needs a real-time correctness deadline.
 
-A3's verification against OMP tool schemas should remain a prerequisite to mapping.
-
-The installed testing skills support deterministic verification using fixture-controlled starts and completions, ordered event delivery, exact encoded byte measurements, explicit replay and eviction, widget pumps, focus and key events, and measured widget positions. The new tall-item anchoring scenario is particularly useful.
+For streaming widget tests, use explicit pumps after fixture delivery rather than waiting for an indefinitely animated running indicator to settle.
 
 ## Verdict
 
-VERDICT: REVISE
+VERDICT: APPROVE_WITH_CHANGES
 
-Round 4 resolves the fixed-part arithmetic, the principal OMP compatibility conflict and most of the structured-input and diff-representation issues.
+All five round-4 blocking or moderate findings are resolved. The host normalization boundary, capability negotiation, fixed-part budget, redaction policy, OMP completion correction and narrowed scope are suitable to retain.
 
-One security blocker remains: the ACP pre-normalization redactor does not redact keys that the new mapping converts into presentation text. The revised plan expressly promises that protection but does not provide it on that route.
-
-The remaining moderate findings concern deterministic fixture feasibility, native validation, bounded omission reporting and content-derived metadata replacement. All can be addressed inside the approved scope. None requires restoring M2-F5 or revisiting the approved drawing.
+The remaining issues are local specification and design corrections. The preview cache needs to support state-only transitions, the newly admitted Codex call family needs a positive result contract, and the conversion-work bound needs to be explicit. None requires reconsidering the approved layout or reopening M2-F5.
 
 ## Required Changes
 
-1. **C5:** Redact mapped ACP input names and nested serialized keys before final bounds. Add live and replay secret-leak fixtures.
-2. **M4:** Make the newline-heavy fixture fit the encoded item limit and specify truncated and incomplete diff behavior.
-3. **M10:** Separate native protocol admission from neutral display fallback and complete the initial-state cases.
-4. **M11:** Define bounded ownership, deduplication and retirement for oversized-identity omission notices.
-5. **M12:** Define replacement semantics for diff metadata when tool content changes.
+1. **M13 — Preview transitions:** Amend D6 and Resource Bounds to retain both required preview ranges or rebuild offsets on relevant state/category changes. Add unchanged-content success and failure transition scenarios.
+2. **M14 — Dynamic tool calls:** Define the supported Codex `dynamicToolCall` result and error projection using version-specific evidence. Add negotiated live, failure and history scenarios.
+3. **M15 — Conversion work:** Define the worst-case inspection bound for discarded input entries, preserve independent subject lookup, and add an operation-count fixture for many rejected names followed by a valid argument.
 
-CHANGES_APPLIED: n/a
+CHANGES_APPLIED: yes
 
 ## Rebuttals
 
-| Round-3 finding | Round-4 disposition | Assessment of author's response |
+| Round-4 finding | Round-5 disposition | Assessment of author's response |
 |---|---|---|
-| C2. Fixed-part budget | **Resolved** | Accepted by reviewer. The revised D3 accounts for encoded escaping, legacy status and kind, three attributions, aggregate locations and the emitted composite identity. The listed variable-size allowances total 57.25 KiB, leaving 6.75 KiB for the enumerated small fields, keys and markers. The new boundary scenarios cover the original arithmetic defect. Notice ownership is a separate issue under M11. |
-| C5. Secret redaction | **Partially resolved** | The OMP allowlist extension, history coverage and post-redaction bounds address the original OMP exposure. The broader assertion that ACP pre-normalization redaction covers all newly displayed input strings is false for object keys. The security invariant remains unresolved. |
-| M4. Preview bounds and diff representation | **Partially resolved** | Explicit format and count fields resolve the representation ambiguity. Replacement and new-file counting are substantially improved. The revised 30,000-line single-item fixture still exceeds the encoded limit, and truncated-diff behavior needs explicit coverage. |
-| M8. OMP completion and mixed peers | **Resolved for the design decision** | Accepted by reviewer. D9 correctly separates root completion, synthetic admission, both wire consequences and unchanged child Stop settlement. D2 narrows the compatibility promise appropriately. Residual wording and the reverse mixed-peer fixture are listed in S2. |
-| M9. Structured input conversion | **Resolved for the reported conversion contract** | Accepted by reviewer. Top-level objects, non-object values, bounded JSON-text prefixes, complete input loss, independent subject extraction and Codex argument sources are now specified. The separate security and conversion-work concerns are C5 and S4. |
-| M10. Initial and historical states | **Partially resolved** | Historical completion and neutral initial state are correctly introduced. The response does not distinguish absent optional evidence from malformed mandatory Codex fields, and T2 still omits directly reported declined and incomplete initial states. |
-| S1. Citation and diagram corrections | **Partially resolved** | The corrected T4 input and native status are supported. T1 still obscures projection bypasses and the ordering of redaction and final bounds. The ACP redaction citation supports less than D10 claims. |
-| S2. Event-driven verification | **Resolved** | Accepted by reviewer. The tall-item scenario is present, and no elapsed-time correctness gate is necessary. |
-| S3. Scope split and shared renderer | **Resolved** | Accepted by reviewer. The revised plan preserves the owner-approved split, shared rendering and separation of transcript data from control authority. |
+| C5. ACP input keys bypass redaction | **Resolved** | Accepted by reviewer. D10 explicitly covers mapped input names and serialized nested keys after mapping and before final bounds. The revised live/history scenarios and boundary-fragment wording address the reported exposure. |
+| M4. Encoded newline fixture and incomplete diffs | **Resolved** | Accepted by reviewer. The 20,000-line fixture fits the encoded item bound. The truncated-diff scenario distinguishes whole-native counts from received preview content. Missing new text receives no counts. |
+| M10. Native admission versus neutral display | **Resolved** | Accepted by reviewer. D2 preserves native validation, the delta distinguishes admitted events from malformed core items, and T2 includes directly reported declined and incomplete states. S3 is a wording clarification. |
+| M11. Oversized-identity notice ownership | **Resolved** | Accepted by reviewer. D3 assigns one flag per host turn or history load, retains no rejected identities and coalesces repeated updates. The new fixture covers multiple oversized calls and subsequent valid activity. |
+| M12. Stale diff summaries | **Resolved** | Accepted by reviewer. Content replacement now replaces or clears all three diff fields together. Status-only updates retain them. The diff-to-text scenario exercises both behaviors. M13 concerns preview offsets, not stale diff metadata. |
+| S1. Source citations | **Substantially resolved** | Accepted by reviewer for the revised redaction and history citations. The remaining encoded-item and Codex diff-format evidence improvements are recorded above. |
+| S2. Mixed peers and child results | **Resolved** | Accepted by reviewer. Compatibility wording is narrowed to tool events, the obsolete child-result impact is removed, and the reverse mixed-peer scenario is present. |
+| S3. Redaction diagram and carried constraints | **Resolved for the reported ordering and formatting** | Accepted by reviewer. T1 now shows derivation, redaction and encoded bounds in the intended order. C5 and C6 have separate destinations. D2 remains the authoritative description of projection bypasses. |
+| S4. Preview memory and conversion work | **Partially resolved** | The offset-only cache resolves copied-preview memory. Early termination resolves the ordinary retained-prefix case. The remaining state-transition and rejected-entry cases are M13 and M15. |
+| S5. Scope split and deterministic verification | **Resolved** | Accepted by reviewer. The revised artifacts retain the owner's split, and the scenarios remain testable without wall-clock assertions. |

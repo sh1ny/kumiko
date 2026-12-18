@@ -63,7 +63,7 @@ The host SHALL clamp `verb` to 128 bytes and `subject` to 1 KiB at a UTF-8 bound
 - **THEN** the 4 KiB bound is measured on the encoded JSON, including escapes, and the event decodes to the same text the host clamped
 
 ### Requirement: A tool event's fixed part has a bound
-Under `agent-transcript-v1`, the host SHALL bound each non-content field of a tool event by encoded JSON size, escapes included, after redaction: identity, each thread attribution and title 4 KiB, `status` and `toolKind` 64 B, each path 4 KiB and all locations 32 KiB, plus the normalized fields' bounds. Locations past the bound SHALL be dropped from the end with `locationsTruncated` set. The non-content part SHALL be at most 64 KiB encoded.
+Under `agent-transcript-v1`, the host SHALL bound each non-content field of a tool event after redaction, a string by its encoded contents without quotes and a list or the whole part by its full JSON: identity, each thread attribution and title 4 KiB, `status` and `toolKind` 64 B, each path 4 KiB and all locations 32 KiB, plus the normalized fields' bounds. Locations past the bound SHALL be dropped from the end with `locationsTruncated` set. The non-content part SHALL be at most 64 KiB encoded.
 
 #### Scenario: Output already at the event bound
 - **WHEN** a tool event's content alone fills the 256 KiB event bound and the host adds 4 KiB of input

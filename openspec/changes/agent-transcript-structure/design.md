@@ -32,7 +32,8 @@ See proposal.md for the why. The current state the approach depends on:
   - A recognized `commandExecution` or `fileChange` already emits a tool event on start (`runtime_driver.dart:2091-2106`). The command goes in the title and `aggregatedOutput` in a text item (`runtime_driver.dart:2015-2031`). A file change has the title "File changes" and one diff item per path (`runtime_driver.dart:2034-2085`).
   - Streamed command output is kept as a bounded prefix (`runtime_driver.dart:1870-1896`).
   - MCP calls set `toolKind: 'mcpToolCall'` (`runtime_driver.dart:2167`). After relationships, reasoning, MCP and plans are handled, other item types do not become tool calls (`runtime_driver.dart:1980-2008`).
-  - App-server 0.179.0's schema gives `dynamicToolCall` the status values `inProgress`, `completed` and `failed`, and `commandExecution` and `fileChange` also `declined`. `mcpToolCall` and `dynamicToolCall` carry `arguments`.
+  - App-server 0.179.0's schema gives `dynamicToolCall` the status values `inProgress`, `completed` and `failed`, and `commandExecution` and `fileChange` also `declined`. `mcpToolCall` and `dynamicToolCall` carry `arguments`. A `dynamicToolCall` also has optional `success` and `contentItems`, each `inputText` (text) or `inputImage` (an image URL).
+  - Encoded content items are truncated per item at `agent_events.dart:376-410`.
 - **OMP.** Arguments are encoded as JSON, capped at 4096 bytes, with nesting and elision protection (`omp_tool_activity.dart:16`, `:115-129`). They are sent as a text item "Input: {json}" ahead of the result (`omp_tool_activity.dart:129`). The title is the native tool name (`omp_tool_activity.dart:62-80`, `:175-180`). A run that ends with open tools emits `incomplete` (`omp_tool_activity.dart:191-198`), and children finish separately (`omp_children.dart:200-213`).
 - **Event attribution.** Thread identities are checked to be non-empty and at most 4 KiB encoded (`packages/host_protocol/lib/src/agent_events.dart:76-93`); `toolCallId` has no such bound, and Codex composes it from native values (`runtime_driver.dart:2096`, `:2722-2723`).
 - **Secret redaction.** ACP updates are redacted as whole JSON before normalization (`agent_session.dart:405`, `:523`, `:591`). OMP redacts only `text`, `title`, `content` and `locations` (`omp/omp_driver.dart:821-840`), on live, child and history routes.
@@ -79,6 +80,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **Choice:**
   - Every bound is on encoded JSON size, escapes included, applied after redaction. Normalized fields: subject 1 KiB, verb 128 B; input at most 4 KiB, names 64 B, values 1 KiB, cut by clamping long values, then dropping entries with long names, then dropping entries from the end; any cut sets `inputClipped`.
   - Under the capability, the host also bounds the legacy fixed fields: identity, each of three thread attributions and title 4 KiB each; `status` and `toolKind` 64 B each; each location path 4 KiB and all locations 32 KiB, dropping from the end with `locationsTruncated`.
+  - A single string's bound counts its encoded contents without quotes, as `clampJsonString` does (`messages.dart:533-546`); list, location and whole-part bounds count their full JSON.
   - Budget: 4 + 12 + 4 + 0.125 + 32 + 1 + 0.125 + 4 KiB, plus key names, small integers and loss markers, stays under 64 KiB. The encoder's content-prefix selection then always has at least 192 KiB, so the too-large marker cannot come from the fixed part.
   - An identity is never cut, since a cut identity could collide with another call. A call whose emitted identity is over 4 KiB is dropped. The session keeps one flag per host turn, and per history load, and sends at most one omission notice for each; it keeps no identities.
   - Without the capability, events and their limits are as today.
@@ -123,7 +125,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 
 - **Choice:**
   - The preview order, counting and loss rules are those of the `agent-transcript-display` requirements.
-  - When a tool entry's content changes, the desktop scans it once and keeps only a line count and the offsets of the first 12 diff lines or the last 4 text lines in the retained content, so preview data copies no text. The open view renders the content itself.
+  - When a tool entry's content changes, the desktop scans it once and keeps a line count, the offsets of the first 12 diff lines and the offsets of the last 4 received lines in the retained content: at most 16 offsets, no copied text. A status-only update changes which range shows without a rescan. The open view renders the content itself.
   - The host computes `linesAdded` and `linesRemoved` over the whole native diff and sends `diffFormat`: Codex file changes are unified; ACP diffs are old and new texts. For texts, lines outside the common leading and trailing lines count; new text without old text counts as a new file; a diff without new text gets no counts. Counts describe the whole native diff even when content is cut. The desktop colours `+` and `-` lines only for unified diffs, so a new file's own `+` lines are never read as a patch. An edit with only text output shows its last 4 text lines.
   - CRLF counts as one break, and a final line without a newline counts once.
 - **Rejected:**
@@ -162,7 +164,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
   - Every other name → other, with the native name as the verb.
   - Statuses `in_progress`, `completed`, `failed` and `incomplete` → running, succeeded, failed and incomplete.
   - The open card shows the native name when the verb differs from it.
-  - Input reuses the existing conversion's bounded-work technique (`omp_tool_activity.dart:115-129`) per entry, not its finished text: one entry per top-level argument, strings as text, other values as a bounded prefix of their JSON text; conversion stops once the bounded input is decided. Elision, nesting and serialization failure set `inputClipped`. The subject is read from the original argument, not from the bounded input. The same conversion serves ACP `rawInput` and Codex `arguments`; a top-level value that is not an object becomes one entry named `input`.
+  - Input reuses the existing conversion's bounded-work technique (`omp_tool_activity.dart:115-129`) per entry, not its finished text: one entry per top-level argument, strings as text, other values as a bounded prefix of their JSON text; conversion inspects at most 256 top-level entries, never builds a dropped value, and marks the rest clipped; the subject lookup reads the named argument directly. Elision, nesting and serialization failure set `inputClipped`. The subject is read from the original argument, not from the bounded input. The same conversion serves ACP `rawInput` and Codex `arguments`; a top-level value that is not an object becomes one entry named `input`.
   - The table is verified against OMP's tool schemas (A3) before the mapping task, and corrected there if needed.
 - **Rejected:** The first string argument as the subject. It can put an unrelated value in the header.
 - **Reversal cost:** low
@@ -179,6 +181,14 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **Reversal cost:** low
 - **Important:** no. Kumiko code compares only with `end_turn`.
 - **Chosen by:** user. Part of the owner's split choice on 2026-12-18.
+
+### D11: Codex dynamic tool calls show their text output
+
+- **Choice:** A negotiated `dynamicToolCall` becomes one card: verb the tool name, state from `status`, input from `arguments`, and its `inputText` items as bounded text output, in order. `inputImage` items are not fetched or shown; the card says image output is not shown. A failed call shows its text items as the error; with none, it shows only the failed mark.
+- **Rejected:** Showing the image URL. It can point anywhere and the desktop does not fetch remote content.
+- **Reversal cost:** low
+- **Important:** no
+- **Chosen by:** agent
 
 ### D10: Mapped presentation strings are redacted after mapping
 
@@ -207,6 +217,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 | D7 | Top edge | Fixed gap plus rule, clip at viewport | Fade mask; header in the list | low | yes | user |
 | D8 | OMP tool table | Verified table, subject from one named string argument, native name visible | First string argument | low | no | agent |
 | D9 | OMP normal end | Report `end_turn` for root and admission, every desktop | Shared ending field; desktop special case; capability gate | low | no | user |
+| D11 | Codex dynamic calls | Text items as output, images noted, not shown | Show the image URL | low | no | agent |
 | D10 | Redaction | New strings join existing redaction, bounds after | Redact `content` only | low | yes | agent |
 
 ## Assumptions
@@ -216,6 +227,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **A3:** OMP's built-in tools use the names and arguments in D8. Not checked because OMP's tool schemas live outside this repository. Depends on it: D8 and the OMP mapping task.
 - **A4:** No ancestor of the agent pane handles Ctrl+O before the pane does. The static search found no binding in `packages/desktop/lib`, but a runtime shortcut from the platform menu was not ruled out. Depends on it: the Ctrl+O task, whose widget test runs inside the real shell.
 - **A5:** Nothing outside Kumiko's own tests reads OMP's `completed` stop reason. Checked: Kumiko code compares stop reasons only with `end_turn` (`agent_pane_view.dart:754`, `agent_transcript.dart:77`). Depends on it: D9. The OMP tests that expect `completed` change with it.
+- **A7:** Codex `fileChange` `diff` text is a unified diff for every change kind. The 0.179.0 schema types it only as a string, and the repository fixture (`packages/host/test/it/codex_test.dart:5953-5964`) holds a minimal `+x`. Depends on it: diff counts for Codex. The verify task reads recorded file changes of each kind from the owner's Codex sessions; a kind whose text is not unified gets `diffFormat` texts as a new file for `add` and no counts otherwise.
 - **A6:** Codex `arguments` on MCP and dynamic tool calls is JSON a bounded conversion can walk. The schema types it as any value. Depends on it: the Codex input task, which falls back to one `input` entry.
 
 ## Carried constraints
@@ -311,7 +323,7 @@ sequenceDiagram
 | `subject`, `verb` | 1 KiB, 128 B | Clamped at a UTF-8 boundary | none | Fixed |
 | Fixed part of a tool event | 64 KiB encoded: title, identity and each attribution 4 KiB; status and kind 64 B; locations 4 KiB each and 32 KiB together | Clamp, drop locations from the end; oversized identity drops the call | none | Fixed per event |
 | Tool event | Existing 256 KiB; 64 KiB per content item | Existing content-prefix truncation | none | Unchanged |
-| Preview data | Per tool entry: a line count and at most 12 line offsets into retained content; no copied text | Rebuilt per update; scan work bounded by the 256 KiB event | none | Bounded by the 2000-entry cap |
+| Preview data | Per tool entry: a line count and at most 16 line offsets (first 12 diff, last 4 received) into retained content; no copied text | Rebuilt per update; scan work bounded by the 256 KiB event | none | Bounded by the 2000-entry cap |
 | Omission notice state | One flag per host turn and per history load | Reset at the next turn or load | none | Fixed |
 | Fold state | ≤ retained entries | Pruned with eviction | none | Bounded by the transcript cap |
 

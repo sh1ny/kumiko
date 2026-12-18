@@ -70,6 +70,10 @@ Tool output and thinking SHALL start folded with a preview chosen in this order:
 - **WHEN** an item's content was truncated by the host bound
 - **THEN** the item shows the kept content and a mark saying output was cut, counts only received lines, and a running item's preview shows the last received lines, not lines the host dropped
 
+#### Scenario: Edit finishes with unchanged content
+- **WHEN** a running edit's folded card shows the last 4 lines of its 100-line diff and a status-only update reports success
+- **THEN** the folded card shows the first 12 diff lines; had the update reported failure, it would keep the last 4 lines
+
 #### Scenario: Edit without a diff
 - **WHEN** an OMP edit completes with 2 lines of text output and no diff item
 - **THEN** the folded item shows those 2 lines and its summary has no added or removed counts

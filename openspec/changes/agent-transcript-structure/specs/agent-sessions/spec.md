@@ -39,7 +39,7 @@ For a peer that negotiated `agent-transcript-v1`, the host SHALL map ACP kinds `
 - **THEN** the event carries category other, the title as verb, no subject and no input
 
 ### Requirement: The host maps Codex items to shared terms
-For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex `commandExecution` to run (subject the command), `fileChange` to write when every change adds a file and to edit otherwise (subject the first path), `mcpToolCall` to mcp (verb `server.tool`) and `dynamicToolCall` to other (verb its tool name), with input from the item's `arguments` when present. Other Codex item types SHALL not become tool lines.
+For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex `commandExecution` to run (subject the command), `fileChange` to write when every change adds a file and to edit otherwise (subject the first path), `mcpToolCall` to mcp (verb `server.tool`) and `dynamicToolCall` to other (verb its tool name), with input from the item's `arguments` when present and output from its `inputText` content items as bounded text. Other Codex item types SHALL not become tool lines.
 
 #### Scenario: Command started
 - **WHEN** Codex sends `item/started` for a command execution and sends no output or completion yet
@@ -48,6 +48,18 @@ For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex `comm
 #### Scenario: Mixed file change
 - **WHEN** a Codex `fileChange` adds `lib/new.dart` and updates `lib/old.dart`
 - **THEN** the event carries category edit and subject `lib/new.dart`, and its content keeps both diffs
+
+#### Scenario: Dynamic tool call completes
+- **WHEN** both peers negotiated `agent-transcript-v1` and Codex starts a `dynamicToolCall` `lookup` and later completes it with one `inputText` content item
+- **THEN** one card shows verb `lookup`, first running, then succeeded with that text as its output
+
+#### Scenario: Dynamic tool call fails
+- **WHEN** a negotiated Codex `dynamicToolCall` completes with status `failed`, `success` false and one `inputText` item holding an error
+- **THEN** the card shows failed with the error text as its output
+
+#### Scenario: Dynamic tool call in history
+- **WHEN** the desktop loads Codex history with a `dynamicToolCall` first seen `completed` with an `inputImage` item only
+- **THEN** the card shows succeeded with no output and a note that image output is not shown, and was never shown running
 
 #### Scenario: Item that is not a call
 - **WHEN** Codex sends `item/started` for a `webSearch`, `sleep` or unknown item type
@@ -65,7 +77,7 @@ For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex statu
 - **THEN** the event carries no state and the item keeps its running mark
 
 ### Requirement: Tool input becomes named entries
-The host SHALL convert native input with bounded work: an object becomes one entry per top-level key in native order; any other top-level value becomes one entry named `input`. A string value is sent as text; any other value as a bounded prefix of its JSON text. Conversion SHALL stop once the bounded input is decided. With no entry left, the event SHALL carry an empty `input` with `inputClipped` set. A subject SHALL come from the original native argument, not the bounded input.
+The host SHALL convert native input with bounded work: an object becomes one entry per top-level key in native order, any other value one entry named `input`. Strings are sent as text, other values as a bounded prefix of their JSON text. At most 256 top-level entries SHALL be inspected, no dropped value built, and the rest marked clipped. Entries that existed but were all dropped give an empty `input` with `inputClipped`. A subject SHALL come from the native argument, not the bounded input.
 
 #### Scenario: Non-object input
 - **WHEN** a Claude tool's raw input is the list `["a", "b"]`
@@ -75,12 +87,16 @@ The host SHALL convert native input with bounded work: an object becomes one ent
 - **WHEN** an OMP `read` has nine 1 KiB arguments before its `path` argument
 - **THEN** the subject is that path, and the input is cut with `inputClipped` set
 
+#### Scenario: Many rejected names before a valid one
+- **WHEN** an OMP `read` has 300 arguments with names over 64 bytes, then `path`
+- **THEN** the conversion inspects 256 entries, the input is empty with `inputClipped` set, and the subject is still that path
+
 #### Scenario: Every entry dropped
 - **WHEN** every input entry has a name longer than 64 bytes
 - **THEN** the event carries an empty input with `inputClipped` set, and the open item shows that input was clipped
 
 ### Requirement: A tool's first event may be terminal
-The host SHALL map a first event's reported status like any other, so a call first seen completed, failed, declined or incomplete, as in history, shows that state with no running step. An admitted event with an unknown status, or without a status where the runtime allows none, SHALL carry no state and show a neutral mark; a completion envelope SHALL never mean success by itself. Native events the adapter rejects today, such as a Codex command without a status, SHALL stay rejected.
+The host SHALL map a first event's reported status like any other, so a call first seen completed, failed, declined or incomplete, as in history, shows that state with no running step. A first admitted event with an unknown status, or without a status where the runtime allows none, SHALL carry no state and show a neutral mark; a completion envelope SHALL never mean success by itself. Native events the adapter rejects today, such as a Codex command without a status, SHALL stay rejected.
 
 #### Scenario: Historical completion
 - **WHEN** the desktop loads Codex history with a command item whose status is `completed` and exit code 0
