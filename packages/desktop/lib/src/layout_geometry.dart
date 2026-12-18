@@ -22,4 +22,8 @@ abstract final class LayoutGeometry {
   static const double agentQuestionHeight = 260;
   static const double agentErrorHeight = 140;
   static const double composerWide = 360;
+
+  /// The share of the window height a notice banner may take before its
+  /// text scrolls.
+  static const double noticeHeightShare = 0.25;
 }

@@ -261,7 +261,13 @@ final class _FrozenV2Reader {
         }
         final state = m['state'];
         if (state is! Map) _fail('pane state must be a JSON object');
-        if (_bytes(jsonEncode(state)) > _maxStateBytes) {
+        final String encoded;
+        try {
+          encoded = jsonEncode(state);
+        } on JsonUnsupportedObjectError {
+          _fail('pane state holds a value JSON cannot encode');
+        }
+        if (_bytes(encoded) > _maxStateBytes) {
           _fail('pane state exceeds $_maxStateBytes bytes');
         }
         return _Pane(id, ws, {

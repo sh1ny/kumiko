@@ -353,7 +353,13 @@ final class _Decoder {
     }
     final state = m['state'];
     if (state is! Map) fail('pane state must be a JSON object');
-    if (_bytes(jsonEncode(state)) > maxTabStateBytes) {
+    final String encoded;
+    try {
+      encoded = jsonEncode(state);
+    } on JsonUnsupportedObjectError {
+      fail('pane state holds a value JSON cannot encode');
+    }
+    if (_bytes(encoded) > maxTabStateBytes) {
       fail('pane state exceeds $maxTabStateBytes bytes');
     }
     return PaneNode(

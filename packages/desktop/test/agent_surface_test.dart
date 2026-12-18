@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:desktop/src/agent/agent_controller.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,6 +109,37 @@ void main() {
       expect(key('agent-continue-p1'), findsOneWidget);
       expect(key('agent-prompt-p1'), findsOneWidget);
       expect(key('agent-mismatch-p1'), findsNothing);
+    });
+
+    uiTest("a restored chat takes no text until its record says it is this "
+        "folder's", (tester) async {
+      final host = _host([tabOf('t1', _chat('p1', 'A', 'sb'))], {'sb': 'B'})
+        ..agentRecordsGate = Completer<void>();
+      final rig = await pumpRig(tester, host);
+      expect(host.agentRecordRequests, isNotEmpty);
+      final link = _link(rig, 'p1');
+      expect(link.composerHidden, isTrue);
+      expect(link.canContinue, isFalse);
+      expect(key('agent-prompt-p1'), findsNothing);
+      expect(key('agent-awaiting-record-p1'), findsOneWidget);
+
+      host.agentRecordsGate!.complete();
+      await flush(tester);
+      _readOnly(rig, 'p1', 'sb', 'bravo');
+      _shownReadOnly('p1', 'sb');
+      expect(key('agent-awaiting-record-p1'), findsNothing);
+    });
+
+    uiTest('a restored chat whose record never comes stays without a '
+        'composer', (tester) async {
+      final host = _host([tabOf('t1', _chat('p1', 'A', 's1'))], {'s1': 'A'})
+        ..agentRecordsPerAnswer = 0;
+      final rig = await pumpRig(tester, host);
+      final link = _link(rig, 'p1');
+      expect(link.composerHidden, isTrue);
+      expect(link.canContinue, isFalse);
+      expect(key('agent-prompt-p1'), findsNothing);
+      expect(key('agent-awaiting-record-p1'), findsOneWidget);
     });
 
     uiTest("a chat naming another workspace's session shows that folder with "

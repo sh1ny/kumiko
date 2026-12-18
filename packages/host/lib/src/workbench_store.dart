@@ -107,7 +107,10 @@ class WorkbenchStore {
         : null;
     final notice = state.notice == null
         ? null
-        : jsonDecode(state.notice!) as Map<String, Object?>;
+        : {...jsonDecode(state.notice!) as Map<String, Object?>};
+    if (notice?['unreadable'] case final String reason) {
+      notice!['unreadable'] = clampUtf8(reason, maxReasonBytes);
+    }
 
     WorkbenchLoadResult answer() => WorkbenchLoadResult(
       workbench: workbenchToJson(
@@ -128,14 +131,28 @@ class WorkbenchStore {
       cleanupRevision: cleanupRevision,
     );
 
+    bool fits(WorkbenchLoadResult r) =>
+        utf8.encode(jsonEncode(r.toJson())).length <= loadAnswerBudget;
     var result = answer();
-    while (readable.isNotEmpty &&
-        utf8.encode(jsonEncode(result.toJson())).length > loadAnswerBudget) {
+    // Surfaces are marked only once the answer is known to fit, so a load
+    // that cannot be answered leaves every row as it was.
+    final held = <String?>[];
+    while (readable.isNotEmpty && !fits(result)) {
       final last = order.lastWhere(readable.containsKey);
       readable.remove(last);
-      _mark(last, heldBackReason);
       unreadable[last] = heldBackReason;
+      held.add(last);
       result = answer();
+    }
+    if (!fits(result)) {
+      throw RpcException(
+        ErrorCode.layoutInvalid,
+        'the workspace list leaves no room for the workbench, even with '
+        'every surface held back',
+      );
+    }
+    for (final w in held) {
+      _mark(w, heldBackReason);
     }
     return result;
   }

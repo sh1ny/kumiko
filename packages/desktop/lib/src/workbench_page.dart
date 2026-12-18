@@ -210,7 +210,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 }
 
-class _Banner extends StatelessWidget {
+class _Banner extends StatefulWidget {
   const _Banner({
     super.key,
     required this.color,
@@ -223,19 +223,51 @@ class _Banner extends StatelessWidget {
   final List<Widget> actions;
 
   @override
+  State<_Banner> createState() => _BannerState();
+}
+
+class _BannerState extends State<_Banner> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Material(
-      color: color,
+      color: widget.color,
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: KumikoTheme.of(context).spacing.md,
           vertical: KumikoTheme.of(context).spacing.xs,
         ),
-        child: Row(
-          children: [
-            Expanded(child: Text(text)),
-            ...actions,
-          ],
+        // A long notice (one line per unreadable folder) scrolls within a
+        // quarter of the window, so the workbench and the actions stay on
+        // screen.
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight:
+                MediaQuery.sizeOf(context).height *
+                LayoutGeometry.noticeHeightShare,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Scrollbar(
+                  controller: _scroll,
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    child: Text(widget.text),
+                  ),
+                ),
+              ),
+              ...widget.actions,
+            ],
+          ),
         ),
       ),
     );
@@ -328,10 +360,11 @@ class _CollapsedStrip extends StatelessWidget {
       width: LayoutGeometry.sidebarCollapsed,
       child: Align(
         alignment: Alignment.topCenter,
-        child: ListenableBuilder(
+        child: _StatusOf<int>(
+          key: const Key('expand-approval-watch'),
           listenable: Listenable.merge(controller.allChats),
-          builder: (context, _) {
-            final waiting = controller.chatsWaitingForApproval;
+          select: () => controller.chatsWaitingForApproval,
+          builder: (context, waiting) {
             return IconButton(
               key: const Key('expand-sidebar'),
               tooltip: switch (waiting) {
@@ -574,10 +607,11 @@ class _FolderStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final chats = controller.chatsOf(workspaceId);
     if (chats.isEmpty) return const SizedBox.shrink();
-    return ListenableBuilder(
+    return _StatusOf<FolderAgentStatus?>(
+      key: Key('ws-status-watch-$workspaceId'),
       listenable: Listenable.merge(chats),
-      builder: (context, _) {
-        final status = controller.folderStatus(workspaceId);
+      select: () => controller.folderStatus(workspaceId),
+      builder: (context, status) {
         if (status == null) return const SizedBox.shrink();
         final tokens = KumikoTheme.of(context);
         final space = tokens.spacing;
@@ -621,6 +655,58 @@ class _FolderStatus extends StatelessWidget {
       },
     );
   }
+}
+
+/// Builds from [select] over [listenable], again only when the selected value
+/// changes: a chat notifies on every streamed text batch, and the sidebar's
+/// status controls must not rebuild for those.
+class _StatusOf<T> extends StatefulWidget {
+  const _StatusOf({
+    super.key,
+    required this.listenable,
+    required this.select,
+    required this.builder,
+  });
+
+  final Listenable listenable;
+  final T Function() select;
+  final Widget Function(BuildContext context, T value) builder;
+
+  @override
+  State<_StatusOf<T>> createState() => _StatusOfState<T>();
+}
+
+class _StatusOfState<T> extends State<_StatusOf<T>> {
+  late T _value = widget.select();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.listenable.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(_StatusOf<T> old) {
+    super.didUpdateWidget(old);
+    old.listenable.removeListener(_changed);
+    widget.listenable.addListener(_changed);
+    _value = widget.select();
+  }
+
+  @override
+  void dispose() {
+    widget.listenable.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final value = widget.select();
+    if (value == _value) return;
+    setState(() => _value = value);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _value);
 }
 
 /// Opens the *cleanup unresolved* list filtered to one workspace.

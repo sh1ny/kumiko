@@ -93,6 +93,11 @@ class AgentLink extends ChangeNotifier {
 
   /// The folder the saved session ran in, as its record gives it.
   String? savedPath;
+
+  /// A restored pane whose session record has not answered yet: its folder
+  /// is not known to match, so it takes no text and offers no Continue
+  /// until the record arrives (D11). A failed read leaves it set.
+  bool awaitingRecord = false;
   String? get continueUnavailable => runtimeKind != 'omp'
       ? null
       : !_ompHistoryNegotiated
@@ -441,6 +446,7 @@ class AgentLink extends ChangeNotifier {
       connected &&
       known &&
       mismatch == null &&
+      !awaitingRecord &&
       phase == AgentLinkPhase.ended &&
       !_draining &&
       continueUnavailable == null;
@@ -781,6 +787,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       if (link == null || id == null) continue;
       final hidden =
           link.mismatch != null ||
+          link.awaitingRecord ||
           !identical(owners.putIfAbsent(id, () => link), link);
       if (link.composerHidden == hidden) continue;
       link.composerHidden = hidden;
@@ -1057,6 +1064,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
                     ? pane.state['sessionId']! as String
                     : null,
               )
+              ..awaitingRecord = pane.state['sessionId'] is String
               ..runtimeKind = pane.state['runtimeKind'] is String
                   ? pane.state['runtimeKind']! as String
                   : 'claude-code'
@@ -1115,7 +1123,9 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.saved = false;
       link.mismatch = null;
       link.savedPath = null;
+      link.awaitingRecord = link.sessionId != null;
     }
+    _assignComposerOwners(loadDrafts: false);
     // The host answers with the records that fit one message and names the
     // ids it held back; those are asked for again (D11).
     final queue = candidates
@@ -1137,6 +1147,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           }
           final record = records.records[link.sessionId];
           if (record == null) continue;
+          link.awaitingRecord = false;
           link.known = record.known;
           link.saved = record.known;
           link._continueUnavailable = record.continueUnavailable;
@@ -2197,10 +2208,13 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     final link = _links[paneId];
     final host = _host;
     if (link != null) {
+      // The confirmation covered the run checked just before this call;
+      // Continue during the draft save below starts another, which stays.
+      final runs = link.runs;
       // The draft is stored before the session closes; if that fails and the
       // confirmation did not name it, the pane stays with its text.
       await _storeDraft(paneId);
-      if (!_owns(link)) return;
+      if (!_owns(link) || link.runs != runs) return;
       if (link.unsavedReason != null && !link.draftWarned) {
         _changed(link: link);
         return;

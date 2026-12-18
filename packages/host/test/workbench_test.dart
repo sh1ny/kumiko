@@ -211,6 +211,51 @@ void main() {
       expect([for (final u in load().unreadable) u.workspace], held);
     });
 
+    test('when the held-back notices themselves do not fit, the load is '
+        'refused and no surface is marked', () async {
+      // A workspace list that fits alone, with less room left than three
+      // held-back notices take.
+      var n = 0;
+      int room() => maxControlMessage - 1024 - answerBytes(load());
+      while (room() > 20000) {
+        addWorkspace('w$n', path: longPath(n));
+        n++;
+      }
+      final left = room();
+      expect(left, greaterThan(300));
+      addWorkspace('pad', path: '\u0001' * ((left - 300) ~/ 6));
+      expect(answerBytes(load()), lessThanOrEqualTo(maxControlMessage - 1024));
+      for (final w in ['w0', 'w1', 'w2']) {
+        storeSurface(w, surface(w, 20, stateBytes: 4000));
+      }
+
+      final e = await refused(Future.sync(load));
+
+      expect(e.reason, ErrorCode.layoutInvalid);
+      expect(e.message, contains('workspace list'));
+      for (final w in ['w0', 'w1', 'w2']) {
+        expect(rows()[w]!.unreadable, isNull, reason: w);
+      }
+    });
+
+    test(
+      "an upgrade notice's reason is sent within the reason limit",
+      () async {
+        store.execute('UPDATE workbench_state SET upgrade_notice = ?', [
+          jsonEncode({
+            'splitTabs': 0,
+            'leftOut': 0,
+            'unreadable': 'x' * (maxReasonBytes * 4),
+          }),
+        ]);
+        final notice = load().upgradeNotice!;
+        expect(
+          utf8.encode(notice['unreadable']! as String).length,
+          lessThanOrEqualTo(maxReasonBytes),
+        );
+      },
+    );
+
     test('a folder opened later holds back the last stored surface that does '
         'not fit at the next load', () async {
       for (var i = 0; i < 26; i++) {

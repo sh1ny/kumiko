@@ -430,6 +430,46 @@ void main() {
       expect(link.opened, isEmpty);
       expect(find.textContaining('workspace was removed'), findsOneWidget);
     });
+    uiTest('removing A while a launch that needs a profile choice waits '
+        'reports the removal instead of offering a choice', (tester) async {
+      for (final agent in [false, true]) {
+        final link = _host(docOf(const [], selected: 'A'));
+        link.profiles = ProfileListResult(
+          profiles: link.profiles.profiles,
+          defaultId: 'builtin:gone',
+          defaultAvailable: false,
+        );
+        link.removeAnswers.add(const WorkspaceRemoveResult(5));
+        final rig = await pumpRig(tester, link);
+        final gate = Completer<void>();
+        if (agent) {
+          link.runtimeListGate = gate;
+        } else {
+          link.profileListGate = gate;
+        }
+        final launched = agent
+            ? rig.controller
+                  .launchAgent(choose: true)
+                  .then((r) => (r.kind.name, r.message))
+            : rig.controller.launchTerminal().then(
+                (r) => (r.kind.name, r.message),
+              );
+        await tester.pump();
+
+        await tester.tap(key('remove-A'));
+        await flush(tester);
+        expect(rig.controller.workspace('A'), isNull);
+        gate.complete();
+        final (kind, message) = await launched;
+        await flush(tester);
+
+        expect(kind, 'failed', reason: agent ? 'agent' : 'terminal');
+        expect(message, contains('workspace was removed'));
+        expect(rig.controller.document!.panes, isEmpty);
+        expect(link.opened, isEmpty);
+        expect(link.agentStarts, isEmpty);
+      }
+    });
   });
 
   group('removal', () {

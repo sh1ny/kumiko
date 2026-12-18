@@ -917,6 +917,9 @@ class FakeHostLink implements HostLink {
   /// answers every id.
   int? agentRecordsPerAnswer;
 
+  /// Holds every `agent/records` answer until completed.
+  Completer<void>? agentRecordsGate;
+
   /// Every `agent/records` request's ids, in call order.
   final List<List<String>> agentRecordRequests = [];
 
@@ -924,6 +927,7 @@ class FakeHostLink implements HostLink {
   Future<AgentRecordsResult> agentRecords(List<String> ids) async {
     calls.add('agent/records ${ids.join(",")}');
     agentRecordRequests.add([...ids]);
+    if (agentRecordsGate case final gate?) await gate.future;
     final answered = ids.take(agentRecordsPerAnswer ?? ids.length).toList();
     return AgentRecordsResult({
       for (final id in answered)

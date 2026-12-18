@@ -466,6 +466,13 @@ void main() {
       for (final bad in [
         'not json',
         '{"format":1,"root":{}}',
+        // A number too large for a double decodes as Infinity, which no
+        // encoder accepts.
+        v2(
+          tabs: [
+            tab('t1', pane('p1', state: {'n': 0.5}), 'p1'),
+          ],
+        ).replaceFirst('0.5', '1e999'),
         jsonEncode({
           'format': 2,
           'tabs': [tab('t1', pane('p1'), 'pX')],

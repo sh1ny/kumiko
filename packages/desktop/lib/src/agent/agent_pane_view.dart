@@ -391,6 +391,17 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 key: Key('agent-mismatch-$id'),
               ),
             )
+          else if (link.awaitingRecord)
+            Padding(
+              padding: EdgeInsets.all(space.sm),
+              child: Text(
+                link.error == null
+                    ? "Checking this chat's folder..."
+                    : "This chat's folder could not be checked, so it takes "
+                          'no text here.',
+                key: Key('agent-awaiting-record-$id'),
+              ),
+            )
           else if (link.composerHidden)
             Padding(
               padding: EdgeInsets.all(space.sm),

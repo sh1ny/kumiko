@@ -357,6 +357,26 @@ void main() {
       expect(reader.paneCount, 2);
     });
 
+    test('a surface whose pane state holds a number no encoder accepts is '
+        'refused as invalid', () {
+      final pane = {
+        ...paneJson('p1'),
+        'state': {'n': 0.5},
+      };
+      final text = jsonEncode(surfaceJson([tabJson('t1', pane, 'p1')]))
+          .replaceFirst('0.5', '1e999');
+      expect(
+        () => SurfaceReader().read(null, text),
+        throwsA(
+          isA<LayoutInvalid>().having(
+            (e) => e.reason,
+            'reason',
+            contains('pane state'),
+          ),
+        ),
+      );
+    });
+
     test('the pane limit counts the surfaces already read', () {
       Json many(String w, String p, int n) => surfaceJson([
         for (var i = 0; i < n; i++)

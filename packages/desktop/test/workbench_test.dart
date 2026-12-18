@@ -766,6 +766,40 @@ void main() {
       expect(key('pane-pb'), findsOneWidget);
     });
 
+    uiTest('65 unreadable surfaces leave the readable tabs and the dismiss '
+        'button on screen, with every folder in the notice', (tester) async {
+      final ids = [for (var i = 0; i < 64; i++) 'W$i'];
+      final link = linkWith(
+        docOf([tabOf('tb', overviewOf('pb', 'B'))], selected: 'B'),
+        records: [
+          workspaceRecord('B'),
+          for (final id in ids) workspaceRecord(id),
+        ],
+      );
+      link.unreadable = [
+        const UnreadableSurface(workspace: null, reason: 'damaged'),
+        for (final id in ids)
+          UnreadableSurface(workspace: id, reason: 'damaged'),
+      ];
+      final c = await pumpWorkbench(tester, link);
+      expect(c.layout!.tabs.single.id, 'tb');
+
+      final window = tester.view.physicalSize / tester.view.devicePixelRatio;
+      final notice = tester.getRect(key('restore-notice'));
+      expect(notice.height, lessThan(window.height / 3));
+      final text = tester.widget<Text>(
+        inside('restore-notice', find.byType(Text)).first,
+      );
+      for (final id in ['Scratch', ...ids]) {
+        expect(text.data, contains(id == 'Scratch' ? id : '$id '));
+      }
+      expect(tester.getRect(key('pane-pb')).top, lessThan(window.height));
+
+      await tester.tap(find.byTooltip('Dismiss'));
+      await tester.pump();
+      expect(key('restore-notice'), findsNothing);
+    });
+
     uiTest('a stored workbench that fails validation on the desktop opens '
         'Scratch empty with the reason', (tester) async {
       final link = linkWith(null);

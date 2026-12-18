@@ -1021,6 +1021,12 @@ class WorkbenchController extends ChangeNotifier {
     if (_stale(generation) || list == null) {
       return const AgentLaunch(AgentLaunchKind.failed);
     }
+    // The workspace may have gone while the list was asked for: that is
+    // reported before any profile choice is offered for it.
+    if (workspace(target) == null) return _workspaceGone();
+    if (_beingRemoved(target)) {
+      return AgentLaunch(AgentLaunchKind.failed, message: _message);
+    }
     final compatible = list.profiles
         .where((p) => p.runtimeKind == runtimeKind)
         .toList();
@@ -1220,6 +1226,15 @@ class WorkbenchController extends ChangeNotifier {
       return const TerminalLaunch(TerminalLaunchKind.failed);
     }
     _setProfiles(list);
+    // The workspace may have gone while the list was asked for: that is
+    // reported before any profile choice is offered for it.
+    if (fixed.workspace case final ws? when workspace(ws) == null) {
+      final gone = _workspaceGone();
+      return TerminalLaunch(TerminalLaunchKind.failed, message: gone.message);
+    }
+    if (_beingRemoved(fixed.workspace)) {
+      return TerminalLaunch(TerminalLaunchKind.failed, message: _message);
+    }
     if (list.profiles.isEmpty) {
       return const TerminalLaunch(TerminalLaunchKind.noProfile);
     }

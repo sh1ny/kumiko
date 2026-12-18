@@ -267,5 +267,42 @@ void main() {
       expect(agent.phase, AgentLinkPhase.live);
       expect(rig.controller.document!.surface('A').pane(chat), isNotNull);
     });
+
+    uiTest('a chat continued while its confirmed close waits on the draft '
+        'save keeps its new run', (tester) async {
+      final link = _host();
+      final rig = await pumpRig(tester, link);
+      await rig.controller.launchAgent();
+      await flush(tester);
+      await tester.pumpAndSettle();
+      final chat = rig.layout.panes.single.id;
+      final agent = rig.controller.agents.linkOf(chat)!;
+      final id = agent.sessionId!;
+      link.agentExit(id, reason: AgentExitReason.failed);
+      await flush(tester);
+      expect(agent.canContinue, isTrue);
+
+      agent.prompt.text = 'a note to keep';
+      link.draftSaveGate = Completer<void>();
+      final calls = link.calls.length;
+      final closing = rig.controller.agents.closeConfirmed(chat);
+      await tester.pump();
+      expect(link.draftSaves, isNotEmpty, reason: 'the close waits on it');
+
+      await rig.controller.agents.continueSession(chat);
+      await flush(tester);
+      expect(agent.phase, AgentLinkPhase.live);
+      link.draftSaveGate!.complete();
+      await closing;
+      await flush(tester);
+
+      expect(
+        link.calls.skip(calls).where((c) => c.startsWith('agent/close')),
+        isEmpty,
+      );
+      expect(identical(rig.controller.agents.linkOf(chat), agent), isTrue);
+      expect(agent.phase, AgentLinkPhase.live);
+      expect(rig.controller.document!.surface('A').pane(chat), isNotNull);
+    });
   });
 }
