@@ -410,6 +410,10 @@ void main() {
         },
       ).start();
       try {
+        await session.connection.request(
+          Method.workspaceOpen,
+          WorkspaceOpenParams(cwd.path).toJson(),
+        );
         final error = await rpcFailure(
           session.connection.request(
             Method.agentContinue,
@@ -452,6 +456,10 @@ void main() {
       },
     ).start();
     try {
+      await session.connection.request(
+        Method.projectCheck,
+        ProjectCheckParams(f.workspace).toJson(),
+      );
       final error = await rpcFailure(
         session.connection.request(Method.agentStart, {
           'workspaceId': f.workspace,

@@ -577,6 +577,9 @@ class Host {
     final clock = Stopwatch()..start();
     Duration remaining() => options.shutdownDeadline - clock.elapsed;
     if (units != null) units.shuttingDown = true;
+    // Git owns a working-directory handle until its process exits. Drain
+    // admitted checks alongside session shutdown within the same budget.
+    final checks = _workspaces?.shutdown();
     // Leave the rest of the shared deadline to containment. Do not give a
     // short configured shutdown budget entirely to the native phase.
     final half = remaining() ~/ 2;
@@ -595,6 +598,7 @@ class Host {
       await units.shutdown(remaining());
       await _agents?.finishShutdown();
     }
+    await checks?.timeout(remaining(), onTimeout: () {});
     // A quit needs both: the desktop said so, and then closed its input. Any
     // other end (broken pipe, violation, overflow) is not recorded as one.
     await _finish(code, quit: quit);

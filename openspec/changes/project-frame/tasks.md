@@ -111,6 +111,6 @@ Use the row IDs in the Test name column. For each red task run the named files t
 
 ## 9. Verify the complete frame
 
-- [ ] 9.1 Run `mise run check`, `mise run test:host`, `mise run audit` and `openspec validate project-frame --strict`. Run Windows desktop integration files one at a time against the appropriate bundled host per CI. Confirm all mapped rows green, with no red retries.
-- [ ] 9.2 [evidence] Capture the running Windows frame against both approved drawing sets, including hidden panels, missing rows, creation recovery and restored selection. Post screenshots or a short clip to the Itsaplan item before readiness and record the link, revision and check results → evidence/windows-frame.md
+- [x] 9.1 Run `mise run check`, `mise run test:host`, `mise run audit` and `openspec validate project-frame --strict`. Run Windows desktop integration files one at a time against the appropriate bundled host per CI. Confirm all mapped rows green, with no red retries.
+- [x] 9.2 [evidence] Capture the running Windows frame against both approved drawing sets, including hidden panels, missing rows, creation recovery and restored selection. Eight screenshots posted on owner item 536 (no web URL). Record the revision and check results → evidence/windows-frame.md
 - [ ] 9.3 [user] On Windows walk two projects and a linked worktree, switch with chats and terminals open, fold and reopen the project, hide panels and restart. Judge whether finding the right folder, returning to its tabs and recognizing waiting work feel clear and match the approved frame.

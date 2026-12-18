@@ -86,6 +86,13 @@ class WorkspaceService {
 
   final ProjectProbe _probe;
   late final GitWorktreeWriter _writer;
+  bool _shuttingDown = false;
+
+  Future<void> shutdown() {
+    _shuttingDown = true;
+    return _probe.reader.shutdown();
+  }
+
   ({ProjectCreateParams request, Set<String> members})? _creation;
   bool _loadStarted = false;
 
@@ -789,6 +796,9 @@ class WorkspaceService {
         branch: params.branch,
         destination: path,
         beforeWrite: () {
+          if (_shuttingDown) {
+            throw const GitReadFailure('Host is shutting down.');
+          }
           requireProject(repository, params.generation);
           _requireUnused(source.project, path);
           outcome = ProjectCreateOutcome.unknown;

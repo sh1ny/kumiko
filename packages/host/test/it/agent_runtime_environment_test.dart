@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:host/src/git_reader.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:process_containment/process_containment.dart';
 import 'package:test/test.dart';
@@ -21,6 +22,13 @@ String _longPath() => List.generate(
 
 void main() {
   setUpAll(buildTestHost);
+  late String gitDirectory;
+  setUpAll(() async {
+    // Keep the synthetic PATH minimal while allowing real checkout checks.
+    gitDirectory = File((await GitReader().installation()).executable)
+        .parent
+        .path;
+  });
   late Directory profile;
   late Directory work;
   late Directory bin;
@@ -142,9 +150,10 @@ void main() {
             'agentCapabilities': {'loadSession': true},
           }),
         );
-        final inherited = long
-            ? _longPath()
-            : ['/inherited/first', '/inherited/last'].join(_separator);
+        final inherited = [
+          gitDirectory,
+          if (long) _longPath() else ...['/inherited/first', '/inherited/last'],
+        ].join(_separator);
         final d = await desktop(inherited);
         final w = await d.openWorkspace(work.path);
         final builtin = (await list(d)).profiles.single;
@@ -200,10 +209,12 @@ void main() {
           // store: the same saved profile uses the next host's environment.
           await d.session.quit();
           final changed = [
+            gitDirectory,
             '/next/host/first',
             '/next/host/last',
           ].join(_separator);
           final next = await desktop(changed);
+          await next.checkWorkspace(w.workspace.id);
           report.writeAsStringSync('');
           final a = AgentPeer(next);
           await a.start(w.workspace.id, runtime: copied.id);
@@ -225,7 +236,11 @@ void main() {
         'reportEnv': [_canary, 'KUMIKO_RUNTIME_PROFILE_ONLY'],
       }),
     );
-    final inherited = ['/inherited/first', '/inherited/last'].join(_separator);
+    final inherited = [
+      gitDirectory,
+      '/inherited/first',
+      '/inherited/last',
+    ].join(_separator);
     final d = await desktop(inherited);
     final w = await d.openWorkspace(work.path);
     final builtin = (await list(d)).profiles.single;

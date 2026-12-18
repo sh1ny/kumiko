@@ -170,6 +170,17 @@ final class GitReader {
   final bool assumeDifferentOwnerForTesting;
   final _queue = Queue<_QueuedRead>();
   int _running = 0;
+  Completer<void>? _drained;
+
+  Future<void> shutdown() {
+    final drained = _drained ??= Completer<void>();
+    while (_queue.isNotEmpty) {
+      _queue.removeFirst().replace();
+    }
+    if (_running == 0 && !drained.isCompleted) drained.complete();
+    return drained.future;
+  }
+
   Future<GitInstallation>? _installation;
 
   Future<GitInstallation> installation() => _installation ??= _install();
@@ -191,6 +202,9 @@ final class GitReader {
     Future<T> Function(GitRead) inspect, {
     String? savedId,
   }) {
+    if (_drained != null) {
+      return Future.error(const GitReadFailure('Host is shutting down.'));
+    }
     final result = Completer<T>();
     Future<void> start() async {
       _running++;
@@ -212,6 +226,7 @@ final class GitReader {
         deadline.cancel();
         _running--;
         if (_queue.isNotEmpty) _queue.removeFirst().start();
+        if (_running == 0) _drained?.complete();
       }
     }
 

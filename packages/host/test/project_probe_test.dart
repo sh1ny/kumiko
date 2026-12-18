@@ -303,6 +303,33 @@ void main() {
     },
   );
 
+  test(
+    'host shutdown drains admitted checks and refuses new readers',
+    () async {
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final events = <String>[];
+      final running = reader.read(root, (_) async {
+        entered.complete();
+        await release.future;
+        events.add('finished');
+      });
+      await entered.future;
+      final stopped = reader.shutdown().then((_) => events.add('stopped'));
+      try {
+        await expectLater(
+          reader.read(root, (_) async => events.add('unexpected')),
+          throwsA(isA<GitReadFailure>()),
+        );
+      } finally {
+        release.complete();
+        await running;
+        await stopped;
+      }
+      expect(events, ['finished', 'stopped']);
+    },
+  );
+
   test('E6 expired Git check cannot publish late success', () async {
     final release = Completer<void>();
     final started = Completer<void>();
