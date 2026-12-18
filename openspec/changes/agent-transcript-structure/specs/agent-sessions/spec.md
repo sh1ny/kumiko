@@ -24,7 +24,7 @@ A session's chat SHALL show the user's prompts, the streamed reply, thinking mar
 ## ADDED Requirements
 
 ### Requirement: The host maps Claude tool calls to shared terms
-For a peer that negotiated `agent-transcript-v1`, the host SHALL map ACP kinds `read`, `edit`, `delete`, `move`, `search`, `execute` and `fetch` to categories read, edit, edit, edit, search, run and fetch, and statuses `pending`, `in_progress`, `completed` and `failed` to states running, running, succeeded and failed. The subject SHALL be the first location's path. Input SHALL come from the call's raw input when the adapter sends one.
+For a peer that negotiated `agent-transcript-v1`, the host SHALL map ACP kinds `read`, `edit`, `delete`, `move`, `search`, `execute` and `fetch` to categories read, edit, edit, edit, search, run and fetch, and statuses `pending`, `in_progress`, `completed` and `failed` to states running, running, succeeded and failed. The subject SHALL be the first location's path. Input SHALL come from the call's raw input when the adapter sends one, converted as *Tool input becomes named entries* defines.
 
 #### Scenario: Edit with one location
 - **WHEN** the Claude adapter reports a new tool call of kind `edit` with location `lib/a.dart` and status `pending`
@@ -39,7 +39,7 @@ For a peer that negotiated `agent-transcript-v1`, the host SHALL map ACP kinds `
 - **THEN** the event carries category other, the title as verb, no subject and no input
 
 ### Requirement: The host maps Codex items to shared terms
-For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex `commandExecution` to run (subject the command), `fileChange` to write when every change adds a file and to edit otherwise (subject the first path), `mcpToolCall` to mcp (verb `server.tool`) and `dynamicToolCall` to other (verb its tool name). Other Codex item types SHALL not become tool lines.
+For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex `commandExecution` to run (subject the command), `fileChange` to write when every change adds a file and to edit otherwise (subject the first path), `mcpToolCall` to mcp (verb `server.tool`) and `dynamicToolCall` to other (verb its tool name), with input from the item's `arguments` when present. Other Codex item types SHALL not become tool lines.
 
 #### Scenario: Command started
 - **WHEN** Codex sends `item/started` for a command execution and sends no output or completion yet
@@ -63,6 +63,32 @@ For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex statu
 #### Scenario: Unknown native status
 - **WHEN** a Codex item that showed running reports a status the host does not map
 - **THEN** the event carries no state and the item keeps its running mark
+
+### Requirement: Tool input becomes named entries
+The host SHALL convert native input with bounded work: an object becomes one entry per top-level key in native order; any other top-level value becomes one entry named `input`. A string value is sent as text; any other value as a bounded prefix of its JSON text. When no entry is left after the bounds, the event SHALL carry an empty `input` with `inputClipped` set. A subject SHALL be read from the original native argument, never from the bounded input.
+
+#### Scenario: Non-object input
+- **WHEN** a Claude tool's raw input is the list `["a", "b"]`
+- **THEN** the input has one entry named `input` whose value is `["a","b"]`
+
+#### Scenario: Subject past the input bound
+- **WHEN** an OMP `read` has nine 1 KiB arguments before its `path` argument
+- **THEN** the subject is that path, and the input is cut with `inputClipped` set
+
+#### Scenario: Every entry dropped
+- **WHEN** every input entry has a name longer than 64 bytes
+- **THEN** the event carries an empty input with `inputClipped` set, and the open item shows that input was clipped
+
+### Requirement: A tool's first event may be terminal
+The host SHALL map a first event's reported status like any other, so a call first seen completed or failed, as in Codex history, shows that state with no running step. A first event with an unknown status or no status SHALL carry no state and show a neutral mark; a completion envelope without a status SHALL never mean success. An event without a tool identity SHALL be dropped as today.
+
+#### Scenario: Historical completion
+- **WHEN** the desktop loads Codex history with a command item whose status is `completed` and exit code 0
+- **THEN** the item shows a success mark and was never shown running
+
+#### Scenario: Unknown first status
+- **WHEN** a new Claude tool call's first event has status `queued`
+- **THEN** the item shows a neutral mark
 
 ### Requirement: Sparse tool updates keep earlier normalized fields
 The host SHALL send a category, verb or subject on an update only when that update states its source, and SHALL apply defaults such as category other only to a call's first event. The desktop SHALL keep a field's earlier value when an update omits it or sends it malformed. An update that carries `input` SHALL replace both `input` and `inputClipped`, an absent `inputClipped` meaning not clipped.

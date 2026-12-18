@@ -30,7 +30,7 @@ The branch gate was checked by hand: the coordinator created `feat/agent-transcr
   - A tool outside the set keeps its native name.
   - The raw status history is no longer shown. Input appears as a key/value list when the item is open, never as raw JSON text.
 - **Folding.**
-  - Tool output and thinking start folded with a short preview. Failed tools keep their last lines. Running tools show their live last lines. Edits show their diff; added and removed counts come only from diff items.
+  - Tool output and thinking start folded with a short preview. Failed tools keep their last lines. Running tools show their live last lines. Edits show their diff; the host counts added and removed lines and says whether a diff is unified.
   - A click on an item's header, or Enter/Space when it has focus, opens or folds that item.
   - Ctrl+O in a focused chat opens or folds every item in that chat, and new items follow.
   - Fold state lives in memory only; each chat opens folded.
@@ -39,6 +39,7 @@ The branch gate was checked by hand: the coordinator created `feat/agent-transcr
   - The new fields are optional and additive on the agent event channel, behind a negotiated capability. A desktop without the capability gets today's events.
   - Under the capability, a tool event's fixed part has its own bound, so a long Claude title or many long locations can no longer push it past the event limit.
   - OMP's "Input: {json}" text block is replaced by the structured input. An open OMP card still shows the native tool name.
+  - The new text fields pass the same run-secret redaction as titles and content do today.
 - **One renderer.** The desktop renders only the shared fields, with no per-agent branches. OMP child views use the same blocks.
 - **Running calls show at once.** A tool call shows as a running line as soon as the runtime reports it started, as Codex commands and file changes already do. Codex dynamic tool calls, dropped today, become tool lines too.
 - **Clean top edge.** The transcript starts below the header lines with a fixed gap and a visible edge, and clips there, so no row is cut against the header text. Panel resizing and the small-window layout are a separate change.

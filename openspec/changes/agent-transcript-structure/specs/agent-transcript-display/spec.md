@@ -82,12 +82,24 @@ Tool output and thinking SHALL start folded with a preview chosen in this order:
 - **WHEN** a Run completes with no output, or with CRLF line ends and no final newline
 - **THEN** the empty item shows only its header with 0 lines, and the CRLF output counts each line once with no blank extra line
 
-### Requirement: Diff counts come only from diff items
-Added and removed counts SHALL be shown only for diff content items, summed over all of an item's diff items: for a diff with old and new text, the line difference between them; for a diff given as unified text, its `+` and `-` lines outside file and hunk headers. Text content SHALL never be parsed as a diff. Preview metadata SHALL keep, per item, its line count and only the lines a preview can show.
+### Requirement: Diff counts come from the host
+The host SHALL send `linesAdded`, `linesRemoved` and `diffFormat` (unified or texts) for diff content, counted over the whole native diff: old and new text count the lines outside their common leading and trailing lines, a new file counts all lines as added, unified text counts `+` and `-` lines outside headers. The desktop SHALL show counts only from these fields and colour lines only for unified diffs. Preview data SHALL keep only a line count and the lines a preview can show.
 
 #### Scenario: Newline-heavy output
-- **WHEN** a Run streams 200,000 one-character lines
-- **THEN** the item's summary shows 200,000 lines and the retained preview data holds no more than the last 4 lines and the count
+- **WHEN** a Run's received output is 30,000 one-character lines within the content bound
+- **THEN** the item's summary shows 30,000 lines and the retained preview data holds no more than the last 4 lines and the count
+
+#### Scenario: Output past the content bound
+- **WHEN** a Run's output is cut by the host bound
+- **THEN** the summary counts the received lines only and the item shows that output was cut
+
+#### Scenario: New file with plus and minus lines
+- **WHEN** a Claude write creates a file whose 3 lines start with `+`, `-` and `-`
+- **THEN** the summary shows 3 added and 0 removed, and the lines are not coloured as a patch
+
+#### Scenario: One line replaced
+- **WHEN** a Claude edit replaces one line of a file with another
+- **THEN** the summary shows 1 added and 1 removed
 
 ### Requirement: Items open and fold one at a time
 Clicking an item's header, or pressing Enter or Space while the header has focus, SHALL open a folded item or fold an open one. An open tool item SHALL show all of its received output and its input as a list of names and values. Opening or folding SHALL keep the toggled header at the same screen position when the scroll range allows; a chat following the latest output SHALL keep following it.
@@ -133,6 +145,10 @@ After Ctrl+O, a chat following the latest output SHALL keep following it. Otherw
 #### Scenario: Reading earlier output
 - **WHEN** the user has scrolled up so a reply's first line is the topmost visible item top and presses Ctrl+O
 - **THEN** that reply line stays at the same screen position while items above and below it open
+
+#### Scenario: Inside one tall item
+- **WHEN** the view shows only the middle of one tall open item and the user presses Ctrl+O to fold everything
+- **THEN** that item's header is placed at the same offset above the top edge as before, clamped to the scroll range
 
 #### Scenario: Pane moved
 - **WHEN** the user opens items with Ctrl+O and then moves the chat's pane to another group

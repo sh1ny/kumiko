@@ -22,7 +22,7 @@ The host SHALL add normalized tool fields to agent events, and send tool events 
 - **THEN** the replayed tool events carry the same normalized fields as live events would
 
 ### Requirement: Normalized fields have fixed names and values
-Tool events SHALL carry, when known, `category` (read, edit, write, run, search, fetch, agent, mcp, other), `verb`, `subject`, `state` (running, succeeded, failed, declined, incomplete), `exitCode` (integer), `input` (a list of `{name, value}` strings) and `inputClipped` (boolean). The existing `status` SHALL keep its native meaning.
+Tool events SHALL carry, when known, `category` (read, edit, write, run, search, fetch, agent, mcp, other), `verb`, `subject`, `state` (running, succeeded, failed, declined, incomplete), `exitCode`, `linesAdded` and `linesRemoved` (integers), `diffFormat` (unified, texts), `input` (a list of `{name, value}` strings) and `inputClipped` (boolean). The existing `status` SHALL keep its native meaning.
 
 #### Scenario: Native status kept
 - **WHEN** an OMP tool completes
@@ -45,7 +45,7 @@ A receiver SHALL ignore a normalized field with a wrong type or an unknown value
 
 #### Scenario: Raw native data
 - **WHEN** a native argument value is an object or a list
-- **THEN** the host sends it as a JSON string clamped to the value bound, never as a nested value or a whole native frame
+- **THEN** the host sends a bounded display prefix of its JSON text as the value, marked clipped when cut and not promised to be complete JSON, never a nested value or a whole native frame
 
 ### Requirement: Normalized fields have fixed byte bounds
 The host SHALL clamp `verb` to 128 bytes and `subject` to 1 KiB at a UTF-8 boundary. Input names SHALL be at most 64 bytes, values at most 1 KiB, and the encoded input list at most 4 KiB, measured on the encoded JSON with escapes. Input SHALL be cut in this order: clamp long values, drop entries with long names, then drop entries from the end; any cut sets `inputClipped`.
@@ -63,23 +63,42 @@ The host SHALL clamp `verb` to 128 bytes and `subject` to 1 KiB at a UTF-8 bound
 - **THEN** the 4 KiB bound is measured on the encoded JSON, including escapes, and the event decodes to the same text the host clamped
 
 ### Requirement: A tool event's fixed part has a bound
-For a peer that negotiated `agent-transcript-v1`, the host SHALL keep every non-content part of a tool event within 64 KiB encoded: identity and thread attribution at most 4 KiB each, title at most 4 KiB, location paths at most 4 KiB each and 32 KiB together, plus the normalized fields. Locations past the bound SHALL be dropped from the end with `locationsTruncated` set.
+Under `agent-transcript-v1`, the host SHALL bound each non-content field of a tool event by encoded JSON size, escapes included, after redaction: identity, each thread attribution and title 4 KiB, `status` and `toolKind` 64 B, each path 4 KiB and all locations 32 KiB, plus the normalized fields' bounds. Locations past the bound SHALL be dropped from the end with `locationsTruncated` set. The non-content part SHALL be at most 64 KiB encoded.
 
 #### Scenario: Output already at the event bound
 - **WHEN** a tool event's content alone fills the 256 KiB event bound and the host adds 4 KiB of input
-- **THEN** the event keeps its identity and every normalized field, its content is cut by the existing truncation with its loss markers, and the event is within the bound
+- **THEN** the event keeps its identity and every normalized field, its content is cut by the existing truncation with its loss markers, and the event is within 256 KiB
 
-#### Scenario: Oversized Claude title
-- **WHEN** the Claude adapter reports a tool title of 20 KiB
-- **THEN** the event's title is clamped to 4 KiB at a UTF-8 boundary and the event is sent
+#### Scenario: Escaped title
+- **WHEN** the Claude adapter reports a 20 KiB tool title made of characters that each encode as a six-byte JSON escape
+- **THEN** the title is clamped to 4 KiB of encoded JSON at a character boundary and the event is sent
+
+#### Scenario: Oversized unknown status
+- **WHEN** the Claude adapter reports a tool call whose `status` is a 70 KiB string
+- **THEN** the event's `status` is clamped to 64 B, it carries no `state`, and it is sent
 
 #### Scenario: Many long locations
 - **WHEN** a Claude tool reports 64 locations with 4 KiB paths
-- **THEN** the event keeps the locations that fit in 32 KiB, sets `locationsTruncated`, and is sent with its content
+- **THEN** the event keeps the locations that fit in 32 KiB encoded, sets `locationsTruncated`, and is sent with its content
+
+#### Scenario: Every fixed field at its bound
+- **WHEN** a tool event has every fixed field and every normalized field at its bound, with escapes
+- **THEN** its encoded non-content part is at most 64 KiB and the whole event at most 256 KiB
 
 ### Requirement: A tool call with an oversized identity is omitted visibly
-The host SHALL never cut a tool call's identity. A tool call whose identity exceeds 4 KiB SHALL not be sent as a tool event, and the host SHALL send one notice that tool activity was omitted.
+The host SHALL never cut a tool call's identity. A tool call whose emitted identity, after the adapter composes it from native values, exceeds 4 KiB encoded SHALL not be sent as a tool event, and the host SHALL send one notice that tool activity was omitted.
 
 #### Scenario: Identity too long
-- **WHEN** a runtime reports a tool call whose identity is 5 KiB
+- **WHEN** a Codex tool call's identity, composed from its native values, is 5 KiB
 - **THEN** no tool event is sent for it, one notice says tool activity was omitted, and later tool events are shown
+
+### Requirement: New presentation strings are redacted like the old ones
+Every route that redacts run secrets from a tool event's title and content today SHALL redact the input names and values, `subject` and `verb` the same way, on live, child and history routes, before the byte bounds are applied. Host-generated identities SHALL not be redacted.
+
+#### Scenario: Secret in OMP input
+- **WHEN** an OMP tool's `command` argument contains a run secret known to the host, and its input carries an entry whose name contains it
+- **THEN** the encoded root, child and history events contain no raw secret and no protected fragment of it in `subject`, `input` names or `input` values
+
+#### Scenario: Clipped secret
+- **WHEN** an input value is clipped at 1 KiB in the middle of a run secret
+- **THEN** the event carries no fragment of that secret

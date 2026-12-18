@@ -9,7 +9,7 @@
 | T3 Concurrency (background work, workers/isolates, async, retries) | no | Mapping runs inline in the existing ordered event paths; no new async work |
 | T4 Boundaries (data format, migration, shared interface, IPC, external) | yes | New optional fields on the agent event channel and a new `hello` capability |
 | T5 Volume (grows without a fixed bound) | no | Fold state is one entry per transcript entry, bounded by the transcript's caps of 2000 entries and 8 MiB (`packages/desktop/lib/src/agent/agent_transcript.dart:6-7`) |
-| T6 Risk (security, money, data loss, unrecoverable user data) | no | Display only; no stored data; tool input already crosses today as a text block (`packages/host/lib/src/agent/omp/omp_tool_activity.dart:129`) |
+| T6 Risk (security, money, data loss, unrecoverable user data) | no | Display only; no stored data. Tool input already crosses today inside `content`, which is redacted; the new fields join the same redaction (D10) |
 
 TIER: FULL
 
@@ -32,9 +32,10 @@ See proposal.md for the why. The current state the approach depends on:
   - A recognized `commandExecution` or `fileChange` already emits a tool event on start (`runtime_driver.dart:2091-2106`). The command goes in the title and `aggregatedOutput` in a text item (`runtime_driver.dart:2015-2031`). A file change has the title "File changes" and one diff item per path (`runtime_driver.dart:2034-2085`).
   - Streamed command output is kept as a bounded prefix (`runtime_driver.dart:1870-1896`).
   - MCP calls set `toolKind: 'mcpToolCall'` (`runtime_driver.dart:2167`). After relationships, reasoning, MCP and plans are handled, other item types do not become tool calls (`runtime_driver.dart:1980-2008`).
-  - App-server 0.179.0's schema gives `dynamicToolCall` the status values `inProgress`, `completed` and `failed`, and `commandExecution` and `fileChange` also `declined`.
+  - App-server 0.179.0's schema gives `dynamicToolCall` the status values `inProgress`, `completed` and `failed`, and `commandExecution` and `fileChange` also `declined`. `mcpToolCall` and `dynamicToolCall` carry `arguments`.
 - **OMP.** Arguments are encoded as JSON, capped at 4096 bytes, with nesting and elision protection (`omp_tool_activity.dart:16`, `:115-129`). They are sent as a text item "Input: {json}" ahead of the result (`omp_tool_activity.dart:129`). The title is the native tool name (`omp_tool_activity.dart:62-80`, `:175-180`). A run that ends with open tools emits `incomplete` (`omp_tool_activity.dart:191-198`), and children finish separately (`omp_children.dart:200-213`).
-- **Event attribution.** Thread identities are checked to be non-empty and at most 4 KiB (`packages/host_protocol/lib/src/agent_events.dart:76-93`).
+- **Event attribution.** Thread identities are checked to be non-empty and at most 4 KiB encoded (`packages/host_protocol/lib/src/agent_events.dart:76-93`); `toolCallId` has no such bound, and Codex composes it from native values (`runtime_driver.dart:2096`, `:2722-2723`).
+- **Secret redaction.** ACP updates are redacted as whole JSON before normalization (`agent_session.dart:405`, `:523`, `:591`). OMP redacts only `text`, `title`, `content` and `locations` (`omp/omp_driver.dart:821-840`), on live, child and history routes.
 - **Protocol.**
   - Tool events validate `toolCallId`, `title`, `status`, `toolKind`, `content` and `locations`, and keep other keys (`packages/host_protocol/lib/src/agent_events.dart:124-158`).
   - The encoder measures every non-content field as a fixed base and fits a prefix of content items beside it, with loss markers (`agent_events.dart:283-364`). It caps the number of locations at 64 but not their size (`agent_events.dart:293-294`). An event whose base alone is too large is replaced by a too-large marker (`agent_events.dart:368`).
@@ -63,7 +64,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 
 - **Choice:**
   - The field names, values and bounds are those of the `desktop-host-protocol` delta. The normalized tool state is a new field, `state`; the native `status` keeps its meaning. Turn events are unchanged.
-  - The host's projection adds the fields on every route that sends events only when the capability is negotiated, and the same check gates the newly mapped `dynamicToolCall` events. The routes that bypass `AgentSession._project` are named in the tasks: `normalizer.dart:75`, `omp/omp_driver.dart:504-518` and `:811-822`, and `transcript_record.dart:25`. Without the capability, the event is byte-for-byte what it is today.
+  - The host's projection adds the fields on every route that sends events only when the capability is negotiated, and the same check gates the newly mapped `dynamicToolCall` events. The routes that bypass `AgentSession._project` are named in the tasks: `normalizer.dart:75`, `omp/omp_driver.dart:504-518` and `:811-822`, and `transcript_record.dart:25`. Without the capability, tool events are byte-for-byte what they are today. D9 is the one change every desktop sees, and old desktops already treat `end_turn` as a normal end.
   - The desktop validates each normalized field on its own. An omitted or malformed field keeps its earlier value; an update with `input` replaces `input` and `inputClipped` together.
 - **Rejected:**
   - A new event kind carrying only the normalized form. It duplicates the merge-by-`toolCallId` path and the bound enforcement.
@@ -75,10 +76,10 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 ### D3: A bounded fixed part; content yields
 
 - **Choice:**
-  - Each normalized field is clamped to its own bound in the mapping module before encoding: subject 1 KiB, verb 128 B, and the input list at most 4 KiB of encoded JSON, with names up to 64 B and values up to 1 KiB. Input is cut in a fixed order: clamp long values, then drop entries with long names, then drop entries from the end; any cut sets `inputClipped`.
-  - Under the capability, the host also bounds the legacy fixed fields: title 4 KiB at a UTF-8 boundary, each location path 4 KiB, and all locations 32 KiB, dropping from the end with `locationsTruncated`. Identity and attribution are already at most 4 KiB each.
-  - The fixed part then stays under 64 KiB encoded, a quarter of the 256 KiB event, so the encoder's content-prefix selection always has room, and the too-large marker cannot come from the fixed part.
-  - An identity is never cut, since a cut identity could collide with another call. A call whose identity is over 4 KiB is dropped with one notice.
+  - Every bound is on encoded JSON size, escapes included, applied after redaction. Normalized fields: subject 1 KiB, verb 128 B; input at most 4 KiB, names 64 B, values 1 KiB, cut by clamping long values, then dropping entries with long names, then dropping entries from the end; any cut sets `inputClipped`.
+  - Under the capability, the host also bounds the legacy fixed fields: identity, each of three thread attributions and title 4 KiB each; `status` and `toolKind` 64 B each; each location path 4 KiB and all locations 32 KiB, dropping from the end with `locationsTruncated`.
+  - Budget: 4 + 12 + 4 + 0.125 + 32 + 1 + 0.125 + 4 KiB, plus key names, small integers and loss markers, stays under 64 KiB. The encoder's content-prefix selection then always has at least 192 KiB, so the too-large marker cannot come from the fixed part.
+  - An identity is never cut, since a cut identity could collide with another call. A call whose emitted identity is over 4 KiB is dropped with one notice.
   - Without the capability, events and their limits are as today.
 - **Rejected:**
   - Dropping input values until the event fits, leaving output unchanged (round 1). An event whose output already fills 256 KiB cannot honour it.
@@ -121,11 +122,12 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 
 - **Choice:**
   - The preview order, counting and loss rules are those of the `agent-transcript-display` requirements.
-  - When a tool entry's content changes, the desktop scans it once and keeps only a line count, the first 12 diff lines or the last 4 text lines (what a preview can show), and the added and removed counts. The open view renders the content itself.
-  - Added and removed counts come only from diff items: for old and new text, the line difference; for unified text (Codex `newText`), `+` and `-` lines outside file and hunk headers. Counts sum over an item's diff items. Text content is never parsed as a diff; an edit with only text output shows its last 4 text lines.
+  - When a tool entry's content changes, the desktop scans it once and keeps only a line count and the first 12 diff lines or the last 4 text lines (what a preview can show). The open view renders the content itself.
+  - The host computes `linesAdded` and `linesRemoved` over the whole native diff and sends `diffFormat`: Codex file changes are unified; ACP diffs are old and new texts. For texts, lines outside the common leading and trailing lines count; a new file counts every line as added. The desktop colours `+` and `-` lines only for unified diffs, so a new file's own `+` lines are never read as a patch. An edit with only text output shows its last 4 text lines.
   - CRLF counts as one break, and a final line without a newline counts once.
 - **Rejected:**
-  - A summary string computed by the host. Tests would have to match prose, and the desktop already has the content.
+  - A summary string computed by the host. Tests would have to match prose; the host sends counts, not words.
+  - Counting diffs in the desktop. It cannot tell a unified diff from a new file's text without a runtime-specific branch.
   - A full line-offset index. A newline-heavy transcript would need far more memory than its text.
 - **Reversal cost:** low
 - **Important:** yes. It changes what users see.
@@ -159,7 +161,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
   - Every other name → other, with the native name as the verb.
   - Statuses `in_progress`, `completed`, `failed` and `incomplete` → running, succeeded, failed and incomplete.
   - The open card shows the native name when the verb differs from it.
-  - Input reuses the existing bounded conversion (`omp_tool_activity.dart:115-129`), and its elision, nesting and serialization-failure signals set `inputClipped`.
+  - Input reuses the existing conversion's bounded-work technique (`omp_tool_activity.dart:115-129`) per entry, not its finished text: one entry per top-level argument, strings as text, other values as a bounded prefix of their JSON text. Elision, nesting and serialization failure set `inputClipped`. The subject is read from the original argument, not from the bounded input. The same conversion serves ACP `rawInput` and Codex `arguments`; a top-level value that is not an object becomes one entry named `input`.
   - The table is verified against OMP's tool schemas (A3) before the mapping task, and corrected there if needed.
 - **Rejected:** The first string argument as the subject. It can put an unrelated value in the header.
 - **Reversal cost:** low
@@ -168,13 +170,22 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 
 ### D9: OMP's normal turn end is reported as `end_turn`
 
-- **Choice:** The OMP driver reports a root `completed`, a prompt handled without the agent and a subagent `completed` with stop reason `end_turn`, as Codex already does. `cancelled` and `error` are unchanged, and so is the error message path.
+- **Choice:** The OMP driver reports a root `completed` and a prompt handled without the agent with stop reason `end_turn`, as Codex already does. This reaches every desktop, in the ordered turn event and the `agent/turnEnded` notice (`agent_session.dart:650-665`, `:674-713`); old desktops already treat `end_turn` as normal. `cancelled` and `error` and the error-message path are unchanged. Subagent results stay as they are: they feed Stop settlement (`omp_driver.dart:808`, `agent_session.dart:245-250`), not a transcript turn event.
 - **Rejected:**
   - A shared ending field on turn events (round 2). Its value comes with settling a turn's calls, which moves to M2-F5.
   - Hiding `completed` in the desktop. It would add a runtime-specific case to the one renderer.
+  - Gating the change on `agent-transcript-v1`. Old desktops would keep the wrong line for no gain.
 - **Reversal cost:** low
 - **Important:** no. Kumiko code compares only with `end_turn`.
 - **Chosen by:** user. Part of the owner's split choice on 2026-12-18.
+
+### D10: New presentation strings join the existing secret redaction
+
+- **Choice:** OMP's redaction list gains `input`, `subject` and `verb`, on its live, child and history routes; ACP's whole-JSON redaction already covers `rawInput` before mapping. Byte bounds apply after redaction, and clipped secret fragments use the existing `tool_secret_redaction.dart` handling. Identities stay unredacted, as today.
+- **Rejected:** Leaving redaction to `content` only. Moving OMP arguments out of `content` would expose run secrets that are redacted today (`agent-tool-access` requirement on run secrets).
+- **Reversal cost:** low
+- **Important:** yes. It is a security boundary.
+- **Chosen by:** agent
 
 ### Decision summary
 
@@ -188,13 +199,14 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 | S6 | Turn endings and working line | Split to M2-F5 | Keep them here | low | yes | user |
 | D1 | Mapping location | Host module, one table per runtime | Map in `AgentSession` from finished events | low | no | agent |
 | D2 | Wire shape | Optional fields behind `agent-transcript-v1`, new `state`, sparse updates keep fields | New event kind; version bump | medium | yes | agent |
-| D3 | Encoded budget | Fixed part bounded at 64 KiB, content yields | Keep output, drop input only; separate event; hashed identity | low | yes | agent |
+| D3 | Encoded budget | Every fixed field bounded by encoded size after redaction; 64 KiB total; content yields | Keep output, drop input only; separate event; hashed identity | low | yes | agent |
 | D4 | Fold state owner | Per-chat object on the link | List widget state; entry flag | low | no | agent |
 | D5 | Ctrl+O binding and anchoring | Pane-level shortcut; tail pin first, then topmost visible item, clamped | List-only key handler | low | yes | user |
-| D6 | Previews | State, then category; bounded preview data; counts from diff items only | Host summary; full line index | low | yes | user |
+| D6 | Previews | State, then category; bounded preview data; host counts diffs and names their format | Host summary; desktop diff counting; full line index | low | yes | user |
 | D7 | Top edge | Fixed gap plus rule, clip at viewport | Fade mask; header in the list | low | yes | user |
 | D8 | OMP tool table | Verified table, subject from one named string argument, native name visible | First string argument | low | no | agent |
-| D9 | OMP normal end | Report `end_turn` | Shared ending field; desktop special case | low | no | user |
+| D9 | OMP normal end | Report `end_turn` for root and admission, every desktop | Shared ending field; desktop special case; capability gate | low | no | user |
+| D10 | Redaction | New strings join existing redaction, bounds after | Redact `content` only | low | yes | agent |
 
 ## Assumptions
 
@@ -203,6 +215,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **A3:** OMP's built-in tools use the names and arguments in D8. Not checked because OMP's tool schemas live outside this repository. Depends on it: D8 and the OMP mapping task.
 - **A4:** No ancestor of the agent pane handles Ctrl+O before the pane does. The static search found no binding in `packages/desktop/lib`, but a runtime shortcut from the platform menu was not ruled out. Depends on it: the Ctrl+O task, whose widget test runs inside the real shell.
 - **A5:** Nothing outside Kumiko's own tests reads OMP's `completed` stop reason. Checked: Kumiko code compares stop reasons only with `end_turn` (`agent_pane_view.dart:754`, `agent_transcript.dart:77`). Depends on it: D9. The OMP tests that expect `completed` change with it.
+- **A6:** Codex `arguments` on MCP and dynamic tool calls is JSON a bounded conversion can walk. The schema types it as any value. Depends on it: the Codex input task, which falls back to one `input` entry.
 
 ## Carried constraints
 
@@ -210,7 +223,8 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **C2:** An OMP subject comes only from the argument the table names for that tool, never from another argument. Kind: invariant. Destination: `doc comment: packages/host/lib/src/agent/transcript_fields.dart ompToolFields`
 - **C3:** Fold state is view state held per chat and never stored. Kind: deliberate gap. Destination: `doc comment: packages/desktop/lib/src/agent/agent_fold_state.dart AgentFoldState`
 - **C4:** The transcript's top padding sits outside the scrolled area, so rows clip at the rule. Kind: invariant. Destination: `doc comment: packages/desktop/lib/src/agent/agent_transcript_list.dart AgentTranscriptList`
-- **C5:** A Codex item type becomes a tool line only when it is a call by the schema, never because it is unknown. Kind: rejected alternative. Destination: `doc comment: packages/host/lib/src/agent/transcript_fields.dart codexItemFields`
+- **C5:** A Codex item type becomes a tool line only when it is a call by the schema, never because it is unknown.
+- **C6:** Every presentation string on a tool event passes the run-secret redaction before its bound is applied. Kind: invariant. Destination: `doc comment: packages/host/lib/src/agent/omp/omp_driver.dart _visibleEvent` Kind: rejected alternative. Destination: `doc comment: packages/host/lib/src/agent/transcript_fields.dart codexItemFields`
 
 ## Diagrams (FULL)
 
@@ -224,7 +238,7 @@ flowchart LR
   N --> TF[transcript_fields.dart]
   RD --> TF
   OT --> TF
-  TF -->|clamped optional fields| AE[AgentEvent tool/turn]
+  TF -->|clamped optional fields| AE[AgentEvent tool]
   AE --> AS[AgentSession projection, if agent-transcript-v1]
   AS -->|event channel| DT[AgentTranscript model]
   DT --> FS[AgentFoldState per chat]
@@ -242,6 +256,12 @@ stateDiagram-v2
   Running --> Failed: reported or non-zero exit
   Running --> Declined: reported
   Running --> Incomplete: OMP incomplete
+  [*] --> Succeeded: first seen completed
+  [*] --> Failed: first seen failed
+  [*] --> Neutral: first seen without a known state
+  Neutral --> Running: reported
+  Neutral --> Succeeded: reported
+  Neutral --> Failed: reported
   Running --> Running: update without a known state
 ```
 
@@ -255,7 +275,7 @@ sequenceDiagram
   H-->>D: welcome {capabilities ∩}
   Note over H: OMP tool_execution_start(read, {path})
   alt negotiated
-    H-->>D: tool {title: read, category: read, subject, input:[{path,...}], state: running}
+    H-->>D: tool {title: read, status: in_progress, category: read, subject, input:[{name: path, value: ...}], state: running}
   else not negotiated
     H-->>D: tool {title: read, content:[Input: {...}], status: in_progress}
   end
@@ -285,9 +305,9 @@ sequenceDiagram
 |---|---|---|---|---|
 | `input` per tool event | 4 KiB encoded; names 64 B; values 1 KiB | D3 cut order, `inputClipped` | none | Fixed per event |
 | `subject`, `verb` | 1 KiB, 128 B | Clamped at a UTF-8 boundary | none | Fixed |
-| Fixed part of a tool event | 64 KiB: title 4 KiB, locations 4 KiB each and 32 KiB together, identity and attribution 4 KiB each | Clamp, drop locations from the end; oversized identity drops the call | none | Fixed per event |
+| Fixed part of a tool event | 64 KiB encoded: title, identity and each attribution 4 KiB; status and kind 64 B; locations 4 KiB each and 32 KiB together | Clamp, drop locations from the end; oversized identity drops the call | none | Fixed per event |
 | Tool event | Existing 256 KiB; 64 KiB per content item | Existing content-prefix truncation | none | Unchanged |
-| Preview data | Per tool entry: a count, at most 12 lines, two counts | Rebuilt per update; scan work bounded by the 256 KiB event | none | Bounded by the 2000-entry cap |
+| Preview data | Per tool entry: a line count and at most 12 lines | Rebuilt per update; scan work bounded by the 256 KiB event | none | Bounded by the 2000-entry cap |
 | Fold state | ≤ retained entries | Pruned with eviction | none | Bounded by the transcript cap |
 
 ## Flow & State Gaps (FULL)

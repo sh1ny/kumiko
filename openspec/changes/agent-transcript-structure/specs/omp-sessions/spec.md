@@ -41,7 +41,7 @@ An open OMP card SHALL show the native tool name whenever the shown verb differs
 - **THEN** the card is shown with a *clipped* input mark and the session keeps running
 
 ### Requirement: A normal OMP turn end is reported as end of turn
-The host SHALL report an OMP root prompt result `completed`, a prompt OMP handled without invoking the agent, and a subagent that ended `completed`, with stop reason `end_turn`, as it does for Codex. Other OMP outcomes SHALL keep their current stop reasons and error messages.
+The host SHALL report an OMP root prompt result `completed`, and a prompt OMP handled without invoking the agent, with stop reason `end_turn` in both the turn event and the turn-ended notice, for every desktop, as it does for Codex. Other OMP outcomes and subagent results SHALL keep their current stop reasons and error messages.
 
 #### Scenario: Normal reply
 - **WHEN** an OMP turn ends with prompt result `completed`
@@ -50,6 +50,14 @@ The host SHALL report an OMP root prompt result `completed`, a prompt OMP handle
 #### Scenario: Prompt handled without the agent
 - **WHEN** OMP admits a prompt with `agentInvoked` false
 - **THEN** the turn event has stop reason `end_turn`
+
+#### Scenario: Older desktop
+- **WHEN** a desktop without `agent-transcript-v1` runs an OMP turn that ends `completed`
+- **THEN** it receives stop reason `end_turn` and shows no turn-end line
+
+#### Scenario: Subagent completes
+- **WHEN** an OMP subagent ends `completed` while the user is stopping the root turn
+- **THEN** Stop settles as it does today
 
 #### Scenario: Provider error
 - **WHEN** OMP's prompt result reports status error with message "401 invalid api key"
