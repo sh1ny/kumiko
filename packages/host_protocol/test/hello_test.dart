@@ -136,6 +136,7 @@ void main() {
   const guarded = [
     'project/list',
     'project/open',
+    'project/preview',
     'project/create',
     'project/forget',
   ];

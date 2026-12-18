@@ -43,9 +43,13 @@ void main() {
       ],
       workingDirectory: root.path,
       environment: {
+        for (final entry in Platform.environment.entries)
+          if (!entry.key.toUpperCase().startsWith('GIT_'))
+            entry.key: entry.value,
         'GIT_CONFIG_NOSYSTEM': '1',
         'GIT_CONFIG_GLOBAL': joinPath(root.path, 'no-global'),
       },
+      includeParentEnvironment: false,
     );
     expect(result.exitCode, 0, reason: 'git $args: ${result.stderr}');
     return (result.stdout as String).trim();
@@ -152,6 +156,58 @@ void main() {
       ErrorCode.staleGeneration,
     );
     expect(LedgerView(profile).workspaces().single['id'], row.id);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('P4 Verified open', () async {
+    final parent = tempDir('verified_project_');
+    addTearDown(() => deleteTree(parent));
+    final main = Directory(joinPath(parent.path, 'main'))..createSync();
+    await gitIn(main, ['init', '-b', 'trunk']);
+    await gitIn(main, ['commit', '--allow-empty', '-m', 'base']);
+    final desktop = await start();
+    final source = (await desktop.openWorkspace(main.path)).workspace;
+    final repository = source.membership!.repository!;
+    final branches = ProjectListResult.fromJson(
+      await desktop.connection.request(
+        Method.projectList,
+        ProjectListParams(
+          repository: repository,
+          generation: source.generation!,
+          kind: ProjectListKind.localBranches,
+        ).toJson(),
+      ) as Json,
+    );
+    final path = joinPath('${source.path}-wt', 'search');
+    final params = ProjectCreateParams(
+      repository: repository,
+      generation: source.generation!,
+      base: branches.entries.single.handle,
+      branch: 'feat/search',
+      destination: path,
+    );
+    final result = ProjectCreateResult.fromJson(
+      await desktop.connection.request(Method.projectCreate, params.toJson())
+          as Json,
+    );
+    expect(result.generation, params.generation);
+    expect(result.outcome, ProjectCreateOutcome.opened, reason: result.reason);
+    expect(result.path, path);
+    expect(result.opened!.existing, isFalse);
+    final saved = result.opened!.workspace;
+    expect(saved.path, path);
+    expect(saved.membership!.repository, repository);
+    expect(saved.membership!.kind, ProjectRowKind.worktree);
+    expect(saved.membership!.checkout, isNot(source.membership!.checkout));
+    expect(saved.membership!.branch, params.branch);
+    expect(saved.membership!.commit, branches.entries.single.commit);
+    final row = LedgerView(profile)
+        .workspaces()
+        .singleWhere((row) => row['id'] == saved.id);
+    expect(row['identity'], saved.identity);
+    expect(row['path'], path);
+    final reopened = (await desktop.openWorkspace(path)).workspace;
+    expect(reopened.id, saved.id);
+    expect(reopened.membership!.checkout, saved.membership!.checkout);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('P5 Stale removal', () async {

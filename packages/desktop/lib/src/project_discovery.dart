@@ -11,6 +11,32 @@ const savedFolderLimitReason =
     'Kumiko keeps up to 64 saved folders, and all 64 are in use. '
     'Remove a project you no longer need, then try again.';
 
+final class WorktreePreview {
+  WorktreePreview._(this.repository, this.branch, this._serial, this._result);
+
+  final String repository;
+  final String branch;
+  final int _serial;
+  final ProjectPreviewResult _result;
+  int get generation => _result.generation;
+  String get destination => _result.destination;
+  String? get branchError => _result.branchError;
+  String? get destinationError => _result.destinationError;
+  bool get valid => branchError == null && destinationError == null;
+
+  String get _lost =>
+      'The host disconnected. Creation is unconfirmed. '
+      'Check $destination and refresh the project before trying again.';
+
+  ProjectCreateResult _failure(ProjectCreateOutcome outcome, String reason) =>
+      ProjectCreateResult(
+        generation: generation,
+        path: destination,
+        outcome: outcome,
+        reason: reason,
+      );
+}
+
 /// A virtual list shared by the saved members of a repository. Only the
 /// cursor and first index of each visited page survive eviction. Page lengths
 /// vary because the byte budget can be reached before the entry limit.
@@ -33,6 +59,9 @@ class ProjectPages {
 
   final _starts = <({int index, String? cursor})>[(index: 0, cursor: null)];
   final _cached = <int, List<ProjectListEntry>>{};
+  // A selected base can outlive its page, but not a check or connection.
+  // Weak keys keep evicted, unselected rows out of the model.
+  late final _localTips = Expando<int>();
   int _length = 0;
   bool _more = true;
   int? _wanted;
@@ -61,7 +90,27 @@ class ProjectPages {
   ProjectListEntry? entryAt(int index) {
     if (index < 0 || index >= _length) return null;
     final page = _pageOf(index);
-    return _cached[page]?[index - _starts[page].index];
+    final entry = _cached[page]?[index - _starts[page].index];
+    if (entry != null && kind == ProjectListKind.localBranches) {
+      _localTips[entry] = _version;
+    }
+    return entry;
+  }
+
+  Future<ProjectListEntry?> _findTip(String? branch) async {
+    final version = _version;
+    var index = 0;
+    while (index < itemCount) {
+      await load(index);
+      if (version != _version || _error != null) return null;
+      final entries = _cached[_pageOf(index)];
+      if (entries == null || entries.isEmpty) return null;
+      for (final entry in entries) {
+        if (branch == null || entry.branch == branch) return entryAt(index);
+        index++;
+      }
+    }
+    return null;
   }
 
   bool _contains(ProjectListEntry entry) =>

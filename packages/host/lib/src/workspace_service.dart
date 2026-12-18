@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:host_protocol/host_protocol.dart';
+import 'package:path/path.dart' as p;
 import 'package:process_containment/process_containment.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'git_reader.dart';
+import 'git_worktree_writer.dart';
 import 'host_log.dart';
 import 'host_options.dart';
 import 'ledger.dart';
@@ -66,7 +69,11 @@ class WorkspaceService {
     required this.options,
     required this.resolver,
     required this.notify,
-  });
+    GitReader? reader,
+    GitWorktreeWriter? writer,
+  }) : _probe = ProjectProbe(resolver, reader: reader) {
+    _writer = writer ?? GitWorktreeWriter(_probe.reader);
+  }
 
   final Store _store;
   final Ledger ledger;
@@ -77,7 +84,9 @@ class WorkspaceService {
   /// Sends a notification to the desktop.
   final void Function(String method, Json params) notify;
 
-  late final _probe = ProjectProbe(resolver);
+  final ProjectProbe _probe;
+  late final GitWorktreeWriter _writer;
+  ({ProjectCreateParams request, Set<String> members})? _creation;
   bool _loadStarted = false;
 
   /// Reserve one sequence for a request before any await. The latest request
@@ -145,6 +154,12 @@ class WorkspaceService {
   /// An outstanding check does not change the last published membership
   /// until it settles. A decision about that exact group can still commit.
   void requireForgetGroup(ProjectForgetParams params) {
+    final creation = _creation;
+    if (creation != null &&
+        (params.group == creation.request.repository ||
+            params.ids.any(creation.members.contains))) {
+      throw RpcException(ErrorCode.busy, 'Worktree creation is in progress.');
+    }
     final remaining = params.ids.toSet();
     for (final entry in _shown.entries) {
       final shown = entry.value;
@@ -467,16 +482,24 @@ class WorkspaceService {
     };
   }
 
-  WorkspaceRow _create(ResolvedDirectory directory) {
+  void _requireRoom({required bool reserved}) {
     final count =
         _guard(() => _store.select('SELECT COUNT(*) AS n FROM workspace'))
                 .single['n']
             as int;
-    if (count >= options.workspaceCap) {
+    final held = !reserved && _creation != null ? 1 : 0;
+    if (count + held >= options.workspaceCap) {
       throw RpcException(
         ErrorCode.workspaceCap,
         'at most ${options.workspaceCap} workspaces',
       );
+    }
+  }
+
+  WorkspaceRow _create(ResolvedDirectory directory, {bool reserved = false}) {
+    _requireRoom(reserved: reserved);
+    if (!reserved && _creation?.request.destination == directory.realPath) {
+      throw RpcException(ErrorCode.busy, 'Worktree creation is in progress.');
     }
     final created = WorkspaceRow(
       id: _newId(),
@@ -663,6 +686,194 @@ class WorkspaceService {
       existing: existing != null,
       cleanupRevision: ledger.revision,
     );
+  }
+
+  // --- worktree creation ---------------------------------------------------
+
+  void _requireUnused(ProbeResult project, String path) {
+    if (project.worktrees.any((entry) => p.equals(entry.path!, path)) ||
+        _rowWhere('path', path) != null) {
+      throw const GitReadFailure(
+        'This folder is already registered. Choose another branch name.',
+      );
+    }
+  }
+
+  Future<ProjectPreviewResult> previewProject(
+    ProjectPreviewParams params,
+  ) async {
+    final project = requireProject(
+      params.repository,
+      params.generation,
+    ).project;
+    final branch = params.branch;
+    var destination = '';
+    var branchError = worktreeBranchError(branch);
+    String? destinationError;
+    if (branchError == null) {
+      try {
+        final source = project.mainCheckout.path!;
+        destination = worktreeDestination(source, branch);
+        for (final entry in project.localBranches) {
+          if (worktreeBranchConflict(branch, entry.branch!)) {
+            branchError = '${entry.branch} already exists. Choose a new name.';
+            break;
+          }
+        }
+        if (branchError == null) {
+          _requireUnused(project, destination);
+          await _writer.preview(source: source, branch: branch);
+        }
+      } on GitReadFailure catch (failure) {
+        destinationError = failure.reason;
+      }
+    }
+    requireProject(params.repository, params.generation);
+    return ProjectPreviewResult(
+      generation: params.generation,
+      destination: destinationError == null && branchError == null
+          ? destination
+          : clampUtf8(destination, maxPathBytes),
+      branchError: branchError,
+      destinationError: destinationError,
+    );
+  }
+
+  Future<ProjectCreateResult> createProject(ProjectCreateParams params) {
+    // Only the reply races the deadline. The writer owns both reservations
+    // through actual exit, pipe drain and any subsequent discovery refresh.
+    final deadline = Completer<ProjectCreateResult>();
+    return Future.any([_runCreation(params, deadline), deadline.future]);
+  }
+
+  Future<ProjectCreateResult> _runCreation(
+    ProjectCreateParams params,
+    Completer<ProjectCreateResult> deadline,
+  ) async {
+    final repository = params.repository;
+    final path = params.destination;
+    var outcome = ProjectCreateOutcome.refused;
+    ProjectCreateResult failure(String reason, {int? exitCode}) =>
+        ProjectCreateResult(
+          generation: params.generation,
+          outcome: outcome,
+          path: clampUtf8(path, maxPathBytes),
+          reason: clampUtf8(reason, 16 * 1024),
+          gitExitCode: exitCode,
+        );
+
+    if (_creation != null) return failure('Worktree creation is in progress.');
+    _creation = (
+      request: params,
+      members: {
+        for (final entry in _shown.entries)
+          if (entry.value.result.membership.repository == repository) entry.key,
+      },
+    );
+    Timer? timer;
+    try {
+      final shown = requireProject(repository, params.generation).project;
+      final main = shown.mainCheckout;
+      final base = shown.requireBase(params.base);
+      _requireRoom(reserved: true);
+      final source = await _probe.checkoutAt(
+        main.path!,
+        repository,
+        ProjectRowKind.main,
+      );
+      if (source.project.membership.checkout != main.handle) _staleProject();
+      await _writer.create(
+        source: source.directory.realPath,
+        base: base.branch!,
+        commit: base.commit!,
+        branch: params.branch,
+        destination: path,
+        beforeWrite: () {
+          requireProject(repository, params.generation);
+          _requireUnused(source.project, path);
+          outcome = ProjectCreateOutcome.unknown;
+          timer = Timer(const Duration(seconds: 60), () {
+            deadline.complete(
+              failure(
+                'Git is still running. Check the project when it finishes.',
+              ),
+            );
+          });
+        },
+      );
+      timer?.cancel();
+      if (deadline.isCompleted) return await deadline.future;
+
+      final created = await _probe.checkoutAt(
+        path,
+        repository,
+        ProjectRowKind.worktree,
+      );
+      final project = created.project;
+      if (project.membership.branch != params.branch ||
+          project.membership.commit != base.commit ||
+          project.mainCheckout.handle != main.handle ||
+          !project.localBranches.any(
+            (entry) =>
+                entry.branch == params.branch && entry.commit == base.commit,
+          )) {
+        throw const GitReadFailure(
+          'Could not verify the new branch and checkout. Check again.',
+        );
+      }
+      outcome = ProjectCreateOutcome.createdNotOpened;
+      if (_match(created.directory) != null) {
+        return failure('The new checkout matches an existing saved folder.');
+      }
+      if (!_fitsProject(project)) {
+        return failure('Git project lists exceed 64 MiB.');
+      }
+      final saved = _create(created.directory, reserved: true);
+      final seq = ++_resolveSeq;
+      _latest[saved.id] = seq;
+      _publishCheck(saved, seq, project);
+      outcome = ProjectCreateOutcome.opened;
+      return ProjectCreateResult(
+        generation: params.generation,
+        outcome: outcome,
+        path: path,
+        opened: ProjectOpenResult(
+          workspace: record(saved),
+          existing: false,
+          cleanupRevision: ledger.revision,
+        ),
+      );
+    } on RpcException catch (error) {
+      return failure(error.message);
+    } on GitReadFailure catch (error) {
+      return failure(error.reason, exitCode: error.gitExitCode);
+    } on Exception catch (error) {
+      return failure('Cannot create the worktree: $error');
+    } on StateError catch (error) {
+      return failure('Cannot start Git: ${error.message}');
+    } finally {
+      timer?.cancel();
+      try {
+        if (outcome == ProjectCreateOutcome.unknown ||
+            outcome == ProjectCreateOutcome.createdNotOpened) {
+          await _refreshAfterWrite(repository);
+        }
+      } finally {
+        _creation = null;
+      }
+    }
+  }
+
+  Future<void> _refreshAfterWrite(String repository) async {
+    for (final entry in _shown.entries) {
+      if (entry.value.result.membership.repository != repository) continue;
+      try {
+        await check(entry.key);
+      } on RpcException catch (error) {
+        log.event('workspace-check-failed', code: error.reason);
+      }
+      return;
+    }
   }
 
   Future<ProjectCheckResult> check(String id) async {

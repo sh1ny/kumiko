@@ -298,6 +298,9 @@ class WorkbenchController extends ChangeNotifier {
   final _pages = <(String, ProjectListKind), ProjectPages>{};
   final _checkingPlacement = <String, ProjectMembership>{};
   NotOpened? _notOpened;
+  int _previewSerial = 0;
+  Completer<void>? _previewBusy;
+  WorktreePreview? _creating;
   int _navigation = 0;
   final Map<String, int> _seq = {};
 
@@ -584,6 +587,12 @@ class WorkbenchController extends ChangeNotifier {
 
   void _detachLink() {
     _launches.clear();
+    _previewSerial++;
+    _previewBusy = null;
+    if (_creating case final preview?) {
+      _message = preview._lost;
+      _creating = null;
+    }
     _flushingRemoval = false;
     if (_awaitingForget != null) _message = _unknownRemoval;
     for (final pages in _pages.values) {
@@ -1856,6 +1865,169 @@ class WorkbenchController extends ChangeNotifier {
     }
   }
 
+  // --- worktree creation --------------------------------------------------
+
+  static const _projectChanged = 'The project changed. Check again.';
+
+  String? creationBlocker(String repository) {
+    final member = _repositoryMember(repository);
+    if (_link == null ||
+        !_listLoaded ||
+        member?.availability != Availability.available) {
+      return _projectChanged;
+    }
+    if (_frozen) return 'The workbench is busy.';
+    if (_creating != null) return 'A worktree is already being created.';
+    if (_workspaces.length >= 64) return savedFolderLimitReason;
+    if (member!.membership!.unborn) return 'This branch has no commits yet.';
+    return null;
+  }
+
+  Future<ProjectListEntry?> defaultBase(
+    String repository,
+    String? branch,
+  ) async {
+    final pages = projectPages(repository, kind: ProjectListKind.localBranches);
+    return pages?._findTip(branch);
+  }
+
+  // Keep at most one read on the wire. The newest edit supersedes every
+  // preceding validation, including a completed preview of the same name.
+  Future<WorktreePreview> previewWorktree(
+    String repository,
+    String branch,
+  ) async {
+    final serial = ++_previewSerial;
+    final generation = _repositoryMember(repository)?.generation;
+    WorktreePreview invalid(String reason) => WorktreePreview._(
+      repository,
+      branch,
+      serial,
+      ProjectPreviewResult(
+        generation: generation ?? 0,
+        destination: '',
+        branchError: reason,
+      ),
+    );
+    if (branch.isEmpty) return invalid('Enter a new branch name.');
+    final blocker = creationBlocker(repository);
+    if (blocker != null) return invalid(blocker);
+    final busy = _previewBusy;
+    if (busy != null) await busy.future;
+    bool stale() =>
+        serial != _previewSerial ||
+        _repositoryMember(repository)?.generation != generation;
+    if (stale()) return invalid(_projectChanged);
+    final gate = _previewBusy = Completer<void>();
+    try {
+      final result = await _link!.projectPreview(
+        ProjectPreviewParams(
+          repository: repository,
+          generation: generation!,
+          branch: branch,
+        ),
+      );
+      if (stale() || result.generation != generation) {
+        return invalid(_projectChanged);
+      }
+      return WorktreePreview._(repository, branch, serial, result);
+    } on RpcException catch (e) {
+      return invalid(e.message.isEmpty ? e.reason : e.message);
+    } on ConnectionClosedException {
+      return invalid('The host is gone.');
+    } finally {
+      if (_previewBusy == gate) _previewBusy = null;
+      gate.complete();
+    }
+  }
+
+  Future<ProjectCreateResult> createWorktree(
+    WorktreePreview preview,
+    ProjectListEntry base,
+  ) async {
+    final repository = preview.repository;
+    final error =
+        preview.branchError ??
+        preview.destinationError ??
+        creationBlocker(repository);
+    final tips = _pages[(repository, ProjectListKind.localBranches)];
+    if (error != null ||
+        preview._serial != _previewSerial ||
+        tips == null ||
+        tips.generation != preview.generation ||
+        tips._localTips[base] != tips._version) {
+      return preview._failure(
+        ProjectCreateOutcome.refused,
+        error ?? _projectChanged,
+      );
+    }
+    final link = _link!;
+    final connection = _generation;
+    final navigation = ++_navigation;
+    var refused = false;
+    _creating = preview;
+    notifyListeners();
+    ProjectCreateResult lost() =>
+        preview._failure(ProjectCreateOutcome.unknown, preview._lost);
+    try {
+      final result = await link.projectCreate(
+        ProjectCreateParams(
+          repository: repository,
+          generation: preview.generation,
+          base: base.handle,
+          branch: preview.branch,
+          destination: preview.destination,
+        ),
+      );
+      if (_stale(connection)) return lost();
+      final opened = result.opened;
+      final row = opened?.workspace;
+      if (result.generation != preview.generation ||
+          result.path != preview.destination ||
+          (row != null &&
+              (row.membership?.repository != repository ||
+                  row.membership?.branch != preview.branch ||
+                  row.membership?.kind != ProjectRowKind.worktree))) {
+        return preview._failure(
+          ProjectCreateOutcome.unknown,
+          'The host could not verify the requested worktree. Check again.',
+        );
+      }
+      if (opened != null) {
+        _applyRecord(opened.workspace, opened.cleanupRevision, add: true);
+        if (navigation == _navigation &&
+            workspace(opened.workspace.id)?.seq == opened.workspace.seq) {
+          selectWorkspace(opened.workspace.id);
+        }
+      }
+      // The host refreshes after Git exits, which may be after an unknown
+      // reply. Its workspace publication invalidates the discovery pages.
+      refused = result.outcome == ProjectCreateOutcome.refused;
+      return result;
+    } on ConnectionClosedException {
+      if (!_stale(connection)) _message = preview._lost;
+      return lost();
+    } on RpcException catch (e) {
+      if (_stale(connection)) return lost();
+      final reason = e.reason == ErrorCode.workspaceCap
+          ? savedFolderLimitReason
+          : e.message.isEmpty
+          ? e.reason
+          : e.message;
+      refused = e.reason != ErrorCode.internalError;
+      return preview._failure(
+        refused ? ProjectCreateOutcome.refused : ProjectCreateOutcome.unknown,
+        reason,
+      );
+    } finally {
+      if (!_stale(connection)) {
+        _creating = null;
+        if (!refused) _previewSerial++;
+        notifyListeners();
+      }
+    }
+  }
+
   // --- workspaces ---------------------------------------------------------
 
   /// Open folder: the native picker, then `workspace/open`; the folder
@@ -1923,6 +2095,10 @@ class WorkbenchController extends ChangeNotifier {
 
   ProjectRemoval? _removalFor(String id) {
     final root = workspace(id);
+    if (_creating != null &&
+        _creating!.repository == root?.membership?.repository) {
+      return null;
+    }
     final group = root?.membership?.group;
     if (group == null) return null;
     final members = <WorkspaceRecord>[];

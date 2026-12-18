@@ -13,6 +13,7 @@ abstract final class LayoutGeometry {
   static const double cleanupWidth = 640;
   static const double cleanupHeight = 480;
   static const double exitDialogWidth = 480;
+  static const double worktreePickerHeight = 144;
   static const double shellPickerWidth = 360;
   static const double shellProfilesWidth = 560;
   static const double runtimePickerWidth = 420;

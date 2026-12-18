@@ -28,6 +28,7 @@ abstract final class Method {
   static const String projectCheck = 'project/check';
   static const String projectList = 'project/list';
   static const String projectOpen = 'project/open';
+  static const String projectPreview = 'project/preview';
   static const String projectCreate = 'project/create';
   static const String projectForget = 'project/forget';
   static const String projectPreferences = 'project/preferences';
@@ -117,6 +118,7 @@ const Map<String, String> methodCapability = {
   Method.projectCheck: Capability.projectFrame,
   Method.projectList: Capability.projectFrame,
   Method.projectOpen: Capability.projectFrame,
+  Method.projectPreview: Capability.projectFrame,
   Method.projectCreate: Capability.projectFrame,
   Method.projectForget: Capability.projectFrame,
   Method.projectPreferences: Capability.projectFrame,

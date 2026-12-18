@@ -339,6 +339,64 @@ class ProjectOpenResult {
   };
 }
 
+class ProjectPreviewParams {
+  const ProjectPreviewParams({
+    required this.repository,
+    required this.generation,
+    required this.branch,
+  });
+
+  factory ProjectPreviewParams.fromJson(Json json) => ProjectPreviewParams(
+    repository: _projectString(json, 'repository'),
+    generation: projectGeneration(json),
+    branch: _projectString(json, 'branch'),
+  );
+
+  final String repository;
+  final int generation;
+  final String branch;
+
+  Json toJson() => {
+    'repository': repository,
+    'generation': generation,
+    'branch': branch,
+  };
+}
+
+class ProjectPreviewResult {
+  const ProjectPreviewResult({
+    required this.generation,
+    required this.destination,
+    this.branchError,
+    this.destinationError,
+  });
+
+  factory ProjectPreviewResult.fromJson(Json json) {
+    final branchError = _opt<String>(json, 'branchError');
+    final destinationError = _opt<String>(json, 'destinationError');
+    return ProjectPreviewResult(
+      generation: projectGeneration(json),
+      destination: branchError == null && destinationError == null
+          ? _projectString(json, 'destination')
+          : _req<String>(json, 'destination'),
+      branchError: branchError,
+      destinationError: destinationError,
+    );
+  }
+
+  final int generation;
+  final String destination;
+  final String? branchError;
+  final String? destinationError;
+
+  Json toJson() => {
+    'generation': generation,
+    'destination': destination,
+    if (branchError != null) 'branchError': branchError,
+    if (destinationError != null) 'destinationError': destinationError,
+  };
+}
+
 class ProjectCreateParams {
   const ProjectCreateParams({
     required this.repository,
@@ -378,10 +436,16 @@ class ProjectCreateResult {
     required this.path,
     this.opened,
     this.reason,
+    this.gitExitCode,
   });
   factory ProjectCreateResult.fromJson(Json json) {
     final outcome = _enum(ProjectCreateOutcome.values, json, 'outcome');
     final success = outcome == ProjectCreateOutcome.opened;
+    final exit = _opt<int>(json, 'gitExitCode');
+    if (exit != null &&
+        (outcome != ProjectCreateOutcome.unknown || exit == 0)) {
+      throw RpcException(ErrorCode.invalidParams, 'unexpected Git failure');
+    }
     if (!success && json['opened'] != null) {
       throw RpcException(ErrorCode.invalidParams, 'unexpected opened checkout');
     }
@@ -393,6 +457,7 @@ class ProjectCreateResult {
           ? ProjectOpenResult.fromJson(_req<Json>(json, 'opened'))
           : null,
       reason: success ? null : _projectString(json, 'reason'),
+      gitExitCode: exit,
     );
   }
 
@@ -401,12 +466,15 @@ class ProjectCreateResult {
   final String path;
   final ProjectOpenResult? opened;
   final String? reason;
+  // A nonzero Git exit is known even when the filesystem outcome isn't.
+  final int? gitExitCode;
   Json toJson() => {
     'generation': generation,
     'outcome': outcome.name,
     'path': path,
     'opened': ?opened?.toJson(),
     'reason': ?reason,
+    'gitExitCode': ?gitExitCode,
   };
 }
 

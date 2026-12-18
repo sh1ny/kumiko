@@ -11,8 +11,9 @@ import 'package:process_containment/process_containment.dart';
 import 'profiles/shell_detector.dart' show pathDirectories;
 
 final class GitReadFailure implements Exception {
-  const GitReadFailure(this.reason);
+  const GitReadFailure(this.reason, {this.gitExitCode});
   final String reason;
+  final int? gitExitCode;
 
   @override
   String toString() => reason;
@@ -21,8 +22,9 @@ final class GitReadFailure implements Exception {
 /// The host chooses the executable, globals and complete child environment.
 /// Creation uses these same settings, but not a reader slot or its deadline.
 final class GitInstallation {
-  GitInstallation._(this.executable, this.environment);
+  GitInstallation._(this.executable, this.environment, this._shim);
 
+  final String _shim;
   final String executable;
   final Map<String, String> environment;
   late final List<String> options = List.unmodifiable([
@@ -32,9 +34,77 @@ final class GitInstallation {
     // No directory can be a child of the executable file.
     '-c', 'core.hooksPath=${p.join(executable, 'hooks')}',
   ]);
+
+  Future<ContainedUnit> _spawn(
+    String id,
+    String path,
+    List<String> args,
+  ) async => Platform.isWindows
+      ? spawnWindowsUnit(
+          executable: executable,
+          args: [...options, ...args],
+          containmentId: id,
+          workingDirectory: path,
+          environment: environment,
+          inheritParentEnvironment: false,
+          pipes: true,
+        )
+      : await spawnPosixUnit(
+          shimExecutable: _shim,
+          argv: [executable, ...options, ...args],
+          containmentId: id,
+          workingDirectory: path,
+          environment: environment,
+          inheritParentEnvironment: false,
+          pipes: true,
+        );
+
+  // Unlike reads, the lifetime of a write cannot end at a reply deadline.
+  Future<void> addWorktree(
+    String source,
+    String branch,
+    String destination,
+    String base,
+  ) async {
+    final unit = await _spawn('git-write-$pid', source, [
+      '-c',
+      'submodule.recurse=false',
+      'worktree',
+      'add',
+      '-b',
+      branch,
+      '--',
+      destination,
+      'refs/heads/$base',
+    ]);
+    final pipes = unit.pipes!;
+    final tail = _DiagnosticTail();
+    try {
+      await Future.wait<void>([
+        pipes.stdin.close(),
+        pipes.stdout.drain<void>(),
+        pipes.stderr.forEach(tail.add),
+        unit.exitCode.then<void>((_) {}),
+      ]);
+      final status = await unit.exitCode;
+      if (status != 0) {
+        throw GitReadFailure(
+          'Git worktree add failed ($status): ${tail.text}',
+          gitExitCode: status > 0 && status <= 255 ? status : null,
+        );
+      }
+    } finally {
+      if (unit is WindowsUnit) unit.close();
+      await pipes.close();
+    }
+  }
 }
 
-GitInstallation _locate(Map<String, String> env, bool differentOwner) {
+GitInstallation _locate(
+  Map<String, String> env,
+  bool differentOwner,
+  String shim,
+) {
   for (final directory in pathDirectories(env)) {
     if (!p.isAbsolute(directory)) continue;
     final path = p.join(directory, Platform.isWindows ? 'git.exe' : 'git');
@@ -68,6 +138,7 @@ GitInstallation _locate(Map<String, String> env, bool differentOwner) {
           'GIT_CONFIG_NOSYSTEM': '1',
         },
       }),
+      shim,
     );
   }
   throw const GitReadFailure(
@@ -106,8 +177,9 @@ final class GitReader {
   Future<GitInstallation> _install() async {
     final env = _environment;
     final differentOwner = assumeDifferentOwnerForTesting;
+    final shim = _shim;
     try {
-      return await Isolate.run(() => _locate(env, differentOwner));
+      return await Isolate.run(() => _locate(env, differentOwner, shim));
     } on GitReadFailure {
       _installation = null;
       rethrow;
@@ -122,7 +194,7 @@ final class GitReader {
     final result = Completer<T>();
     Future<void> start() async {
       _running++;
-      final read = GitRead._(path, _shim);
+      final read = GitRead._(path);
       final deadline = Timer(timeout, () {
         read._cancel();
         result.completeError(
@@ -170,9 +242,8 @@ final class GitReader {
 /// Only fixed read commands are exposed. A slot runs them serially, under one
 /// deadline, outside the session ledger and its launch fault injection.
 final class GitRead {
-  GitRead._(this._path, this._shim);
+  GitRead._(this._path);
   final String _path;
-  final String _shim;
   late final GitInstallation _git;
   static int _sequence = 0;
   ContainedUnit? _active;
@@ -264,6 +335,23 @@ final class GitRead {
     );
   }
 
+  Future<void> checkBranchName(String branch) async {
+    await _command(['check-ref-format', '--branch', branch], (name) {
+      if (name != branch) throw _malformed;
+    });
+  }
+
+  Future<String> localCommit(String branch) async {
+    String? commit;
+    await _command([
+      'rev-parse',
+      '--verify',
+      '--end-of-options',
+      'refs/heads/$branch^{commit}',
+    ], (oid) => commit = oid);
+    return commit ?? (throw _malformed);
+  }
+
   static final objectId = RegExp(r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$');
   static const _malformed = GitReadFailure(
     'Unsupported or malformed Git output.',
@@ -277,26 +365,7 @@ final class GitRead {
   }) async {
     ensureActive();
     final id = 'git-read-$pid-${++_sequence}';
-    final command = [..._git.options, ...args];
-    final ContainedUnit unit = _active = Platform.isWindows
-        ? spawnWindowsUnit(
-            executable: _git.executable,
-            args: command,
-            containmentId: id,
-            workingDirectory: _path,
-            environment: _git.environment,
-            inheritParentEnvironment: false,
-            pipes: true,
-          )
-        : await spawnPosixUnit(
-            shimExecutable: _shim,
-            argv: [_git.executable, ...command],
-            containmentId: id,
-            workingDirectory: _path,
-            environment: _git.environment,
-            inheritParentEnvironment: false,
-            pipes: true,
-          );
+    final unit = _active = await _git._spawn(id, _path, args);
     final pipes = unit.pipes!;
     final tail = _DiagnosticTail();
     var drained = false;

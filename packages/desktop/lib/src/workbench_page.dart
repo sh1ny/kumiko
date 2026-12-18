@@ -12,6 +12,7 @@ import 'agent/runtime_profiles_dialog.dart';
 import 'cleanup_controller.dart';
 import 'cleanup_list_view.dart';
 import 'layout_geometry.dart';
+import 'project_create_dialog.dart';
 import 'project_forget_dialog.dart';
 import 'terminal/profiles_dialog.dart';
 import 'terminal/terminal_pane_view.dart';
@@ -46,6 +47,7 @@ class WorkbenchPage extends StatefulWidget {
 class _WorkbenchPageState extends State<WorkbenchPage> {
   WorkbenchController get controller => widget.controller;
   CleanupController? get cleanup => widget.cleanup;
+  final _creation = GlobalKey<WorktreeDialogHostState>();
 
   @override
   void initState() {
@@ -78,7 +80,8 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               !keyboard.isMetaPressed;
     if (!matches || controller.layout == null) return KeyEventResult.ignored;
     // A dialog or other modal route above the workbench keeps the chord.
-    if (ModalRoute.of(context)?.isCurrent == false) {
+    if (ModalRoute.of(context)?.isCurrent == false ||
+        _creation.currentState?.modal == true) {
       return KeyEventResult.ignored;
     }
     unawaited(launchTerminalFlow(context, controller));
@@ -89,48 +92,54 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   Widget build(BuildContext context) {
     final tokens = KumikoTheme.of(context);
     return Scaffold(
-      body: ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) {
-          final document = controller.document;
-          if (document == null) {
-            final error = controller.loadError;
-            return Center(
-              child: error != null
-                  ? Text(error)
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox.square(
-                          dimension: tokens.spacing.xl,
-                          child: CircularProgressIndicator(
-                            strokeWidth: tokens.spacing.tight,
+      body: WorktreeDialogHost(
+        key: _creation,
+        controller: controller,
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            final document = controller.document;
+            if (document == null) {
+              final error = controller.loadError;
+              return Center(
+                child: error != null
+                    ? Text(error)
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox.square(
+                            dimension: tokens.spacing.xl,
+                            child: CircularProgressIndicator(
+                              strokeWidth: tokens.spacing.tight,
+                            ),
                           ),
-                        ),
-                        SizedBox(width: tokens.spacing.md),
-                        const Flexible(child: Text('Loading the workbench...')),
-                      ],
-                    ),
-            );
-          }
-          return Column(
-            children: [
-              ..._notices(context),
-              Expanded(
-                child: Row(
-                  children: [
-                    if (document.sidebarCollapsed)
-                      _CollapsedStrip(controller: controller)
-                    else
-                      _Sidebar(controller: controller),
-                    Expanded(child: _CentralArea(controller: controller)),
-                  ],
+                          SizedBox(width: tokens.spacing.md),
+                          const Flexible(
+                            child: Text('Loading the workbench...'),
+                          ),
+                        ],
+                      ),
+              );
+            }
+            return Column(
+              children: [
+                ..._notices(context),
+                Expanded(
+                  child: Row(
+                    children: [
+                      if (document.sidebarCollapsed)
+                        _CollapsedStrip(controller: controller)
+                      else
+                        _Sidebar(controller: controller),
+                      Expanded(child: _CentralArea(controller: controller)),
+                    ],
+                  ),
                 ),
-              ),
-              _StatusBar(controller: controller, cleanup: cleanup),
-            ],
-          );
-        },
+                _StatusBar(controller: controller, cleanup: cleanup),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -413,12 +422,14 @@ class _SidebarState extends State<_Sidebar> {
     // Anchor each group's actions to its main checkout when saved. A project
     // with no saved main still needs one place to review all saved folders.
     final owners = <String, WorkspaceRecord>{};
+    final lastInGroup = <String, String>{};
     final multiple = <String>{};
     final rows = controller.workspaces;
     for (final row in rows) {
       final membership = controller.displayMembership(row);
       if (membership == null) continue;
       final group = membership.group;
+      lastInGroup[group] = row.id;
       if (owners.containsKey(group)) {
         multiple.add(group);
         if (membership.kind != ProjectRowKind.main) continue;
@@ -453,6 +464,9 @@ class _SidebarState extends State<_Sidebar> {
           },
         ),
       );
+      if (!folded && lastInGroup[group] == row.id) {
+        tiles.add(NewWorktreeButton(controller: controller, owner: owner));
+      }
     }
     return tiles;
   }

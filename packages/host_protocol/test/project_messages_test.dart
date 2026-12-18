@@ -103,6 +103,37 @@ void main() {
     }
   });
 
+  test('a valid preview must identify a destination', () {
+    final refused = const ProjectPreviewResult(
+      generation: 1,
+      destination: '',
+      branchError: 'Invalid branch',
+    ).toJson();
+    expect(
+      ProjectPreviewResult.fromJson(refused).branchError,
+      'Invalid branch',
+    );
+    expect(
+      () => ProjectPreviewResult.fromJson({...refused}..remove('branchError')),
+      _invalid,
+    );
+  });
+
+  test('a Git failure is distinct from losing the creation reply', () {
+    final failed = const ProjectCreateResult(
+      generation: 1,
+      outcome: ProjectCreateOutcome.unknown,
+      path: '/linked',
+      reason: 'Git failed',
+      gitExitCode: 128,
+    ).toJson();
+    expect(ProjectCreateResult.fromJson(failed).gitExitCode, 128);
+    expect(
+      () => ProjectCreateResult.fromJson({...failed, 'gitExitCode': 0}),
+      _invalid,
+    );
+  });
+
   test('P2 only checked opens can report successful creation', () {
     const opened = ProjectOpenResult(
       workspace: _checked,

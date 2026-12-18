@@ -2,6 +2,7 @@ import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'layout_geometry.dart';
+import 'project_create_dialog.dart';
 import 'theme/focus_outline.dart';
 import 'theme/kumiko_theme.dart';
 import 'workbench_controller.dart';
@@ -67,19 +68,15 @@ class ProjectActions extends StatelessWidget {
         ),
       ),
       const PopupMenuDivider(),
-      ThemedPopupMenuItem<VoidCallback>(
-        enabled:
-            row.availability != Availability.checking &&
-            !controller.removingProject,
-        value: () => controller.checkAgain(row.id),
-        child: Row(
-          children: [
-            Icon(Icons.refresh, size: tokens.spacing.icon),
-            SizedBox(width: tokens.spacing.sm),
-            const Flexible(child: Text('Check again')),
-          ],
+      if (canStartWorktree(row) &&
+          (!child || row.membership!.kind == ProjectRowKind.worktree))
+        _newWorktree(
+          context,
+          owner,
+          row.membership!.branch,
+          fromBranch: row.membership!.kind == ProjectRowKind.worktree,
         ),
-      ),
+      _checkAgain(context, controller, row),
       const PopupMenuDivider(),
       ThemedPopupMenuItem<VoidCallback>(
         key: Key('remove-${row.id}'),
@@ -153,6 +150,125 @@ class ProjectActions extends StatelessWidget {
       await controller.forgetProject(plan);
     }
   }
+}
+
+/// Opening is the only action here that spends a saved folder slot.
+class DiscoveryActions extends StatelessWidget {
+  const DiscoveryActions({
+    super.key,
+    required this.controller,
+    required this.owner,
+    required this.pages,
+    required this.entry,
+  });
+
+  final WorkbenchController controller;
+  final WorkspaceRecord owner;
+  final ProjectPages pages;
+  final ProjectListEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KumikoTheme.of(context);
+    final small = Theme.of(context).textTheme.bodySmall;
+    final label = entry.branch ?? entry.path!;
+    final available = !entry.bare && entry.reason == null;
+    return PopupMenuButton<VoidCallback>(
+      key: Key('project-menu-${entry.handle}'),
+      tooltip: 'Actions for $label',
+      icon: Icon(Icons.more_horiz, size: tokens.spacing.icon),
+      onSelected: (action) => action(),
+      itemBuilder: (context) => [
+        ThemedPopupMenuItem<VoidCallback>(
+          enabled: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: tokens.typography.strong),
+              if (entry.branch != null) Text(entry.path!, style: small),
+              Text(
+                'Not opened yet. Kumiko stores nothing for it.',
+                style: small,
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        if (available)
+          ThemedPopupMenuItem<VoidCallback>(
+            enabled: !controller.removingProject,
+            value: () => controller.openDiscovery(pages, entry),
+            child: Row(
+              children: [
+                Icon(Icons.folder_outlined, size: tokens.spacing.icon),
+                SizedBox(width: tokens.spacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Open'),
+                      Text(
+                        'Uses 1 of the 64 saved folders (${controller.workspaces.length} in use)',
+                        style: small,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (available && !entry.unborn && entry.branch != null)
+          _newWorktree(context, owner, entry.branch, fromBranch: true),
+        _checkAgain(context, controller, owner),
+      ],
+    );
+  }
+}
+
+PopupMenuEntry<VoidCallback> _newWorktree(
+  BuildContext context,
+  WorkspaceRecord owner,
+  String? branch, {
+  required bool fromBranch,
+}) {
+  final space = KumikoTheme.of(context).spacing;
+  return ThemedPopupMenuItem<VoidCallback>(
+    value: () => showNewWorktree(context, owner, branch),
+    child: Row(
+      children: [
+        Icon(Icons.account_tree_outlined, size: space.icon),
+        SizedBox(width: space.sm),
+        Flexible(
+          child: Text(
+            fromBranch && branch != null
+                ? 'New worktree from this branch…'
+                : 'New worktree…',
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+PopupMenuEntry<VoidCallback> _checkAgain(
+  BuildContext context,
+  WorkbenchController controller,
+  WorkspaceRecord row,
+) {
+  final space = KumikoTheme.of(context).spacing;
+  return ThemedPopupMenuItem<VoidCallback>(
+    enabled:
+        row.availability != Availability.checking &&
+        !controller.removingProject,
+    value: () => controller.checkAgain(row.id),
+    child: Row(
+      children: [
+        Icon(Icons.refresh, size: space.icon),
+        SizedBox(width: space.sm),
+        const Flexible(child: Text('Check again')),
+      ],
+    ),
+  );
 }
 
 class _ForgetDialog extends StatelessWidget {

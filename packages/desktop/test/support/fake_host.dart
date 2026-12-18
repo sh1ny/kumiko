@@ -125,6 +125,11 @@ class FakeHostLink implements HostLink {
   final Queue<Object> openAnswers = Queue();
   final Queue<Object> checkAnswers = Queue();
   final Queue<Object> projectListAnswers = Queue();
+  final Queue<Object> projectBranchAnswers = Queue();
+  final Queue<Object> projectPreviewAnswers = Queue();
+  final Queue<Object> projectCreateAnswers = Queue();
+  final List<ProjectPreviewParams> projectPreviews = [];
+  final List<ProjectCreateParams> projectCreates = [];
   final Queue<Object> projectOpenAnswers = Queue();
   final List<ProjectListParams> projectLists = [];
   final List<ProjectOpenParams> projectOpens = [];
@@ -139,6 +144,8 @@ class FakeHostLink implements HostLink {
   Completer<void>? openGate;
   Completer<void>? checkGate;
   Completer<void>? projectListGate;
+  Completer<void>? projectPreviewGate;
+  Completer<void>? projectCreateGate;
   Completer<void>? projectOpenGate;
   Completer<void>? listGate;
   Completer<void>? projectForgetGate;
@@ -265,7 +272,10 @@ class FakeHostLink implements HostLink {
     calls.add('project/list ${params.repository} ${params.kind.name}');
     projectLists.add(params);
     return _answer(
-      projectListAnswers,
+      params.kind == ProjectListKind.localBranches &&
+              projectBranchAnswers.isNotEmpty
+          ? projectBranchAnswers
+          : projectListAnswers,
       projectListGate,
       () => ProjectListResult(generation: params.generation, entries: const []),
     );
@@ -279,6 +289,28 @@ class FakeHostLink implements HostLink {
       projectOpenAnswers,
       projectOpenGate,
       () => throw StateError('unscripted project/open ${params.handle}'),
+    );
+  }
+
+  @override
+  Future<ProjectPreviewResult> projectPreview(ProjectPreviewParams params) {
+    calls.add('project/preview ${params.branch}');
+    projectPreviews.add(params);
+    return _answer(
+      projectPreviewAnswers,
+      projectPreviewGate,
+      () => throw StateError('unscripted project/preview ${params.branch}'),
+    );
+  }
+
+  @override
+  Future<ProjectCreateResult> projectCreate(ProjectCreateParams params) {
+    calls.add('project/create ${params.branch}');
+    projectCreates.add(params);
+    return _answer(
+      projectCreateAnswers,
+      projectCreateGate,
+      () => throw StateError('unscripted project/create ${params.branch}'),
     );
   }
 

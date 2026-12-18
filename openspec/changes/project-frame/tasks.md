@@ -12,9 +12,9 @@
 | desktop-host-protocol → Project operations require a compatible host | Discovery spans replies | `packages/host/test/it/project_protocol_test.dart` | P1 Discovery spans replies | green |
 | desktop-host-protocol → Project operations require a compatible host | Stale or incompatible peer | `packages/host/test/it/project_protocol_test.dart` | P2 Stale or incompatible peer | green |
 | desktop-host-protocol → Project mutations report their actual outcome | Preferences load separately | `packages/host/test/it/project_protocol_test.dart` | P3 Preferences load separately | green |
-| desktop-host-protocol → Project mutations report their actual outcome | Verified open | `packages/host/test/it/project_protocol_test.dart` | P4 Verified open | red |
+| desktop-host-protocol → Project mutations report their actual outcome | Verified open | `packages/host/test/it/project_protocol_test.dart` | P4 Verified open | green |
 | desktop-host-protocol → Project mutations report their actual outcome | Stale removal | `packages/host/test/it/project_protocol_test.dart` | P5 Stale removal | green |
-| desktop-host-protocol → Project mutations report their actual outcome | Lost creation result | `packages/desktop/test/project_actions_test.dart` | P6 Lost creation result | red |
+| desktop-host-protocol → Project mutations report their actual outcome | Lost creation result | `packages/desktop/test/project_actions_test.dart` | P6 Lost creation result | green |
 | execution-workspaces → A local directory opens as a workspace | Open a checkout | `packages/host/test/it/project_folders_test.dart` | E1 Open a checkout | green |
 | execution-workspaces → A local directory opens as a workspace | Directory is not a repository | `packages/host/test/it/project_folders_test.dart` | E2 Directory is not a repository | green |
 | execution-workspaces → A local directory opens as a workspace | Picker cancelled | `packages/desktop/test/workbench_test.dart` | workbench > cancelled picker adds nothing | green |
@@ -38,10 +38,10 @@
 | execution-workspaces → Forget a project without changing its files | Confirmation and cancellation | `packages/desktop/test/project_actions_test.dart` | E21 Confirmation and cancellation | green |
 | execution-workspaces → Forget a project without changing its files | Removal during a check | `packages/host/test/it/project_forget_test.dart` | E22 Removal during a check | green |
 | execution-workspaces → Forget a project without changing its files | Hidden child has tabs | `packages/desktop/test/project_actions_test.dart` | E23 Hidden child has tabs | green |
-| execution-workspaces → New worktree creates and opens one checkout | Pick a base from a worktree | `packages/desktop/test/project_actions_test.dart` | E24 Pick a base from a worktree | red |
-| execution-workspaces → New worktree creates and opens one checkout | Successful creation | `packages/host/test/it/project_create_test.dart` | E25 Successful creation | red |
-| execution-workspaces → New worktree creates and opens one checkout | Cancel or reject before writing | `packages/host/test/it/project_create_test.dart` | E26 Cancel or reject before writing | red |
-| execution-workspaces → New worktree creates and opens one checkout | Creation cannot be confirmed | `packages/host/test/it/project_create_test.dart` | E27 Creation cannot be confirmed | red |
+| execution-workspaces → New worktree creates and opens one checkout | Pick a base from a worktree | `packages/desktop/test/project_actions_test.dart` | E24 Pick a base from a worktree | green |
+| execution-workspaces → New worktree creates and opens one checkout | Successful creation | `packages/host/test/it/project_create_test.dart` | E25 Successful creation | green |
+| execution-workspaces → New worktree creates and opens one checkout | Cancel or reject before writing | `packages/host/test/it/project_create_test.dart` | E26 Cancel or reject before writing | green |
+| execution-workspaces → New worktree creates and opens one checkout | Creation cannot be confirmed | `packages/host/test/it/project_create_test.dart` | E27 Creation cannot be confirmed | green |
 | workbench-layout → The sidebar shows agent status for each workspace | Approval waits in a hidden surface | `packages/desktop/test/workbench_agent_status_test.dart` | approval waiting in hidden A shows on A's entry and B stays selected | green |
 | workbench-layout → The sidebar shows agent status for each workspace | Approval waits while the sidebar is collapsed | `packages/desktop/test/workbench_agent_status_test.dart` | the collapsed sidebar's expand control marks a waiting approval until it is answered | green |
 | workbench-layout → The sidebar shows agent status for each workspace | Idle root with a running child | `packages/desktop/test/workbench_agent_status_test.dart` | an idle root with a running child shows delegated work on its folder | green |
@@ -99,8 +99,8 @@ Use the row IDs in the Test name column. For each red task run the named files t
 
 ## 7. Create a worktree
 
-- [ ] 7.1 Write failing P4, P6 and E24–E27. Cover validation, existing empty destination, taken local branch, cancelled dialog, changed base, reservation race, successful real checkout and unknown result. Hold Git at a barrier, fire the deadline and prove no kill, second write or slot reuse before exit.
-- [ ] 7.2 Implement preview, base picker, contained creation, validation and verification. Include New worktree from this branch and Check again on discovered rows as drawn. Verify P4, P6 and E24–E27 green, including late rediscovery without automatic retry. Check C6 in the creation requirement and document recovery.
+- [x] 7.1 Write failing P4, P6 and E24–E27. Cover validation, existing empty destination, taken local branch, cancelled dialog, changed base, reservation race, successful real checkout and unknown result. Hold Git at a barrier, fire the deadline and prove no kill, second write or slot reuse before exit.
+- [x] 7.2 Implement preview, base picker, contained creation, validation and verification. Include New worktree from this branch and Check again on discovered rows as drawn. Verify P4, P6 and E24–E27 green, including late rediscovery without automatic retry. Check C6 in the creation requirement and document recovery.
 
 ## 8. Present the project frame
 

@@ -72,6 +72,10 @@ abstract interface class HostLink {
   /// Verify and save a listed checkout, or return its existing saved ID.
   Future<ProjectOpenResult> projectOpen(ProjectOpenParams params);
 
+  Future<ProjectPreviewResult> projectPreview(ProjectPreviewParams params);
+
+  Future<ProjectCreateResult> projectCreate(ProjectCreateParams params);
+
   /// `workspace/list`.
   Future<WorkspaceListResult> workspaceList();
 

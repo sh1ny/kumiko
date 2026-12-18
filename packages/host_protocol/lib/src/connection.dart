@@ -548,6 +548,7 @@ class Connection {
         switch (method) {
           case Method.projectList:
           case Method.projectOpen:
+          case Method.projectPreview:
           case Method.projectCreate:
           case Method.projectForget:
             projectGeneration(params);

@@ -24,6 +24,16 @@ final class ProbeResult {
   final String? reason;
   final int outputBytes;
 
+  ProjectListEntry get mainCheckout {
+    final main = worktrees.first;
+    if (!main.main || main.bare || main.reason != null) {
+      throw const GitReadFailure(
+        'The main checkout is unavailable. Check the project again.',
+      );
+    }
+    return main;
+  }
+
   ProjectListEntry requireBase(String handle) => localBranches.firstWhere(
     (entry) => entry.handle == handle,
     orElse: () => throw RpcException(
@@ -177,6 +187,27 @@ class ProjectProbe {
     } on StateError catch (error) {
       return standalone('Cannot start Git: ${error.message}');
     }
+  }
+
+  /// A creation must not follow a replacement directory into another
+  /// repository, or mistake a directory inside an existing checkout for a root.
+  Future<({ResolvedDirectory directory, ProbeResult project})> checkoutAt(
+    String path,
+    String repository,
+    ProjectRowKind kind,
+  ) async {
+    final directory = await _require(path);
+    if (directory.realPath != path) {
+      throw const GitReadFailure('The checkout path changed. Check again.');
+    }
+    final project = await check(directory);
+    if (project.membership.repository != repository ||
+        project.membership.kind != kind) {
+      throw GitReadFailure(
+        project.reason ?? 'The Git checkout changed. Check again.',
+      );
+    }
+    return (directory: directory, project: project);
   }
 
   Future<ResolvedDirectory> _require(String path) async {

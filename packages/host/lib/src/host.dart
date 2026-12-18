@@ -425,6 +425,12 @@ class Host {
       case Method.projectOpen:
         final p = ProjectOpenParams.fromJson(params);
         return (await _workspaces!.openProject(p)).toJson();
+      case Method.projectPreview:
+        final p = ProjectPreviewParams.fromJson(params);
+        return (await _workspaces!.previewProject(p)).toJson();
+      case Method.projectCreate:
+        final p = ProjectCreateParams.fromJson(params);
+        return (await _workspaces!.createProject(p)).toJson();
       case Method.projectForget:
         final p = ProjectForgetParams.fromJson(params);
         return _workbench!.forgetProject(p).toJson();
