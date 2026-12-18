@@ -25,4 +25,8 @@ If a check fails, restore access to the folder or repair the Git installation or
 
 **Create and open** creates a local branch and a sibling folder. Check the base branch and destination before confirming. Even an empty destination folder blocks creation. If Kumiko cannot confirm the result, inspect the displayed path and choose **Check again**. Open the worktree from the refreshed list if it appears. A missing row does not prove that Git left no branch or files behind.
 
+Sessions lists the chats open in the selected folder's tabs, including ended chats. Select a chat to focus its pane without restarting it. Closing the pane removes it from Sessions, not from saved history. Scratch has no Sessions panel.
+
+Hide or show Sessions independently for each folder. Below 1440 logical pixels, open the panel temporarily from the strip. Collapsing the project sidebar applies to the whole window. Neither control closes tabs or stops work.
+
 Git for Windows 2.55.0.windows.4 returned NUL-separated fields and a double NUL between records from `git worktree list --porcelain -z` on a temporary main checkout and a detached linked checkout. The linked path retained its space; the records distinguished `branch refs/heads/main` from `detached`. This checks the required output, not a minimum version.

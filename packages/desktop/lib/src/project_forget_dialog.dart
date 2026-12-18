@@ -68,7 +68,7 @@ class ProjectActions extends StatelessWidget {
         ),
       ),
       const PopupMenuDivider(),
-      if (canStartWorktree(row) &&
+      if (canStartWorktree(controller, row) &&
           (!child || row.membership!.kind == ProjectRowKind.worktree))
         _newWorktree(
           context,
@@ -172,7 +172,10 @@ class DiscoveryActions extends StatelessWidget {
     final tokens = KumikoTheme.of(context);
     final small = Theme.of(context).textTheme.bodySmall;
     final label = entry.branch ?? entry.path!;
-    final available = !entry.bare && entry.reason == null;
+    final available =
+        controller.effectiveAvailability(owner) == Availability.available &&
+        !entry.bare &&
+        entry.reason == null;
     return PopupMenuButton<VoidCallback>(
       key: Key('project-menu-${entry.handle}'),
       tooltip: 'Actions for $label',
@@ -258,7 +261,7 @@ PopupMenuEntry<VoidCallback> _checkAgain(
   final space = KumikoTheme.of(context).spacing;
   return ThemedPopupMenuItem<VoidCallback>(
     enabled:
-        row.availability != Availability.checking &&
+        controller.effectiveAvailability(row) != Availability.checking &&
         !controller.removingProject,
     value: () => controller.checkAgain(row.id),
     child: Row(

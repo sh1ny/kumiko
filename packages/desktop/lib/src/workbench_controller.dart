@@ -17,6 +17,7 @@ import 'cleanup_controller.dart';
 import 'folder_picker.dart';
 import 'host_link.dart';
 import 'layout_saver.dart';
+import 'project_status.dart';
 import 'terminal/terminal_controller.dart';
 import 'terminal/terminal_surface.dart';
 import 'view_closer.dart';
@@ -218,6 +219,7 @@ class WorkbenchController extends ChangeNotifier {
     terminals = TerminalController(
       surfaceFactory: surfaceFactory ?? _noSurface,
       removePane: _onPaneClosed,
+      launchBlockedReason: launchBlockedReason,
     );
     terminals.addListener(notifyListeners);
     terminals.addListener(_onTerminals);
@@ -226,7 +228,7 @@ class WorkbenchController extends ChangeNotifier {
       removePane: _onPaneClosed,
       splitOmpChild: _splitOmpChild,
       reportMessage: _showMessage,
-      canLaunch: () => !_frozen,
+      canLaunch: (id) => !_frozen && launchBlockedReason(id) == null,
       savePaneState: (id, state) {
         if (removingProject) {
           (_heldPaneChanges ??= {})[id] = state;
@@ -235,11 +237,7 @@ class WorkbenchController extends ChangeNotifier {
         final d = _doc;
         if (d != null && d.pane(id) != null) _commit(d.setPaneState(id, state));
       },
-      focusPane: (id) {
-        final tab = _doc?.tabOf(id);
-        if (tab != null) activateTab(tab.id);
-        focusPane(id);
-      },
+      focusPane: focusPane,
     );
     agents.folderName = folderName;
     agents.addListener(notifyListeners);
@@ -297,6 +295,8 @@ class WorkbenchController extends ChangeNotifier {
   final Set<String> _editedPanels = {};
   final _pages = <(String, ProjectListKind), ProjectPages>{};
   final _checkingPlacement = <String, ProjectMembership>{};
+  final _pendingChecks = <String>{};
+  final _failedChecks = <String, String>{};
   NotOpened? _notOpened;
   int _previewSerial = 0;
   Completer<void>? _previewBusy;
@@ -550,6 +550,9 @@ class WorkbenchController extends ChangeNotifier {
         if (p.kind == terminalKind) p.id,
     });
     _syncAgents(_doc!);
+    if (_doc!.panes.any((pane) => pane.kind == agentChatKind)) {
+      unawaited(refreshRuntimes());
+    }
     await agents.restore();
     if (_stale(generation)) return;
     notifyListeners();
@@ -600,6 +603,8 @@ class WorkbenchController extends ChangeNotifier {
     }
     _pages.clear();
     _checkingPlacement.clear();
+    _pendingChecks.clear();
+    _failedChecks.clear();
     _notOpened = null;
     for (final s in _subscriptions) {
       unawaited(s.cancel());
@@ -662,37 +667,34 @@ class WorkbenchController extends ChangeNotifier {
 
   /// The chat links of [workspaceId]'s surface (Scratch for null), shown or
   /// not.
-  List<AgentLink> chatsOf(String? workspaceId) {
-    final d = _doc;
-    if (d == null) return const [];
-    return [
-      for (final pane in d.surface(workspaceId).panes)
-        if (pane.kind == agentChatKind) ?agents.linkOf(pane.id),
-    ];
-  }
+  Iterable<AgentLink> chatsOf(String? workspaceId) =>
+      _chatLinks(_doc?.surfaces[workspaceId]?.panes);
 
   /// Every chat link of every surface.
-  List<AgentLink> get allChats => [
-    for (final pane in _doc?.panes ?? const <PaneNode>[])
-      if (pane.kind == agentChatKind) ?agents.linkOf(pane.id),
-  ];
+  Iterable<AgentLink> get allChats => _chatLinks(_doc?.panes);
 
-  /// The most urgent agent status of [workspaceId]'s chats (S3), or null.
-  FolderAgentStatus? folderStatus(String? workspaceId) {
-    FolderAgentStatus? most;
-    for (final link in chatsOf(workspaceId)) {
-      final status = link.folderStatus;
-      if (status != null && (most == null || status.index < most.index)) {
-        most = status;
-      }
+  Iterable<AgentLink> _chatLinks(Iterable<PaneNode>? panes) sync* {
+    if (panes == null) return;
+    for (final pane in panes) {
+      if (pane.kind != agentChatKind) continue;
+      final link = agents.linkOf(pane.id);
+      if (link != null) yield link;
     }
-    return most;
   }
 
-  /// How many chats of any surface wait for approval.
-  int get chatsWaitingForApproval => allChats
-      .where((l) => l.folderStatus == FolderAgentStatus.approval)
-      .length;
+  /// Request changes between lifecycle updates; transcript batches never fire it.
+  Listenable get projectActivity => agents.requests;
+
+  ProjectStatus projectStatus(String? workspaceId) =>
+      summarizeChats(chatsOf(workspaceId));
+
+  ProjectStatus hiddenStatus(Iterable<String> workspaceIds) =>
+      summarizeChats(workspaceIds.expand(chatsOf), folded: true);
+
+  int get waitingTotal => allChats.fold(0, (n, chat) => n + chat.waitingCount);
+
+  bool get hasWaitingApproval =>
+      allChats.any((chat) => chat.folderStatus == FolderAgentStatus.approval);
 
   /// The Scratch folder the host starts Scratch shells in, or null when the
   /// home directory is not known.
@@ -1050,7 +1052,7 @@ class WorkbenchController extends ChangeNotifier {
     for (final p in _doc?.tab(tabId)?.panes ?? const <PaneNode>[]) p.id,
   ];
 
-  static String _runtimeLabel(Object? kind) => switch (kind) {
+  static String runtimeLabel(Object? kind) => switch (kind) {
     'codex' => 'Codex',
     'omp' => 'OMP',
     _ => 'Claude Code',
@@ -1066,7 +1068,7 @@ class WorkbenchController extends ChangeNotifier {
       return name is String ? '${kind.label} · $name' : kind.label;
     }
     final label = switch (kind.id) {
-      agentChatKind => _runtimeLabel(
+      agentChatKind => runtimeLabel(
         agents.linkOf(pane.id)?.runtimeKind ?? pane.state['runtimeKind'],
       ),
       ompChildKind => switch (pane.state['ordinal']) {
@@ -1156,17 +1158,59 @@ class WorkbenchController extends ChangeNotifier {
     return null;
   }
 
+  String? runtimeUnavailableReason(String kind) => switch (kind) {
+    'codex' => codexUnavailableReason,
+    'omp' => ompUnavailableReason,
+    _ => agentsUnavailableReason,
+  };
+
+  /// Cover the gap before the host publishes its checking record and the
+  /// case where a check RPC failed without a replacement record.
+  Availability effectiveAvailability(WorkspaceRecord row) {
+    if (!_listLoaded || _pendingChecks.contains(row.id)) {
+      return Availability.checking;
+    }
+    if (_failedChecks.containsKey(row.id) ||
+        (row.availability == Availability.available &&
+            row.membership == null)) {
+      return Availability.unavailable;
+    }
+    return row.availability;
+  }
+
+  /// Only a new process requires a verified folder. Never apply this to input,
+  /// stopping a live session, navigation, or Scratch.
+  String? launchBlockedReason(String? workspaceId) {
+    if (workspaceId == null) return null;
+    final row = workspace(workspaceId);
+    if (row == null) return 'the workspace was removed';
+    return switch (effectiveAvailability(row)) {
+      Availability.available => null,
+      Availability.checking => 'Waiting for the repository check',
+      Availability.unavailable =>
+        _failedChecks[workspaceId] ??
+            switch (row.reason) {
+              ErrorCode.targetUnavailable => 'the folder was not found',
+              null || '' => 'the repository was not checked',
+              final reason => reason,
+            },
+    };
+  }
+
+  AgentLaunch? _agentBlocker(String workspaceId) {
+    final reason = launchBlockedReason(workspaceId);
+    if (reason == null) return null;
+    if (workspace(workspaceId) == null) return _workspaceGone();
+    return AgentLaunch(AgentLaunchKind.unavailable, message: reason);
+  }
+
   Future<AgentLaunch> launchAgent({
     String? profileId,
     bool choose = false,
     String? workspaceId,
     String runtimeKind = 'claude-code',
   }) async {
-    final reason = switch (runtimeKind) {
-      'codex' => codexUnavailableReason,
-      'omp' => ompUnavailableReason,
-      _ => agentsUnavailableReason,
-    };
+    final reason = runtimeUnavailableReason(runtimeKind);
     final link = _link;
     // Fixed before the first wait: a switch meanwhile changes nothing (D8).
     final target = workspaceId ?? _doc?.selected;
@@ -1177,6 +1221,7 @@ class WorkbenchController extends ChangeNotifier {
       return AgentLaunch(AgentLaunchKind.failed, message: _message);
     }
     if (target == null) return const AgentLaunch(AgentLaunchKind.noWorkspace);
+    if (_agentBlocker(target) case final blocked?) return blocked;
     final generation = _generation;
     _beginLaunch(target);
     try {
@@ -1186,7 +1231,7 @@ class WorkbenchController extends ChangeNotifier {
       }
       // The workspace may have gone while the list was asked for: that is
       // reported before any profile choice is offered for it.
-      if (workspace(target) == null) return _workspaceGone();
+      if (_agentBlocker(target) case final blocked?) return blocked;
       if (_blockLaunch()) {
         return AgentLaunch(AgentLaunchKind.failed, message: _message);
       }
@@ -1210,7 +1255,7 @@ class WorkbenchController extends ChangeNotifier {
           message: choose
               ? null
               : profileId == null && list.defaultAvailable
-              ? 'The default profile is for another runtime. Choose a ${_runtimeLabel(runtimeKind)} profile below.'
+              ? 'The default profile is for another runtime. Choose a ${runtimeLabel(runtimeKind)} profile below.'
               : list.defaultReason ??
                     'Choose an available runtime profile below.',
           workspaceId: target,
@@ -1379,6 +1424,7 @@ class WorkbenchController extends ChangeNotifier {
     if (_blockLaunch()) {
       return TerminalLaunch(TerminalLaunchKind.failed, message: _message);
     }
+    if (_terminalBlocker(fixed.workspace) case final blocked?) return blocked;
     final generation = _generation;
     _beginLaunch(fixed.workspace);
     try {
@@ -1396,10 +1442,7 @@ class WorkbenchController extends ChangeNotifier {
       _setProfiles(list);
       // The workspace may have gone while the list was asked for: that is
       // reported before any profile choice is offered for it.
-      if (fixed.workspace case final ws? when workspace(ws) == null) {
-        final gone = _workspaceGone();
-        return TerminalLaunch(TerminalLaunchKind.failed, message: gone.message);
-      }
+      if (_terminalBlocker(fixed.workspace) case final blocked?) return blocked;
       if (_blockLaunch()) {
         return TerminalLaunch(TerminalLaunchKind.failed, message: _message);
       }
@@ -1457,6 +1500,19 @@ class WorkbenchController extends ChangeNotifier {
     }
   }
 
+  TerminalLaunch? _terminalBlocker(String? workspaceId) {
+    final reason = launchBlockedReason(workspaceId);
+    if (workspaceId == null || reason == null) return null;
+    if (workspace(workspaceId) == null) {
+      return TerminalLaunch(
+        TerminalLaunchKind.failed,
+        message: _workspaceGone().message,
+      );
+    }
+    _showMessage(reason);
+    return TerminalLaunch(TerminalLaunchKind.unavailable, message: reason);
+  }
+
   /// The workspace a launch started in was removed while it waited: nothing
   /// opens and nothing starts.
   AgentLaunch _workspaceGone() {
@@ -1478,11 +1534,19 @@ class WorkbenchController extends ChangeNotifier {
   /// gone). The host's current list decides whether it still exists.
   Future<void> startShell(String paneId, String profileId) async {
     final pane = _doc?.pane(paneId);
-    if (pane == null || terminalsUnavailableReason != null || _blockLaunch()) {
+    if (pane == null ||
+        terminalsUnavailableReason != null ||
+        _blockLaunch() ||
+        _terminalBlocker(pane.workspace) != null) {
       return;
     }
     final list = await refreshProfiles();
-    if (list == null || _doc?.pane(paneId) == null || _blockLaunch()) return;
+    if (list == null ||
+        _doc?.pane(paneId) == null ||
+        _blockLaunch() ||
+        _terminalBlocker(pane.workspace) != null) {
+      return;
+    }
     ShellProfile? profile;
     for (final p in list.profiles) {
       if (p.id == profileId) profile = p;
@@ -1518,6 +1582,13 @@ class WorkbenchController extends ChangeNotifier {
     if (d == null || at == null) return;
     if (d.surface(at.workspace).activeTab == tabId) return;
     _commit(d.activateTab(tabId));
+  }
+
+  /// Sessions acts on the exact pane in the still-selected surface. Focusing
+  /// a pane activates its tab in the same layout edit.
+  void focusSession(String paneId) {
+    if (layout?.pane(paneId)?.kind != agentChatKind) return;
+    focusPane(paneId);
   }
 
   void focusPane(String paneId) {
@@ -1714,12 +1785,15 @@ class WorkbenchController extends ChangeNotifier {
 
   /// Placement only. Actions and branch labels always use the checked record.
   ProjectMembership? displayMembership(WorkspaceRecord row) =>
-      row.membership ?? _checkingPlacement[row.id];
+      _failedChecks.containsKey(row.id)
+      ? null
+      : row.membership ?? _checkingPlacement[row.id];
 
   WorkspaceRecord? _repositoryMember(String repository) {
     WorkspaceRecord? newest;
     for (final row in _workspaces) {
       if (row.membership?.repository == repository &&
+          !_failedChecks.containsKey(row.id) &&
           (newest == null || row.generation! > newest.generation!)) {
         newest = row;
       }
@@ -1796,6 +1870,34 @@ class WorkbenchController extends ChangeNotifier {
     }
   }
 
+  /// A saved subfolder verifies its checkout even when that checkout's own
+  /// discovery page is off screen. The supplied path is for display only.
+  ProjectListEntry? parentEntry(
+    ProjectPages pages,
+    WorkspaceRecord folder,
+    String path,
+  ) {
+    final member = folder.membership;
+    if (member == null ||
+        member.kind != ProjectRowKind.folder ||
+        effectiveAvailability(folder) != Availability.available ||
+        !identical(workspace(folder.id), folder) ||
+        pages.kind != ProjectListKind.worktrees ||
+        pages.generation != folder.generation ||
+        pages.repository != member.repository) {
+      return null;
+    }
+    final entry = ProjectListEntry(
+      handle: member.checkout!,
+      path: path,
+      branch: member.branch,
+      commit: member.commit,
+      unborn: member.unborn,
+    );
+    pages._parents[entry] = (folder: folder, version: pages._version);
+    return entry;
+  }
+
   /// Only a live, verified checkout may become a selection. The host can
   /// publish a newer generation during the open itself.
   Future<void> openDiscovery(ProjectPages pages, ProjectListEntry entry) async {
@@ -1807,7 +1909,7 @@ class WorkbenchController extends ChangeNotifier {
         pages.kind != ProjectListKind.worktrees ||
         entry.bare ||
         entry.reason != null ||
-        !pages._contains(entry) ||
+        !_currentDiscovery(pages, entry) ||
         _pages[(pages.repository, pages.kind)] != pages) {
       return;
     }
@@ -1865,6 +1967,15 @@ class WorkbenchController extends ChangeNotifier {
     }
   }
 
+  bool _currentDiscovery(ProjectPages pages, ProjectListEntry entry) {
+    if (pages._contains(entry)) return true;
+    final parent = pages._parents[entry];
+    return parent != null &&
+        parent.version == pages._version &&
+        identical(workspace(parent.folder.id), parent.folder) &&
+        effectiveAvailability(parent.folder) == Availability.available;
+  }
+
   // --- worktree creation --------------------------------------------------
 
   static const _projectChanged = 'The project changed. Check again.';
@@ -1872,14 +1983,14 @@ class WorkbenchController extends ChangeNotifier {
   String? creationBlocker(String repository) {
     final member = _repositoryMember(repository);
     if (_link == null ||
-        !_listLoaded ||
-        member?.availability != Availability.available) {
+        member == null ||
+        effectiveAvailability(member) != Availability.available) {
       return _projectChanged;
     }
     if (_frozen) return 'The workbench is busy.';
     if (_creating != null) return 'A worktree is already being created.';
     if (_workspaces.length >= 64) return savedFolderLimitReason;
-    if (member!.membership!.unborn) return 'This branch has no commits yet.';
+    if (member.membership!.unborn) return 'This branch has no commits yet.';
     return null;
   }
 
@@ -2068,22 +2179,35 @@ class WorkbenchController extends ChangeNotifier {
   /// Check again: `project/check`.
   Future<void> checkAgain(String id) async {
     final link = _link;
-    if (link == null) return;
+    if (link == null || !_pendingChecks.add(id)) return;
     final generation = _generation;
+    final before = _seq[id];
+    notifyListeners();
     try {
       final result = await link.projectCheck(id);
       if (_stale(generation)) return;
+      _failedChecks.remove(id);
       _applyRecord(result.workspace, result.cleanupRevision);
-      notifyListeners();
     } on RpcException catch (e) {
       if (_stale(generation)) return;
       _message =
           'Could not check the workspace: ${e.message.isEmpty ? e.reason : e.message}';
-      notifyListeners();
+      if (_seq[id] == before) _failedChecks[id] = _message!;
     } on ConnectionClosedException {
       if (_stale(generation)) return;
       _message = 'Could not check the workspace: the host is gone.';
-      notifyListeners();
+      _failedChecks[id] = _message!;
+    } finally {
+      if (!_stale(generation)) {
+        _pendingChecks.remove(id);
+        if (_failedChecks.containsKey(id)) {
+          final repository = workspace(id)?.membership?.repository;
+          if (repository != null) {
+            _syncRepository(repository, checkoutChanged: true);
+          }
+        }
+        notifyListeners();
+      }
     }
   }
 
@@ -2105,8 +2229,11 @@ class WorkbenchController extends ChangeNotifier {
     final unreadable = <String>{};
     final blockers = <({WorkspaceRecord row, int tabs, int pending})>[];
     for (final row in _workspaces) {
-      if (displayMembership(row)?.group != group) continue;
-      if (row.generation != root!.generation || row.membership == null) {
+      final member = row.membership ?? _checkingPlacement[row.id];
+      if (member?.group != group) continue;
+      if (_failedChecks.containsKey(row.id) ||
+          row.generation != root!.generation ||
+          row.membership == null) {
         return null;
       }
       members.add(row);
@@ -2284,7 +2411,10 @@ class WorkbenchController extends ChangeNotifier {
       membership: identity.membership,
       cleanup: cleanupFresh ? record.cleanup : current.cleanup,
     );
-    if (newer) _seq[record.id] = record.seq;
+    if (newer) {
+      _seq[record.id] = record.seq;
+      _failedChecks.remove(record.id);
+    }
     if (cleanupFresh) _cleanupOf[record.id] = cleanupRevision;
     _workspaces = [..._workspaces]..[i] = merged;
     if (newer) _syncDiscovery(current, merged);

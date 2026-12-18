@@ -719,7 +719,7 @@ void main() {
       expect(c.layout!.activeTab, isNull);
       expect(c.layout!.tabs, isEmpty);
       expect(key('empty-state'), findsOneWidget);
-      expect(find.text('No tab is open.'), findsOneWidget);
+      expect(find.text('Nothing open here yet.'), findsOneWidget);
       expect(inside('new-terminal', find.text('New terminal')), findsOneWidget);
       expect(inside('new-terminal', find.text('Ctrl+Shift+T')), findsOneWidget);
       expect(
@@ -740,7 +740,7 @@ void main() {
       expect(c.layout!.activeTab, isNull);
       expect(c.selectedWorkspace, isNull);
       expect(c.document!.surfaces, isEmpty);
-      expect(find.text('Scratch'), findsOneWidget);
+      expect(key('scratch'), findsOneWidget);
       expect(find.text('Open folder'), findsOneWidget);
       expect(key('empty-state'), findsOneWidget);
       expect(find.byTooltip('New tab'), findsOneWidget);
@@ -1398,7 +1398,8 @@ void main() {
         records: [workspaceRecord('A', label: 'a-rather-long-workspace-label')],
         hello: helloResult(capabilities: terminalCapabilities),
       );
-      final c = await pumpWorkbench(tester, link, size: const Size(183, 600));
+      // The collapsed sidebar and Sessions strip each occupy 44 pixels.
+      final c = await pumpWorkbench(tester, link, size: const Size(231, 600));
       expect(tester.takeException(), isNull);
       expect(tester.getSize(key('central-area')).width, 143);
 
@@ -1502,7 +1503,7 @@ void main() {
       );
       await pumpWorkbench(tester, link);
 
-      expect(find.text('Scratch'), findsOneWidget);
+      expect(key('scratch'), findsOneWidget);
       expect(key('tab-t1'), findsOneWidget);
       expect(key('pane-p1'), findsOneWidget);
       expect(key('ws-A'), findsOneWidget);
@@ -1628,13 +1629,16 @@ void main() {
       final link = linkWith(null);
       final c = await pumpWorkbench(tester, link, picker: picker);
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await tester.pump();
       await tester.pump();
 
       expect(link.calls, contains('workspace/open /work/new-project'));
-      expect(find.text('new-project'), findsOneWidget);
-      expect(find.text('/work/new-project'), findsOneWidget);
+      expect(inside('sidebar', find.text('new-project')), findsOneWidget);
+      expect(
+        inside('project-header', find.text('/work/new-project')),
+        findsOneWidget,
+      );
       final id = c.workspaces.single.id;
       expect(c.selectedWorkspace, id);
       await tester.pump(const Duration(seconds: 3));
@@ -1650,7 +1654,7 @@ void main() {
       );
       final c = await pumpWorkbench(tester, link, picker: picker);
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await tester.pump();
       await tester.pump();
 
@@ -1799,7 +1803,7 @@ void main() {
       );
       final c = await pumpWorkbench(tester, link, picker: picker);
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await tester.pump();
       await tester.pump();
 
@@ -1814,7 +1818,7 @@ void main() {
       final c = await pumpWorkbench(tester, link, picker: picker);
       final before = jsonOf(c.document!);
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 3));
 
@@ -1829,7 +1833,7 @@ void main() {
       final link = linkWith(null);
       final c = await pumpWorkbench(tester, link, picker: _ThrowingPicker());
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await tester.pump();
       await tester.pump();
 
@@ -1941,7 +1945,7 @@ void main() {
 
       expect(c.workspace('A')!.availability, Availability.available);
       expect(c.workspace('B')!.availability, Availability.checking);
-      expect(find.text('Checking...'), findsOneWidget);
+      expect(inside('sidebar', find.text('checking')), findsOneWidget);
     });
 
     uiTest('a cleanup revision received during the load is kept', (

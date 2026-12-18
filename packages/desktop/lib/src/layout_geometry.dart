@@ -1,8 +1,25 @@
 /// Fixed geometry of the existing workbench. These bounds are not spacing
 /// roles: they size viewports, panes, dialog contents and drag targets.
 abstract final class LayoutGeometry {
-  static const double sidebarCollapsed = 40;
-  static const double sidebar = 260;
+  static const double sidebarCollapsed = 44;
+  static const double sessionsWide = 1440;
+  static const double sessionsStrip = 44;
+  static const double projectHeader = 40;
+  static const double projectHeaderWide = 660;
+  static const double projectHeaderCompact = 360;
+
+  static double sidebarWidth(double windowWidth) => switch (windowWidth) {
+    <= 1366 => 240,
+    >= 2200 => 300,
+    _ => 272,
+  };
+
+  static double sessionsPanelWidth(double windowWidth) => switch (windowWidth) {
+    <= 1366 => 292,
+    >= 2200 => 400,
+    _ => 340,
+  };
+
   static const double tabStrip = 36;
   static const double tabWidth = 220;
   static const double agentTabWidth = 360;

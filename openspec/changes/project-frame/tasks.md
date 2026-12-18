@@ -47,21 +47,21 @@
 | workbench-layout → The sidebar shows agent status for each workspace | Idle root with a running child | `packages/desktop/test/workbench_agent_status_test.dart` | an idle root with a running child shows delegated work on its folder | green |
 | workbench-layout → The sidebar shows agent status for each workspace | OMP activity cannot be ruled out | `packages/desktop/test/workbench_agent_status_test.dart` | an idle OMP root with unconfirmed work shows that OMP may still be working | green |
 | workbench-layout → The sidebar shows agent status for each workspace | Work ends | `packages/desktop/test/workbench_agent_status_test.dart` | a folder whose only working chat goes idle with no delegated work shows no status | green |
-| workbench-layout → The sidebar shows agent status for each workspace | Hidden failure | `packages/desktop/test/project_frame_test.dart` | W6 Hidden failure | red |
-| workbench-layout → The project frame follows the selected surface | Fold the active child | `packages/desktop/test/project_frame_test.dart` | W7 Fold the active child | red |
-| workbench-layout → The project frame follows the selected surface | First launch | `packages/desktop/test/project_frame_test.dart` | W8 First launch | red |
-| workbench-layout → The project frame follows the selected surface | Unknown branch | `packages/desktop/test/project_frame_test.dart` | W9 Unknown branch | red |
-| workbench-layout → The project frame follows the selected surface | Empty unavailable folder | `packages/desktop/test/project_frame_test.dart` | W10 Empty unavailable folder | red |
-| workbench-layout → The project frame follows the selected surface | Plain, duplicate and unborn names | `packages/desktop/test/project_frame_test.dart` | W11 Plain, duplicate and unborn names | red |
-| workbench-layout → Waiting counts distinguish a row from its folded children | Requests in several rows | `packages/desktop/test/project_frame_test.dart` | W12 Requests in several rows | red |
-| workbench-layout → Waiting counts distinguish a row from its folded children | Host loss or chat failure | `packages/desktop/test/project_frame_test.dart` | W13 Host loss or chat failure | red |
-| workbench-layout → Waiting counts distinguish a row from its folded children | A request disappears | `packages/desktop/test/project_frame_test.dart` | W14 A request disappears | red |
-| workbench-layout → Each folder remembers its Sessions panel | Focus a split chat | `packages/desktop/test/project_frame_test.dart` | W15 Focus a split chat | red |
-| workbench-layout → Each folder remembers its Sessions panel | Small window with mixed chat states | `packages/desktop/test/project_frame_test.dart` | W16 Small window with mixed chat states | red |
-| workbench-layout → Each folder remembers its Sessions panel | Closed chat | `packages/desktop/test/project_frame_test.dart` | W17 Closed chat | red |
-| workbench-layout → Each folder remembers its Sessions panel | Independent panel state | `packages/desktop/integration_test/project_frame_test.dart` | W18 Independent panel state | red |
-| workbench-layout → Each folder remembers its Sessions panel | Left, right and both hidden | `packages/desktop/integration_test/project_frame_test.dart` | W19 Left, right and both hidden | red |
-| workbench-layout → Each folder remembers its Sessions panel | Width boundary | `packages/desktop/test/project_frame_test.dart` | W20 Width boundary | red |
+| workbench-layout → The sidebar shows agent status for each workspace | Hidden failure | `packages/desktop/test/project_frame_test.dart` | W6 Hidden failure | green |
+| workbench-layout → The project frame follows the selected surface | Fold the active child | `packages/desktop/test/project_frame_test.dart` | W7 Fold the active child | green |
+| workbench-layout → The project frame follows the selected surface | First launch | `packages/desktop/test/project_frame_test.dart` | W8 First launch | green |
+| workbench-layout → The project frame follows the selected surface | Unknown branch | `packages/desktop/test/project_frame_test.dart` | W9 Unknown branch | green |
+| workbench-layout → The project frame follows the selected surface | Empty unavailable folder | `packages/desktop/test/project_frame_test.dart` | W10 Empty unavailable folder | green |
+| workbench-layout → The project frame follows the selected surface | Plain, duplicate and unborn names | `packages/desktop/test/project_frame_test.dart` | W11 Plain, duplicate and unborn names | green |
+| workbench-layout → Waiting counts distinguish a row from its folded children | Requests in several rows | `packages/desktop/test/project_frame_test.dart` | W12 Requests in several rows | green |
+| workbench-layout → Waiting counts distinguish a row from its folded children | Host loss or chat failure | `packages/desktop/test/project_frame_test.dart` | W13 Host loss or chat failure | green |
+| workbench-layout → Waiting counts distinguish a row from its folded children | A request disappears | `packages/desktop/test/project_frame_test.dart` | W14 A request disappears | green |
+| workbench-layout → Each folder remembers its Sessions panel | Focus a split chat | `packages/desktop/test/project_frame_test.dart` | W15 Focus a split chat | green |
+| workbench-layout → Each folder remembers its Sessions panel | Small window with mixed chat states | `packages/desktop/test/project_frame_test.dart` | W16 Small window with mixed chat states | green |
+| workbench-layout → Each folder remembers its Sessions panel | Closed chat | `packages/desktop/test/project_frame_test.dart` | W17 Closed chat | green |
+| workbench-layout → Each folder remembers its Sessions panel | Independent panel state | `packages/desktop/integration_test/project_frame_test.dart` | W18 Independent panel state | green |
+| workbench-layout → Each folder remembers its Sessions panel | Left, right and both hidden | `packages/desktop/integration_test/project_frame_test.dart` | W19 Left, right and both hidden | green |
+| workbench-layout → Each folder remembers its Sessions panel | Width boundary | `packages/desktop/test/project_frame_test.dart` | W20 Width boundary | green |
 
 Use the row IDs in the Test name column. For each red task run the named files through mise and see the expected behavior fail, not a setup error. For each green task run the same files, update the map and include the corresponding user-facing help. Use isolated temporary Git repositories with local fixture identities, no network or developer configuration, and test fixtures or shipped inputs only. Await explicit readiness, replies, exits and handle closure. Drive deadlines with one injected clock per test. Use a generous outer hang guard; never sleep, retry for green or assert elapsed time.
 
@@ -104,10 +104,10 @@ Use the row IDs in the Test name column. For each red task run the named files t
 
 ## 8. Present the project frame
 
-- [ ] 8.1 Write failing W6–W14. Exercise live updates with folded children, duplicated names, missing and unchecked folders, unavailable launches, approval retirement and text-only rebuild counts. Confirm flat navigation fails the new assertions.
-- [ ] 8.2 Implement the themed tree, Scratch grouping, header, N waiting, hidden counters, existing notices and launch controls. Verify W6–W14 green and rerun all five green workbench_agent_status_test.dart rows. Check the existing Windows caption and theme contrast tests.
-- [ ] 8.3 Write failing W15–W20 covering exact pane focus, dead chats, 1024 × 640, 1439 and 1440 widths, independent visibility, sidebar collapse, hidden combinations and real reopen. Assert session IDs and terminal input survive navigation and resize.
-- [ ] 8.4 Implement Sessions and responsive panel without remounting panes. Verify W15–W20 green and C4 in the Sessions requirement. Document panel toggles and the open-chat scope. Rerun close, quit and draft regression tests with hidden surfaces.
+- [x] 8.1 Write failing W6–W14. Exercise live updates with folded children, duplicated names, missing and unchecked folders, unavailable launches, approval retirement and text-only rebuild counts. Confirm flat navigation fails the new assertions.
+- [x] 8.2 Implement the themed tree, Scratch grouping, header, N waiting, hidden counters, existing notices and launch controls. Verify W6–W14 green and rerun all five green workbench_agent_status_test.dart rows. Check the existing Windows caption and theme contrast tests.
+- [x] 8.3 Write failing W15–W20 covering exact pane focus, dead chats, 1024 × 640, 1439 and 1440 widths, independent visibility, sidebar collapse, hidden combinations and real reopen. Assert session IDs and terminal input survive navigation and resize.
+- [x] 8.4 Implement Sessions and responsive panel without remounting panes. Verify W15–W20 green and C4 in the Sessions requirement. Document panel toggles and the open-chat scope. Rerun close, quit and draft regression tests with hidden surfaces.
 
 ## 9. Verify the complete frame
 

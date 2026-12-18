@@ -8,9 +8,9 @@ import 'layout_geometry.dart';
 import 'theme/kumiko_theme.dart';
 import 'workbench_controller.dart';
 
-bool canStartWorktree(WorkspaceRecord row) {
+bool canStartWorktree(WorkbenchController controller, WorkspaceRecord row) {
   final membership = row.membership;
-  return row.availability == Availability.available &&
+  return controller.effectiveAvailability(row) == Availability.available &&
       membership != null &&
       membership.repository != null &&
       !membership.unborn &&
@@ -40,7 +40,7 @@ class NewWorktreeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!canStartWorktree(owner)) return const SizedBox.shrink();
+    if (!canStartWorktree(controller, owner)) return const SizedBox.shrink();
     final tokens = KumikoTheme.of(context);
     return Padding(
       padding: EdgeInsets.only(left: tokens.spacing.xxl),

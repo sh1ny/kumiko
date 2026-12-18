@@ -37,8 +37,8 @@ final class WorktreePreview {
       );
 }
 
-/// A virtual list shared by the saved members of a repository. Only the
-/// cursor and first index of each visited page survive eviction. Page lengths
+/// A virtual list shared by the saved members of a repository. The main
+/// checkout, page cursors and first indices survive eviction. Page lengths
 /// vary because the byte budget can be reached before the entry limit.
 class ProjectPages {
   ProjectPages._(
@@ -59,6 +59,9 @@ class ProjectPages {
 
   final _starts = <({int index, String? cursor})>[(index: 0, cursor: null)];
   final _cached = <int, List<ProjectListEntry>>{};
+  ProjectListEntry? _mainCheckout;
+  ProjectListEntry? get mainCheckout => _mainCheckout;
+  late final _parents = Expando<({WorkspaceRecord folder, int version})>();
   // A selected base can outlive its page, but not a check or connection.
   // Weak keys keep evicted, unselected rows out of the model.
   late final _localTips = Expando<int>();
@@ -114,12 +117,14 @@ class ProjectPages {
   }
 
   bool _contains(ProjectListEntry entry) =>
+      identical(entry, _mainCheckout) ||
       _cached.values.any((entries) => entries.contains(entry));
 
   void _reset(int? generation) {
     _version++;
     _generation = generation;
     _cached.clear();
+    _mainCheckout = null;
     _starts.length = 1;
     _wanted = null;
     _length = 0;
@@ -178,6 +183,11 @@ class ProjectPages {
           }
           _cached.removeWhere((i, _) => (i - page).abs() > 1);
           _cached[page] = reply.entries;
+          if (page == 0 && kind == ProjectListKind.worktrees) {
+            _mainCheckout = reply.entries
+                .where((entry) => entry.main)
+                .firstOrNull;
+          }
         } on RpcException catch (e) {
           if (version != _version) continue;
           if (e.reason == ErrorCode.staleGeneration) _reset(generation);

@@ -139,7 +139,7 @@ void main() {
       final link = _host(_twoSurfaces());
       final rig = await pumpRig(tester, link, picker: picker);
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await flush(tester);
       final opened = rig.controller.selectedWorkspace!;
       expect(opened, isNot('A'));

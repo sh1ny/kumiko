@@ -172,11 +172,11 @@ void main() {
         expect(layout.activeTab, isNull);
         expect(_controller(tester).selectedWorkspace, isNull);
 
-        expect(find.text('Scratch'), findsOneWidget);
+        expect(find.byKey(const Key('scratch')), findsOneWidget);
         expect(find.byKey(const Key('empty-state')), findsOneWidget);
-        expect(find.text('No tab is open.'), findsOneWidget);
+        expect(find.text('Nothing open here yet.'), findsOneWidget);
         expect(find.byKey(const Key('new-terminal')), findsOneWidget);
-        expect(find.byIcon(Icons.add), findsOneWidget);
+        expect(find.byKey(const Key('add-tab')), findsOneWidget);
         expect(find.text('Open folder'), findsOneWidget);
         // No prompt: no dialog and no notice.
         expect(find.byType(Dialog), findsNothing);
@@ -197,7 +197,7 @@ void main() {
 
         Future<void> openFolder() async {
           final before = c.workspaces.length;
-          await tester.tap(find.text('Open folder'));
+          await tester.tap(find.byTooltip('Open folder'));
           await _pumpUntil(tester, () => c.workspaces.length == before + 1);
         }
 
@@ -297,7 +297,7 @@ void main() {
 
         Future<void> openFolder() async {
           final before = c.workspaces.length;
-          await tester.tap(find.text('Open folder'));
+          await tester.tap(find.byTooltip('Open folder'));
           await _pumpUntil(tester, () => c.workspaces.length == before + 1);
           await tester.pumpAndSettle();
         }

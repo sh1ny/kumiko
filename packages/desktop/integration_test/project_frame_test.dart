@@ -191,6 +191,139 @@ void main() {
     await h.quit(tester);
   }, timeout: guard);
 
+  testWidgets('W18 Independent panel state', (tester) async {
+    final h = _Projects(tester);
+    addTearDown(h.dispose);
+    final c = await h.openWideRepository();
+    final a = c.selectedWorkspace!;
+    final panel = find.byKey(const Key('sessions-panel'));
+    expect(c.layout!.tabs, isEmpty);
+    expect(panel, findsOneWidget);
+    await h.tap('sessions-toggle');
+    expect(panel, findsNothing);
+
+    h.picked = Directory(p.join(h.root.path, 'other'))..createSync();
+    await c.openFolder();
+    await tester.pump();
+    final b = c.selectedWorkspace!;
+    expect(b, isNot(a));
+    expect(panel, findsOneWidget);
+    final chat = await h.newChat(tester);
+    final session = c.agents.linkOf(chat)!.sessionId!;
+    final shell = await h.shell();
+    final terminal = shell.terminalId!;
+    await h.writeFrom(shell, h.picked, 'before-switch');
+
+    Future<void> switchFolders(WorkbenchController workbench) async {
+      await h.tap('ws-$a');
+      expect(workbench.selectedWorkspace, a);
+      expect(workbench.layout!.tabs, isEmpty);
+      expect(panel, findsNothing);
+      await h.tap('ws-$b');
+      expect(workbench.selectedWorkspace, b);
+      expect(panel, findsOneWidget);
+      expect(find.byKey(Key('session-$chat')), findsOneWidget);
+      expect(workbench.agents.linkOf(chat)!.sessionId, session);
+    }
+
+    await switchFolders(c);
+    expect(c.layout!.focusedPane, shell.paneId);
+    expect(c.terminals.linkOf(shell.paneId)!.terminalId, terminal);
+    await h.writeFrom(shell, h.picked, 'after-switch');
+    await h.tap('session-$chat');
+    expect(c.layout!.focusedPane, chat);
+    expect(c.agents.linkOf(chat)!.sessionId, session);
+    expect(c.agents.linkOf(chat)!.canSend, isTrue);
+    await h.quit(tester);
+
+    final reopened = await h.startWorkbench();
+    await tester.pump();
+    expect(reopened.selectedWorkspace, b);
+    expect(reopened.layout!.focusedPane, chat);
+    expect(panel, findsOneWidget);
+    expect(find.byKey(Key('session-$chat')), findsOneWidget);
+    await switchFolders(reopened);
+    expect(reopened.layout!.focusedPane, chat);
+    expect(h.agentUnits(), isEmpty);
+    await h.quit(tester);
+  }, timeout: guard);
+
+  testWidgets('W19 Left, right and both hidden', (tester) async {
+    final h = _Projects(tester);
+    addTearDown(h.dispose);
+    final c = await h.openWideRepository();
+    final id = c.selectedWorkspace!;
+    final row = find.byKey(Key('ws-$id'));
+    final panel = find.byKey(const Key('sessions-panel'));
+    expect(row, findsOneWidget);
+    expect(panel, findsOneWidget);
+    final chat = await h.newChat(tester);
+    final session = c.agents.linkOf(chat)!.sessionId!;
+    final shell = await h.shell();
+    final terminal = shell.terminalId!;
+    await h.writeFrom(shell, h.workspace, 'wide');
+    final pane = find.byKey(Key('pane-${shell.paneId}'));
+    final mounted = tester.element(pane);
+    final tab = c.layout!.activeTab;
+
+    double width({required bool left, required bool right}) {
+      final workbench = h.controller(tester);
+      expect(workbench.selectedWorkspace, id);
+      expect(workbench.layout!.activeTab, tab);
+      expect(workbench.layout!.focusedPane, shell.paneId);
+      expect(workbench.agents.linkOf(chat)!.sessionId, session);
+      expect(row, left ? findsOneWidget : findsNothing);
+      expect(panel, right ? findsOneWidget : findsNothing);
+      if (right) expect(find.byKey(Key('session-$chat')), findsOneWidget);
+      if (workbench == c) {
+        expect(tester.element(pane), same(mounted));
+        expect(c.terminals.linkOf(shell.paneId)!.terminalId, terminal);
+        expect(c.agents.linkOf(chat)!.canSend, isTrue);
+      }
+      return tester.getSize(pane).width;
+    }
+
+    final full = width(left: true, right: true);
+    await tester.binding.setSurfaceSize(const Size(1439, 800));
+    await tester.pump();
+    expect(find.byKey(const Key('sessions-strip')), findsOneWidget);
+    width(left: true, right: false);
+    await h.tap('sessions-toggle');
+    width(left: true, right: true);
+    await h.writeFrom(shell, h.workspace, 'narrow');
+    await tester.binding.setSurfaceSize(_wide);
+    await tester.pump();
+    expect(width(left: true, right: true), full);
+
+    await h.tap('collapse');
+    final leftHidden = width(left: false, right: true);
+    expect(leftHidden, greaterThan(full));
+    await h.tap('expand-sidebar');
+    expect(width(left: true, right: true), full);
+    await h.tap('sessions-toggle');
+    final rightHidden = width(left: true, right: false);
+    expect(rightHidden, greaterThan(full));
+    await h.tap('collapse');
+    final bothHidden = width(left: false, right: false);
+    expect(bothHidden, greaterThan(leftHidden));
+    expect(bothHidden, greaterThan(rightHidden));
+    await h.writeFrom(shell, h.workspace, 'both-hidden');
+    await h.quit(tester);
+
+    await h.startWorkbench();
+    await tester.pump();
+    expect(width(left: false, right: false), bothHidden);
+    await h.tap('sessions-toggle');
+    expect(width(left: false, right: true), leftHidden);
+    await h.tap('sessions-toggle');
+    expect(width(left: false, right: false), bothHidden);
+    await h.tap('expand-sidebar');
+    expect(width(left: true, right: false), rightHidden);
+    await h.tap('sessions-toggle');
+    expect(width(left: true, right: true), full);
+    await h.quit(tester);
+  }, timeout: guard);
+
   testWidgets('E19 Removed workspace was the sidebar selection', (
     tester,
   ) async {
@@ -219,7 +352,7 @@ void main() {
     );
 
     h.picked = linked;
-    await tester.tap(find.text('Open folder'));
+    await tester.tap(find.byTooltip('Open folder'));
     await h.until(tester, () => c.selectedWorkspace != null, 'worktree opened');
     await tester.pumpAndSettle();
     final child = c.selectedWorkspace!;
@@ -305,6 +438,8 @@ Future<String> _outcome(Future<Object> request) async {
   }
 }
 
+const _wide = Size(1440, 800);
+
 class _Projects extends AgentHarness implements FolderPicker {
   _Projects(this.tester)
     : super(Directory.systemTemp.createTempSync('kumiko-frame-'));
@@ -338,6 +473,17 @@ class _Projects extends AgentHarness implements FolderPicker {
     'GIT_CONFIG_GLOBAL': p.join(root.path, 'no-global-config'),
     'GIT_TERMINAL_PROMPT': '0',
   };
+
+  Future<WorkbenchController> openWideRepository() async {
+    await tester.binding.setSurfaceSize(_wide);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    return openRepository();
+  }
+
+  Future<void> tap(String key) async {
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pump();
+  }
 
   Future<WorkbenchController> openRepository({Directory? worktree}) async {
     profile.createSync();
