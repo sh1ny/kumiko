@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kumiko - per-agent default profiles (profile settings)</title>
+<style>
+:root{
+--surface-base:#16130F;--surface-sunken:#13100C;--surface-raised:#1D1914;--surface-selected:#2A231B;
+--surface-terminal:#0F0D0A;--border-subtle:#2E2820;--border-strong:#7D705F;--text-primary:#EDE6DA;
+--text-secondary:#CFC6B8;--text-muted:#A89F90;--accent:#E2B26C;--accent-on:#1A140C;--status-ok:#7FCB8A;
+--status-error:#E8907A;--status-warn:#E2B26C;
+--accent-soft:color-mix(in srgb,var(--accent) 14%,transparent);
+--error-soft:color-mix(in srgb,var(--status-error) 14%,transparent);
+--hover:color-mix(in srgb,var(--surface-selected) 60%,transparent);
+--font-body:"Inter",system-ui,"Segoe UI",sans-serif;--font-mono:"JetBrains Mono",Consolas,ui-monospace,monospace;
+--radius-sm:6px;--radius-md:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-sunken);color:var(--text-primary);font:14px/1.45 var(--font-body);padding:32px 40px 80px}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:17px;margin:40px 0 4px;color:var(--accent)}
+p.lead,p.note{color:var(--text-secondary);max-width:900px;margin:6px 0}
+p.note{font-size:13px;color:var(--text-muted)}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;margin-top:14px}
+.frame{background:var(--surface-base);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px;min-width:300px}
+.cap{font-size:12px;color:var(--text-muted);margin:0 0 8px;text-transform:uppercase;letter-spacing:.06em}
+.menu{background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-sm);width:330px;padding:4px 0}
+.mi{display:flex;justify-content:space-between;align-items:baseline;padding:6px 12px;gap:12px}
+.mi:hover,.mi.hl{background:var(--hover)}
+.mi .sub{font-size:12px;color:var(--text-muted);text-align:right}
+.mi.dis{color:var(--text-muted)}
+.mi .warn{color:var(--status-warn);font-size:12px}
+.mi .err{color:var(--status-error);font-size:12px}
+.sep{height:1px;background:var(--border-subtle);margin:4px 0}
+.dialog{background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-md);padding:18px;width:520px}
+.dialog h3{margin:0 0 10px;font-size:16px}
+.msg{font-size:13px;color:var(--text-secondary);margin:0 0 10px}
+.msg.warn{color:var(--status-warn)}
+.group{border-top:1px solid var(--border-subtle);padding:10px 0 6px}
+.gh{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:4px}
+.gh .sub{font-weight:400;font-size:12px;color:var(--text-muted)}
+.prof{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:var(--radius-sm)}
+.prof:hover,.prof.hl{background:var(--hover)}
+.prof .name{flex:1}
+.prof .exe{display:block;font:12px var(--font-mono);color:var(--text-muted)}
+.chip{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.chip.err{background:var(--error-soft);color:var(--status-error)}
+.btn{font:13px var(--font-body);padding:4px 10px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);background:transparent;color:var(--text-primary);white-space:nowrap}
+.btn.primary{background:var(--accent);color:var(--accent-on);border-color:var(--accent)}
+.btn.ghost{border-color:transparent;color:var(--text-secondary)}
+.btn.icon{padding:4px 8px}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+label.cb{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text-secondary);margin-top:10px}
+.cbox{width:14px;height:14px;border:1px solid var(--border-strong);border-radius:3px;display:inline-block;position:relative}
+.cbox.on{background:var(--accent);border-color:var(--accent)}
+.cbox.on::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--accent-on);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.empty{width:520px;height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--surface-base);border:1px dashed var(--border-subtle);border-radius:var(--radius-md)}
+.empty .btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.bigbtn{display:flex;flex-direction:column;align-items:center;padding:8px 14px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);min-width:130px}
+.bigbtn small{font-size:11px;color:var(--text-muted)}
+.bigbtn.dis{opacity:.55}
+.pane{width:520px;background:var(--surface-base);border:1px solid var(--border-subtle);border-radius:var(--radius-md)}
+.pane .hd{display:flex;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border-subtle);font-size:13px}
+.pane .bd{padding:14px 12px}
+.status-failed{color:var(--status-error)}
+.errbox{font:12px var(--font-mono);color:var(--status-error);background:var(--error-soft);padding:8px 10px;border-radius:var(--radius-sm);margin-bottom:10px}
+table.dec{border-collapse:collapse;margin-top:10px;max-width:1000px}
+table.dec td,table.dec th{border:1px solid var(--border-subtle);padding:6px 10px;vertical-align:top;font-size:13px;text-align:left}
+table.dec th{color:var(--text-muted);font-weight:600}
+code{font:12px var(--font-mono);color:var(--text-secondary)}
+.plus{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);margin-bottom:6px}
+
+.form{display:grid;grid-template-columns:150px 1fr;gap:10px 14px;align-items:center;margin-top:6px}
+.form .lbl{font-size:13px;color:var(--text-secondary)}
+.form .lbl small{display:block;font-size:11px;color:var(--text-muted)}
+.inp{font:13px var(--font-mono);background:var(--surface-sunken);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:6px 9px;color:var(--text-primary)}
+.inp.ph{color:var(--text-muted)}
+.sel{display:inline-flex;gap:8px;align-items:center;justify-self:end;font-size:13px;background:var(--surface-sunken);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:4px 10px}
+.sel::after{content:"\25BE";color:var(--text-muted)}
+.argchip{display:inline-flex;gap:6px;align-items:center;font:12px var(--font-mono);background:var(--surface-selected);border-radius:var(--radius-sm);padding:2px 8px;margin-right:6px}
+.adv{grid-column:1/-1;border-top:1px solid var(--border-subtle);padding-top:8px;font-size:13px;color:var(--text-secondary)}
+.adv .k{color:var(--text-muted);font-size:12px}
+.summary{display:block;font-size:12px;color:var(--text-muted)}
+.summary b{font-weight:500;color:var(--text-secondary)}
+.pop{background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-sm);width:330px;padding:4px 0;margin-top:6px}
+.pop .mi small{display:block;font-size:11px;color:var(--text-muted)}
+.pop .mi.dis{opacity:.6}
+.warnmark{color:var(--status-warn)}
+.allrow{display:flex;justify-content:space-between;align-items:center;padding:8px 0 10px}
+</style>
+</head>
+<body>
+<h1>Per-agent default profiles: profile settings</h1>
+<p class="lead">Owner feedback from the <code>project-frame</code> build (item 540): every profile must be editable directly; a row must show the agent and its command, not <code>node.exe</code>; and Codex permissions cannot be set through raw arguments. This page redraws the Runtime profiles section and adds one simple form per profile. It replaces state 4 of <code>index.html</code>; states 1-3 and 5-7 there stand. Sample names, models and sizes are illustrative.</p>
+
+<h2>A. Runtime profiles: every row is editable</h2>
+<p class="lead">Each row shows the profile, its command as you would type it, and a one-line summary of its settings. Every row has Edit, built-in ones included. A built-in profile cannot be removed; Reset drops your changes and goes back to what Kumiko detected. The permission level for all agents sits at the top, and a profile either follows it or sets its own.</p>
+<div class="row">
+  <div class="dialog" style="width:680px">
+    <h3>Runtime profiles</h3>
+    <div class="allrow"><span>Permissions for all agents</span><span class="sel">Accept edits</span></div>
+    <div class="group">
+      <div class="gh">Claude Code <span class="sub">default: Claude Code</span></div>
+      <div class="prof"><span class="name">Claude Code <span class="exe">claude-agent-acp</span><span class="summary">Model <b>agent default</b> · Effort <b>default</b> · Permissions <b>same as all agents (accept edits)</b></span></span><span class="chip">default</span><button class="btn icon">Start</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button></div>
+      <div class="prof"><span class="name">claude-opus-long <span class="exe">claude-agent-acp</span><span class="summary">Model <b>opus</b> · Effort <b>high</b> · Permissions <b>ask</b></span></span><button class="btn icon">Start</button><button class="btn ghost">Set default</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button><button class="btn ghost">Remove</button></div>
+    </div>
+    <div class="group">
+      <div class="gh">Codex <span class="sub">default: Codex</span></div>
+      <div class="prof"><span class="name">Codex <span class="exe">codex</span><span class="summary">Model <b>agent default</b> · Effort <b>default</b> · Permissions <b class="warnmark">full access</b></span></span><span class="chip">default</span><button class="btn icon">Start</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button><button class="btn ghost">Reset</button></div>
+    </div>
+    <div class="group">
+      <div class="gh">OMP <span class="sub">default: OMP</span></div>
+      <div class="prof"><span class="name">OMP <span class="exe">omp</span><span class="summary">Model <b>agent default</b> · Effort <b>default</b> · Permissions <b>same as all agents (accept edits)</b></span></span><span class="chip">default</span><button class="btn icon">Start</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button></div>
+    </div>
+    <div class="actions"><button class="btn">Add profile</button><button class="btn primary">Close</button></div>
+  </div>
+  <div class="frame" style="max-width:300px">
+    <p class="cap">Notes</p>
+    <p class="note">Before: the built-in rows showed <code>F:\scoop\apps\nodejs-lts\current\node.exe</code> and offered only Copy, so a built-in could not be changed without copying it.</p>
+    <p class="note">Reset shows only on a built-in you have changed (Codex here).</p>
+    <p class="note">Full access is marked in the warning colour wherever it shows.</p>
+    <p class="note">The section stays one widget, so it moves unchanged into the later Settings panel.</p>
+  </div>
+</div>
+
+<h2>B. Editing a profile: one form for every agent</h2>
+<p class="lead">The same fields for every agent: Command, Model, Reasoning effort, Permissions, Arguments and Environment. Kumiko turns Model, Effort and Permissions into each runtime's own settings, so you never type a flag for them. The agent (runtime kind) is fixed once saved; Copy makes a profile for another agent.</p>
+<div class="row">
+  <div class="dialog" style="width:620px">
+    <h3>Codex</h3>
+    <p class="msg">Built-in profile, detected at <code>F:\scoop\shims\codex.exe</code>. Your changes are kept when Codex is detected again.</p>
+    <div class="form">
+      <span class="lbl">Name</span><span class="inp">Codex</span>
+      <span class="lbl">Command<small>name or path</small></span><span class="inp">codex</span>
+      <span class="lbl">Model</span><span class="sel">Agent default</span>
+      <span class="lbl">Reasoning effort</span><span class="sel">Default</span>
+      <span class="lbl">Permissions</span><span class="sel"><span class="warnmark">&#9888; Full access</span></span>
+      <span class="lbl">Arguments<small>extra, after Kumiko's own</small></span><span class="inp ph">None</span>
+      <span class="lbl">Environment</span><span class="inp ph">No extra variables</span>
+      <div class="adv">&#9656; Advanced: how Kumiko launches it</div>
+    </div>
+    <label class="cb"><span class="cbox on"></span>Default for Codex</label>
+    <div class="actions"><button class="btn ghost">Reset to detected</button><button class="btn">Cancel</button><button class="btn primary">Save</button></div>
+  </div>
+  <div class="dialog" style="width:620px">
+    <h3>Claude Code</h3>
+    <p class="msg">Built-in profile.</p>
+    <div class="form">
+      <span class="lbl">Name</span><span class="inp">Claude Code</span>
+      <span class="lbl">Command<small>name or path</small></span><span class="inp">claude-agent-acp</span>
+      <span class="lbl">Model</span><span class="sel">opus</span>
+      <span class="lbl">Reasoning effort</span><span class="sel">High</span>
+      <span class="lbl">Permissions</span><span class="sel">Ask</span>
+      <span class="lbl">Arguments</span><span class="inp ph">None</span>
+      <span class="lbl">Environment</span><span class="inp"><span class="argchip">CLAUDE_CONFIG_DIR=F:\claude-work &#215;</span></span>
+      <div class="adv">&#9662; Advanced: how Kumiko launches it
+        <div class="form" style="margin-top:8px">
+          <span class="lbl k">Runs with</span><span class="inp">F:\scoop\apps\nodejs-lts\current\node.exe</span>
+          <span class="lbl k">Adapter</span><span class="inp">...\@agentclientprotocol\claude-agent-acp\dist\index.js</span>
+        </div>
+        <p class="note">Kumiko starts the Claude Code adapter (ACP) with Node, so this is the program that actually runs. Override it only to use another Node.</p>
+      </div>
+    </div>
+    <label class="cb"><span class="cbox"></span>Default for Claude Code</label>
+    <div class="actions"><button class="btn">Cancel</button><button class="btn primary">Save</button></div>
+  </div>
+</div>
+
+<h2>C. Choosing Model, Effort and Permissions</h2>
+<p class="lead">Each list offers the agent's default first. Models are the ones the runtime reported the last time it started, plus "Other..." to type a name. A level a runtime cannot honour stays in the list, disabled, with the reason.</p>
+<div class="row">
+  <div>
+    <p class="cap">Permissions, on the OMP form</p>
+    <div class="pop">
+      <div class="mi hl"><span>Same as all agents<small>now: Accept edits</small></span><span>&#10003;</span></div>
+      <div class="sep"></div>
+      <div class="mi"><span>Ask<small>asks before edits and commands</small></span></div>
+      <div class="mi"><span>Accept edits<small>edits in the project without asking; asks before commands</small></span></div>
+      <div class="mi dis"><span>Approve for me<small>OMP cannot review requests on your behalf</small></span><span class="sub">unavailable</span></div>
+      <div class="mi"><span class="warnmark">Full access<small>no questions, no sandbox</small></span></div>
+    </div>
+  </div>
+  <div>
+    <p class="cap">Model, on the Codex form</p>
+    <div class="pop">
+      <div class="mi hl"><span>Agent default<small>what Codex picks on its own</small></span><span>&#10003;</span></div>
+      <div class="sep"></div>
+      <div class="mi"><span>gpt-6.3-astra</span></div>
+      <div class="mi"><span>gpt-6.3-astra-mini</span></div>
+      <div class="sep"></div>
+      <div class="mi"><span>Other...</span></div>
+    </div>
+  </div>
+  <div>
+    <p class="cap">Reasoning effort, on the Codex form</p>
+    <div class="pop" style="width:220px">
+      <div class="mi hl"><span>Default</span><span>&#10003;</span></div>
+      <div class="sep"></div>
+      <div class="mi"><span>Low</span></div>
+      <div class="mi"><span>Medium</span></div>
+      <div class="mi"><span>High</span></div>
+      <div class="mi"><span>Extra high</span></div>
+    </div>
+  </div>
+</div>
+
+<h2>D. What Permissions means for each agent (to be confirmed in design.md)</h2>
+<p class="lead">One level, translated into each runtime's own mechanism. The Codex column belongs to <code>codex-session-speed</code>, which applies it through Codex's sandbox and approval settings rather than CLI flags. This change stores the level and applies it for Claude Code and OMP. Every cell is checked against the installed runtime during design; a level that runtime cannot honour shows as unavailable with its reason, as in C.</p>
+<table class="dec">
+<tr><th>Level</th><th>Claude Code (ACP)</th><th>Codex (app-server)</th><th>OMP</th></tr>
+<tr><td>Ask</td><td>permission mode <code>default</code></td><td>approval on request, sandbox read-only (codex-session-speed)</td><td>to be checked</td></tr>
+<tr><td>Accept edits</td><td>permission mode <code>acceptEdits</code></td><td>approval on request, sandbox workspace-write (codex-session-speed)</td><td>to be checked</td></tr>
+<tr><td>Approve for me</td><td>automatic mode, if the installed version offers it</td><td>automatic reviewer, if offered (codex-session-speed)</td><td>unavailable unless OMP offers it</td></tr>
+<tr><td>Full access</td><td>permission mode <code>bypassPermissions</code></td><td>no approvals, no sandbox (codex-session-speed)</td><td>to be checked</td></tr>
+</table>
+
+<h2>Decisions these screens rest on</h2>
+<table class="dec">
+<tr><th>Question</th><th>Shown here</th></tr>
+<tr><td>Can a built-in profile be edited?</td><td>Yes. Your changes are stored with the built-in id and kept across detection. Reset returns it to what Kumiko detected. A built-in is never removed.</td></tr>
+<tr><td>What does a row show?</td><td>Name, the command as you would type it (<code>claude-agent-acp</code>, <code>codex</code>, <code>omp</code>) and a summary of Model, Effort and Permissions. Paths, Node and the adapter script live under Advanced in the form.</td></tr>
+<tr><td>Which command does Claude Code show?</td><td><code>claude-agent-acp</code>, the adapter Kumiko starts, because that is what the user installs. If you would rather see <code>claude</code>, say so.</td></tr>
+<tr><td>Where does "Same as all agents" come from?</td><td>One permission level for all agents at the top of Runtime profiles; a profile follows it unless it sets its own.</td></tr>
+<tr><td>Do raw arguments still exist?</td><td>Yes, as extras after Kumiko's own. Model, Effort and Permissions are never set through them.</td></tr>
+<tr><td>Who builds what?</td><td>This change: the form, the stored fields for every agent, and applying them for Claude Code and OMP. <code>codex-session-speed</code>: how Codex applies them.</td></tr>
+</table>
+</body>
+</html>

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kumiko - per-agent default profiles (start flow)</title>
+<style>
+:root{
+--surface-base:#16130F;--surface-sunken:#13100C;--surface-raised:#1D1914;--surface-selected:#2A231B;
+--surface-terminal:#0F0D0A;--border-subtle:#2E2820;--border-strong:#7D705F;--text-primary:#EDE6DA;
+--text-secondary:#CFC6B8;--text-muted:#A89F90;--accent:#E2B26C;--accent-on:#1A140C;--status-ok:#7FCB8A;
+--status-error:#E8907A;--status-warn:#E2B26C;
+--accent-soft:color-mix(in srgb,var(--accent) 14%,transparent);
+--error-soft:color-mix(in srgb,var(--status-error) 14%,transparent);
+--hover:color-mix(in srgb,var(--surface-selected) 60%,transparent);
+--font-body:"Inter",system-ui,"Segoe UI",sans-serif;--font-mono:"JetBrains Mono",Consolas,ui-monospace,monospace;
+--radius-sm:6px;--radius-md:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-sunken);color:var(--text-primary);font:14px/1.45 var(--font-body);padding:32px 40px 80px}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:17px;margin:40px 0 4px;color:var(--accent)}
+p.lead,p.note{color:var(--text-secondary);max-width:900px;margin:6px 0}
+p.note{font-size:13px;color:var(--text-muted)}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;margin-top:14px}
+.frame{background:var(--surface-base);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px;min-width:300px}
+.cap{font-size:12px;color:var(--text-muted);margin:0 0 8px;text-transform:uppercase;letter-spacing:.06em}
+.menu{background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-sm);width:330px;padding:4px 0}
+.mi{display:flex;justify-content:space-between;align-items:baseline;padding:6px 12px;gap:12px}
+.mi:hover,.mi.hl{background:var(--hover)}
+.mi .sub{font-size:12px;color:var(--text-muted);text-align:right}
+.mi.dis{color:var(--text-muted)}
+.mi .warn{color:var(--status-warn);font-size:12px}
+.mi .err{color:var(--status-error);font-size:12px}
+.sep{height:1px;background:var(--border-subtle);margin:4px 0}
+.dialog{background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-md);padding:18px;width:520px}
+.dialog h3{margin:0 0 10px;font-size:16px}
+.msg{font-size:13px;color:var(--text-secondary);margin:0 0 10px}
+.msg.warn{color:var(--status-warn)}
+.group{border-top:1px solid var(--border-subtle);padding:10px 0 6px}
+.gh{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:4px}
+.gh .sub{font-weight:400;font-size:12px;color:var(--text-muted)}
+.prof{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:var(--radius-sm)}
+.prof:hover,.prof.hl{background:var(--hover)}
+.prof .name{flex:1}
+.prof .exe{display:block;font:12px var(--font-mono);color:var(--text-muted)}
+.chip{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.chip.err{background:var(--error-soft);color:var(--status-error)}
+.btn{font:13px var(--font-body);padding:4px 10px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);background:transparent;color:var(--text-primary);white-space:nowrap}
+.btn.primary{background:var(--accent);color:var(--accent-on);border-color:var(--accent)}
+.btn.ghost{border-color:transparent;color:var(--text-secondary)}
+.btn.icon{padding:4px 8px}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+label.cb{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text-secondary);margin-top:10px}
+.cbox{width:14px;height:14px;border:1px solid var(--border-strong);border-radius:3px;display:inline-block;position:relative}
+.cbox.on{background:var(--accent);border-color:var(--accent)}
+.cbox.on::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--accent-on);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.empty{width:520px;height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--surface-base);border:1px dashed var(--border-subtle);border-radius:var(--radius-md)}
+.empty .btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.bigbtn{display:flex;flex-direction:column;align-items:center;padding:8px 14px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);min-width:130px}
+.bigbtn small{font-size:11px;color:var(--text-muted)}
+.bigbtn.dis{opacity:.55}
+.pane{width:520px;background:var(--surface-base);border:1px solid var(--border-subtle);border-radius:var(--radius-md)}
+.pane .hd{display:flex;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border-subtle);font-size:13px}
+.pane .bd{padding:14px 12px}
+.status-failed{color:var(--status-error)}
+.errbox{font:12px var(--font-mono);color:var(--status-error);background:var(--error-soft);padding:8px 10px;border-radius:var(--radius-sm);margin-bottom:10px}
+table.dec{border-collapse:collapse;margin-top:10px;max-width:1000px}
+table.dec td,table.dec th{border:1px solid var(--border-subtle);padding:6px 10px;vertical-align:top;font-size:13px;text-align:left}
+table.dec th{color:var(--text-muted);font-weight:600}
+code{font:12px var(--font-mono);color:var(--text-secondary)}
+.plus{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);margin-bottom:6px}
+</style>
+</head>
+<body>
+<h1>Per-agent default profiles: the start flow</h1>
+<p class="lead">Each agent (Claude Code, Codex, OMP, and agy, pi or any later runtime) keeps its own default runtime profile. Starting a chat for an agent uses that agent's default without asking. Choosing another profile is still possible, through one "Start with another profile..." entry. Change <code>per-agent-default-profiles</code>, Itsaplan item 540. Sample names, sizes and colours are illustrative, not a frozen design.</p>
+
+<h2>1. New chat from the + menu: one click per agent</h2>
+<p class="lead">Each agent has one entry, which starts a chat with that agent's default. The entry names the default it will use, so nobody has to remember what was set. The three "... with runtime profile..." entries become a single "Start with another profile...".</p>
+<div class="row">
+  <div class="frame">
+    <p class="cap">+ menu, project selected</p>
+    <div class="plus">+</div>
+    <div class="menu">
+      <div class="mi">Workspace overview</div>
+      <div class="sep"></div>
+      <div class="mi hl"><span>Claude Code</span><span class="sub">Claude Code (built-in)</span></div>
+      <div class="mi"><span>Codex</span><span class="sub">codex-work</span></div>
+      <div class="mi"><span>OMP</span><span class="sub">OMP (built-in)</span></div>
+      <div class="mi"><span>Start with another profile...</span></div>
+      <div class="mi"><span>Runtime profiles...</span></div>
+      <div class="sep"></div>
+      <div class="mi">Terminal</div>
+      <div class="mi">Terminal with profile...</div>
+      <div class="mi">Shell profiles...</div>
+      <div class="sep"></div>
+      <div class="mi">Open folder...</div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap">Same menu: no OMP profile, Codex default missing</p>
+    <div class="plus">+</div>
+    <div class="menu">
+      <div class="mi"><span>Claude Code</span><span class="sub">claude-opus-long</span></div>
+      <div class="mi"><span>Codex</span><span class="warn">default missing: codex-nightly</span></div>
+      <div class="mi"><span>OMP</span><span class="sub">no profile, add one...</span></div>
+      <div class="mi"><span>Start with another profile...</span></div>
+      <div class="mi"><span>Runtime profiles...</span></div>
+    </div>
+    <p class="note">"Codex" opens state 5. "OMP" opens state 4. Neither opens a tab until a profile is picked or added.</p>
+  </div>
+</div>
+
+<h2>2. New chat from an empty project</h2>
+<p class="lead">The empty state offers one button per agent that has a profile, each starting that agent's default. Today it has a single "New agent chat" button, which always starts Claude Code.</p>
+<div class="row">
+  <div class="frame">
+    <p class="cap">Empty project surface</p>
+    <div class="empty">
+      <div class="btns">
+        <div class="bigbtn">New terminal<small>Ctrl+Shift+`</small></div>
+      </div>
+      <div class="btns">
+        <div class="bigbtn">Claude Code<small>Claude Code (built-in)</small></div>
+        <div class="bigbtn">Codex<small>codex-work</small></div>
+        <div class="bigbtn dis">OMP<small>no profile</small></div>
+      </div>
+    </div>
+    <p class="note">An agent without a profile still shows its button. Clicking it opens state 4 (add a profile), so the way to set an agent up stays visible.</p>
+  </div>
+</div>
+
+<h2>3. Starting with another profile (the exception)</h2>
+<p class="lead">One picker lists every profile, grouped by agent, with each agent's default marked. Picking a profile starts it once. The default changes only when "Make it the default" is ticked; the box starts unticked.</p>
+<div class="row">
+  <div class="dialog">
+    <h3>Start with another profile</h3>
+    <div class="group">
+      <div class="gh">Claude Code</div>
+      <div class="prof"><span class="name">Claude Code (built-in)<span class="exe">node.exe ...\claude-agent-acp\dist\index.js</span></span><span class="chip">default</span></div>
+      <div class="prof"><span class="name">claude-opus-long<span class="exe">node.exe ...\claude-agent-acp\dist\index.js --model opus</span></span></div>
+    </div>
+    <div class="group">
+      <div class="gh">Codex</div>
+      <div class="prof"><span class="name">Codex (built-in)<span class="exe">C:\Users\you\.codex\bin\codex.exe app-server</span></span></div>
+      <div class="prof hl"><span class="name">codex-work<span class="exe">codex.exe app-server -c profile=work</span></span><span class="chip">default</span></div>
+      <div class="prof"><span class="name">codex-personal<span class="exe">codex.exe app-server -c profile=personal</span></span></div>
+    </div>
+    <div class="group">
+      <div class="gh">OMP <span class="sub">no profile</span></div>
+    </div>
+    <label class="cb"><span class="cbox"></span>Make it the default for its agent</label>
+    <div class="actions"><button class="btn ghost">Add profile</button><button class="btn">Cancel</button></div>
+  </div>
+  <div class="frame" style="max-width:340px">
+    <p class="cap">Notes</p>
+    <p class="note">Clicking a row starts it right away; there is no separate Start button. Keyboard: arrows move, Enter starts, Space ticks the box.</p>
+    <p class="note">Opened from a Codex-only place, such as a missing Codex default (state 5) or a saved Codex pane's New session, the picker shows only the Codex group.</p>
+  </div>
+</div>
+
+<h2>4. Setting the default per agent: the Runtime profiles section</h2>
+<p class="lead">Runtime profiles... groups profiles by agent. Each agent has its own default, chosen with "Set default" on a row. Each row has a Start button, so one click on the profile you just chose starts a chat. The body is one self-contained section, so it can move unchanged into the planned Settings panel (see Later on the roadmap).</p>
+<div class="row">
+  <div class="dialog" style="width:620px">
+    <h3>Runtime profiles</h3>
+    <div class="group">
+      <div class="gh">Claude Code <span class="sub">default: Claude Code (built-in)</span></div>
+      <div class="prof"><span class="name">Claude Code (built-in)<span class="exe">node.exe ...\dist\index.js</span></span><span class="chip">default</span><button class="btn icon" title="Start a chat">Start</button><button class="btn ghost">Copy</button></div>
+      <div class="prof"><span class="name">claude-opus-long<span class="exe">node.exe ...\dist\index.js --model opus</span></span><button class="btn icon">Start</button><button class="btn ghost">Set default</button><button class="btn ghost">Edit</button><button class="btn ghost">Remove</button></div>
+    </div>
+    <div class="group">
+      <div class="gh">Codex <span class="sub">default: codex-work</span></div>
+      <div class="prof"><span class="name">Codex (built-in)<span class="exe">codex.exe app-server</span></span><button class="btn icon">Start</button><button class="btn ghost">Set default</button><button class="btn ghost">Copy</button></div>
+      <div class="prof"><span class="name">codex-work<span class="exe">codex.exe app-server -c profile=work</span></span><span class="chip">default</span><button class="btn icon">Start</button><button class="btn ghost">Edit</button><button class="btn ghost">Remove</button></div>
+    </div>
+    <div class="group">
+      <div class="gh">OMP <span class="sub">no profile</span></div>
+      <p class="msg">OMP was not found. Install the native OMP executable, or add a profile for the one you have.</p>
+      <button class="btn">Add OMP profile</button>
+    </div>
+    <div class="actions"><button class="btn">Add profile</button><button class="btn primary">Close</button></div>
+  </div>
+  <div class="frame" style="max-width:320px">
+    <p class="cap">Notes</p>
+    <p class="note">Groups come from the agents this desktop supports, plus any agent a stored profile names. An agent added later (agy, pi) is one more group; nothing about the stored defaults changes.</p>
+    <p class="note">"Add OMP profile" opens the editor with the runtime kind set to OMP.</p>
+    <p class="note">Start is disabled, with a tooltip, when no project is selected.</p>
+  </div>
+</div>
+
+<h2>5. The default points at a missing profile</h2>
+<p class="lead">The stored default was removed, or a built-in is no longer detected. Kumiko never silently starts a different profile. It says what is missing and asks you to pick one of that agent's profiles; here "Make it the default" starts ticked, because the old default is gone.</p>
+<div class="row">
+  <div class="dialog">
+    <h3>Start Codex</h3>
+    <p class="msg warn">The default Codex profile "codex-nightly" no longer exists. Choose a Codex profile.</p>
+    <div class="group">
+      <div class="gh">Codex</div>
+      <div class="prof hl"><span class="name">Codex (built-in)<span class="exe">codex.exe app-server</span></span></div>
+      <div class="prof"><span class="name">codex-work<span class="exe">codex.exe app-server -c profile=work</span></span></div>
+    </div>
+    <label class="cb"><span class="cbox on"></span>Make it the default for Codex</label>
+    <div class="actions"><button class="btn ghost">Add profile</button><button class="btn">Cancel</button></div>
+  </div>
+  <div class="dialog" style="width:420px">
+    <h3>Runtime profiles</h3>
+    <div class="group">
+      <div class="gh">Codex <span class="chip err">default missing: codex-nightly</span></div>
+      <div class="prof"><span class="name">Codex (built-in)<span class="exe">codex.exe app-server</span></span><button class="btn icon">Start</button><button class="btn ghost">Set default</button></div>
+      <div class="prof"><span class="name">codex-work<span class="exe">codex.exe ...</span></span><button class="btn icon">Start</button><button class="btn ghost">Set default</button></div>
+    </div>
+    <p class="note">The missing default is shown on the group until another is set.</p>
+  </div>
+</div>
+
+<h2>6. The default exists but cannot start</h2>
+<p class="lead">The profile is there, but its executable is gone or refused (a <code>.cmd</code> file, for example). The start fails in the new pane with the reason, as it does today. The pane then offers another profile for the same agent, or editing this one. Nothing else starts by itself.</p>
+<div class="row">
+  <div class="pane">
+    <div class="hd"><span>Codex · codex-work</span><span class="status-failed">Failed</span></div>
+    <div class="bd">
+      <div class="errbox">executable not found: C:\tools\codex-old\codex.exe</div>
+      <div style="display:flex;gap:8px"><button class="btn primary">Start with another profile...</button><button class="btn">Edit profile</button></div>
+    </div>
+  </div>
+  <div class="frame" style="max-width:340px">
+    <p class="cap">Notes</p>
+    <p class="note">"Start with another profile..." opens the picker (state 3) showing only Codex. The chosen profile starts in this same pane, so no extra tab is left behind.</p>
+    <p class="note">The default is not changed for you. Tick "Make it the default" in the picker, or use Set default.</p>
+  </div>
+</div>
+
+<h2>7. An agent with no profile yet</h2>
+<div class="row">
+  <div class="dialog" style="width:460px">
+    <h3>No OMP profile</h3>
+    <p class="msg">OMP was not found on this PC. Install the native OMP executable, or add a profile for the one you have.</p>
+    <div class="actions"><button class="btn">Cancel</button><button class="btn primary">Add OMP profile</button></div>
+  </div>
+  <div class="frame" style="max-width:360px">
+    <p class="cap">Notes</p>
+    <p class="note">The first profile saved for an agent becomes its default; no second step is needed. A built-in detected later does not replace it.</p>
+    <p class="note">When a built-in is detected and the agent has no stored default, the built-in becomes that agent's default the first time profiles are listed.</p>
+  </div>
+</div>
+
+<h2>Decisions these screens rest on</h2>
+<table class="dec">
+<tr><th>Question</th><th>Shown here</th></tr>
+<tr><td>Is a default per agent or global?</td><td>Per agent (runtime kind). Each kind has at most one default. Setting one never touches another agent's default.</td></tr>
+<tr><td>What does an upgrade keep?</td><td>Every stored profile. Today's single default stays the default of its own agent: a Claude Code default stays Claude Code's. The other agents get their built-in, or their first profile, as described in state 7.</td></tr>
+<tr><td>How do you start a non-default profile?</td><td>"Start with another profile..." in the + menu, or Start on its row under Runtime profiles. Either starts it once and leaves the default as it is, unless the box is ticked.</td></tr>
+<tr><td>Where does this go later?</td><td>Runtime profiles becomes a section of a Settings panel, its own roadmap entry under Later. This change builds no Settings panel.</td></tr>
+<tr><td>Is a default for "the agent" (Claude vs Codex) added?</td><td>No. The owner asked for a default profile per agent, not a default agent. The empty state shows one button per agent instead.</td></tr>
+</table>
+</body>
+</html>
