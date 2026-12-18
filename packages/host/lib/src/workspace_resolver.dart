@@ -44,14 +44,14 @@ final class ResolveStarved extends ResolveResult {
 typedef _Wire = (String? realPath, String? id, String? detail);
 
 class _Queued {
-  _Queued(this.path, {required this.create});
+  _Queued(this.path, {required this.create, required this.queuedAt});
   final String path;
   final bool create;
   final Completer<ResolveResult> done = Completer();
 
-  /// For a directory to create (Scratch): how long it has waited, its
-  /// deadline timer and the deadline itself, which runs from the queueing.
-  final Stopwatch waited = Stopwatch()..start();
+  /// For a directory to create (Scratch): when it was queued, its deadline
+  /// timer and the deadline itself, which runs from the queueing.
+  final DateTime queuedAt;
   Timer? timer;
   void Function()? deadline;
 }
@@ -65,9 +65,13 @@ class WorkspaceResolver {
     required this.faults,
     this.slots = HostOptions.resolveSlots,
     this.timeout = HostOptions.defaultResolveTimeout,
+    this._now = DateTime.now,
   });
 
   final HostFaults faults;
+
+  /// Reads how long a queued Scratch request has waited; a test injects it.
+  final DateTime Function() _now;
   final int slots;
   final Duration timeout;
 
@@ -106,7 +110,7 @@ class WorkspaceResolver {
     if (_held < slots) return _run(path, create: create);
     if (!queue) return Future.value(const ResolveBusy());
     if (_hung >= slots) return Future.value(const ResolveStarved());
-    final waiting = _Queued(path, create: create);
+    final waiting = _Queued(path, create: create, queuedAt: _now());
     if (create) {
       // A Scratch folder's deadline covers its wait for a slot too: when it
       // passes first, the request leaves the queue and never runs.
@@ -249,12 +253,20 @@ class WorkspaceResolver {
     while (_queue.isNotEmpty && _held < slots) {
       final next = _queue.removeFirst();
       _dequeued(next);
-      // A queued Scratch folder keeps what is left of its deadline.
-      final left = next.deadline == null ? null : timeout - next.waited.elapsed;
+      // A queued Scratch folder keeps what is left of its deadline. When
+      // none is left it has timed out, even if its timer has not run yet,
+      // and no worker starts to create the folder.
+      final left = next.deadline == null
+          ? null
+          : timeout - _now().difference(next.queuedAt);
+      if (left != null && left <= Duration.zero) {
+        next.done.complete(const ResolveTimedOut());
+        continue;
+      }
       _run(
         next.path,
         create: next.create,
-        budget: left == null || left > Duration.zero ? left : Duration.zero,
+        budget: left,
       ).then(next.done.complete);
     }
   }
