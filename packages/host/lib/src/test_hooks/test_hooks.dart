@@ -404,6 +404,7 @@ class TestHostExtension implements HostExtension {
           'heldResolutions': host.faults.heldResolutions,
           'hungResolutions': host.terminals.workspaces.resolver.hung,
           'queuedResolutions': host.terminals.workspaces.resolver.queued,
+          'startedResolutions': host.terminals.workspaces.resolver.started,
           if (scanRoots != null)
             'secretAudit': await host.agents.auditToolFilesForTesting(
               scanSession! as String,

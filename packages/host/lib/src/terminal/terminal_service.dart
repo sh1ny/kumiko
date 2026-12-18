@@ -227,9 +227,10 @@ class TerminalService {
       }
       workspaceDir = row.path;
     }
-    final target =
-        workspaceDir ??
-        (profile.cwd == null ? await _scratchDirectory() : _homeDirectory());
+    final scratch = workspaceDir == null && profile.cwd == null
+        ? await _scratchDirectory()
+        : null;
+    final target = workspaceDir ?? scratch?.realPath ?? _homeDirectory();
 
     if (_pending.isNotEmpty &&
         _activeTerminals + _pending.length >= options.unitCap) {
@@ -248,6 +249,7 @@ class TerminalService {
       try {
         final launched = await units.launch(
           target: target,
+          resolved: scratch,
           kind: 'terminal',
           argv: [profile.executable, ...profile.args],
           workingDirectory: profile.cwd ?? target,
@@ -338,11 +340,11 @@ class TerminalService {
   /// when it is missing (project-surfaces design D9). Refused
   /// `target-unavailable` with the path when it cannot be created or does not
   /// answer within the resolver's deadline; no other folder is used.
-  Future<String> _scratchDirectory() async {
+  Future<ResolvedDirectory> _scratchDirectory() async {
     final path = p.join(_homeDirectory(), 'Kumiko', 'scratch');
     final result = await workspaces.resolver.ensureDirectory(path);
     return switch (result) {
-      ResolveFound(:final directory) => directory.realPath,
+      ResolveFound(:final directory) => directory,
       ResolveMissing(:final detail) => throw RpcException(
         ErrorCode.targetUnavailable,
         'the Scratch folder $path cannot be used: $detail',

@@ -116,14 +116,14 @@ class WorkbenchStore {
       notice!['unreadable'] = clampUtf8(reason, maxReasonBytes);
     }
 
+    WorkbenchDocument document() => WorkbenchDocument(
+      surfaces: readable,
+      selected: selected,
+      sidebarCollapsed: state.collapsed,
+    );
+
     WorkbenchLoadResult answer() => WorkbenchLoadResult(
-      workbench: workbenchToJson(
-        WorkbenchDocument(
-          surfaces: readable,
-          selected: selected,
-          sidebarCollapsed: state.collapsed,
-        ),
-      ),
+      workbench: workbenchToJson(document()),
       unreadable: [
         for (final w in order)
           if (unreadable[w] case final reason?)
@@ -135,7 +135,10 @@ class WorkbenchStore {
       cleanupRevision: cleanupRevision,
     );
 
+    // The desktop saves back the whole snapshot it is given, so that
+    // snapshot must fit the save bound as well as the answer its budget.
     bool fits(WorkbenchLoadResult r) =>
+        utf8.encode(jsonEncode(r.workbench)).length <= maxWorkbenchBytes &&
         utf8.encode(jsonEncode(r.toJson())).length <= loadAnswerBudget;
     var result = answer();
     // Surfaces are marked only once the answer is known to fit, so a load
@@ -171,13 +174,9 @@ class WorkbenchStore {
       throw RpcException(ErrorCode.layoutInvalid, e.reason);
     }
     // The rows are stored in their canonical form, which writes out fields
-    // the snapshot may leave out; a load reads that form against the same
-    // bound, so it is checked too.
-    var stored = 0;
-    for (final surface in document.surfaces.values) {
-      stored += utf8.encode(encodeSurface(surface)).length;
-    }
-    if (stored > maxWorkbenchBytes) {
+    // the snapshot may leave out, and a load hands the whole snapshot back
+    // in that form for the desktop to save again: it must fit too.
+    if (utf8.encode(encodeWorkbench(document)).length > maxWorkbenchBytes) {
       throw RpcException(
         ErrorCode.layoutInvalid,
         'the workbench exceeds $maxWorkbenchBytes bytes as stored',

@@ -155,8 +155,8 @@ void main() {
   });
 
   group('hidden surfaces', () {
-    uiTest("a turn that ends while B is shown sends nothing to A's session "
-        'and shows in A', (tester) async {
+    uiTest("a reply streamed and finished while B is shown sends nothing to "
+        "A's session and shows once in A", (tester) async {
       final link = _host(docOf(const [], selected: 'A'));
       final rig = await pumpRig(tester, link);
       await rig.controller.launchAgent();
@@ -170,20 +170,36 @@ void main() {
       rig.controller.selectWorkspace('B');
       await tester.pump();
       final calls = List<String>.of(link.calls);
+      for (final part in ['Built while ', 'A was hidden.']) {
+        link.agentEvent(id, AgentEvent.text(AgentEventKind.agentText, part));
+      }
+      link.agentEvent(id, AgentEvent.turn('end_turn'));
       link.agentTurnSource.add(AgentTurnEndedParams(sessionId: id));
       link.agentState(id, AgentState.idle, 2);
       await flush(tester);
 
+      expect(rig.controller.selectedWorkspace, 'B');
+      expect(key('pane-pb1'), findsNothing);
+      expect(key('agent-transcript-$pane'), findsNothing);
       expect(link.calls, calls, reason: 'nothing is sent to the host');
       expect(link.agentPrompts, isEmpty);
       expect(identical(rig.controller.agents.linkOf(pane), agent), isTrue);
       expect(agent.statusLabel, 'Idle');
 
       rig.controller.selectWorkspace('A');
-      await tester.pump();
+      await flush(tester);
       expect(rig.layout.panes.single.id, pane);
       expect(agent.sessionId, id);
       expect(agent.workspaceId, 'A');
+      expect(
+        inside(
+          'agent-transcript-$pane',
+          find.textContaining('Built while A was hidden.'),
+        ),
+        findsOneWidget,
+      );
+      expect(link.agentStarts, hasLength(1));
+      expect(link.agentPrompts, isEmpty);
     });
 
     uiTest('a shell in a hidden surface keeps running and its output is '

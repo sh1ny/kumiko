@@ -340,6 +340,22 @@ void main() {
       expect(real(decodedToken(t.text, 'CWD')!), real(scratch()));
     });
 
+    test('a Scratch terminal resolves its folder once, so one deadline '
+        'covers it', () async {
+      final desktop = await start();
+      await desktop.saveFixtureProfile();
+      Future<int> started() async =>
+          ((await desktop.connection.request('test/agent.stats', {})
+                  as Json)['startedResolutions'])!
+              as int;
+      final before = await started();
+
+      final t = await shell(desktop);
+
+      expect(real(decodedToken(t.text, 'CWD')!), real(scratch()));
+      expect(await started() - before, 1);
+    });
+
     test('a Scratch terminal starts in an existing Scratch folder and leaves '
         'its files unchanged', () async {
       Directory(scratch()).createSync(recursive: true);

@@ -80,6 +80,10 @@ class WorkspaceResolver {
   /// Calls that timed out and have not returned yet, for the test host.
   int get hung => _hung;
 
+  /// Resolutions started, for the test host.
+  int get started => _started;
+  var _started = 0;
+
   final Queue<_Queued> _queue = Queue();
 
   /// Resolves [path]. With [queue] a call waits for a slot; without it a call
@@ -159,6 +163,7 @@ class WorkspaceResolver {
     bool create = false,
     Duration? budget,
   }) {
+    _started++;
     final fault = faults.takeResolveFault(path);
     ReceivePort? hangPort;
     if (fault != null && fault.hang) {

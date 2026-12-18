@@ -302,6 +302,91 @@ void main() {
     expect(load().revision, 1);
   });
 
+  /// A Scratch layout of 100 panes that leave out their null workspace and
+  /// item, padded so its canonical form is [canonical] bytes.
+  Json strippedScratch(int canonical) {
+    final layout = surface(null, 100, stateBytes: 3000);
+    final panes = <Json>[];
+    void strip(Json node) {
+      if (node['type'] == 'pane') {
+        node
+          ..remove('workspace')
+          ..remove('item');
+        panes.add(node);
+      } else {
+        strip(node['first']! as Json);
+        strip(node['second']! as Json);
+      }
+    }
+
+    for (final t in (layout['tabs']! as List).cast<Json>()) {
+      strip(t['root']! as Json);
+    }
+    int size() => utf8
+        .encode(encodeSurface(surfaceFromJson(layout, workspace: null)))
+        .length;
+    var extra = canonical - size();
+    for (final p in panes) {
+      final state = p['state']! as Json;
+      final add = extra < 1000 ? extra : 1000;
+      state['pad'] = '${state['pad']}${'x' * add}';
+      extra -= add;
+    }
+    expect(extra, 0);
+    expect(size(), canonical);
+    return layout;
+  }
+
+  test('a snapshot whose layouts fit as stored but whose whole snapshot '
+      'does not is refused', () async {
+    addWorkspace('A');
+    final a = surface('A', 2);
+    final aBytes = utf8
+        .encode(encodeSurface(surfaceFromJson(a, workspace: 'A')))
+        .length;
+    // The canonical layouts together are 20 bytes under the bound; the
+    // snapshot's own fields and surface wrappers take it over.
+    final snapshot = workbench({
+      null: strippedScratch(maxWorkbenchBytes - 20 - aBytes),
+      'A': a,
+    });
+    expect(
+      utf8.encode(jsonEncode(snapshot)).length,
+      lessThan(maxWorkbenchBytes),
+    );
+    final whole = utf8
+        .encode(encodeWorkbench(decodeWorkbench(jsonEncode(snapshot))))
+        .length;
+    expect(whole, greaterThan(maxWorkbenchBytes));
+
+    final e = await refused(save(snapshot, 1));
+
+    expect(e.reason, ErrorCode.layoutInvalid);
+    expect(e.message, contains('$maxWorkbenchBytes'));
+  });
+
+  test('stored layouts that fit but whose whole snapshot does not hold the '
+      'last surface back, so the desktop can save what it loads', () async {
+    addWorkspace('A');
+    final a = surface('A', 2);
+    final aBytes = utf8
+        .encode(encodeSurface(surfaceFromJson(a, workspace: 'A')))
+        .length;
+    storeSurface(null, strippedScratch(maxWorkbenchBytes - 20 - aBytes));
+    storeSurface('A', a);
+
+    final answer = load();
+
+    expect([for (final u in answer.unreadable) u.workspace], ['A']);
+    expect(rows()['A']!.unreadable, heldBackReason);
+    final restored = workbenchFromJson(answer.workbench);
+    expect(restored.surfaces.keys, [null]);
+    expect(
+      utf8.encode(encodeWorkbench(restored)).length,
+      lessThanOrEqualTo(maxWorkbenchBytes),
+    );
+  });
+
   test('a snapshot that fits only because it leaves out null fields is '
       'refused, so every stored workbench loads again', () async {
     addWorkspace('A');
