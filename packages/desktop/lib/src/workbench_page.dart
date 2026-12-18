@@ -334,19 +334,24 @@ class _CollapsedStrip extends StatelessWidget {
             final waiting = controller.chatsWaitingForApproval;
             return IconButton(
               key: const Key('expand-sidebar'),
-              tooltip: waiting == 0
-                  ? 'Expand sidebar'
-                  : 'Expand sidebar: $waiting '
-                        '${waiting == 1 ? 'chat waits' : 'chats wait'} '
-                        'for approval',
-              icon: waiting == 0
-                  ? const Icon(Icons.chevron_right)
-                  : Badge(
+              tooltip: switch (waiting) {
+                0 => 'Expand sidebar',
+                1 => 'Expand sidebar. A chat is waiting for approval.',
+                _ => 'Expand sidebar. $waiting chats are waiting for approval.',
+              },
+              icon: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.chevron_right),
+                  if (waiting > 0)
+                    Icon(
+                      Icons.front_hand_outlined,
                       key: const Key('expand-approval'),
-                      backgroundColor: tokens.status.warning.foreground,
-                      label: Text('$waiting'),
-                      child: const Icon(Icons.chevron_right),
+                      size: tokens.spacing.icon,
+                      color: tokens.status.warning.foreground,
                     ),
+                ],
+              ),
               onPressed: () => controller.setSidebarCollapsed(false),
             );
           },
@@ -592,7 +597,7 @@ class _FolderStatus extends StatelessWidget {
           FolderAgentStatus.working ||
           FolderAgentStatus.delegated ||
           FolderAgentStatus.ompMayBeWorking => (
-            Icons.play_arrow,
+            Icons.play_arrow_outlined,
             tokens.accent,
           ),
         };

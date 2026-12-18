@@ -48,7 +48,7 @@ enum FolderAgentStatus {
   approval('Waiting for approval'),
   failed('Failed'),
   stoppedOrUnknown('Stopped or unknown'),
-  working('Working'),
+  working('Running'),
   delegated('Delegated work running'),
   ompMayBeWorking('OMP may still be working');
 

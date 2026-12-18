@@ -268,7 +268,7 @@ void main() {
       host.agentState(second, AgentState.running, 1);
       rig.controller.selectWorkspace('B');
       await tester.pump();
-      expect(_status(tester, 'A'), 'Working');
+      expect(_status(tester, 'A'), 'Running');
 
       host.agentState(first, AgentState.waitingApproval, 1);
       _request(host, first, 'request');
@@ -296,7 +296,7 @@ void main() {
       expect(key('expand-approval'), findsOneWidget);
       expect(
         tester.widget<IconButton>(key('expand-sidebar')).tooltip,
-        contains('1 chat waits for approval'),
+        'Expand sidebar. A chat is waiting for approval.',
       );
 
       await rig.controller.agents.replyPermission(pane, 'request', 'allow');
@@ -359,7 +359,7 @@ void main() {
       final (_, id) = await _chatInA(tester, rig);
       host.agentState(id, AgentState.running, 1);
       await tester.pump();
-      expect(_status(tester, 'A'), 'Working');
+      expect(_status(tester, 'A'), 'Running');
 
       host.agentStateSource.add(
         AgentStateParams(
