@@ -6,11 +6,11 @@ Let the user open a local directory, usually a checkout, as a workspace that kee
 ## Requirements
 
 ### Requirement: A local directory opens as a workspace
-The user SHALL be able to open a local directory as a workspace in Personal through a native directory picker. The host SHALL resolve it to a canonical path and directory identity, store it, and the sidebar SHALL list it by folder name and path. Kumiko MUST NOT create a branch, worktree or project to do so. Source: direction "Work begins in the selected checkout", D4, D30.
+The user SHALL be able to open a local directory as a workspace through a native directory picker. The host SHALL resolve it to a canonical path and directory identity, store it, and the sidebar SHALL list it by folder name and path. Kumiko MUST NOT create a branch, worktree or project to do so. Source: direction "Work begins in the selected checkout", D4, D30.
 
 #### Scenario: Open a checkout
 - **WHEN** the user chooses Open folder and picks an existing directory
-- **THEN** the sidebar lists a new workspace with the directory's folder name and canonical path, and that workspace becomes the sidebar selection, so new tabs bind to it
+- **THEN** the sidebar lists a new workspace with the directory's folder name and canonical path, and that workspace becomes the sidebar selection, so its own surface is shown and new tabs bind to it
 
 #### Scenario: Directory is not a repository
 - **WHEN** the picked directory has no version control metadata
@@ -43,7 +43,7 @@ When the picked path cannot be resolved as a directory, does not answer within t
 - **THEN** the open is refused as timed out, other host requests keep being answered meanwhile, and no workspace is added
 
 #### Scenario: Workspace limit
-- **WHEN** Personal already holds the maximum number of workspaces and the user opens another folder
+- **WHEN** the maximum number of workspaces is already saved and the user opens another folder
 - **THEN** the open is refused with the limit stated and no workspace is added
 
 ### Requirement: Saved workspaces are checked again on every start
@@ -81,7 +81,7 @@ A workspace whose directory is under *cleanup unresolved* (see `host-process-cle
 - **THEN** the *cleanup unresolved* state on workspace A is cleared without restarting the app
 
 ### Requirement: A workspace without bound views can be removed
-The user SHALL be able to remove a workspace from Personal when no view is bound to it. Removal SHALL delete only Kumiko's workspace record, never the directory or its files. A workspace that still has bound views SHALL NOT be removable until the panes holding them are closed.
+The user SHALL be able to remove a workspace when no view is bound to it. Removal SHALL delete only Kumiko's workspace record, never the directory or its files. A workspace that still has bound views SHALL NOT be removable until the panes holding them are closed.
 
 #### Scenario: Remove an unused workspace
 - **WHEN** the user removes workspace C, which has no open pane bound to it
@@ -89,12 +89,12 @@ The user SHALL be able to remove a workspace from Personal when no view is bound
 
 #### Scenario: Removed workspace was the sidebar selection
 - **WHEN** workspace C is the sidebar selection, no view is bound to it, and the user removes C
-- **THEN** Personal becomes the selection, the launcher offers Open folder for views that need a workspace, and after a reopen the layout does not refer to C
+- **THEN** Scratch becomes the selection and shows its own tabs, the launcher offers Open folder for views that need a workspace, and after a reopen the layout does not refer to C
 
 #### Scenario: Removal during a check
 - **WHEN** the user removes workspace C while a check of C is still running
 - **THEN** C stays removed, and the check's result is not shown
 
 #### Scenario: Workspace still has bound panes
-- **WHEN** the user tries to remove workspace A while a pane is bound to it
+- **WHEN** the user tries to remove workspace A while a pane is bound to it, whether or not A's surface is selected
 - **THEN** A is not removed, and the action states that the panes bound to A must be closed first

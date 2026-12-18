@@ -205,7 +205,8 @@ Rows marked green are unchanged scenarios with a passing test; their group re-ru
 - [x] 12.1 Write and run `packages/desktop/integration_test/workbench_reopen_test.dart` *Reopen with tabs in several surfaces* against the test host bundle, as CI runs it, and re-run *Quit and reopen* there. Verify both pass and flip the row green.
 - [x] 12.2 Run `mise run check`, `mise run test:host`, `mise run audit` and `openspec validate project-surfaces --strict`. Record the results against the build's revision. Do not rerun a red test unchanged.
 - [x] 12.3 [evidence] Capture the running Windows window: two folders and Scratch with their own tabs, the empty state of a folder with no tabs, the upgrade notice, a folder's agent status, the approval mark on the collapsed sidebar, a close warning naming its folder and the exit dialog with hidden work. Give the images to the coordinator for Itsaplan item 507 and record when they are posted → evidence/windows-surfaces.md
-- [ ] 12.4 [user] Walk the Windows build: switch between two folders and Scratch while a shell and a chat work, and judge whether switching keeps each folder as it was left and feels immediate. Record the owner's result on item 507.
+- [x] 12.4 [user] Walk the Windows build: switch between two folders and Scratch while a shell and a chat work, and judge whether switching keeps each folder as it was left and feels immediate. Record the owner's result on item 507.
+  - Owner's walk, 2026-12-18: all seven checks passed; switching keeps each folder as it was left and feels immediate. The owner accepted the listed differences from the drawings for this part.
 
 ## Workflow follow-up
 
