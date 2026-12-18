@@ -169,6 +169,44 @@ When a folder's surface has no tab, the empty state SHALL show one button per su
 
 - **THEN** the Codex group shows that its default `codex-nightly` is missing until the user sets another
 
+### Requirement: Each profile row shows its command and settings
+
+Each row of a supported agent's group SHALL show the profile name, its command as the user would type it, and a summary of Model, Reasoning effort and Permissions, and SHALL offer **Edit**. A built-in row SHALL offer **Reset** instead of **Remove**, and only after the user has changed it. Paths, Node and adapter scripts SHALL appear only in the form's Advanced section. Source: owner, item 540.
+
+#### Scenario: Claude Code row
+
+- **WHEN** the built-in Claude Code profile runs the ACP adapter with `node.exe`
+
+- **THEN** its row shows `claude` as its command, not the `node.exe` path, and offers **Edit**
+
+#### Scenario: Built-in row after a change
+
+- **WHEN** the user has set Permissions on `Codex (built-in)`
+
+- **THEN** its row summary shows Full access in the warning colour and offers **Reset**, and offers no **Remove**
+
+### Requirement: One profile form for every agent
+
+**Edit**, **Add <agent> profile** and **Copy as new profile** SHALL open one form with Name, Command, Model, Reasoning effort, Permissions, Arguments, Environment, an Advanced section and **Default for <agent>**. Model SHALL offer Agent default, the runtime's reported models and **Other...**. Effort and Permissions SHALL offer their default first, and any level the runtime cannot honour disabled with its reason. The kind SHALL be fixed once saved. Source: owner, item 540.
+
+#### Scenario: Disabled level
+
+- **WHEN** the user opens Permissions on an OMP profile and OMP cannot honour Approve for me
+
+- **THEN** Approve for me is listed, disabled, with the reason, and cannot be chosen
+
+#### Scenario: A model the runtime did not report
+
+- **WHEN** the user chooses **Other...** on the Codex form and types `gpt-6.3-astra-preview`
+
+- **THEN** the profile saves with that model
+
+#### Scenario: Permissions for all agents
+
+- **WHEN** the user sets **Permissions for all agents** to Accept edits at the top of Runtime profiles
+
+- **THEN** every row with unset Permissions shows "same as all agents (accept edits)"
+
 ### Requirement: Profiles of an unsupported kind are read-only
 
 A group for a kind this version does not support SHALL say it cannot run that kind and offer only **Copy as new profile** and **Remove**. It SHALL NOT claim a default or offer **Start** or **Set default**, and the picker and launcher SHALL NOT list its profiles.

@@ -5,9 +5,9 @@
 | Trigger | Applies? | Evidence |
 |---|---|---|
 | T1 Components (new component, or 3+ with directed relationships) | yes | Host profile service, store migration, protocol, desktop launcher, picker and profiles section all change and depend on each other; the profiles section becomes its own widget (D8). |
-| T2 State (persistent state, caches, 3+ state machine) | yes | A new stored table of per-kind defaults replaces the `default_runtime` setting (`packages/host/lib/src/agent/runtime_profile_service.dart:13`, `:91-104`). |
+| T2 State (persistent state, caches, 3+ state machine) | yes | A new stored table of per-kind defaults replaces the `default_runtime` setting (`packages/host/lib/src/agent/runtime_profile_service.dart:13`, `:91-104`); `runtime_profile` gains settings columns and rows for edited built-ins (D12, D13); a new all-agents Permissions setting (D14). |
 | T3 Concurrency (background work, workers/isolates, async, retries) | yes | `runtime/list` writes an automatic default inside a read path (`runtime_profile_service.dart:116-124`); launch flows await the host across dialogs (`packages/desktop/lib/src/workbench_controller.dart:1021-1052`). |
-| T4 Boundaries (data format, migration, shared interface, IPC, external) | yes | Store migration step and the `runtime/list` result shape (`packages/host_protocol/lib/src/messages.dart:1919-1944`). |
+| T4 Boundaries (data format, migration, shared interface, IPC, external) | yes | Store migration step, the `runtime/list` result shape (`packages/host_protocol/lib/src/messages.dart:1919-1944`), the profile shape shared with `codex-session-speed`, and settings sent to Claude Code (ACP) and OMP (D16). |
 | T5 Volume (grows without a fixed bound) | no, by D11 | Today any non-empty kind is accepted on save (`packages/domain/lib/src/profile/profile.dart:154-168`) and removal keeps the default (`runtime_profile_service.dart:217-228`), so per-kind rows could grow with kind churn. D11 admits only supported kinds on save, and D4 reports only supported kinds, so rows and the reported list are bounded by `supportedRuntimeKinds` (`messages.dart:103`) plus kinds of profiles stored before this change (at most `maxUserProfiles`, 64, `profile.dart:8`). |
 | T6 Risk (security, money, data loss, unrecoverable user data) | yes | The migration touches the owner's stored profiles and default, which the owner cannot easily recreate. |
 
@@ -19,6 +19,9 @@ The proposal (`proposal.md`) states the problem and the approved mockup (`design
 
 - **One global default today.** The host stores one id under the `setting` key `default_runtime` (`runtime_profile_service.dart:13`, `:91-104`; table at `packages/host/lib/src/store/store.dart:90-93`). `list()` reports it as `defaultId`, `defaultAvailable` and `defaultReason`, and stores the first listed profile as the default when none is stored (`runtime_profile_service.dart:106-136`). The first user save also sets one when none is stored, preferring the Claude, then Codex built-in (`:207-211`). Removing a profile leaves the default as it is (`:217-228`). `setDefault` accepts any detected or stored id (`:230-243`).
 - **A profile's kind can change today.** The editor keeps the id of an edited profile and lets the kind be changed (`packages/desktop/lib/src/agent/runtime_profiles_dialog.dart:270-276` keeps the id; the kind field and its `onChanged` are at `:450-473`), and the host updates `runtime_kind` on an id conflict (`runtime_profile_service.dart:178-205`). The editor makes fresh ids that are independent of names (`workbench_controller.dart:1131`), so an id is often not the name the user sees. Stored profiles are listed by `created_at, rowid` (`runtime_profile_service.dart:73-75`).
+- **Built-in profiles are read-only today.** `save` and `remove` refuse a built-in id (`runtime_profile_service.dart:157`, `:220`), and the dialog offers only Copy on a built-in row and shows `profile.executable` as the subtitle (`runtime_profiles_dialog.dart:376-420`), so the Claude Code row shows the Node path (owner screenshot, item 540). The Claude Code built-in runs `node` with the ACP adapter script (`adapter_detector.dart:139-189`).
+- **No profile settings today.** A profile has id, name, kind, executable, arguments and environment only (`packages/domain/lib/src/profile/profile.dart:112-153`); nothing sets a model, effort or permission mode. OMP's CLI takes `--model`, `--thinking` (off to max) and `--approval-mode` (`always-ask`, `always-ask-cached`, `write`, `yolo`), from `omp --help`; Continue already accepts those three flags (`packages/host/lib/src/agent/omp/omp_session_file.dart:85-95`). `codex app-server` refuses `--dangerously-bypass-approvals-and-sandbox` (coordinator), so Codex permissions cannot come from arguments.
+- **`codex-session-speed` (planning) consumes these fields.** Its proposal maps Permissions to Codex's `sandbox`, `approvalPolicy` and `approvalsReviewer`, makes Full access the Codex default, and expects Model, Reasoning effort and Permissions on `RuntimeProfileDefinition`, unset for older profiles, with a revision the host can compare (its design A4). Read on its branch, not changed.
 - **Built-in ids encode their kind.** Detected profiles have the ids `builtin:claude-code`, `builtin:codex` and `builtin:omp` (`packages/host/lib/src/agent/adapter_detector.dart:15-17`) and are never stored (`store.dart:102-104`). Stored profiles carry `runtime_kind` (`store.dart:107-116`), and saved session records carry both `runtime_kind` and `runtime_profile_id` (`store.dart:118-122`).
 - **Migrations** run one step per transaction under `BEGIN IMMEDIATE`, bump `PRAGMA user_version`, and roll back on failure (`store.dart:267-280`). Main is at store version 8 (`store.dart:148`, the `_v8Surfaces` step); `project-frame` adds version 9.
 - **Protocol.** `RuntimeListResult` has a single `defaultId`, `defaultAvailable` and `defaultReason` (`messages.dart:1919-1944`). `runtime/setDefault` takes `{id}` (`messages.dart:1962-1968`). The protocol range is `VersionRange(2, 2)` on main (`messages.dart:295`); `project-frame` moves it to 3. The supported kinds are `['claude-code', 'codex', 'omp']` (`messages.dart:103`).
@@ -117,6 +120,54 @@ The proposal (`proposal.md`) states the problem and the approved mockup (`design
 - **Important:** yes, changes what users see (the kind is fixed once saved)
 - **Chosen by:** agent
 
+### D12: Every profile carries the same settings
+
+- **Choice:** `RuntimeProfileDefinition` gains `model` (string, at most 256 bytes, no control character), `reasoningEffort` (`low`, `medium`, `high`, `xhigh`) and `permissions` (`ask`, `acceptEdits`, `approveForMe`, `fullAccess`), each nullable, where null means unset. `RuntimeProfile` gains `revision`, an integer the host raises on each save. The migration step of D1 adds nullable `model`, `reasoning_effort`, `permissions` and `revision INTEGER NOT NULL DEFAULT 0` to `runtime_profile`, so stored profiles read as unset. Arguments come after the arguments the host adds for these settings. Each runtime declares the flags it manages; a save whose arguments name a managed flag while its field is set is refused with both names.
+- **Rejected:** A free per-runtime settings map, because the owner asked for one simple form with the same fields for all agents. Setting them through Arguments, because Codex refuses its bypass flag and a flag in two places has no clear winner.
+- **Reversal cost:** medium (stored columns and protocol fields)
+- **Important:** yes, changes what users see
+- **Chosen by:** user (owner feedback, item 540)
+
+### D13: A built-in profile is edited by storing only what changed
+
+- **Choice:** Saving a built-in id writes a `runtime_profile` row with that id holding the user's changes; an empty `executable` means the detected one. `list()` lays the row over the detected profile on every detection. Removing a built-in id deletes the row: Reset. A row for a built-in that is not detected stays stored and is not listed. Rows with built-in ids do not count towards `maxUserProfiles`; there is at most one per supported kind. For Claude Code, Command shows `claude`, the Claude Code program the adapter runs; when the adapter can be told which program to run (A3) the field is editable, otherwise it is shown read-only. Node and the adapter script stay detected and are shown under Advanced; Copy makes a user profile when they must change.
+- **Rejected:** Keeping built-ins read-only with Copy only, because the owner asked that every profile be editable directly. Copying the whole detected profile on first edit, because a later detection (a new path after an upgrade) would then be ignored.
+- **Reversal cost:** medium
+- **Important:** yes, changes what users see
+- **Chosen by:** user (owner feedback, item 540); storage shape by agent
+
+### D14: One Permissions level for all agents
+
+- **Choice:** The `setting` row `permissions_all_agents` holds one level, absent when unset. `runtime/list` reports it; `runtime/setAllAgentsPermissions {level?}` sets or clears it. A session resolves Permissions in order: the profile's, then the all-agents level, then the agent's own default. The agent's own default keeps today's behaviour: Claude Code asks in the chat, OMP uses its own configuration, and Codex is set by `codex-session-speed` (Full access, its S1). Resolution happens on the host at start and Continue, so the desktop never guesses.
+- **Rejected:** Making the all-agents level required with a fixed default, because it would change today's behaviour of every agent at once and fight `codex-session-speed`'s Codex default.
+- **Reversal cost:** low
+- **Important:** yes, changes what users see
+- **Chosen by:** user (approved drawing: "Same as all agents"); unset rule by agent
+
+### D15: `runtime/list` reports what each runtime can honour
+
+- **Choice:** `RuntimeListResult` gains `options`: one `RuntimeOptions {runtimeKind, permissions, efforts, models}` per supported kind. `permissions` and `efforts` list every level with `available` and, when not, a `reason` of at most 256 bytes. `models` is the latest model list that runtime reported in this host run, at most 64 names, empty until one is reported. Availability is a fixed table per runtime driver, checked against the qualified runtime versions (A3, A4). Codex reports its levels and models unavailable, with the reason that Codex sessions do not apply them yet, until `codex-session-speed` replaces its row. A start whose resolved setting is unavailable fails before any process starts, with error code `runtime-setting-unavailable` and the reason.
+- **Rejected:** Hiding levels a runtime cannot honour, because the drawing shows them disabled with a reason. Querying each runtime for its options on every list, because it starts processes on a read.
+- **Reversal cost:** low
+- **Important:** yes, changes what users see
+- **Chosen by:** user (owner: "a level a runtime cannot honour is shown unavailable with the reason"); shape by agent
+
+### D16: The host applies settings through each runtime's own mechanism
+
+- **Choice:** Claude Code (ACP): after `session/new` or `session/load`, the host sets the session mode for the level (Ask: `default`, Accept edits: `acceptEdits`, Full access: `bypassPermissions`) and the model through the adapter's session settings, then checks the mode and model the adapter reports and fails the start if they differ. Approve for me and Reasoning effort are available only if A3 finds an adapter mechanism. OMP: the host adds `--model`, `--thinking <level>` and `--approval-mode` (Ask: `always-ask`, Accept edits: `write`, Full access: `yolo`; Approve for me unavailable) before the profile's arguments, on start and Continue. Codex: the host hands the resolved settings to the Codex driver; how Codex applies them belongs to `codex-session-speed` (C9).
+- **Rejected:** Writing the runtimes' own configuration files, because it would change the user's settings outside Kumiko.
+- **Reversal cost:** low
+- **Important:** yes
+- **Chosen by:** user (owner: "Kumiko maps Permissions to each runtime's own mechanism"); per-runtime mapping by agent
+
+### D17: A row shows the command the user would type
+
+- **Choice:** A row's command is `claude` for the Claude Code built-in, and otherwise the executable's file name without its extension (`codex.exe` → `codex`). The summary line shows Model, Reasoning effort and Permissions, with Full access in the warning colour. Full paths, Node and the adapter script appear only under Advanced in the form.
+- **Rejected:** Showing the full executable path, the owner's complaint.
+- **Reversal cost:** low
+- **Important:** yes, changes what users see
+- **Chosen by:** user (owner: Claude Code's command shows `claude`)
+
 ### Decision summary
 
 | # | Decision | Choice | Rejected | Reversal cost | Important | Chosen by |
@@ -136,10 +187,18 @@ The proposal (`proposal.md`) states the problem and the approved mockup (`design
 | D9 | Failed start | Another profile in the same pane | New tab | low | yes | user |
 | D10 | Roadmap | Settings panel under Later | Schedule in M2 | low | no | user |
 | D11 | Profile kind | Fixed once saved; only supported kinds saved | Editable kind with default moves; separate cap | low | yes | agent |
+| D12 | Profile settings | Model, effort, Permissions on every profile, unset by default; revision | Per-runtime map; flags in Arguments | medium | yes | user |
+| D13 | Built-in editing | Store only changes under the built-in id; Reset removes them | Read-only built-ins; full copy on edit | medium | yes | user |
+| D14 | All agents | One level, unset by default; profile, then all agents, then agent default | Required level with a fixed default | low | yes | user |
+| D15 | Runtime options | Per-kind levels with availability and reason; last models; Codex unavailable until `codex-session-speed` | Hide levels; query runtimes on list | low | yes | user |
+| D16 | Applying settings | ACP mode and model for Claude Code; OMP flags; Codex by `codex-session-speed` | Write runtime config files | low | yes | user |
+| D17 | Row command | `claude`, else executable name; paths under Advanced | Full path | low | yes | user |
 
 ## Assumptions
 
 - **A1:** `project-frame` keeps passing `runtimeKind` on every `agent/start`, as main does today (`agent_controller.dart:1287-1293`). Not checked because that branch is not merged; checked again after the rebase. Depends on it: D5.
+- **A3:** The qualified `claude-agent-acp` adapter offers session modes `default`, `acceptEdits` and `bypassPermissions`, lets a client set the model, and may offer a way to name the Claude Code program, an automatic-approval mode and a reasoning-effort setting. Not checked because no adapter session was run while planning. Check: start the qualified adapter, read the modes and models its session answer reports, and read its documented options (behaviour only). A missing mechanism makes that field or level unavailable with a reason (D15); it changes no other decision. Depends on it: D13, D16.
+- **A4:** OMP's `--approval-mode write` lets file edits through and asks before commands, `always-ask` asks for both, `yolo` asks for neither, and `--thinking` takes `low`, `medium`, `high` and `xhigh`. Seen in `omp --help`, not run. Check: start OMP with each mode and record which tool calls ask. Depends on it: D16.
 - **A2:** `project-frame`'s empty-state "New agent chat" button and its rebuilt + menu keep the shape seen on its branch when it merges. Not checked because the PR is still open. Depends on it: D6, tasks 4.2-4.3.
 
 ## Carried constraints
@@ -147,7 +206,10 @@ The proposal (`proposal.md`) states the problem and the approved mockup (`design
 - **C1:** A runtime kind's default row is created only by the automatic choice for a kind with no row (on list or save) or by the user, and replaced only by the user's `setDefault`; a missing default is never replaced automatically. Kind: invariant. Destination: spec: specs/agent-runtimes/spec.md → Requirement: A runtime kind without a stored default gets one
 - **C2:** `runtime_default.profile_id` has no foreign key, so a removed profile stays named as the default and is reported missing. Kind: invariant. Destination: doc comment: packages/host/lib/src/store/store.dart the `runtime_default` migration step
 - **C3:** The `default_runtime` setting row is left unchanged and unread after the migration; nothing may read it again. Kind: deliberate gap. Destination: doc comment: packages/host/lib/src/agent/runtime_profile_service.dart `RuntimeProfileService`
-- **C4:** Adding a runtime kind (agy, pi) adds it to `supportedRuntimeKinds` and its label; it needs no store step. Kind: invariant. Destination: doc comment: packages/host_protocol/lib/src/messages.dart `supportedRuntimeKinds`
+- **C4:** Adding a runtime kind (agy, pi) adds it to `supportedRuntimeKinds`, its label and its options row (D15), and rechecks the `runtime/list` size bound; it needs no store step. Kind: invariant. Destination: doc comment: packages/host_protocol/lib/src/messages.dart `supportedRuntimeKinds`
+- **C9:** This change owns the profile form and the Command, Model, Reasoning effort, Permissions, Arguments and Environment fields for every agent; how Codex applies Model, Reasoning effort and Permissions belongs to `codex-session-speed`. Kind: invariant. Destination: doc comment: packages/domain/lib/src/profile/profile.dart `RuntimeProfileDefinition`
+- **C10:** Unset settings inherit: the profile, then the all-agents level, then the agent's own default; profiles stored before this change read as unset. Kind: invariant. Destination: spec: specs/agent-runtimes/spec.md → Requirement: Permissions have one level for all agents
+- **C11:** Model, Reasoning effort and Permissions are never set through raw arguments; `codex app-server` refuses its bypass flag. Kind: rejected alternative. Destination: spec: specs/agent-runtimes/spec.md → Requirement: Every runtime profile has the same settings
 - **C5:** Kumiko has a default profile per agent and no "default agent"; each agent gets its own entry and empty-state button. Kind: rejected alternative. Destination: spec: specs/workbench-layout/spec.md → Requirement: The launcher starts each agent with its default profile
 - **C6:** Starting a profile once from the picker or the profiles list never moves the default; only the ticked box or Set default does. Kind: invariant. Destination: spec: specs/workbench-layout/spec.md → Requirement: Another profile starts once from one picker
 - **C7:** A failed start is recovered in its own pane, not in a new tab. Kind: rejected alternative. Destination: spec: specs/workbench-layout/spec.md → Requirement: A failed start offers another profile of the same agent
@@ -218,6 +280,9 @@ sequenceDiagram
 | `default_runtime` setting | Nobody after the migration | Kept as is | Never read again (C3) | Local store, historical |
 | `controller.runtimes` | Desktop `WorkbenchController.refreshRuntimes` | Until the next list or host replacement | Requested on host connect, menu open, launch, save, remove and set default; cleared on host replacement | Host answer |
 | Picker's "Make it the default" | The picker dialog | One dialog | Discarded on close | Dialog |
+| Profile settings and revision (`runtime_profile` columns), built-in change rows | Host `RuntimeProfileService` save and remove | Until changed or reset | Built-in rows are laid over each detection | Local store |
+| `permissions_all_agents` setting | Host `RuntimeProfileService` | Until changed or cleared | Read at each start and Continue | Local store |
+| Reported models per kind | Each runtime driver, kept by `RuntimeProfileService` | One host run | Replaced by the next report | Host memory |
 
 ## Failure & Visibility (FULL)
 
@@ -228,6 +293,8 @@ sequenceDiagram
 | `setDefault` | Refused (unknown id, id of another kind, unsupported kind, store error): rows unchanged. Stored but the next list fails: rows changed, labels stale. Connection lost before the answer: outcome unknown | Refused: user sets again. Stale or unknown: the next successful list shows the stored default | Refused: yes. Lost: no automatic retry; the launch does not start (D7) | User: the refusal, the list failure or host lost |
 | Start with default | Adapter missing or refused; pane *Failed* with reason | Start with another profile, Edit profile, New session | yes | User, in the pane |
 | Save that changes a kind | Refused; profile and defaults unchanged | Copy as new profile | yes | User, in the editor |
+| Start with an unavailable setting | Refused before any process starts, `runtime-setting-unavailable` with the reason | Edit profile, or change the all-agents level | yes | User, in the pane |
+| Runtime reports another mode or model than asked (Claude Code) | Start fails; the session is ended | Edit profile | yes | User, in the pane |
 | Host dies during launch | Desktop shows host lost; no tab or a pane that is ended | Restart host | yes | User |
 
 ## Resource Bounds (FULL)
@@ -237,6 +304,8 @@ sequenceDiagram
 | `runtime_default` rows | One per supported kind, plus at most one per kind of the ≤ 64 profiles stored before this change (D11 refuses new unsupported kinds) | Save of an unsupported kind refused | n/a | Rows are tiny; churn of unsupported kinds is impossible after D11 |
 | `defaults` in `runtime/list` | One per supported kind (3 today), each under 13 KiB encoded (D4) | n/a | Existing control timeouts | Whole answer about 810 KiB at the profile cap, under the 1 MiB control message |
 | Picker list | All profiles: ≤ 64 user plus built-ins (`profile.dart:8`) | Scrolls | n/a | n/a |
+| Built-in change rows | One per supported kind | n/a | n/a | n/a |
+| `options` in `runtime/list` | Per supported kind: 4 permission and 4 effort levels with fixed ASCII reasons ≤ 256 bytes; ≤ 64 model names of ≤ 256 bytes with no control character, so at most 512 bytes each once escaped (about 33 KiB per kind) | Names past 64, too long or with a control character are dropped | n/a | About 105 KiB for three kinds; with D4's 810 KiB the answer is about 915 KiB, under the 1 MiB control message. A boundary test encodes this worst case. A fourth runtime kind needs this bound recomputed (C4) |
 
 ## Flow & State Gaps (FULL)
 
@@ -267,6 +336,8 @@ sequenceDiagram
 - [The migration misattributes a default] → Attribution only uses facts in the store, in a fixed order; tests cover each branch; the old row is kept.
 - [The rebase onto `project-frame` conflicts in the menu, empty state, store and protocol] → Built only after it merges (S4); the store step and protocol number are taken at build time.
 - [Menu labels go stale between list refreshes] → The launch lists again and starts only what the host reports; the label is refreshed when the menu opens.
+- [A runtime ignores a requested mode or model] → Claude Code: the host checks what the adapter reports and fails the start; OMP: flags are checked by A4's test; a level not verified stays unavailable.
+- [`codex-session-speed` lands later than this change] → Codex shows its settings unavailable with a reason until then (D15), never silently ignored.
 - [Auto-picked defaults surprise a user with several profiles of one kind] → Only for kinds with no stored default; the profiles section shows the choice, and Set default changes it.
 
 ## ADRs
