@@ -263,8 +263,7 @@ class _Checkout {
 
   factory _Checkout.parse(List<String> fields, bool first) {
     if (!fields.first.startsWith('worktree ')) throw _badList;
-    final path = fields.first.substring('worktree '.length);
-    if (!p.isAbsolute(path)) throw _badList;
+    final path = checkedGitPath(fields.first.substring('worktree '.length));
     String? oid;
     String? branch;
     var bare = false;
@@ -289,17 +288,11 @@ class _Checkout {
     }
     if (bare) {
       if (oid != null || branch != null || detached) throw _badList;
-      return _Checkout(p.normalize(path), true, null, null, false);
+      return _Checkout(path, true, null, null, false);
     }
     if (oid == null || detached == (branch != null)) throw _badList;
     final unborn = oid == '0' * oid.length;
     if (unborn && detached) throw _badList;
-    return _Checkout(
-      p.normalize(path),
-      false,
-      branch,
-      unborn ? null : oid,
-      unborn,
-    );
+    return _Checkout(path, false, branch, unborn ? null : oid, unborn);
   }
 }

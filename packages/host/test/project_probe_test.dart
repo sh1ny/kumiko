@@ -89,6 +89,26 @@ void main() {
         : createReader(overrides: overrides, differentOwner: differentOwner),
   ).check(directoryIdentity(path) as ResolvedDirectory);
 
+  test('rejects Git network and device paths before resolution', () {
+    for (final path in [
+      r'\\server.invalid\share\repo',
+      '//server.invalid/share/repo',
+      r'\\?\UNC\server.invalid\share\repo',
+      r'\\?\C:\repo',
+      r'\\.\C:\repo',
+      r'\??\C:\repo',
+      r'C:relative',
+      r'\rooted',
+    ]) {
+      expect(
+        () => checkedGitPath(path),
+        throwsA(isA<GitReadFailure>()),
+        reason: path,
+      );
+    }
+    expect(checkedGitPath(root.replaceAll(r'\', '/')), root);
+  }, skip: !Platform.isWindows);
+
   test('E1 E12 root and subfolder share one unborn checkout', () async {
     await git(['init', '-b', 'initial']);
     final sub = Directory(p.join(root, 'a', 'b'))..createSync(recursive: true);

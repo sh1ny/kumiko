@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import 'package:process_containment/process_containment.dart';
 
@@ -17,6 +19,34 @@ final class GitReadFailure implements Exception {
 
   @override
   String toString() => reason;
+}
+
+final _driveType = DynamicLibrary.open('kernel32.dll')
+    .lookupFunction<
+      Uint32 Function(Pointer<Utf16>),
+      int Function(Pointer<Utf16>)
+    >('GetDriveTypeW');
+final _drivePath = RegExp(r'^[A-Za-z]:[\\/]');
+
+// Never send a Git-supplied UNC or device name to the filesystem resolver.
+// A drive letter alone is insufficient: it can map to a network share.
+String checkedGitPath(String value) {
+  if (value.contains('\x00') || !p.isAbsolute(value)) {
+    throw const GitReadFailure('Unsupported or malformed Git path.');
+  }
+  if (Platform.isWindows) {
+    const unsafe = GitReadFailure('Git returned a non-local Windows path.');
+    if (!_drivePath.hasMatch(value)) throw unsafe;
+    final root = '${value[0]}:\\'.toNativeUtf16();
+    try {
+      // Removable, fixed, optical and RAM drives only.
+      final type = _driveType(root);
+      if (type != 2 && type != 3 && type != 5 && type != 6) throw unsafe;
+    } finally {
+      malloc.free(root);
+    }
+  }
+  return p.normalize(value);
 }
 
 /// The host chooses the executable, globals and complete child environment.
@@ -282,7 +312,7 @@ final class GitRead {
     String? root;
     final failure = await _command(
       const ['rev-parse', '--show-toplevel'],
-      (record) => root = _absolute(record),
+      (record) => root = checkedGitPath(record),
       allowDiscoveryFailure: true,
     );
     if (failure == null) return root ?? (throw _malformed);
@@ -312,13 +342,8 @@ final class GitRead {
 
   Future<String> _pathResult(List<String> args) async {
     String? path;
-    await _command(args, (record) => path = _absolute(record));
+    await _command(args, (record) => path = checkedGitPath(record));
     return path ?? (throw _malformed);
-  }
-
-  String _absolute(String value) {
-    if (!p.isAbsolute(value) || value.contains('\x00')) throw _malformed;
-    return p.normalize(value);
   }
 
   Future<void> worktrees(void Function(List<String>) onRecord) async {
