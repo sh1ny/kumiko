@@ -613,16 +613,16 @@ class TerminalController extends ChangeNotifier implements ViewCloser {
         '${more > 0 ? ' and $more more' : ''}';
   }
 
-  /// The user confirmed closing [paneId]. Not live: the pane goes at once (a
-  /// `starting` one leaves its open on the orphan list). Live: the intent is
-  /// recorded, `terminal/close` sent, and the pane goes when the host reports
-  /// the exit of any reason.
   @override
   Object? checkedWork(String paneId) {
     final link = _links[paneId];
     return (link, link?.terminalId);
   }
 
+  /// The user confirmed closing [paneId]. Not live: the pane goes at once (a
+  /// `starting` one leaves its open on the orphan list). Live: the intent is
+  /// recorded, `terminal/close` sent, and the pane goes when the host reports
+  /// the exit of any reason.
   @override
   Future<void> closeConfirmed(String paneId) async {
     final link = _links[paneId];
