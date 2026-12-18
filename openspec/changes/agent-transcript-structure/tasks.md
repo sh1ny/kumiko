@@ -1,0 +1,174 @@
+# Tasks
+
+## Test map
+
+Paths are under `packages/`. New files are marked *(new)*.
+
+| Requirement | Scenario | Test file | Test name | State |
+|---|---|---|---|---|
+| agent-sessions → Replies and tool activity stream into the chat | Streamed reply | host/test/it/agent_test.dart | scripted text retains its order up to the canonical turn boundary | green |
+| agent-sessions → Replies and tool activity stream into the chat | Tool call progresses | desktop/test/agent_transcript_display_test.dart *(new)* | Edit call progresses from running to success with its diff preview | red |
+| agent-sessions → Replies and tool activity stream into the chat | Oversized tool output | desktop/test/agent_transcript_display_test.dart *(new)* | truncated tool content shows a cut mark when open and later events arrive | red |
+| agent-sessions → Replies and tool activity stream into the chat | Unknown update kind | host/test/it/agent_test.dart | unknown update is ignored and later tool plan and text events stay ordered | green |
+| agent-sessions → The host maps Claude tool calls to shared terms | Edit with one location | host/test/agent/normalizer_test.dart | ACP edit with one location maps to edit, its path and running | red |
+| agent-sessions → The host maps Claude tool calls to shared terms | Several locations | host/test/agent/normalizer_test.dart | ACP read with three locations takes the first as subject and keeps all | red |
+| agent-sessions → The host maps Claude tool calls to shared terms | New call without kind or input | host/test/agent/normalizer_test.dart | ACP first event without kind maps to other with the title as verb | red |
+| agent-sessions → The host maps Codex items to shared terms | Command started | host/test/agent/codex_driver_test.dart | command start shows a running run line before completion | red |
+| agent-sessions → The host maps Codex items to shared terms | Mixed file change | host/test/agent/codex_driver_test.dart | file change adding and updating maps to edit with both diffs | red |
+| agent-sessions → The host maps Codex items to shared terms | Dynamic tool call completes | host/test/agent/codex_driver_test.dart | negotiated dynamic tool call updates one card from running to succeeded with text | red |
+| agent-sessions → The host maps Codex items to shared terms | Dynamic tool call fails | host/test/agent/codex_driver_test.dart | failed dynamic tool call shows its error text | red |
+| agent-sessions → The host maps Codex items to shared terms | Dynamic tool call in history | host/test/agent/codex_driver_test.dart | historical dynamic tool call with an image item is succeeded with an image note | red |
+| agent-sessions → The host maps Codex items to shared terms | Item that is not a call | host/test/agent/codex_driver_test.dart | webSearch sleep and unknown items add no tool line | red |
+| agent-sessions → Codex statuses map to shared states | Failing command | host/test/agent/codex_driver_test.dart | completed command with exit code 1 maps to failed with its exit code | red |
+| agent-sessions → Codex statuses map to shared states | Unknown native status | host/test/agent/codex_driver_test.dart | unknown status after running sends no state | red |
+| agent-sessions → Tool input becomes named entries | Non-object input | host/test/agent/transcript_fields_test.dart *(new)* | a list input becomes one entry named input | red |
+| agent-sessions → Tool input becomes named entries | Subject past the input bound | host/test/agent/transcript_fields_test.dart *(new)* | OMP subject is read from the late path argument | red |
+| agent-sessions → Tool input becomes named entries | Many rejected names before a valid one | host/test/agent/transcript_fields_test.dart *(new)* | conversion inspects at most 256 entries and keeps the subject | red |
+| agent-sessions → Tool input becomes named entries | Every entry dropped | host/test/agent/transcript_fields_test.dart *(new)* | all entries dropped gives an empty clipped input | red |
+| agent-sessions → A tool's first event may be terminal | Historical completion | host/test/agent/codex_driver_test.dart | history command first seen completed maps to succeeded | red |
+| agent-sessions → A tool's first event may be terminal | Unknown first status | host/test/agent/normalizer_test.dart | ACP first event with status queued carries no state | red |
+| agent-sessions → A tool's first event may be terminal | First seen declined | host/test/agent/codex_driver_test.dart | history command first seen declined maps to declined | red |
+| agent-sessions → A tool's first event may be terminal | Claude update without status | host/test/agent/normalizer_test.dart | ACP call first seen through a statusless update carries no state | red |
+| agent-sessions → A tool's first event may be terminal | Malformed Codex item | host/test/agent/codex_driver_test.dart | command without status is still rejected under the capability | red |
+| agent-sessions → Sparse tool updates keep earlier normalized fields | Status-only update | desktop/test/agent_test.dart | status-only update keeps category and subject | red |
+| agent-sessions → Sparse tool updates keep earlier normalized fields | Diff replaced by text | desktop/test/agent_test.dart | content update clears diff counts that a status-only update kept | red |
+| agent-sessions → Sparse tool updates keep earlier normalized fields | Input replaced | desktop/test/agent_test.dart | complete input replaces clipped input and its mark | red |
+| agent-transcript-display → Every runtime's transcript uses one structure | Same turn from two runtimes | desktop/test/agent_transcript_display_test.dart *(new)* | Claude and OMP turns render the same item kinds in order | red |
+| agent-transcript-display → Every runtime's transcript uses one structure | Event without normalized fields | desktop/test/agent_transcript_display_test.dart *(new)* | tool event without normalized fields renders the fallback line | red |
+| agent-transcript-display → Every runtime's transcript uses one structure | Event with some normalized fields | desktop/test/agent_transcript_display_test.dart *(new)* | run without subject shows its title as subject | red |
+| agent-transcript-display → A normal turn end is not shown | Normal end from each runtime | desktop/test/agent_transcript_display_test.dart *(new)* | end_turn from each runtime shows no end line | red |
+| agent-transcript-display → A normal turn end is not shown | Stopped turn | desktop/test/agent_transcript_display_test.dart *(new)* | cancelled turn shows one stop line after its last item | red |
+| agent-transcript-display → Tool calls show one line | Completed command | desktop/test/agent_transcript_display_test.dart *(new)* | completed run header shows mark, verb, subject, line count and exit 0 | red |
+| agent-transcript-display → Tool calls show one line | Failed command | desktop/test/agent_transcript_display_test.dart *(new)* | failed run header shows exit 1 in the failure role | red |
+| agent-transcript-display → Tool calls show one line | Declined call | desktop/test/agent_transcript_display_test.dart *(new)* | declined call shows Declined and no output | red |
+| agent-transcript-display → Long output starts folded with a preview | Long read folded | desktop/test/agent_transcript_display_test.dart *(new)* | folded read shows only its header with 212 lines | red |
+| agent-transcript-display → Long output starts folded with a preview | Long command folded | desktop/test/agent_transcript_display_test.dart *(new)* | folded run shows last 4 lines and 42 hidden | red |
+| agent-transcript-display → Long output starts folded with a preview | Failed read | desktop/test/agent_transcript_display_test.dart *(new)* | failed read shows its error lines | red |
+| agent-transcript-display → Long output starts folded with a preview | Running command | desktop/test/agent_transcript_display_test.dart *(new)* | running run preview follows its last received lines | red |
+| agent-transcript-display → Long output starts folded with a preview | Output cut by the host | desktop/test/agent_transcript_display_test.dart *(new)* | cut output counts received lines and shows a cut mark | red |
+| agent-transcript-display → Long output starts folded with a preview | Edit finishes with unchanged content | desktop/test/agent_test.dart | status-only success switches the edit preview from tail to diff head without a rescan | red |
+| agent-transcript-display → Long output starts folded with a preview | Edit without a diff | desktop/test/agent_transcript_display_test.dart *(new)* | edit with text only shows its text lines and no counts | red |
+| agent-transcript-display → Long output starts folded with a preview | Multi-file diff | desktop/test/agent_transcript_display_test.dart *(new)* | two-file diff shows summed counts and one more file | red |
+| agent-transcript-display → Long output starts folded with a preview | Empty or ragged output | desktop/test/agent_test.dart | empty and CRLF output count lines once | red |
+| agent-transcript-display → Diff counts come from the host | Newline-heavy output | desktop/test/agent_test.dart | 20000-line output keeps a count and at most 16 offsets | red |
+| agent-transcript-display → Diff counts come from the host | Output past the content bound | desktop/test/agent_transcript_display_test.dart *(new)* | output past the bound counts received lines with a cut mark | red |
+| agent-transcript-display → Diff counts come from the host | Diff cut by the host | host/test/agent/transcript_fields_test.dart *(new)* | cut diff keeps counts of the whole native diff | red |
+| agent-transcript-display → Diff counts come from the host | New file with plus and minus lines | host/test/agent/transcript_fields_test.dart *(new)* | new file lines starting with plus or minus count as added texts | red |
+| agent-transcript-display → Diff counts come from the host | One line replaced | host/test/agent/transcript_fields_test.dart *(new)* | one replaced line counts one added and one removed | red |
+| agent-transcript-display → Items open and fold one at a time | Open one item | desktop/test/agent_transcript_display_test.dart *(new)* | clicking a header opens the item and keeps the header in place | red |
+| agent-transcript-display → Items open and fold one at a time | Keyboard toggle | desktop/test/agent_transcript_display_test.dart *(new)* | Enter opens and Space folds a focused header | red |
+| agent-transcript-display → Items open and fold one at a time | Fold the last tall item | desktop/test/agent_transcript_display_test.dart *(new)* | folding the last tall item keeps the view at the end | red |
+| agent-transcript-display → Items open and fold one at a time | Item removed while open | desktop/test/agent_fold_state_test.dart *(new)* | eviction drops an open item's state only | red |
+| agent-transcript-display → Ctrl+O opens or folds the whole chat | Open all | desktop/test/agent_transcript_display_test.dart *(new)* | Ctrl+O in the composer opens every item and inserts no text | red |
+| agent-transcript-display → Ctrl+O opens or folds the whole chat | Offscreen folded item | desktop/test/agent_fold_state_test.dart *(new)* | toggle-all counts offscreen folded items | red |
+| agent-transcript-display → Ctrl+O opens or folds the whole chat | New items follow the chat state | desktop/test/agent_fold_state_test.dart *(new)* | new items take the last toggle-all state | red |
+| agent-transcript-display → Ctrl+O keeps the reading position | Following the latest output | desktop/test/agent_transcript_display_test.dart *(new)* | Ctrl+O at the tail stays at the new end | red |
+| agent-transcript-display → Ctrl+O keeps the reading position | Reading earlier output | desktop/test/agent_transcript_display_test.dart *(new)* | Ctrl+O keeps the topmost visible item in place | red |
+| agent-transcript-display → Ctrl+O keeps the reading position | Inside one tall item | desktop/test/agent_transcript_display_test.dart *(new)* | Ctrl+O inside one tall item keeps its header offset clamped | red |
+| agent-transcript-display → Ctrl+O keeps the reading position | Pane moved | desktop/test/agent_transcript_display_test.dart *(new)* | moving the pane keeps opened items open | red |
+| agent-transcript-display → Ctrl+O keeps the reading position | Child view separate | desktop/test/agent_transcript_display_test.dart *(new)* | Ctrl+O in the root chat leaves the child view unchanged | red |
+| agent-transcript-display → Fold state lives only while the chat is open | Restart | desktop/test/agent_fold_state_test.dart *(new)* | saved layout holds no fold state and reloaded items start folded | red |
+| agent-transcript-display → Fold state lives only while the chat is open | Load history | desktop/test/agent_fold_state_test.dart *(new)* | history load resets toggle-all to folded | red |
+| agent-transcript-display → The transcript clips at its own top edge | Scrolled transcript in a small window | desktop/test/agent_transcript_display_test.dart *(new)* | at 1266x713 a half-scrolled row paints nothing above the transcript edge | red |
+| agent-transcript-display → The transcript clips at its own top edge | Header lines change height | desktop/test/agent_transcript_display_test.dart *(new)* | the transcript edge follows the header lines when Delegated activity appears | red |
+| desktop-host-protocol → Normalized transcript fields require a compatible peer | Both peers support the capability | host/test/it/omp_test.dart | negotiated OMP tool start carries normalized fields and no Input text | red |
+| desktop-host-protocol → Normalized transcript fields require a compatible peer | Older desktop | host/test/it/omp_test.dart | without agent-transcript-v1 tool events and dynamic calls are as before | red |
+| desktop-host-protocol → Normalized transcript fields require a compatible peer | Older host | desktop/test/agent_transcript_display_test.dart *(new)* | events from a host without the capability render with the fallback line | red |
+| desktop-host-protocol → Normalized transcript fields require a compatible peer | History replay | host/test/it/codex_test.dart | negotiated Codex history replay carries the live normalized fields | red |
+| desktop-host-protocol → Normalized fields have fixed names and values | Native status kept | host_protocol/test/agent_events_test.dart | tool event keeps native status beside state | red |
+| desktop-host-protocol → Normalized fields have fixed names and values | Field not known | host_protocol/test/agent_events_test.dart | absent exit code sends no exitCode key | red |
+| desktop-host-protocol → Receivers ignore malformed normalized fields | Unknown enum value | host_protocol/test/agent_events_test.dart | unknown state value is treated as absent | red |
+| desktop-host-protocol → Receivers ignore malformed normalized fields | Wrong field type | host_protocol/test/agent_events_test.dart | string input is ignored and the event is kept | red |
+| desktop-host-protocol → Receivers ignore malformed normalized fields | Raw native data | host/test/agent/transcript_fields_test.dart *(new)* | object values become a bounded JSON-text prefix marked clipped | red |
+| desktop-host-protocol → Normalized fields have fixed byte bounds | One value larger than the input bound | host/test/agent/transcript_fields_test.dart *(new)* | 10 KiB multibyte value clamps to 1 KiB at a boundary | red |
+| desktop-host-protocol → Normalized fields have fixed byte bounds | Name too long | host/test/agent/transcript_fields_test.dart *(new)* | 200-byte name is dropped with inputClipped | red |
+| desktop-host-protocol → Normalized fields have fixed byte bounds | Escaped characters | host_protocol/test/agent_events_test.dart | input bound counts escapes and round-trips | red |
+| desktop-host-protocol → A tool event's fixed part has a bound | Output already at the event bound | host_protocol/test/agent_events_test.dart | full content yields to normalized fields within 256 KiB | red |
+| desktop-host-protocol → A tool event's fixed part has a bound | Escaped title | host/test/agent/transcript_fields_test.dart *(new)* | escaped 20 KiB title clamps to 4 KiB encoded | red |
+| desktop-host-protocol → A tool event's fixed part has a bound | Oversized unknown status | host/test/agent/normalizer_test.dart | 70 KiB ACP status clamps to 64 B with no state | red |
+| desktop-host-protocol → A tool event's fixed part has a bound | Many long locations | host/test/agent/transcript_fields_test.dart *(new)* | 64 long locations keep 32 KiB and set locationsTruncated | red |
+| desktop-host-protocol → A tool event's fixed part has a bound | Every fixed field at its bound | host_protocol/test/agent_events_test.dart | every fixed field at its bound stays within 64 KiB and 256 KiB | red |
+| desktop-host-protocol → A tool call with an oversized identity is omitted visibly | Identity too long | host/test/agent/codex_driver_test.dart | 5 KiB composed identity omits the call with one notice | red |
+| desktop-host-protocol → A tool call with an oversized identity is omitted visibly | Omitted call keeps updating | host/test/agent/codex_driver_test.dart | updates of omitted calls in one turn send one notice | red |
+| desktop-host-protocol → New presentation strings are redacted like the old ones | Secret in OMP input | host/test/agent/omp_driver_test.dart | run secret in OMP input and subject is redacted on root, child and history | red |
+| desktop-host-protocol → New presentation strings are redacted like the old ones | Secret in a Claude input key | host/test/agent/agent_session_test.dart | run secret in ACP top-level and nested keys is redacted live and in history | red |
+| desktop-host-protocol → New presentation strings are redacted like the old ones | Clipped secret | host/test/agent/transcript_fields_test.dart *(new)* | value clipped inside a secret keeps no protected fragment | red |
+| omp-sessions → OMP tool names map to shared terms by a fixed table | Recognized native tool | host/test/agent/omp_driver_test.dart | OMP read maps to read with its path and structured input | red |
+| omp-sessions → OMP tool names map to shared terms by a fixed table | Recognized tool without its argument | host/test/agent/omp_driver_test.dart | OMP bash without command has no subject and ignores cwd | red |
+| omp-sessions → OMP tool names map to shared terms by a fixed table | Argument of the wrong shape | host/test/agent/omp_driver_test.dart | OMP read with a list or elided path has no subject | red |
+| omp-sessions → OMP tool names map to shared terms by a fixed table | Unrecognized tool with a path | host/test/agent/omp_driver_test.dart | OMP lsp_hover maps to other with its native verb | red |
+| omp-sessions → OMP tool names map to shared terms by a fixed table | No terminal frame | host/test/agent/omp_driver_test.dart | OMP tool without a terminal frame ends incomplete | red |
+| omp-sessions → An OMP card keeps its native name and input loss visible | Shared verb differs | desktop/test/agent_transcript_display_test.dart *(new)* | open OMP Run card shows the native name bash | red |
+| omp-sessions → An OMP card keeps its native name and input loss visible | Native elision | host/test/agent/omp_driver_test.dart | OMP elision marker sets inputClipped | red |
+| omp-sessions → An OMP card keeps its native name and input loss visible | Deeply nested argument | host/test/agent/omp_driver_test.dart | OMP argument past the nesting limit sets inputClipped and the session runs on | red |
+| omp-sessions → A normal OMP turn end is reported as end of turn | Normal reply | host/test/agent/omp_driver_test.dart | OMP completed prompt result reports end_turn | red |
+| omp-sessions → A normal OMP turn end is reported as end of turn | Prompt handled without the agent | host/test/agent/omp_driver_test.dart | OMP prompt without the agent reports end_turn | red |
+| omp-sessions → A normal OMP turn end is reported as end of turn | Older desktop | host/test/it/omp_test.dart | desktop without the capability receives end_turn in turn event and notice | red |
+| omp-sessions → A normal OMP turn end is reported as end of turn | Newer desktop, older host | desktop/test/agent_transcript_display_test.dart *(new)* | a completed stop reason shows the ordinary end line | red |
+| omp-sessions → A normal OMP turn end is reported as end of turn | Subagent completes | host/test/agent/omp_children_test.dart | subagent completed during Stop settles Stop as before | red |
+| omp-sessions → A normal OMP turn end is reported as end of turn | Provider error | host/test/agent/omp_driver_test.dart | OMP: Provider error | green |
+
+## 1. Settle the assumptions
+
+- [ ] 1.1 Verify A1: read one recorded Codex `commandExecution` completion (host fixtures or the owner's 0.179.0 rollouts) and confirm `exitCode` is an optional integer. Record the frame and the result in design.md A1.
+- [ ] 1.2 Verify A2: run the Claude ACP fixture with a tool call and confirm whether `rawInput` arrives as an object on `tool_call` or a later update. Record the result in design.md A2.
+- [ ] 1.3 Verify A3: read OMP's built-in tool schemas for `read`, `edit`, `write`, `bash`, `grep`, `find`, `glob`, `fetch`, `web_search` and `task` and confirm the argument names in D8. Correct the table in design.md D8 where they differ.
+- [ ] 1.4 Verify A5: search `packages/` for `'completed'` stop-reason comparisons outside OMP tests and confirm none reads OMP's root stop reason. Record the search in design.md A5.
+- [ ] 1.5 Verify A6: read recorded Codex `mcpToolCall` and `dynamicToolCall` items (or the 0.179.0 schema examples) and confirm `arguments` is a JSON value the conversion can walk. Record it in design.md A6.
+- [ ] 1.6 Verify A7: read recorded Codex `fileChange` items of kind `add`, `update` and `delete` from the owner's sessions and confirm whether each `diff` is unified. Record the result in design.md A7 and adjust D6's per-kind rule if needed.
+
+## 2. Protocol fields and bounds
+
+- [ ] 2.1 Write failing tests in `host_protocol/test/agent_events_test.dart` and `agent_messages_test.dart` for the capability constant and the protocol rows of the test map (*Native status kept*, *Field not known*, *Unknown enum value*, *Wrong field type*, *Escaped characters*, *Output already at the event bound*, *Every fixed field at its bound*); verify they fail for the missing fields.
+- [ ] 2.2 Add `agent-transcript-v1` to the capability constants (`messages.dart`), the normalized field names and enum values, per-field receive validation that keeps an earlier value on malformed input, and the encoded-size accounting of the fixed part in `agent_events.dart`; verify the 2.1 tests pass and flip their rows green.
+- [ ] 2.3 C1: write in the protocol spec delta (already present) and in the `AgentEvent` doc comment that normalized fields are optional and sent only under `agent-transcript-v1`; verify the doc comment is in `agent_events.dart`.
+- [ ] 2.4 Run `mise run test:host_protocol` and `mise run analyze`; both pass.
+
+## 3. Host mapping module and redaction
+
+- [ ] 3.1 Write failing tests in `host/test/agent/transcript_fields_test.dart` *(new)* for the `transcript_fields.dart` rows: input conversion, byte bounds, fixed-part bounds, diff counts and the clipped-secret case; verify they fail.
+- [ ] 3.2 Implement `host/lib/src/agent/transcript_fields.dart`: the shared vocabulary, the input conversion (at most 256 inspected entries, no dropped value built, subject read from the native argument), the encoded bounds in D3's order, the diff counts and `diffFormat` of D6, and `redactMappedFields` applying run-secret redaction after mapping and before bounds (D10); verify the 3.1 tests pass and flip their rows green.
+- [ ] 3.3 C6: write the redaction-before-bounds invariant in the doc comment of `redactMappedFields`; verify it is there.
+
+## 4. Host adapters
+
+- [ ] 4.1 Write failing ACP tests in `host/test/agent/normalizer_test.dart` and `agent_session_test.dart` for the Claude rows (mapping table, sparse defaults, unknown and missing status, oversized status, secret keys live and in history); verify they fail.
+- [ ] 4.2 Map ACP tool updates through `transcript_fields.dart` in `normalizer.dart` under the capability, including the projection at `normalizer.dart:75`, with defaults only on a call's first event and `redactMappedFields` on the session route; verify the 4.1 tests pass and flip their rows green.
+- [ ] 4.3 Write failing Codex tests in `host/test/agent/codex_driver_test.dart` for the Codex rows (commands, file changes, dynamic tool calls live, failed and in history, non-call items, statuses, exit codes, malformed items, first-seen states, oversized identities and their single notice per turn); verify they fail.
+- [ ] 4.4 Map Codex items in `runtime_driver.dart` under the capability: shared fields for commands, file changes and MCP calls; `dynamicToolCall` as D11 defines, admitted only when negotiated; native admission unchanged; one omission flag per host turn and history load; verify the 4.3 tests pass and flip their rows green.
+- [ ] 4.5 C5: write in the doc comment of `codexItemFields` that a Codex item type becomes a tool line only when the schema says it is a call; verify it is there.
+- [ ] 4.6 Write failing OMP tests in `host/test/agent/omp_driver_test.dart` and `omp_children_test.dart` for the OMP rows (tool table, native name, input loss, incomplete, redaction on root, child and history, normal end as `end_turn`, admission without the agent, subagent Stop settlement unchanged); verify they fail.
+- [ ] 4.7 Map OMP tool frames in `omp_tool_activity.dart` through the table of D8 under the capability, replacing the "Input:" text block with structured input; add `input`, `subject` and `verb` to `_visibleEvent`'s redaction in `omp_driver.dart` on the live, child and history routes (`:268`, `:422`, `:504-518`, `:811-840`); report root `completed` and admission without the agent as `end_turn`; verify the 4.6 tests pass and flip their rows green.
+- [ ] 4.8 C2: write in the doc comment of `ompToolFields` that a subject comes only from the argument the table names for that tool; verify it is there.
+- [ ] 4.9 Gate the normalized fields on every projection route that bypasses `AgentSession._project`, including `transcript_record.dart:25`, and write the integration tests in `host/test/it/omp_test.dart` and `codex_test.dart` for *Both peers support the capability*, *Older desktop* (protocol and OMP rows) and *History replay*; verify they pass and flip their rows green.
+- [ ] 4.10 Run the gaming check, then `mise run test:host`; it passes.
+
+## 5. Desktop transcript model and fold state
+
+- [ ] 5.1 Write failing tests in `desktop/test/agent_test.dart` and `desktop/test/agent_fold_state_test.dart` *(new)* for sparse merges, content replacement of diff fields, preview offsets (at most 16, no rescan on a status-only update), line counting, and fold state (toggle-all, offscreen items, new items, eviction, history load, restart); verify they fail.
+- [ ] 5.2 Extend `agent_transcript.dart` with the normalized fields, their merge rules and the preview offsets of D6; add `agent_fold_state.dart` with `AgentFoldState` held on the chat's link (D4); verify the 5.1 tests pass and flip their rows green.
+- [ ] 5.3 C3: write in the doc comment of `AgentFoldState` that fold state is view state held per chat and never stored; verify it is there.
+
+## 6. Desktop rendering
+
+- [ ] 6.1 Write failing widget tests in `desktop/test/agent_transcript_display_test.dart` *(new)* for the rendering rows: shared structure and fallbacks, turn-end lines, the tool line, previews, per-item toggles with anchoring, Ctrl+O (inside the real shell, per A4) with tail pinning and reading position, child view separation, pane moves, the OMP native name, the top edge at 1266x713 and on header height change; verify they fail. Assert positions after explicit pumps, never elapsed time.
+- [ ] 6.2 Replace `_readOnlyEntry` and `_toolContent` in `agent_pane_view.dart` with shared tool, thinking and turn-end blocks using ADR 0020 theme roles; verify the structure, tool-line and preview tests pass and flip their rows green.
+- [ ] 6.3 Add focusable headers with Enter and Space, the pane-level Ctrl+O (Cmd+O on macOS) shortcut over the list and the composer, and anchoring per D5 in `agent_transcript_list.dart`; verify the toggle, Ctrl+O and anchoring tests pass and flip their rows green.
+- [ ] 6.4 Give the transcript a fixed `spacing.sm` gap and a one-pixel divider-role rule outside the scrolled area, with horizontal and bottom padding only inside the list (D7); verify the top-edge tests pass and flip their rows green.
+- [ ] 6.5 C4: write in the doc comment of `AgentTranscriptList` that its top padding sits outside the scrolled area so rows clip at the rule; verify it is there.
+- [ ] 6.6 Run `mise run test:desktop`; it passes.
+
+## 7. Integration and evidence
+
+- [ ] 7.1 Rebase onto main after `project-frame` merges and resolve any overlap in `agent_pane_view.dart`; verify `mise run check` and `mise run test:host` pass on the rebased branch.
+- [ ] 7.2 Run the desktop integration tests that open agent chats, one file per `flutter test` with `--dart-define=KUMIKO_HOST=<host bundle>` as in `.github/workflows/ci.yml`; verify they pass.
+- [ ] 7.3 [evidence] Capture screenshots of a Claude Code, a Codex and an OMP chat with folded and opened tool items, after Ctrl+O, and of the transcript top edge at 1266x713, and post them to Itsaplan item 538 → evidence/transcript-structure-screenshots.md
+- [ ] 7.4 [user] On Windows, run one turn each in Claude Code, Codex and OMP that reads a file, runs a command and edits a file. Check that each chat shows the same tool lines, that long output starts folded, that Ctrl+O opens and folds the whole chat, that OMP ends with no "Turn ended: completed" line, and that no transcript line is cut under the header lines. This checks M2 exit criterion 1 and the daily-use criterion for this change.
+- [ ] 7.5 Update the M2-F3 entry in `openspec/roadmap.md` with the change's status; verify the entry names the PR.
+
+## Workflow follow-up
+
+- Show the Decision summary from design.md to the owner before apply.
+- Ask the coordinator who builds; do not start apply until the owner decides.
+- After apply: pre-ship review (OMP), PR as KintsugiBot, watch checks and reviews until ready to merge; never merge.
+- M2-F5 (turn endings and the working line) starts as its own change.
