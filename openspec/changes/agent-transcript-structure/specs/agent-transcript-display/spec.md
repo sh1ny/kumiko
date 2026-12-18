@@ -83,15 +83,19 @@ Tool output and thinking SHALL start folded with a preview chosen in this order:
 - **THEN** the empty item shows only its header with 0 lines, and the CRLF output counts each line once with no blank extra line
 
 ### Requirement: Diff counts come from the host
-The host SHALL send `linesAdded`, `linesRemoved` and `diffFormat` (unified or texts) for diff content, counted over the whole native diff: old and new text count the lines outside their common leading and trailing lines, a new file counts all lines as added, unified text counts `+` and `-` lines outside headers. The desktop SHALL show counts only from these fields and colour lines only for unified diffs. Preview data SHALL keep only a line count and the lines a preview can show.
+The host SHALL send `linesAdded`, `linesRemoved` and `diffFormat` (unified or texts) for diff content, counted over the whole native diff: old and new text count lines outside their common leading and trailing lines, new text without old text counts as a new file, unified text counts `+` and `-` lines outside headers. A diff missing its new text SHALL get no counts. The desktop SHALL show counts only from these fields and colour lines only for unified diffs.
 
 #### Scenario: Newline-heavy output
-- **WHEN** a Run's received output is 30,000 one-character lines within the content bound
-- **THEN** the item's summary shows 30,000 lines and the retained preview data holds no more than the last 4 lines and the count
+- **WHEN** a Run's received output is one text item of 20,000 one-character ASCII lines, within the 64 KiB encoded item bound
+- **THEN** the item's summary shows 20,000 lines and the retained preview data holds no more than the last 4 lines and the count
 
 #### Scenario: Output past the content bound
 - **WHEN** a Run's output is cut by the host bound
 - **THEN** the summary counts the received lines only and the item shows that output was cut
+
+#### Scenario: Diff cut by the host
+- **WHEN** a Claude edit's diff has 900 changed lines and the host cuts its content at the item bound
+- **THEN** the summary shows the counts of the whole native diff, the preview shows received lines only, and the item shows that output was cut
 
 #### Scenario: New file with plus and minus lines
 - **WHEN** a Claude write creates a file whose 3 lines start with `+`, `-` and `-`

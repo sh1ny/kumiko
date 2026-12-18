@@ -57,7 +57,7 @@ The branch gate was checked by hand: the coordinator created `feat/agent-transcr
 
 ## Impact
 
-- **Host:** `packages/host/lib/src/agent/normalizer.dart` (ACP), the Codex item mapping in `runtime_driver.dart`, `omp/omp_tool_activity.dart`, `omp/omp_history.dart`, and the OMP turn results in `omp/omp_driver.dart` and `omp/omp_children.dart`.
+- **Host:** `packages/host/lib/src/agent/normalizer.dart` (ACP), the Codex item mapping in `runtime_driver.dart`, `omp/omp_tool_activity.dart`, `omp/omp_history.dart`, the OMP turn results and redaction in `omp/omp_driver.dart`, and ACP redaction of mapped strings in `agent_session.dart`.
 - **Protocol:** `packages/host_protocol/lib/src/agent_events.dart` and the `hello` capability list. The protocol version and the encoder's size bounds are unchanged.
 - **Desktop:**
   - `agent_transcript.dart`: the tool model and bounded preview data per tool entry.

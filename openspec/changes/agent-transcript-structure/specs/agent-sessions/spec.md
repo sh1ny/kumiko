@@ -65,7 +65,7 @@ For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex statu
 - **THEN** the event carries no state and the item keeps its running mark
 
 ### Requirement: Tool input becomes named entries
-The host SHALL convert native input with bounded work: an object becomes one entry per top-level key in native order; any other top-level value becomes one entry named `input`. A string value is sent as text; any other value as a bounded prefix of its JSON text. When no entry is left after the bounds, the event SHALL carry an empty `input` with `inputClipped` set. A subject SHALL be read from the original native argument, never from the bounded input.
+The host SHALL convert native input with bounded work: an object becomes one entry per top-level key in native order; any other top-level value becomes one entry named `input`. A string value is sent as text; any other value as a bounded prefix of its JSON text. Conversion SHALL stop once the bounded input is decided. With no entry left, the event SHALL carry an empty `input` with `inputClipped` set. A subject SHALL come from the original native argument, not the bounded input.
 
 #### Scenario: Non-object input
 - **WHEN** a Claude tool's raw input is the list `["a", "b"]`
@@ -80,7 +80,7 @@ The host SHALL convert native input with bounded work: an object becomes one ent
 - **THEN** the event carries an empty input with `inputClipped` set, and the open item shows that input was clipped
 
 ### Requirement: A tool's first event may be terminal
-The host SHALL map a first event's reported status like any other, so a call first seen completed or failed, as in Codex history, shows that state with no running step. A first event with an unknown status or no status SHALL carry no state and show a neutral mark; a completion envelope without a status SHALL never mean success. An event without a tool identity SHALL be dropped as today.
+The host SHALL map a first event's reported status like any other, so a call first seen completed, failed, declined or incomplete, as in history, shows that state with no running step. An admitted event with an unknown status, or without a status where the runtime allows none, SHALL carry no state and show a neutral mark; a completion envelope SHALL never mean success by itself. Native events the adapter rejects today, such as a Codex command without a status, SHALL stay rejected.
 
 #### Scenario: Historical completion
 - **WHEN** the desktop loads Codex history with a command item whose status is `completed` and exit code 0
@@ -90,12 +90,28 @@ The host SHALL map a first event's reported status like any other, so a call fir
 - **WHEN** a new Claude tool call's first event has status `queued`
 - **THEN** the item shows a neutral mark
 
+#### Scenario: First seen declined
+- **WHEN** Codex history holds a command item with status `declined`
+- **THEN** the item shows a declined mark and was never shown running
+
+#### Scenario: Claude update without status
+- **WHEN** a Claude tool call is first seen through an update that carries no status
+- **THEN** the item shows a neutral mark until a status arrives
+
+#### Scenario: Malformed Codex item
+- **WHEN** Codex sends a `commandExecution` item without a status
+- **THEN** the host rejects it as it does today, and the new mapping adds no tool line for it
+
 ### Requirement: Sparse tool updates keep earlier normalized fields
-The host SHALL send a category, verb or subject on an update only when that update states its source, and SHALL apply defaults such as category other only to a call's first event. The desktop SHALL keep a field's earlier value when an update omits it or sends it malformed. An update that carries `input` SHALL replace both `input` and `inputClipped`, an absent `inputClipped` meaning not clipped.
+The host SHALL send a category, verb or subject on an update only when that update states its source, and SHALL apply defaults such as category other only to a call's first event. The desktop SHALL keep a field's earlier value when an update omits it or sends it malformed. An update with `input` SHALL replace `input` and `inputClipped` together (absent means not clipped). An update with content SHALL replace `linesAdded`, `linesRemoved` and `diffFormat` together, clearing those it omits.
 
 #### Scenario: Status-only update
 - **WHEN** a Claude Read starts with kind `read` and a later update carries only status `completed`
 - **THEN** the item still shows Read with its subject, now with a success mark
+
+#### Scenario: Diff replaced by text
+- **WHEN** a call's update with a diff carried 8 added and 2 removed, and a later update replaces the content with text and no diff fields
+- **THEN** the item shows the text and no added or removed counts, while a status-only update in between kept the counts
 
 #### Scenario: Input replaced
 - **WHEN** a call's first event carries clipped input and a later update carries complete input

@@ -65,7 +65,8 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **Choice:**
   - The field names, values and bounds are those of the `desktop-host-protocol` delta. The normalized tool state is a new field, `state`; the native `status` keeps its meaning. Turn events are unchanged.
   - The host's projection adds the fields on every route that sends events only when the capability is negotiated, and the same check gates the newly mapped `dynamicToolCall` events. The routes that bypass `AgentSession._project` are named in the tasks: `normalizer.dart:75`, `omp/omp_driver.dart:504-518` and `:811-822`, and `transcript_record.dart:25`. Without the capability, tool events are byte-for-byte what they are today. D9 is the one change every desktop sees, and old desktops already treat `end_turn` as a normal end.
-  - The desktop validates each normalized field on its own. An omitted or malformed field keeps its earlier value; an update with `input` replaces `input` and `inputClipped` together.
+  - The desktop validates each normalized field on its own. An omitted or malformed field keeps its earlier value; an update with `input` replaces `input` and `inputClipped` together, and an update with content replaces `linesAdded`, `linesRemoved` and `diffFormat` together.
+  - Native admission is unchanged: events an adapter rejects today stay rejected (for example a Codex command without a status, `runtime_driver.dart:2007-2008`, or an invalid native identity, `:2379-2387`). Neutral display applies only to admitted events without usable state.
 - **Rejected:**
   - A new event kind carrying only the normalized form. It duplicates the merge-by-`toolCallId` path and the bound enforcement.
   - A protocol version bump. The fields are additive, and the receiver already keeps unknown keys (`agent_events.dart:157-158`).
@@ -79,7 +80,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
   - Every bound is on encoded JSON size, escapes included, applied after redaction. Normalized fields: subject 1 KiB, verb 128 B; input at most 4 KiB, names 64 B, values 1 KiB, cut by clamping long values, then dropping entries with long names, then dropping entries from the end; any cut sets `inputClipped`.
   - Under the capability, the host also bounds the legacy fixed fields: identity, each of three thread attributions and title 4 KiB each; `status` and `toolKind` 64 B each; each location path 4 KiB and all locations 32 KiB, dropping from the end with `locationsTruncated`.
   - Budget: 4 + 12 + 4 + 0.125 + 32 + 1 + 0.125 + 4 KiB, plus key names, small integers and loss markers, stays under 64 KiB. The encoder's content-prefix selection then always has at least 192 KiB, so the too-large marker cannot come from the fixed part.
-  - An identity is never cut, since a cut identity could collide with another call. A call whose emitted identity is over 4 KiB is dropped with one notice.
+  - An identity is never cut, since a cut identity could collide with another call. A call whose emitted identity is over 4 KiB is dropped. The session keeps one flag per host turn, and per history load, and sends at most one omission notice for each; it keeps no identities.
   - Without the capability, events and their limits are as today.
 - **Rejected:**
   - Dropping input values until the event fits, leaving output unchanged (round 1). An event whose output already fills 256 KiB cannot honour it.
@@ -122,8 +123,8 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 
 - **Choice:**
   - The preview order, counting and loss rules are those of the `agent-transcript-display` requirements.
-  - When a tool entry's content changes, the desktop scans it once and keeps only a line count and the first 12 diff lines or the last 4 text lines (what a preview can show). The open view renders the content itself.
-  - The host computes `linesAdded` and `linesRemoved` over the whole native diff and sends `diffFormat`: Codex file changes are unified; ACP diffs are old and new texts. For texts, lines outside the common leading and trailing lines count; a new file counts every line as added. The desktop colours `+` and `-` lines only for unified diffs, so a new file's own `+` lines are never read as a patch. An edit with only text output shows its last 4 text lines.
+  - When a tool entry's content changes, the desktop scans it once and keeps only a line count and the offsets of the first 12 diff lines or the last 4 text lines in the retained content, so preview data copies no text. The open view renders the content itself.
+  - The host computes `linesAdded` and `linesRemoved` over the whole native diff and sends `diffFormat`: Codex file changes are unified; ACP diffs are old and new texts. For texts, lines outside the common leading and trailing lines count; new text without old text counts as a new file; a diff without new text gets no counts. Counts describe the whole native diff even when content is cut. The desktop colours `+` and `-` lines only for unified diffs, so a new file's own `+` lines are never read as a patch. An edit with only text output shows its last 4 text lines.
   - CRLF counts as one break, and a final line without a newline counts once.
 - **Rejected:**
   - A summary string computed by the host. Tests would have to match prose; the host sends counts, not words.
@@ -161,7 +162,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
   - Every other name → other, with the native name as the verb.
   - Statuses `in_progress`, `completed`, `failed` and `incomplete` → running, succeeded, failed and incomplete.
   - The open card shows the native name when the verb differs from it.
-  - Input reuses the existing conversion's bounded-work technique (`omp_tool_activity.dart:115-129`) per entry, not its finished text: one entry per top-level argument, strings as text, other values as a bounded prefix of their JSON text. Elision, nesting and serialization failure set `inputClipped`. The subject is read from the original argument, not from the bounded input. The same conversion serves ACP `rawInput` and Codex `arguments`; a top-level value that is not an object becomes one entry named `input`.
+  - Input reuses the existing conversion's bounded-work technique (`omp_tool_activity.dart:115-129`) per entry, not its finished text: one entry per top-level argument, strings as text, other values as a bounded prefix of their JSON text; conversion stops once the bounded input is decided. Elision, nesting and serialization failure set `inputClipped`. The subject is read from the original argument, not from the bounded input. The same conversion serves ACP `rawInput` and Codex `arguments`; a top-level value that is not an object becomes one entry named `input`.
   - The table is verified against OMP's tool schemas (A3) before the mapping task, and corrected there if needed.
 - **Rejected:** The first string argument as the subject. It can put an unrelated value in the header.
 - **Reversal cost:** low
@@ -179,9 +180,9 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **Important:** no. Kumiko code compares only with `end_turn`.
 - **Chosen by:** user. Part of the owner's split choice on 2026-12-18.
 
-### D10: New presentation strings join the existing secret redaction
+### D10: Mapped presentation strings are redacted after mapping
 
-- **Choice:** OMP's redaction list gains `input`, `subject` and `verb`, on its live, child and history routes; ACP's whole-JSON redaction already covers `rawInput` before mapping. Byte bounds apply after redaction, and clipped secret fragments use the existing `tool_secret_redaction.dart` handling. Identities stay unredacted, as today.
+- **Choice:** One host step redacts every mapped presentation string (input names, input values including serialized object keys, `subject`, `verb`) after the mapping builds it and before its byte bound, on every route: ACP through `AgentSession`, Codex, and OMP live, child and history (`omp_driver.dart:268`, `:422`, `:811-840`). The existing pre-mapping JSON redaction stays, but it keeps object keys (`tool_secret_redaction.dart:41-49`), so it does not count for the new fields. Clipped secret fragments use the existing boundary handling (`tool_secret_redaction.dart:5-36`). Identities stay unredacted, as today.
 - **Rejected:** Leaving redaction to `content` only. Moving OMP arguments out of `content` would expose run secrets that are redacted today (`agent-tool-access` requirement on run secrets).
 - **Reversal cost:** low
 - **Important:** yes. It is a security boundary.
@@ -223,8 +224,8 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **C2:** An OMP subject comes only from the argument the table names for that tool, never from another argument. Kind: invariant. Destination: `doc comment: packages/host/lib/src/agent/transcript_fields.dart ompToolFields`
 - **C3:** Fold state is view state held per chat and never stored. Kind: deliberate gap. Destination: `doc comment: packages/desktop/lib/src/agent/agent_fold_state.dart AgentFoldState`
 - **C4:** The transcript's top padding sits outside the scrolled area, so rows clip at the rule. Kind: invariant. Destination: `doc comment: packages/desktop/lib/src/agent/agent_transcript_list.dart AgentTranscriptList`
-- **C5:** A Codex item type becomes a tool line only when it is a call by the schema, never because it is unknown.
-- **C6:** Every presentation string on a tool event passes the run-secret redaction before its bound is applied. Kind: invariant. Destination: `doc comment: packages/host/lib/src/agent/omp/omp_driver.dart _visibleEvent` Kind: rejected alternative. Destination: `doc comment: packages/host/lib/src/agent/transcript_fields.dart codexItemFields`
+- **C5:** A Codex item type becomes a tool line only when it is a call by the schema, never because it is unknown. Kind: rejected alternative. Destination: `doc comment: packages/host/lib/src/agent/transcript_fields.dart codexItemFields`
+- **C6:** Every presentation string on a tool event passes the run-secret redaction before its bound is applied. Kind: invariant. Destination: `doc comment: packages/host/lib/src/agent/transcript_fields.dart redactMappedFields`
 
 ## Diagrams (FULL)
 
@@ -238,7 +239,8 @@ flowchart LR
   N --> TF[transcript_fields.dart]
   RD --> TF
   OT --> TF
-  TF -->|clamped optional fields| AE[AgentEvent tool]
+  TF -->|1 derive fields| RX[2 redact mapped strings]
+  RX -->|3 encoded bounds| AE[AgentEvent tool]
   AE --> AS[AgentSession projection, if agent-transcript-v1]
   AS -->|event channel| DT[AgentTranscript model]
   DT --> FS[AgentFoldState per chat]
@@ -258,6 +260,8 @@ stateDiagram-v2
   Running --> Incomplete: OMP incomplete
   [*] --> Succeeded: first seen completed
   [*] --> Failed: first seen failed
+  [*] --> Declined: first seen declined
+  [*] --> Incomplete: first seen incomplete
   [*] --> Neutral: first seen without a known state
   Neutral --> Running: reported
   Neutral --> Succeeded: reported
@@ -307,7 +311,8 @@ sequenceDiagram
 | `subject`, `verb` | 1 KiB, 128 B | Clamped at a UTF-8 boundary | none | Fixed |
 | Fixed part of a tool event | 64 KiB encoded: title, identity and each attribution 4 KiB; status and kind 64 B; locations 4 KiB each and 32 KiB together | Clamp, drop locations from the end; oversized identity drops the call | none | Fixed per event |
 | Tool event | Existing 256 KiB; 64 KiB per content item | Existing content-prefix truncation | none | Unchanged |
-| Preview data | Per tool entry: a line count and at most 12 lines | Rebuilt per update; scan work bounded by the 256 KiB event | none | Bounded by the 2000-entry cap |
+| Preview data | Per tool entry: a line count and at most 12 line offsets into retained content; no copied text | Rebuilt per update; scan work bounded by the 256 KiB event | none | Bounded by the 2000-entry cap |
+| Omission notice state | One flag per host turn and per history load | Reset at the next turn or load | none | Fixed |
 | Fold state | ≤ retained entries | Pruned with eviction | none | Bounded by the transcript cap |
 
 ## Flow & State Gaps (FULL)
@@ -317,7 +322,9 @@ sequenceDiagram
 - **Ctrl+O during streaming:** new entries take `allOpen`. An open running entry shows its received output as it grows.
 - **Pane move or remount:** the fold state stays on the link (D4).
 - **History load:** fold state resets, and replayed events carry normalized fields when negotiated.
-- **Mixed peers:** each side falls back to today's events and rendering.
+- **Mixed peers:** each side falls back to today's tool events and rendering. Turn events change only by D9, for every desktop.
+- **Omitted calls:** one notice per host turn or history load (D3); later updates for the same call add nothing.
+- **Content replaced:** an update with content replaces diff counts and format together; a status-only update keeps them (D2).
 
 ## Mechanism Ledger (FULL)
 

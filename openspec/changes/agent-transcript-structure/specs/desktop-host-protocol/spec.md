@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Normalized transcript fields require a compatible peer
-The host SHALL add normalized tool fields to agent events, and send tool events for the newly mapped Codex `dynamicToolCall` items, only when both peers negotiated capability `agent-transcript-v1` in `hello`. The fields SHALL be optional and additive on the existing tool events and channel, on live, history-load and OMP child-history routes alike. Without the capability each side SHALL send and expect the events it did before. The protocol version SHALL not change.
+The host SHALL add normalized tool fields to agent events, and send tool events for the newly mapped Codex `dynamicToolCall` items, only when both peers negotiated capability `agent-transcript-v1` in `hello`. The fields SHALL be optional and additive on the existing tool events and channel, on live, history-load and OMP child-history routes alike. Without the capability each side SHALL send and expect the tool events it did before. The protocol version SHALL not change.
 
 #### Scenario: Both peers support the capability
 - **WHEN** the desktop and host both offer `agent-transcript-v1` and an OMP tool starts
@@ -86,19 +86,27 @@ Under `agent-transcript-v1`, the host SHALL bound each non-content field of a to
 - **THEN** its encoded non-content part is at most 64 KiB and the whole event at most 256 KiB
 
 ### Requirement: A tool call with an oversized identity is omitted visibly
-The host SHALL never cut a tool call's identity. A tool call whose emitted identity, after the adapter composes it from native values, exceeds 4 KiB encoded SHALL not be sent as a tool event, and the host SHALL send one notice that tool activity was omitted.
+The host SHALL never cut a tool call's identity. A tool call whose emitted identity, after the adapter composes it from valid native values, exceeds 4 KiB encoded SHALL not be sent as a tool event. The host SHALL send at most one notice that tool activity was omitted per host turn, and per history load, keeping only a flag and no identities. A native identity that is itself invalid SHALL be handled as the adapter does today.
 
 #### Scenario: Identity too long
 - **WHEN** a Codex tool call's identity, composed from its native values, is 5 KiB
 - **THEN** no tool event is sent for it, one notice says tool activity was omitted, and later tool events are shown
 
+#### Scenario: Omitted call keeps updating
+- **WHEN** a Codex command with an oversized composed identity starts, streams three output updates and completes, in the same turn as a second oversized call
+- **THEN** that turn shows one omission notice, and a valid tool in the same turn is shown
+
 ### Requirement: New presentation strings are redacted like the old ones
-Every route that redacts run secrets from a tool event's title and content today SHALL redact the input names and values, `subject` and `verb` the same way, on live, child and history routes, before the byte bounds are applied. Host-generated identities SHALL not be redacted.
+Every route that redacts run secrets from a tool event's title and content today SHALL redact each mapped presentation string, meaning input names, input values including object keys inside serialized values, `subject` and `verb`, after the mapping builds it and before its byte bound is applied, on live, child and history routes. Redaction of native JSON before mapping SHALL not count, since it keeps object keys. Host-generated identities SHALL not be redacted.
 
 #### Scenario: Secret in OMP input
 - **WHEN** an OMP tool's `command` argument contains a run secret known to the host, and its input carries an entry whose name contains it
 - **THEN** the encoded root, child and history events contain no raw secret and no protected fragment of it in `subject`, `input` names or `input` values
 
+#### Scenario: Secret in a Claude input key
+- **WHEN** a Claude tool's raw input has a top-level key equal to a known run secret, and another argument holds an object whose nested key is that secret
+- **THEN** the encoded live and history events contain the secret in no input name and no input value
+
 #### Scenario: Clipped secret
 - **WHEN** an input value is clipped at 1 KiB in the middle of a run secret
-- **THEN** the event carries no fragment of that secret
+- **THEN** the event carries no protected boundary fragment of that secret, as the existing clipped-secret handling defines

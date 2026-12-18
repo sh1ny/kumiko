@@ -55,6 +55,10 @@ The host SHALL report an OMP root prompt result `completed`, and a prompt OMP ha
 - **WHEN** a desktop without `agent-transcript-v1` runs an OMP turn that ends `completed`
 - **THEN** it receives stop reason `end_turn` and shows no turn-end line
 
+#### Scenario: Newer desktop, older host
+- **WHEN** a desktop with `agent-transcript-v1` talks to a host that still reports OMP's normal end as `completed`
+- **THEN** the chat shows the ordinary end line naming `completed`, with no runtime-specific case
+
 #### Scenario: Subagent completes
 - **WHEN** an OMP subagent ends `completed` while the user is stopping the root turn
 - **THEN** Stop settles as it does today
