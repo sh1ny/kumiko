@@ -356,6 +356,44 @@ void main() {
       expect(await started() - before, 1);
     });
 
+    test("a Scratch terminal whose profile sets its own directory starts "
+        'there, with Scratch as its execution target', () async {
+      final desktop = await start();
+      final own = Directory(joinPath(home.path, 'own'))..createSync();
+      await desktop.saveFixtureProfile(id: 'own', cwd: own.path);
+
+      final t = await shell(desktop, profileId: 'own');
+
+      expect(real(decodedToken(t.text, 'CWD')!), real(own.path));
+      expect(Directory(scratch()).existsSync(), isTrue);
+      expect(
+        real(LedgerView(profile).units().single['target_path']! as String),
+        real(scratch()),
+      );
+    });
+
+    test("a Scratch terminal whose profile sets its own directory is refused "
+        "while Scratch's cleanup is unresolved", () async {
+      Directory(scratch()).createSync(recursive: true);
+      final desktop = await start();
+      final own = Directory(joinPath(home.path, 'own'))..createSync();
+      await desktop.saveFixtureProfile(id: 'own', cwd: own.path);
+      await desktop.setFault(TestFault.killFails);
+      final unit = await desktop.launch(
+        Directory(scratch()),
+        TestFixture.sleeper,
+      );
+      await waitReports(Directory(scratch()), 1);
+      expect((await desktop.end(unit)).cleaned, isFalse);
+      final rows = LedgerView(profile).units();
+
+      final e = await rpcFailure(desktop.openTerminalRaw('own'));
+
+      expect(e.reason, ErrorCode.cleanupUnresolved);
+      expect(LedgerView(profile).units(), rows);
+      expect(readReports(own), isEmpty);
+    });
+
     test('a Scratch terminal starts in an existing Scratch folder and leaves '
         'its files unchanged', () async {
       Directory(scratch()).createSync(recursive: true);

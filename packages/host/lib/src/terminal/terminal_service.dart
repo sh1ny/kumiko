@@ -227,10 +227,11 @@ class TerminalService {
       }
       workspaceDir = row.path;
     }
-    final scratch = workspaceDir == null && profile.cwd == null
-        ? await _scratchDirectory()
-        : null;
-    final target = workspaceDir ?? scratch?.realPath ?? _homeDirectory();
+    // Outside a folder Scratch is the execution target, as a folder is
+    // inside one: a profile's own directory changes only where the shell
+    // starts, never the target its cleanup and ledger use.
+    final scratch = workspaceDir == null ? await _scratchDirectory() : null;
+    final target = workspaceDir ?? scratch!.realPath;
 
     if (_pending.isNotEmpty &&
         _activeTerminals + _pending.length >= options.unitCap) {
