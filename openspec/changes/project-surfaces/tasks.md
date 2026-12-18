@@ -29,9 +29,9 @@ Rows marked green are unchanged scenarios with a passing test; their group re-ru
 | agent-sessions → Permission requests are answered only by an explicit choice | OMP withdraws a displayed approval | `packages/host/test/it/omp_test.dart`; `packages/desktop/test/omp_agent_test.dart` | OMP: Withdrawal and turn end retire the exact approval; OMP: Withdrawn approval disables its choices | green |
 | agent-sessions → Permission requests are answered only by an explicit choice | OMP permission action with no transcript credit | `packages/host/test/it/omp_test.dart`; `packages/host/test/agent/omp_client_test.dart` | OMP: Approval and Stop use control without transcript credit; OMP: Busy approval and Stop admit no partial write | green |
 | app-exit → The exit dialog lists every affected item | Agent turn and terminal program | `packages/desktop/test/exit_test.dart` | dialog lists running agent and vim with per-item Stop, bulk and Cancel | green |
-| app-exit → The exit dialog lists every affected item | Work in hidden surfaces | `packages/desktop/test/exit_test.dart` | the exit dialog lists work of hidden surfaces with its workspace or Scratch | red |
-| app-exit → The exit dialog lists every affected item | Two workspaces with the same name | `packages/desktop/test/exit_test.dart` | items of two workspaces named app also show their paths | red |
-| app-exit → The exit dialog lists every affected item | A workspace named Scratch | `packages/desktop/test/exit_test.dart` | items of Scratch and a workspace named Scratch each show their path | red |
+| app-exit → The exit dialog lists every affected item | Work in hidden surfaces | `packages/desktop/test/exit_test.dart` | the exit dialog lists work of hidden surfaces with its workspace or Scratch | green |
+| app-exit → The exit dialog lists every affected item | Two workspaces with the same name | `packages/desktop/test/exit_test.dart` | items of two workspaces named app also show their paths | green |
+| app-exit → The exit dialog lists every affected item | A workspace named Scratch | `packages/desktop/test/exit_test.dart` | items of Scratch and a workspace named Scratch each show their path | green |
 | app-exit → The exit dialog lists every affected item | Item finishes while the dialog is open | `packages/desktop/test/exit_test.dart` | item leaves the list when its work ends; last item quits | green |
 | app-exit → The exit dialog lists every affected item | Another quit while the dialog is open | `packages/desktop/test/exit_test.dart` | second quit request focuses the open dialog | green |
 | app-exit → The exit dialog lists every affected item | Root finishes before child | `packages/desktop/test/exit_test.dart` | Codex: Root finishes before child | green |
@@ -197,8 +197,8 @@ Rows marked green are unchanged scenarios with a passing test; their group re-ru
 
 ## 11. Exit dialog over every surface
 
-- [ ] 11.1 Write failing tests in `packages/desktop/test/exit_test.dart` for *Work in hidden surfaces*, *Two workspaces with the same name* and *A workspace named Scratch*. Verify they fail because the dialog walks only the selected surface.
-- [ ] 11.2 Walk every surface in the exit dialog, its terminal read and its Stop handling, and name each item's workspace or Scratch with the path when names collide. Verify the tests of 11.1 pass and flip their rows green, and re-run the four green rows of `exit_test.dart`.
+- [x] 11.1 Write failing tests in `packages/desktop/test/exit_test.dart` for *Work in hidden surfaces*, *Two workspaces with the same name* and *A workspace named Scratch*. Verify they fail because the dialog walks only the selected surface.
+- [x] 11.2 Walk every surface in the exit dialog, its terminal read and its Stop handling, and name each item's workspace or Scratch with the path when names collide. Verify the tests of 11.1 pass and flip their rows green, and re-run the four green rows of `exit_test.dart`.
 
 ## 12. Check the whole change on Windows
 

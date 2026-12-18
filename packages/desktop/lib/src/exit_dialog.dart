@@ -111,6 +111,11 @@ class _ItemRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(item.title, style: tokens.typography.strong),
+                if (item.folder.isNotEmpty)
+                  Text(
+                    'In ${item.folder}',
+                    key: Key('exit-folder-${item.paneId}'),
+                  ),
                 if (item.work case final work?)
                   Text('${item.kindLabel}: $work'),
                 if (failure != null)

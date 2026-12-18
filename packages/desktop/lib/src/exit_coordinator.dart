@@ -20,6 +20,7 @@ class ExitItem {
     required this.paneId,
     required this.title,
     required this.kind,
+    this.folder = '',
     this.work,
     this.draft,
     this.stopping = false,
@@ -29,6 +30,10 @@ class ExitItem {
   final String paneId;
   final String title;
   final ExitItemKind kind;
+
+  /// The pane's workspace or Scratch, with its path when another workspace
+  /// or Scratch has the same name.
+  final String folder;
 
   /// What is running: the agent's state, or the terminal's programs.
   final String? work;
@@ -136,6 +141,7 @@ class ExitCoordinator extends ChangeNotifier {
           paneId: pane.id,
           title: workbench.paneTitle(pane),
           kind: kind,
+          folder: workbench.folderName(pane.workspace),
           work: failure == null ? work : null,
           draft: draft,
           stopping: stopping && failure == null,
