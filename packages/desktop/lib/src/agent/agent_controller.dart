@@ -42,6 +42,21 @@ class NativeQuestion {
 
 enum AgentLinkPhase { pending, live, closing, ended }
 
+/// A chat's part in its folder's status on the sidebar (S3), most urgent
+/// first: a folder shows the first of its chats' statuses in this order.
+enum FolderAgentStatus {
+  approval('Waiting for approval'),
+  failed('Failed'),
+  stoppedOrUnknown('Stopped or unknown'),
+  working('Working'),
+  delegated('Delegated work running'),
+  ompMayBeWorking('OMP may still be working');
+
+  const FolderAgentStatus(this.label);
+
+  final String label;
+}
+
 class AgentLink extends ChangeNotifier {
   AgentLink({
     required this.paneId,
@@ -448,6 +463,38 @@ class AgentLink extends ChangeNotifier {
       connected && phase == AgentLinkPhase.ended && !_draining;
   bool get live =>
       phase == AgentLinkPhase.live || phase == AgentLinkPhase.closing;
+
+  /// What this chat adds to its folder's status (S3); null when it is idle
+  /// with no delegated work, saved, ended, or names another folder's
+  /// session (D11).
+  FolderAgentStatus? get folderStatus {
+    if (mismatch != null) return null;
+    if (hostLost) return FolderAgentStatus.stoppedOrUnknown;
+    if (saved) return null;
+    if (state == AgentState.waitingApproval ||
+        _pendingPermissions.isNotEmpty ||
+        (live && (delegated?.waitingRequests ?? 0) > 0)) {
+      return FolderAgentStatus.approval;
+    }
+    if (streamFailed || state == AgentState.failed) {
+      return FolderAgentStatus.failed;
+    }
+    if (phase == AgentLinkPhase.pending) return FolderAgentStatus.working;
+    if (!live) return null;
+    switch (state) {
+      case AgentState.starting || AgentState.running || AgentState.stopping:
+        return FolderAgentStatus.working;
+      case _:
+    }
+    final activity = delegated;
+    if (activity == null || !activity.hasWork) return null;
+    if (activity.activeChildren > 0) return FolderAgentStatus.delegated;
+    // The work cannot be ruled out, but none is seen running.
+    return runtimeKind == 'omp'
+        ? FolderAgentStatus.ompMayBeWorking
+        : FolderAgentStatus.delegated;
+  }
+
   String get statusLabel {
     if (hostLost) return 'Stopped or unknown';
     if (saved) return 'Saved, not running';

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:host_protocol/host_protocol.dart';
 
+import 'agent/agent_controller.dart';
 import 'agent/agent_pane_view.dart';
 import 'agent/runtime_profiles_dialog.dart';
 import 'cleanup_controller.dart';
@@ -320,14 +321,35 @@ class _CollapsedStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = KumikoTheme.of(context);
+    // Follows the chats themselves, so a chat in any folder that starts or
+    // stops waiting for approval marks the control at once (S3).
     return SizedBox(
       width: LayoutGeometry.sidebarCollapsed,
       child: Align(
         alignment: Alignment.topCenter,
-        child: IconButton(
-          tooltip: 'Expand sidebar',
-          icon: const Icon(Icons.chevron_right),
-          onPressed: () => controller.setSidebarCollapsed(false),
+        child: ListenableBuilder(
+          listenable: Listenable.merge(controller.allChats),
+          builder: (context, _) {
+            final waiting = controller.chatsWaitingForApproval;
+            return IconButton(
+              key: const Key('expand-sidebar'),
+              tooltip: waiting == 0
+                  ? 'Expand sidebar'
+                  : 'Expand sidebar: $waiting '
+                        '${waiting == 1 ? 'chat waits' : 'chats wait'} '
+                        'for approval',
+              icon: waiting == 0
+                  ? const Icon(Icons.chevron_right)
+                  : Badge(
+                      key: const Key('expand-approval'),
+                      backgroundColor: tokens.status.warning.foreground,
+                      label: Text('$waiting'),
+                      child: const Icon(Icons.chevron_right),
+                    ),
+              onPressed: () => controller.setSidebarCollapsed(false),
+            );
+          },
         ),
       ),
     );
@@ -485,6 +507,7 @@ class _WorkspaceTile extends StatelessWidget {
                     ),
                   ],
                 ),
+                _FolderStatus(controller: controller, workspaceId: record.id),
                 if (bound)
                   Text(
                     "${record.label}'s panes must be closed first.",
@@ -529,6 +552,68 @@ class _WorkspaceTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The most urgent agent status of [workspaceId]'s chats, shown or not
+/// (S3). It follows the chats themselves, so streamed text rebuilds only
+/// this line.
+class _FolderStatus extends StatelessWidget {
+  const _FolderStatus({required this.controller, required this.workspaceId});
+
+  final WorkbenchController controller;
+  final String workspaceId;
+
+  @override
+  Widget build(BuildContext context) {
+    final chats = controller.chatsOf(workspaceId);
+    if (chats.isEmpty) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Listenable.merge(chats),
+      builder: (context, _) {
+        final status = controller.folderStatus(workspaceId);
+        if (status == null) return const SizedBox.shrink();
+        final tokens = KumikoTheme.of(context);
+        final space = tokens.spacing;
+        final (icon, color) = switch (status) {
+          FolderAgentStatus.approval => (
+            Icons.front_hand_outlined,
+            tokens.status.warning.foreground,
+          ),
+          FolderAgentStatus.failed => (
+            Icons.error_outline,
+            tokens.status.error.foreground,
+          ),
+          FolderAgentStatus.stoppedOrUnknown => (
+            Icons.help_outline,
+            tokens.text.secondary,
+          ),
+          FolderAgentStatus.working ||
+          FolderAgentStatus.delegated ||
+          FolderAgentStatus.ompMayBeWorking => (
+            Icons.play_arrow,
+            tokens.accent,
+          ),
+        };
+        return Padding(
+          key: Key('ws-status-$workspaceId'),
+          padding: EdgeInsets.only(top: space.tight),
+          child: Row(
+            children: [
+              Icon(icon, size: space.icon, color: color),
+              SizedBox(width: space.xs),
+              Flexible(
+                child: Text(
+                  status.label,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: color),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

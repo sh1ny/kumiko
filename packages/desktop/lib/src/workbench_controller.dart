@@ -531,6 +531,40 @@ class WorkbenchController extends ChangeNotifier {
     return workspace(workspaceId)?.label ?? workspaceId;
   }
 
+  /// The chat links of [workspaceId]'s surface (Scratch for null), shown or
+  /// not.
+  List<AgentLink> chatsOf(String? workspaceId) {
+    final d = _doc;
+    if (d == null) return const [];
+    return [
+      for (final pane in d.surface(workspaceId).panes)
+        if (pane.kind == agentChatKind) ?agents.linkOf(pane.id),
+    ];
+  }
+
+  /// Every chat link of every surface.
+  List<AgentLink> get allChats => [
+    for (final pane in _doc?.panes ?? const <PaneNode>[])
+      if (pane.kind == agentChatKind) ?agents.linkOf(pane.id),
+  ];
+
+  /// The most urgent agent status of [workspaceId]'s chats (S3), or null.
+  FolderAgentStatus? folderStatus(String? workspaceId) {
+    FolderAgentStatus? most;
+    for (final link in chatsOf(workspaceId)) {
+      final status = link.folderStatus;
+      if (status != null && (most == null || status.index < most.index)) {
+        most = status;
+      }
+    }
+    return most;
+  }
+
+  /// How many chats of any surface wait for approval.
+  int get chatsWaitingForApproval => allChats
+      .where((l) => l.folderStatus == FolderAgentStatus.approval)
+      .length;
+
   /// The Scratch folder the host starts Scratch shells in, or null when the
   /// home directory is not known.
   final String? scratchPath;

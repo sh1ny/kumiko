@@ -1,10 +1,90 @@
 import 'package:domain/domain.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 
 import 'support/fake_host.dart';
 import 'support/workbench_support.dart';
+
+/// Workspaces A and B, no tabs, A selected; OMP-capable when [omp].
+FakeHostLink _folders({bool omp = false}) {
+  final host = linkWith(
+    docOf([], selected: 'A'),
+    records: [workspaceRecord('A'), workspaceRecord('B')],
+    hello: helloResult(
+      capabilities: {
+        Capability.workbench,
+        Capability.terminal,
+        Capability.agent,
+        if (omp) Capability.omp,
+      },
+    ),
+  );
+  if (omp) {
+    host.runtimes = const RuntimeListResult(
+      profiles: [
+        RuntimeProfile(
+          id: 'native-omp',
+          name: 'Native OMP',
+          runtimeKind: 'omp',
+          executable: '/omp',
+        ),
+      ],
+      defaultId: 'native-omp',
+      defaultAvailable: true,
+    );
+  }
+  return host;
+}
+
+/// Starts a chat in A and returns its pane id and session id.
+Future<(String, String)> _chatInA(
+  WidgetTester tester,
+  Rig rig, {
+  String runtimeKind = 'claude-code',
+}) async {
+  rig.controller.selectWorkspace('A');
+  Set<String> chats() => {
+    for (final p in rig.controller.document!.surface('A').panes)
+      if (p.kind == 'agent-chat') p.id,
+  };
+  final before = chats();
+  await rig.controller.launchAgent(runtimeKind: runtimeKind);
+  await flush(tester);
+  final pane = chats().difference(before).single;
+  return (pane, rig.controller.agents.linkOf(pane)!.sessionId!);
+}
+
+void _request(FakeHostLink host, String session, String id) =>
+    host.agentRequestSource.add(
+      AgentPermissionRequestedParams(
+        sessionId: session,
+        requestId: id,
+        title: 'npm test',
+        options: const [
+          AgentPermissionOption(
+            optionId: 'allow',
+            name: 'Allow',
+            kind: 'allow_once',
+          ),
+          AgentPermissionOption(
+            optionId: 'reject',
+            name: 'Reject',
+            kind: 'reject_once',
+          ),
+        ],
+      ),
+    );
+
+/// The status line of [workspace]'s sidebar entry, or null when it has none.
+String? _status(WidgetTester tester, String workspace) {
+  final line = find.descendant(
+    of: key('ws-status-$workspace'),
+    matching: find.byType(Text),
+  );
+  if (line.evaluate().isEmpty) return null;
+  return tester.widget<Text>(line).data;
+}
 
 void main() {
   uiTest('chat pane shows each Kumiko tools status line', (tester) async {
@@ -152,4 +232,147 @@ void main() {
       expect(rig.layout.activeTab, 'overview');
     },
   );
+
+  group('agent status on the folder list', () {
+    uiTest('a pending request shows on A\'s entry while B is selected and is '
+        'still pending with its options after A is selected', (tester) async {
+      final host = _folders();
+      final rig = await pumpRig(tester, host);
+      final (pane, id) = await _chatInA(tester, rig);
+      host.agentState(id, AgentState.waitingApproval, 1);
+      _request(host, id, 'request');
+      await tester.pump();
+
+      rig.controller.selectWorkspace('B');
+      await tester.pump();
+      expect(_status(tester, 'A'), 'Waiting for approval');
+      expect(_status(tester, 'B'), isNull);
+
+      rig.controller.selectWorkspace('A');
+      await tester.pump();
+      final link = rig.controller.agents.linkOf(pane)!;
+      expect(link.permissions.single.pending, isTrue);
+      expect(link.permissions.single.request.options.map((o) => o.optionId), [
+        'allow',
+        'reject',
+      ]);
+      expect(_status(tester, 'A'), 'Waiting for approval');
+    });
+
+    uiTest('approval waiting in hidden A shows on A\'s entry and B stays '
+        'selected', (tester) async {
+      final host = _folders();
+      final rig = await pumpRig(tester, host);
+      final (_, first) = await _chatInA(tester, rig);
+      final (_, second) = await _chatInA(tester, rig);
+      host.agentState(second, AgentState.running, 1);
+      rig.controller.selectWorkspace('B');
+      await tester.pump();
+      expect(_status(tester, 'A'), 'Working');
+
+      host.agentState(first, AgentState.waitingApproval, 1);
+      _request(host, first, 'request');
+      await tester.pump();
+
+      expect(_status(tester, 'A'), 'Waiting for approval');
+      expect(rig.controller.selectedWorkspace, 'B');
+    });
+
+    uiTest('the collapsed sidebar\'s expand control marks a waiting approval '
+        'until it is answered', (tester) async {
+      final host = _folders();
+      final rig = await pumpRig(tester, host);
+      final (pane, id) = await _chatInA(tester, rig);
+      host.agentState(id, AgentState.running, 1);
+      rig.controller.selectWorkspace('B');
+      rig.controller.setSidebarCollapsed(true);
+      await tester.pump();
+      expect(key('expand-sidebar'), findsOneWidget);
+      expect(key('expand-approval'), findsNothing);
+
+      host.agentState(id, AgentState.waitingApproval, 2);
+      _request(host, id, 'request');
+      await tester.pump();
+      expect(key('expand-approval'), findsOneWidget);
+      expect(
+        tester.widget<IconButton>(key('expand-sidebar')).tooltip,
+        contains('1 chat waits for approval'),
+      );
+
+      await rig.controller.agents.replyPermission(pane, 'request', 'allow');
+      host.agentResolvedSource.add(
+        AgentPermissionResolvedParams(
+          sessionId: id,
+          requestId: 'request',
+          outcome: AgentPermissionOutcome.selected,
+          optionId: 'allow',
+        ),
+      );
+      host.agentState(id, AgentState.running, 3);
+      await flush(tester);
+      expect(key('expand-approval'), findsNothing);
+      expect(rig.controller.selectedWorkspace, 'B');
+    });
+
+    uiTest('an idle root with a running child shows delegated work on its '
+        'folder', (tester) async {
+      final host = _folders();
+      final rig = await pumpRig(tester, host);
+      final (_, id) = await _chatInA(tester, rig);
+      rig.controller.selectWorkspace('B');
+      host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: id,
+          seq: 1,
+          state: AgentState.idle,
+          delegated: const AgentDelegated(activeChildren: 1),
+        ),
+      );
+      await tester.pump();
+
+      expect(_status(tester, 'A'), 'Delegated work running');
+    });
+
+    uiTest('an idle OMP root with unconfirmed work shows that OMP may still be '
+        'working', (tester) async {
+      final host = _folders(omp: true);
+      final rig = await pumpRig(tester, host);
+      final (_, id) = await _chatInA(tester, rig, runtimeKind: 'omp');
+      rig.controller.selectWorkspace('B');
+      host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: id,
+          seq: 1,
+          state: AgentState.idle,
+          delegated: const AgentDelegated(incomplete: true),
+        ),
+      );
+      await tester.pump();
+
+      expect(_status(tester, 'A'), 'OMP may still be working');
+    });
+
+    uiTest('a folder whose only working chat goes idle with no delegated work '
+        'shows no status', (tester) async {
+      final host = _folders();
+      final rig = await pumpRig(tester, host);
+      final (_, id) = await _chatInA(tester, rig);
+      host.agentState(id, AgentState.running, 1);
+      await tester.pump();
+      expect(_status(tester, 'A'), 'Working');
+
+      host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: id,
+          seq: 2,
+          state: AgentState.idle,
+          delegated: const AgentDelegated(),
+        ),
+      );
+      await tester.pump();
+
+      expect(_status(tester, 'A'), isNull);
+      expect(key('ws-status-A'), findsNothing);
+    });
+  });
 }
