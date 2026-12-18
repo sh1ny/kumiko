@@ -67,8 +67,8 @@ Use the row IDs in the Test name column. For each red task run the named files t
 
 ## 1. Record the boundary
 
-- [ ] 1.1 Write ADR 0022 carrying C3, C5 and C8. Update the architecture index, protocol and bounds. Check links and confirm the ADR distinguishes workspace identity, derived membership, preferences and Git hook policy.
-- [ ] 1.2 Verify A1 before depending on Git: run local Git against a temporary main and linked checkout, inspect NUL-delimited porcelain including a spaced path and detached HEAD. Record version and supported output in the ADR. Stop on mismatch.
+- [x] 1.1 Write ADR 0022 carrying C3, C5 and C8. Update the architecture index, protocol and bounds. Check links and confirm the ADR distinguishes workspace identity, derived membership, preferences and Git hook policy.
+- [x] 1.2 Verify A1 before depending on Git: run local Git against a temporary main and linked checkout, inspect NUL-delimited porcelain including a spaced path and detached HEAD. Record version and supported output in the ADR. Stop on mismatch.
 
 ## 2. Upgrade the store
 
