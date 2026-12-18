@@ -69,6 +69,15 @@ class AgentLink extends ChangeNotifier {
   bool _ompHistoryNegotiated = false;
   String? _continueUnavailable;
   String? _historyUnconfirmed;
+
+  /// Why this pane does not run its saved session: the record names another
+  /// workspace, or none (D11). Such a pane keeps the record and shows
+  /// [savedPath] with this reason; it has no composer, binds no draft and
+  /// offers no Continue. Worked out again on every restore.
+  String? mismatch;
+
+  /// The folder the saved session ran in, as its record gives it.
+  String? savedPath;
   String? get continueUnavailable => runtimeKind != 'omp'
       ? null
       : !_ompHistoryNegotiated
@@ -416,6 +425,7 @@ class AgentLink extends ChangeNotifier {
   bool get canContinue =>
       connected &&
       known &&
+      mismatch == null &&
       phase == AgentLinkPhase.ended &&
       !_draining &&
       continueUnavailable == null;
@@ -709,20 +719,27 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     }
   }
 
-  /// A session id has one link with a composer: the first pane that names it.
-  void _assignComposerOwners(Iterable<PaneNode> panes) {
+  /// The chat panes in layout order, as the last [sync] gave them.
+  List<String> _chatOrder = const [];
+
+  /// A session id has one link with a composer: the first pane that names
+  /// it and whose record does not name another workspace (D11). Runs again
+  /// once the records are known; [loadDrafts] false leaves the drafts to the
+  /// caller.
+  void _assignComposerOwners({bool loadDrafts = true}) {
     final owners = <String, AgentLink>{};
-    for (final pane in panes) {
-      final link = _links[pane.id];
+    for (final paneId in _chatOrder) {
+      final link = _links[paneId];
       final id = link?.sessionId;
       if (link == null || id == null) continue;
-      final owner = owners.putIfAbsent(id, () => link);
-      final hidden = !identical(owner, link);
+      final hidden =
+          link.mismatch != null ||
+          !identical(owners.putIfAbsent(id, () => link), link);
       if (link.composerHidden == hidden) continue;
       link.composerHidden = hidden;
       if (hidden) {
         link.draft.unbind();
-      } else if (link.known && _host != null) {
+      } else if (loadDrafts && link.known && _host != null) {
         link.draft.bind(id);
         unawaited(_loadDraft(link));
       }
@@ -1024,7 +1041,11 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       }
       _disposeLink(link, store: true);
     }
-    _assignComposerOwners(panes.where((pane) => pane.kind == agentChatKind));
+    _chatOrder = [
+      for (final pane in panes)
+        if (pane.kind == agentChatKind) pane.id,
+    ];
+    _assignComposerOwners();
   }
 
   Future<void> restore() async {
@@ -1045,17 +1066,21 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.state = AgentState.ended;
       link.known = false;
       link.saved = false;
+      link.mismatch = null;
+      link.savedPath = null;
     }
-    final ids = candidates
+    // The host answers with the records that fit one message and names the
+    // ids it held back; those are asked for again (D11).
+    final queue = candidates
         .map((l) => l.sessionId)
         .whereType<String>()
         .toSet()
         .toList();
-    for (var offset = 0; offset < ids.length; offset += maxAgentRecordIds) {
+    while (queue.isNotEmpty) {
+      final chunk = queue.sublist(0, min(maxAgentRecordIds, queue.length));
+      queue.removeRange(0, chunk.length);
       try {
-        final records = await host.agentRecords(
-          ids.sublist(offset, min(offset + maxAgentRecordIds, ids.length)),
-        );
+        final records = await host.agentRecords(chunk);
         if (!_current(host, generation)) return;
         for (final link in candidates) {
           if (!_owns(link) ||
@@ -1069,6 +1094,29 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           link.saved = record.known;
           link._continueUnavailable = record.continueUnavailable;
           link._historyUnconfirmed = record.historyUnconfirmed;
+          if (record.known && record.workspace != link.workspaceId) {
+            link.savedPath = record.targetPath;
+            link.mismatch = record.workspace == null
+                ? "This chat's session has no recorded folder, so it is "
+                      'not continued here.'
+                : "This chat's session started in "
+                      '${folderName(record.workspace)}, so it is not '
+                      'continued here.';
+          }
+        }
+        final held = [
+          for (final id in records.heldBack)
+            if (chunk.contains(id)) id,
+        ];
+        if (held.length == chunk.length) {
+          // Nothing came back: say so rather than ask forever.
+          for (final link in candidates) {
+            if (_owns(link) && held.contains(link.sessionId)) {
+              link.error = "The host did not send this chat's saved record.";
+            }
+          }
+        } else {
+          queue.insertAll(0, held);
         }
       } on RpcException catch (e) {
         if (!_current(host, generation)) return;
@@ -1079,6 +1127,8 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         return;
       }
     }
+    // Ownership is worked out again now that the records are known.
+    _assignComposerOwners(loadDrafts: false);
     // Each restored composer shows its own session's stored draft; the loads
     // run in the background, so the pane is usable while they are out.
     for (final link in candidates) {
@@ -1618,6 +1668,10 @@ class AgentController extends ChangeNotifier implements ViewCloser {
   void _endChildren(AgentLink link) {
     if (link.runtimeKind != 'omp') return;
     link._ompChildren.clear();
+    // The views belong to the pane that runs the session; a pane that only
+    // names it (D11) leaves them alone.
+    final runner = link.sessionId == null ? null : _bySession[link.sessionId];
+    if (runner != null && !identical(runner, link)) return;
     for (final view in _childViews.values) {
       if (view.runId != null && view.rootSessionId == link.sessionId) {
         view.end();

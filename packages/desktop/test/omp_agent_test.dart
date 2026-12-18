@@ -269,6 +269,7 @@ void main() {
     host.agentRecordMap['saved'] = AgentRecord.fromJson({
       'known': true,
       'workspaceAvailable': true,
+      'workspace': 'A',
       'continueUnavailable': ?unavailable,
     });
     return host;
@@ -279,6 +280,7 @@ void main() {
     host.agentRecordMap['saved'] = AgentRecord.fromJson({
       'known': true,
       'workspaceAvailable': true,
+      'workspace': 'A',
       'historyUnconfirmed': 'nativeExitNonzero',
     });
     final rig = await pumpRig(tester, host);
@@ -599,6 +601,93 @@ void main() {
       debugOnRebuildDirtyWidget = previous;
     }
   });
+
+  uiTest(
+    "OMP: closing a mismatched pane keeps the live child view of the session's own pane updating",
+    (tester) async {
+      final host = _host(supportsHistory: true)
+        ..childHistoryAnswers.add(queued);
+      host.records.add(workspaceRecord('B'));
+      PaneNode saved(String id, String ws) => paneOf(
+        id,
+        kind: 'agent-chat',
+        ws: ws,
+        item: 'item-$id',
+        state: {
+          'sessionId': 'saved',
+          'runtimeName': 'OMP',
+          'runtimeKind': 'omp',
+        },
+      );
+      host.storedLayout = jsonOf(
+        docOf(
+          [tabOf('ta', saved('pa', 'A')), tabOf('tb', saved('pb', 'B'))],
+          active: 'tb',
+          selected: 'B',
+        ),
+      );
+      host.agentRecordMap['saved'] = const AgentRecord(
+        known: true,
+        workspaceAvailable: true,
+        workspace: 'B',
+      );
+      final rig = await pumpRig(tester, host);
+      expect(agents(rig).linkOf('pa')!.mismatch, isNotNull);
+      expect(agents(rig).linkOf('pb')!.canContinue, isTrue);
+      host.agentContinueAnswers.add(
+        const AgentContinueResult(
+          eventChannel: 121,
+          adapter: AgentAdapter(name: 'omp-rpc', version: '18.20.1'),
+          capabilities: ['load'],
+          mode: AgentContinueMode.load,
+        ),
+      );
+      await tester.tap(key('agent-continue-pb'));
+      await flush(tester);
+      host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: 'saved',
+          seq: 10,
+          state: AgentState.running,
+          runId: run,
+          delegated: const AgentDelegated(activeChildren: 1),
+        ),
+      );
+      host.agentEvent(
+        'saved',
+        AgentEvent.ompChildLifecycle(
+          rootId: run,
+          childKey: childKey(1),
+          ordinal: 1,
+          status: 'running',
+        ),
+      );
+      await flush(tester);
+      final child = await openChild(tester, rig, 1);
+
+      await rig.controller.requestClose(['pa'], (_) async => true);
+      await flush(tester);
+      expect(rig.controller.document!.pane('pa'), isNull);
+      host.agentEvent(
+        'saved',
+        childEvent(
+          1,
+          AgentEvent.text(AgentEventKind.agentText, 'after the close'),
+        ),
+      );
+      await flush(tester);
+
+      expect(rig.layout.pane(child.id), isNotNull);
+      expect(
+        find.descendant(
+          of: key('omp-child-view-${child.id}'),
+          matching: find.text('after the close', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(host.agentCloses, isEmpty);
+    },
+  );
 
   uiTest(
     'OMP: Two child panes separate history, live content and tool results from the parent',

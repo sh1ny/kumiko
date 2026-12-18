@@ -87,6 +87,7 @@ class _PendingContinueHost extends FakeHostLink {
     agentRecordMap['saved'] = const AgentRecord(
       known: true,
       workspaceAvailable: true,
+      workspace: 'A',
     );
   }
 
@@ -1074,6 +1075,7 @@ void main() {
         ..agentRecordMap['saved'] = const AgentRecord(
           known: true,
           workspaceAvailable: true,
+          workspace: 'A',
         );
       await rig.controller.attach(next);
       await controller.continueSession('saved-pane');
@@ -1340,7 +1342,7 @@ void main() {
     );
 
     uiTest(
-      'host loss disables actions; restart restores Saved without automatic Continue or stale mutation',
+      "host loss disables actions; restart restores Saved without automatic Continue or stale mutation (record names the pane's workspace)",
       (tester) async {
         final host = agentHost();
         final rig = await controllerRig(tester, host);
@@ -1356,6 +1358,7 @@ void main() {
           ..agentRecordMap[id] = const AgentRecord(
             known: true,
             workspaceAvailable: true,
+            workspace: 'A',
           );
         await rig.controller.attach(next);
         expect(agents(rig).linkOf(pane.id)!.statusLabel, 'Saved, not running');
@@ -1720,6 +1723,7 @@ void main() {
         host.agentRecordMap['saved'] = const AgentRecord(
           known: true,
           workspaceAvailable: true,
+          workspace: 'A',
         );
         final rig = await controllerRig(tester, host);
         await agents(rig).continueSession('p1');

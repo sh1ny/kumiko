@@ -367,6 +367,7 @@ void main() {
     host.agentRecordMap[saved] = const AgentRecord(
       known: true,
       workspaceAvailable: true,
+      workspace: 'A',
     );
     final rig = await _open(tester, host);
     await _sendByButton(tester, rig, 'other conversation');

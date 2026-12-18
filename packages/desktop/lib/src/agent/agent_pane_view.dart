@@ -381,7 +381,17 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 ],
               ),
             ),
-          if (link.composerHidden)
+          if (link.mismatch case final mismatch?)
+            Padding(
+              padding: EdgeInsets.all(space.sm),
+              child: SelectableText(
+                link.savedPath == null
+                    ? mismatch
+                    : '$mismatch Saved in ${link.savedPath}.',
+                key: Key('agent-mismatch-$id'),
+              ),
+            )
+          else if (link.composerHidden)
             Padding(
               padding: EdgeInsets.all(space.sm),
               child: Text(

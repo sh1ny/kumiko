@@ -712,9 +712,10 @@ class FakeHostLink implements HostLink {
     agentStarts.add(params);
     return _answer(agentStartAnswers, agentStartGate, () {
       final id = 'agent-${agentStarts.length}';
-      agentRecordMap[id] = const AgentRecord(
+      agentRecordMap[id] = AgentRecord(
         known: true,
         workspaceAvailable: true,
+        workspace: params.workspaceId,
       );
       return AgentStartResult(
         sessionId: id,
@@ -911,15 +912,25 @@ class FakeHostLink implements HostLink {
     agentReleases.add(id);
   }
 
+  /// At most this many records per answer; the rest are named as held
+  /// back, as the host does when they would not fit one message. Null
+  /// answers every id.
+  int? agentRecordsPerAnswer;
+
+  /// Every `agent/records` request's ids, in call order.
+  final List<List<String>> agentRecordRequests = [];
+
   @override
   Future<AgentRecordsResult> agentRecords(List<String> ids) async {
     calls.add('agent/records ${ids.join(",")}');
+    agentRecordRequests.add([...ids]);
+    final answered = ids.take(agentRecordsPerAnswer ?? ids.length).toList();
     return AgentRecordsResult({
-      for (final id in ids)
+      for (final id in answered)
         id:
             agentRecordMap[id] ??
             const AgentRecord(known: false, workspaceAvailable: false),
-    });
+    }, heldBack: ids.skip(answered.length).toList());
   }
 
   void agentState(

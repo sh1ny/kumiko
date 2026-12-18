@@ -495,6 +495,7 @@ void main() {
       rig.link.agentRecordMap[id] = const AgentRecord(
         known: true,
         workspaceAvailable: true,
+        workspace: 'A',
       );
       controller.attach(rig.link);
       await controller.restore();

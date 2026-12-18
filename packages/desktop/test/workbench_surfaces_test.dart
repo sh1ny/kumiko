@@ -236,6 +236,74 @@ void main() {
     });
   });
 
+  group("a session's execution target never changes", () {
+    uiTest('selecting B and then A sends the session nothing, and the next '
+        "prompt reaches the same session in A's path", (tester) async {
+      final link = _host(docOf(const [], selected: 'A'));
+      final rig = await pumpRig(tester, link);
+      await rig.controller.launchAgent();
+      await flush(tester);
+      final pane = rig.layout.panes.single.id;
+      final agent = rig.controller.agents.linkOf(pane)!;
+      final id = agent.sessionId!;
+      link.agentState(id, AgentState.idle, 1);
+      await flush(tester);
+      final calls = List<String>.of(link.calls);
+
+      rig.controller.selectWorkspace('B');
+      await tester.pump();
+      rig.controller.selectWorkspace('A');
+      await tester.pump();
+      await flush(tester);
+      expect(link.calls, calls, reason: 'nothing is sent to the host');
+
+      await rig.controller.agents.send(pane, 'next step');
+      await flush(tester);
+      expect(link.agentPrompts.single.sessionId, id);
+      expect(link.agentPrompts.single.text, 'next step');
+      expect(link.agentStarts.single.workspaceId, 'A');
+      expect(link.records.firstWhere((r) => r.id == 'A').path, '/work/A');
+      expect(identical(rig.controller.agents.linkOf(pane), agent), isTrue);
+      expect(agent.workspaceId, 'A');
+    });
+
+    uiTest('moving a running chat pane within A and selecting B keeps its '
+        'process, session and target', (tester) async {
+      final link = _host(_twoSurfaces());
+      final rig = await pumpRig(tester, link);
+      await rig.controller.launchAgent();
+      await flush(tester);
+      final chat = rig.layout.panes.firstWhere((p) => p.kind == agentChatKind);
+      final agent = rig.controller.agents.linkOf(chat.id)!;
+      final id = agent.sessionId!;
+      link.agentState(id, AgentState.running, 1);
+      await flush(tester);
+      final tab = rig.layout.tabOf(chat.id)!.id;
+      final calls = link.calls.length;
+
+      rig.controller.activateTab('a1');
+      expect(rig.controller.canMoveIntoSplit(tab), isTrue);
+      rig.controller.moveTabIntoSplit(tab, SplitDirection.horizontal);
+      await flush(tester);
+      final holder = rig.controller.document!.surface('A').tabOf(chat.id)!;
+      expect(holder.id, 'a1', reason: 'moved into another tab of A');
+      rig.controller.selectWorkspace('B');
+      await tester.pump();
+      await flush(tester);
+
+      expect(
+        link.calls.skip(calls).where((c) => c.startsWith('agent/')),
+        isEmpty,
+      );
+      expect(identical(rig.controller.agents.linkOf(chat.id), agent), isTrue);
+      expect(agent.sessionId, id);
+      expect(agent.workspaceId, 'A');
+      expect(agent.statusLabel, 'Running');
+      expect(link.agentStarts.single.workspaceId, 'A');
+      expect(rig.controller.document!.surfaceOf(chat.id)?.workspace, 'A');
+    });
+  });
+
   group('launches', () {
     uiTest('a terminal launch held at profile/list opens in A after B is '
         'selected; B stays selected', (tester) async {

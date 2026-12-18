@@ -26,6 +26,7 @@ FakeHostLink _host([List<String> sessions = const []]) {
     host.agentRecordMap[id] = const AgentRecord(
       known: true,
       workspaceAvailable: true,
+      workspace: 'A',
     );
   }
   return host;
