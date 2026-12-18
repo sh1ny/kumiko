@@ -1,0 +1,85 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Normalized transcript fields require a compatible peer
+The host SHALL add normalized tool fields to agent events, and send tool events for the newly mapped Codex `dynamicToolCall` items, only when both peers negotiated capability `agent-transcript-v1` in `hello`. The fields SHALL be optional and additive on the existing tool events and channel, on live, history-load and OMP child-history routes alike. Without the capability each side SHALL send and expect the events it did before. The protocol version SHALL not change.
+
+#### Scenario: Both peers support the capability
+- **WHEN** the desktop and host both offer `agent-transcript-v1` and an OMP tool starts
+- **THEN** the tool event carries category, subject, input and state, and its content has no "Input:" text block
+
+#### Scenario: Older desktop
+- **WHEN** the desktop does not offer `agent-transcript-v1`
+- **THEN** the host sends tool events without the new fields, OMP input stays a text block, and no `dynamicToolCall` item becomes a tool event
+
+#### Scenario: Older host
+- **WHEN** the host does not offer `agent-transcript-v1`
+- **THEN** the desktop renders the events it receives with the fallback tool line and shows no error
+
+#### Scenario: History replay
+- **WHEN** both peers negotiated the capability and the desktop loads a Codex session's history
+- **THEN** the replayed tool events carry the same normalized fields as live events would
+
+### Requirement: Normalized fields have fixed names and values
+Tool events SHALL carry, when known, `category` (read, edit, write, run, search, fetch, agent, mcp, other), `verb`, `subject`, `state` (running, succeeded, failed, declined, incomplete), `exitCode` (integer), `input` (a list of `{name, value}` strings) and `inputClipped` (boolean). The existing `status` SHALL keep its native meaning.
+
+#### Scenario: Native status kept
+- **WHEN** an OMP tool completes
+- **THEN** its event carries `status` `completed` as before and `state` succeeded
+
+#### Scenario: Field not known
+- **WHEN** a Codex command completes without an exit code
+- **THEN** the event carries no `exitCode` key
+
+### Requirement: Receivers ignore malformed normalized fields
+A receiver SHALL ignore a normalized field with a wrong type or an unknown value and keep the rest of the event.
+
+#### Scenario: Unknown enum value
+- **WHEN** the desktop receives a tool event with `state` `paused`
+- **THEN** it treats the state as absent and shows the rest of the event
+
+#### Scenario: Wrong field type
+- **WHEN** the desktop receives a tool event whose `input` is a string
+- **THEN** it ignores `input`, shows the event's other fields, and the transcript keeps accepting events
+
+#### Scenario: Raw native data
+- **WHEN** a native argument value is an object or a list
+- **THEN** the host sends it as a JSON string clamped to the value bound, never as a nested value or a whole native frame
+
+### Requirement: Normalized fields have fixed byte bounds
+The host SHALL clamp `verb` to 128 bytes and `subject` to 1 KiB at a UTF-8 boundary. Input names SHALL be at most 64 bytes, values at most 1 KiB, and the encoded input list at most 4 KiB, measured on the encoded JSON with escapes. Input SHALL be cut in this order: clamp long values, drop entries with long names, then drop entries from the end; any cut sets `inputClipped`.
+
+#### Scenario: One value larger than the input bound
+- **WHEN** a single input value is 10 KiB of multibyte text
+- **THEN** it is clamped to 1 KiB at a UTF-8 boundary, `inputClipped` is set, and the encoded input list is within 4 KiB
+
+#### Scenario: Name too long
+- **WHEN** an input entry's name is 200 bytes
+- **THEN** that entry is dropped, `inputClipped` is set, and the other entries are kept
+
+#### Scenario: Escaped characters
+- **WHEN** an input value has quotes, backslashes and control characters
+- **THEN** the 4 KiB bound is measured on the encoded JSON, including escapes, and the event decodes to the same text the host clamped
+
+### Requirement: A tool event's fixed part has a bound
+For a peer that negotiated `agent-transcript-v1`, the host SHALL keep every non-content part of a tool event within 64 KiB encoded: identity and thread attribution at most 4 KiB each, title at most 4 KiB, location paths at most 4 KiB each and 32 KiB together, plus the normalized fields. Locations past the bound SHALL be dropped from the end with `locationsTruncated` set.
+
+#### Scenario: Output already at the event bound
+- **WHEN** a tool event's content alone fills the 256 KiB event bound and the host adds 4 KiB of input
+- **THEN** the event keeps its identity and every normalized field, its content is cut by the existing truncation with its loss markers, and the event is within the bound
+
+#### Scenario: Oversized Claude title
+- **WHEN** the Claude adapter reports a tool title of 20 KiB
+- **THEN** the event's title is clamped to 4 KiB at a UTF-8 boundary and the event is sent
+
+#### Scenario: Many long locations
+- **WHEN** a Claude tool reports 64 locations with 4 KiB paths
+- **THEN** the event keeps the locations that fit in 32 KiB, sets `locationsTruncated`, and is sent with its content
+
+### Requirement: A tool call with an oversized identity is omitted visibly
+The host SHALL never cut a tool call's identity. A tool call whose identity exceeds 4 KiB SHALL not be sent as a tool event, and the host SHALL send one notice that tool activity was omitted.
+
+#### Scenario: Identity too long
+- **WHEN** a runtime reports a tool call whose identity is 5 KiB
+- **THEN** no tool event is sent for it, one notice says tool activity was omitted, and later tool events are shown

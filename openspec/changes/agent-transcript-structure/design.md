@@ -1,0 +1,330 @@
+# Design
+
+## Triage
+
+| Trigger | Applies? | Evidence |
+|---|---|---|
+| T1 Components (new component, or 3+ with directed relationships) | yes | Three adapter mappings (ACP `normalizer.dart`, Codex `runtime_driver.dart`, OMP `omp_tool_activity.dart`) feed one shared mapping module, the protocol event and the desktop renderer |
+| T2 State (persistent state, caches, 3+ state machine) | yes | Per-chat fold state in desktop memory; the normalized tool state has five values with sparse-update rules |
+| T3 Concurrency (background work, workers/isolates, async, retries) | no | Mapping runs inline in the existing ordered event paths; no new async work |
+| T4 Boundaries (data format, migration, shared interface, IPC, external) | yes | New optional fields on the agent event channel and a new `hello` capability |
+| T5 Volume (grows without a fixed bound) | no | Fold state is one entry per transcript entry, bounded by the transcript's caps of 2000 entries and 8 MiB (`packages/desktop/lib/src/agent/agent_transcript.dart:6-7`) |
+| T6 Risk (security, money, data loss, unrecoverable user data) | no | Display only; no stored data; tool input already crosses today as a text block (`packages/host/lib/src/agent/omp/omp_tool_activity.dart:129`) |
+
+TIER: FULL
+
+## Context
+
+See proposal.md for the why. The current state the approach depends on:
+
+- **One renderer, raw fields.**
+  - Root and child views share one entry renderer (`packages/desktop/lib/src/agent/agent_pane_view.dart:597`, `:695`, `:702-709`).
+  - The status history is kept per entry (`agent_transcript.dart:146-150`, capped at 32), and tool updates merge by `toolCallId` (`agent_transcript.dart:125-153`).
+  - A turn entry is hidden only when `stopReason == 'end_turn'` (`agent_pane_view.dart:754-756`).
+  - Pending questions render outside the transcript list, below it (`agent_pane_view.dart:235-256`).
+- **Turn endings.**
+  - Codex maps `completed`, `interrupted` and `failed` to `end_turn`, `cancelled` and `error` (`packages/host/lib/src/agent/runtime_driver.dart:1663-1669`).
+  - OMP's root prompt result maps `completed` to `completed`, `aborted` to `cancelled` and `error` to `error` with the native message (`packages/host/lib/src/agent/omp/omp_driver.dart:755-759`, `:843-857`). A prompt handled without the agent gets a synthesized `completed` (`omp_driver.dart:564-578`). A subagent's end maps `aborted`, `failed` and other values to `cancelled`, `error` and `completed` (`omp/omp_children.dart:206-213`).
+  - The session turns a result into a turn event with `stopReason` and `truncated`; an error without a result becomes a notice (`packages/host/lib/src/agent/agent_session.dart:650-665`). The desktop compares stop reasons only with `end_turn` (`agent_pane_view.dart:754`, `agent_transcript.dart:77`).
+- **Claude (ACP).** A tool update keeps `title`, `status`, `kind`, content and locations, with no byte clamp on the title or location paths; raw input is dropped (`packages/host/lib/src/agent/normalizer.dart:36-59`). An update may omit `kind`.
+- **Codex.**
+  - The driver accepts `item/started`, `item/completed` and the output deltas (`runtime_driver.dart:1614-1624`, `:1741`).
+  - A recognized `commandExecution` or `fileChange` already emits a tool event on start (`runtime_driver.dart:2091-2106`). The command goes in the title and `aggregatedOutput` in a text item (`runtime_driver.dart:2015-2031`). A file change has the title "File changes" and one diff item per path (`runtime_driver.dart:2034-2085`).
+  - Streamed command output is kept as a bounded prefix (`runtime_driver.dart:1870-1896`).
+  - MCP calls set `toolKind: 'mcpToolCall'` (`runtime_driver.dart:2167`). After relationships, reasoning, MCP and plans are handled, other item types do not become tool calls (`runtime_driver.dart:1980-2008`).
+  - App-server 0.179.0's schema gives `dynamicToolCall` the status values `inProgress`, `completed` and `failed`, and `commandExecution` and `fileChange` also `declined`.
+- **OMP.** Arguments are encoded as JSON, capped at 4096 bytes, with nesting and elision protection (`omp_tool_activity.dart:16`, `:115-129`). They are sent as a text item "Input: {json}" ahead of the result (`omp_tool_activity.dart:129`). The title is the native tool name (`omp_tool_activity.dart:62-80`, `:175-180`). A run that ends with open tools emits `incomplete` (`omp_tool_activity.dart:191-198`), and children finish separately (`omp_children.dart:200-213`).
+- **Event attribution.** Thread identities are checked to be non-empty and at most 4 KiB (`packages/host_protocol/lib/src/agent_events.dart:76-93`).
+- **Protocol.**
+  - Tool events validate `toolCallId`, `title`, `status`, `toolKind`, `content` and `locations`, and keep other keys (`packages/host_protocol/lib/src/agent_events.dart:124-158`).
+  - The encoder measures every non-content field as a fixed base and fits a prefix of content items beside it, with loss markers (`agent_events.dart:283-364`). It caps the number of locations at 64 but not their size (`agent_events.dart:293-294`). An event whose base alone is too large is replaced by a too-large marker (`agent_events.dart:368`).
+  - Capabilities are string constants (`packages/host_protocol/lib/src/messages.dart:84-99`), and negotiation intersects both sides' sets (`messages.dart:420-426`).
+- **Transcript list.**
+  - The `ListView` takes the pane's `Expanded` slot directly below the header lines (`agent_pane_view.dart:157-166`, `:206-234`).
+  - Its top padding is part of the scrolled content (`packages/desktop/lib/src/agent/agent_transcript_list.dart:161-164`).
+  - Keyboard handling is on the list's own `Focus` (`agent_transcript_list.dart:124-126`, `:307-321`).
+  - A search of `packages/desktop/lib` finds no `LogicalKeyboardKey.keyO` binding.
+- **Coordination, not code:** the coordinator created the branch clean at main `bbf5322`. project-frame's diff against main changes only the Continue, New session and Retry buttons of `agent_pane_view.dart`.
+
+## Decisions
+
+Scope decisions S1-S6 are in proposal.md and summarized in the table below.
+
+### D1: One host module with a mapping table per runtime
+
+- **Choice:** A new host module, `agent/transcript_fields.dart`, holds the shared vocabulary and three pure mapping functions, one per runtime shape. They follow the tables in the `agent-sessions` and `omp-sessions` deltas (ACP kinds and statuses; Codex item types and statuses; the OMP tool table and statuses in D8). Each adapter calls its function where it builds the tool event today, while it still has the native shape.
+  - A function emits a category, verb or subject only when the native update states its source; the default category other applies only to a call's first event.
+- **Rejected:** Mapping inside `AgentSession` from finished `AgentEvent`s. By then the OMP arguments are flattened to text.
+- **Reversal cost:** low
+- **Important:** no
+- **Chosen by:** agent
+
+### D2: Optional fields on the existing events, behind `agent-transcript-v1`
+
+- **Choice:**
+  - The field names, values and bounds are those of the `desktop-host-protocol` delta. The normalized tool state is a new field, `state`; the native `status` keeps its meaning. Turn events are unchanged.
+  - The host's projection adds the fields on every route that sends events only when the capability is negotiated, and the same check gates the newly mapped `dynamicToolCall` events. The routes that bypass `AgentSession._project` are named in the tasks: `normalizer.dart:75`, `omp/omp_driver.dart:504-518` and `:811-822`, and `transcript_record.dart:25`. Without the capability, the event is byte-for-byte what it is today.
+  - The desktop validates each normalized field on its own. An omitted or malformed field keeps its earlier value; an update with `input` replaces `input` and `inputClipped` together.
+- **Rejected:**
+  - A new event kind carrying only the normalized form. It duplicates the merge-by-`toolCallId` path and the bound enforcement.
+  - A protocol version bump. The fields are additive, and the receiver already keeps unknown keys (`agent_events.dart:157-158`).
+- **Reversal cost:** medium. It is a contract, and removing it needs a capability retirement.
+- **Important:** yes. It binds future changes (a protocol contract).
+- **Chosen by:** agent
+
+### D3: A bounded fixed part; content yields
+
+- **Choice:**
+  - Each normalized field is clamped to its own bound in the mapping module before encoding: subject 1 KiB, verb 128 B, and the input list at most 4 KiB of encoded JSON, with names up to 64 B and values up to 1 KiB. Input is cut in a fixed order: clamp long values, then drop entries with long names, then drop entries from the end; any cut sets `inputClipped`.
+  - Under the capability, the host also bounds the legacy fixed fields: title 4 KiB at a UTF-8 boundary, each location path 4 KiB, and all locations 32 KiB, dropping from the end with `locationsTruncated`. Identity and attribution are already at most 4 KiB each.
+  - The fixed part then stays under 64 KiB encoded, a quarter of the 256 KiB event, so the encoder's content-prefix selection always has room, and the too-large marker cannot come from the fixed part.
+  - An identity is never cut, since a cut identity could collide with another call. A call whose identity is over 4 KiB is dropped with one notice.
+  - Without the capability, events and their limits are as today.
+- **Rejected:**
+  - Dropping input values until the event fits, leaving output unchanged (round 1). An event whose output already fills 256 KiB cannot honour it.
+  - Putting input in a separate event. It breaks the one-event-per-update merge.
+  - Hashing a long identity into a short one. Every later update would need the same mapping, and a hash collision is still possible.
+- **Reversal cost:** low
+- **Important:** yes. It binds future changes (protocol bounds).
+- **Chosen by:** agent
+
+### D4: Fold state is held per chat, outside the list widget
+
+- **Choice:**
+  - Each chat's link holds a small fold-state object: the set of toggled entries and an `allOpen` flag. An item is open when `allOpen` differs from its membership.
+  - Ctrl+O looks at all retained foldable entries of that chat, offscreen ones included. It sets `allOpen` to open if any entry is folded and to folded otherwise, then clears the set.
+  - Eviction prunes the set; a history load resets both.
+  - An OMP child view has its own object.
+  - Because the object lives on the link, it survives the list's remount when the pane moves.
+- **Rejected:**
+  - Keeping it in the `AgentTranscriptList` state. That is lost when the pane moves and remounts the list.
+  - A flag on `AgentTranscriptEntry`. Root and child views share entries, and Ctrl+O would become a write over every entry.
+- **Reversal cost:** low
+- **Important:** no
+- **Chosen by:** agent
+
+### D5: Ctrl+O is a pane-level shortcut over the list and the composer
+
+- **Choice:**
+  - One `Shortcuts`/`Actions` pair around the transcript list and the composer binds Ctrl+O (Cmd+O on macOS) to a toggle-all intent for that chat. The intent is marked handled, so the composer gets no text.
+  - A header is a focusable button, and Enter and Space toggle it.
+  - Anchoring:
+    - A chat pinned to the tail stays pinned, and Jump to latest is unchanged.
+    - Otherwise, before a toggle, record the anchor's offset in the viewport: the clicked header, or for Ctrl+O the topmost item whose top is visible, of any kind. When no item top is visible, the anchor is the item under the top edge, with its negative offset.
+    - After layout, jump so the anchor keeps that offset, clamped to the scroll range.
+- **Rejected:** Handling Ctrl+O in the list's `_keyboardScroll`. It sees keys only while the list has focus, and the owner expects Ctrl+O from the composer as in the CLIs.
+- **Reversal cost:** low
+- **Important:** yes. It changes what users see (a new key binding).
+- **Chosen by:** user. On 2026-12-18 the owner approved Ctrl+O for everything, with no separate Ctrl+T.
+
+### D6: Previews by state, then category, from bounded per-entry data
+
+- **Choice:**
+  - The preview order, counting and loss rules are those of the `agent-transcript-display` requirements.
+  - When a tool entry's content changes, the desktop scans it once and keeps only a line count, the first 12 diff lines or the last 4 text lines (what a preview can show), and the added and removed counts. The open view renders the content itself.
+  - Added and removed counts come only from diff items: for old and new text, the line difference; for unified text (Codex `newText`), `+` and `-` lines outside file and hunk headers. Counts sum over an item's diff items. Text content is never parsed as a diff; an edit with only text output shows its last 4 text lines.
+  - CRLF counts as one break, and a final line without a newline counts once.
+- **Rejected:**
+  - A summary string computed by the host. Tests would have to match prose, and the desktop already has the content.
+  - A full line-offset index. A newline-heavy transcript would need far more memory than its text.
+- **Reversal cost:** low
+- **Important:** yes. It changes what users see.
+- **Chosen by:** user. The owner approved the drawn layout on 2026-12-18.
+
+### D7: The transcript's top edge is a fixed inset with a rule line
+
+- **Choice:**
+  - The list's viewport sits below a fixed gap (`spacing.sm`) and a one-pixel rule in the theme's divider role.
+  - The `ListView` keeps only horizontal and bottom padding, and its viewport clips at its own top.
+  - The header lines keep their content.
+- **Rejected:**
+  - A fading top mask. Text still reads against the header in a short pane.
+  - Moving the header lines into the scrolled list. That changes what they are, and project-frame owns them.
+- **Reversal cost:** low
+- **Important:** yes. It changes what users see.
+- **Chosen by:** user. On 2026-12-18 the owner asked for clipping at the list's own top edge.
+
+### D8: OMP tool table
+
+- **Choice:**
+  - `read` → read, subject from `path`
+  - `edit` → edit, subject from `path`
+  - `write` → write, subject from `path`
+  - `bash` → run, subject from `command`
+  - `grep`, `find`, `glob` → search, subject from `pattern`
+  - `fetch` → fetch, subject from `url`
+  - `web_search` → fetch, subject from `query`
+  - `task` → agent, subject from `description`
+  - The subject is taken only from that argument, and only when it is a non-empty string without an elision marker.
+  - Every other name → other, with the native name as the verb.
+  - Statuses `in_progress`, `completed`, `failed` and `incomplete` → running, succeeded, failed and incomplete.
+  - The open card shows the native name when the verb differs from it.
+  - Input reuses the existing bounded conversion (`omp_tool_activity.dart:115-129`), and its elision, nesting and serialization-failure signals set `inputClipped`.
+  - The table is verified against OMP's tool schemas (A3) before the mapping task, and corrected there if needed.
+- **Rejected:** The first string argument as the subject. It can put an unrelated value in the header.
+- **Reversal cost:** low
+- **Important:** no
+- **Chosen by:** agent
+
+### D9: OMP's normal turn end is reported as `end_turn`
+
+- **Choice:** The OMP driver reports a root `completed`, a prompt handled without the agent and a subagent `completed` with stop reason `end_turn`, as Codex already does. `cancelled` and `error` are unchanged, and so is the error message path.
+- **Rejected:**
+  - A shared ending field on turn events (round 2). Its value comes with settling a turn's calls, which moves to M2-F5.
+  - Hiding `completed` in the desktop. It would add a runtime-specific case to the one renderer.
+- **Reversal cost:** low
+- **Important:** no. Kumiko code compares only with `end_turn`.
+- **Chosen by:** user. Part of the owner's split choice on 2026-12-18.
+
+### Decision summary
+
+| # | Decision | Choice | Rejected | Reversal cost | Important | Chosen by |
+|---|---|---|---|---|---|---|
+| S1 | Where normalization happens | Host maps, desktop renders once | Desktop heuristics; per-runtime event kinds | medium | yes | agent |
+| S2 | Pane header lines | Out of scope | Rework them here | low | no | agent |
+| S3 | Fold state storage | Memory only | Stored per layout or session | low | no | agent |
+| S4 | Transcript top edge | Fixed here | Leave to project-frame | low | yes | user |
+| S5 | Roadmap placement | M2-F3 follow-up | Numbered M2 entry | low | no | agent |
+| S6 | Turn endings and working line | Split to M2-F5 | Keep them here | low | yes | user |
+| D1 | Mapping location | Host module, one table per runtime | Map in `AgentSession` from finished events | low | no | agent |
+| D2 | Wire shape | Optional fields behind `agent-transcript-v1`, new `state`, sparse updates keep fields | New event kind; version bump | medium | yes | agent |
+| D3 | Encoded budget | Fixed part bounded at 64 KiB, content yields | Keep output, drop input only; separate event; hashed identity | low | yes | agent |
+| D4 | Fold state owner | Per-chat object on the link | List widget state; entry flag | low | no | agent |
+| D5 | Ctrl+O binding and anchoring | Pane-level shortcut; tail pin first, then topmost visible item, clamped | List-only key handler | low | yes | user |
+| D6 | Previews | State, then category; bounded preview data; counts from diff items only | Host summary; full line index | low | yes | user |
+| D7 | Top edge | Fixed gap plus rule, clip at viewport | Fade mask; header in the list | low | yes | user |
+| D8 | OMP tool table | Verified table, subject from one named string argument, native name visible | First string argument | low | no | agent |
+| D9 | OMP normal end | Report `end_turn` | Shared ending field; desktop special case | low | no | user |
+
+## Assumptions
+
+- **A1:** Codex `commandExecution.exitCode` is an optional int on completion. Checked in the 0.179.0 schema (`exitCode`: `["integer","null"]`) but not in recorded Kumiko fixtures. Depends on it: the Codex mapping task. The verify task reads one recorded completion frame.
+- **A2:** Claude agent ACP 0.99.1 sends `rawInput` as a JSON object on `tool_call` or a later `tool_call_update`. Not checked because the normalizer drops it (`normalizer.dart:36-59`). Depends on it: the ACP mapping task. If it is absent, Claude items have no input, as the spec allows.
+- **A3:** OMP's built-in tools use the names and arguments in D8. Not checked because OMP's tool schemas live outside this repository. Depends on it: D8 and the OMP mapping task.
+- **A4:** No ancestor of the agent pane handles Ctrl+O before the pane does. The static search found no binding in `packages/desktop/lib`, but a runtime shortcut from the platform menu was not ruled out. Depends on it: the Ctrl+O task, whose widget test runs inside the real shell.
+- **A5:** Nothing outside Kumiko's own tests reads OMP's `completed` stop reason. Checked: Kumiko code compares stop reasons only with `end_turn` (`agent_pane_view.dart:754`, `agent_transcript.dart:77`). Depends on it: D9. The OMP tests that expect `completed` change with it.
+
+## Carried constraints
+
+- **C1:** The normalized fields are optional, and the desktop renders an event with any subset of them. The host sends them only under `agent-transcript-v1`. Kind: invariant. Destination: `spec: specs/desktop-host-protocol/spec.md → Requirement: Normalized transcript fields require a compatible peer`
+- **C2:** An OMP subject comes only from the argument the table names for that tool, never from another argument. Kind: invariant. Destination: `doc comment: packages/host/lib/src/agent/transcript_fields.dart ompToolFields`
+- **C3:** Fold state is view state held per chat and never stored. Kind: deliberate gap. Destination: `doc comment: packages/desktop/lib/src/agent/agent_fold_state.dart AgentFoldState`
+- **C4:** The transcript's top padding sits outside the scrolled area, so rows clip at the rule. Kind: invariant. Destination: `doc comment: packages/desktop/lib/src/agent/agent_transcript_list.dart AgentTranscriptList`
+- **C5:** A Codex item type becomes a tool line only when it is a call by the schema, never because it is unknown. Kind: rejected alternative. Destination: `doc comment: packages/host/lib/src/agent/transcript_fields.dart codexItemFields`
+
+## Diagrams (FULL)
+
+T1, the components and data flow:
+
+```mermaid
+flowchart LR
+  ACP[Claude ACP update] --> N[normalizer.dart]
+  CX[Codex item] --> RD[runtime_driver.dart _item]
+  OMP[OMP tool frame] --> OT[omp_tool_activity.dart]
+  N --> TF[transcript_fields.dart]
+  RD --> TF
+  OT --> TF
+  TF -->|clamped optional fields| AE[AgentEvent tool/turn]
+  AE --> AS[AgentSession projection, if agent-transcript-v1]
+  AS -->|event channel| DT[AgentTranscript model]
+  DT --> FS[AgentFoldState per chat]
+  DT --> TL[AgentTranscriptList]
+  FS --> TL
+  TL --> TB[Shared tool / thinking / turn-end blocks]
+```
+
+T2, an item's display state (all moves come from reported frames):
+
+```mermaid
+stateDiagram-v2
+  [*] --> Running: start event
+  Running --> Succeeded: reported
+  Running --> Failed: reported or non-zero exit
+  Running --> Declined: reported
+  Running --> Incomplete: OMP incomplete
+  Running --> Running: update without a known state
+```
+
+T4, the capability gate:
+
+```mermaid
+sequenceDiagram
+  participant D as Desktop
+  participant H as Host
+  D->>H: hello {capabilities: [..., agent-transcript-v1]}
+  H-->>D: welcome {capabilities ∩}
+  Note over H: OMP tool_execution_start(read, {path})
+  alt negotiated
+    H-->>D: tool {title: read, category: read, subject, input:[{path,...}], state: running}
+  else not negotiated
+    H-->>D: tool {title: read, content:[Input: {...}], status: in_progress}
+  end
+```
+
+## State & Ownership (FULL)
+
+| State | Owner (sole writer) | Lifetime | Invalidation / rebuild | Authoritative copy |
+|---|---|---|---|---|
+| Normalized tool fields | Host mapping module (D1) | One event | Rebuilt on each update; omitted or malformed fields keep earlier values | Event on the channel |
+| Fold state (toggled set, `allOpen`) | `AgentFoldState` on the chat's link | While the link lives | Cleared by Ctrl+O and history load; pruned on eviction | Desktop memory |
+| Preview data per tool entry | `AgentTranscript` on content change | With the entry | Rebuilt on each content update | Desktop memory |
+
+## Failure & Visibility (FULL)
+
+| Component | Fails / dies mid-operation → | Recovery | Retry safe? | Who finds out |
+|---|---|---|---|---|
+| Field mapping | Unexpected native shape | Field left out; the event is sent without it (C1) | n/a | User sees the fallback line |
+| Input clamp | Over a bound, or native elision | Clamped or dropped in D3's order, `inputClipped` set | n/a | User sees *clipped* in the open input |
+| Fixed-part bound | Long title or locations; identity over 4 KiB | Clamped and `locationsTruncated`; an oversized identity drops the call with one notice | n/a | User sees the notice |
+| Desktop field validation | Malformed or unknown value | That field keeps its earlier value | n/a | User sees the last known mark |
+| Ctrl+O | Swallowed by an ancestor (A4) | Per-item toggles still work | n/a | User, in the `[user]` walk; the shell-level widget test fails first |
+
+## Resource Bounds (FULL)
+
+| Queue / buffer / cache / transfer | Bound | At the bound | Timeout | At 10x / 100x |
+|---|---|---|---|---|
+| `input` per tool event | 4 KiB encoded; names 64 B; values 1 KiB | D3 cut order, `inputClipped` | none | Fixed per event |
+| `subject`, `verb` | 1 KiB, 128 B | Clamped at a UTF-8 boundary | none | Fixed |
+| Fixed part of a tool event | 64 KiB: title 4 KiB, locations 4 KiB each and 32 KiB together, identity and attribution 4 KiB each | Clamp, drop locations from the end; oversized identity drops the call | none | Fixed per event |
+| Tool event | Existing 256 KiB; 64 KiB per content item | Existing content-prefix truncation | none | Unchanged |
+| Preview data | Per tool entry: a count, at most 12 lines, two counts | Rebuilt per update; scan work bounded by the 256 KiB event | none | Bounded by the 2000-entry cap |
+| Fold state | ≤ retained entries | Pruned with eviction | none | Bounded by the transcript cap |
+
+## Flow & State Gaps (FULL)
+
+- **Sparse or out-of-order updates:** merge by `toolCallId` as today. Omitted fields keep their earlier values, and category other is sent only on a call's first event.
+- **Turn ends while a call runs:** the call keeps its last reported state. Settling it is M2-F5's work.
+- **Ctrl+O during streaming:** new entries take `allOpen`. An open running entry shows its received output as it grows.
+- **Pane move or remount:** the fold state stays on the link (D4).
+- **History load:** fold state resets, and replayed events carry normalized fields when negotiated.
+- **Mixed peers:** each side falls back to today's events and rendering.
+
+## Mechanism Ledger (FULL)
+
+| Mechanism | Built? | Why (harm nobody catches / expensive later) | Evidence that would change the call |
+|---|---|---|---|
+| Capability gate | yes | Protocol contract; expensive later | none |
+| Per-field receive validation | yes | A malformed field would otherwise drop whole events | none |
+| Desktop fallback for missing fields | yes | Mixed peers and unmapped tools would render blank | none |
+| Derived terminal overlay and working line | no, M2-F5 | Turn ownership under steering and late transcript data needs its own plan | M2-F5's design |
+| Fixed-part bound | yes | A long Claude title or many long locations would replace the whole event with the too-large marker | none |
+| Scroll anchoring on toggle | yes | Toggling a tall item would jump the view, and users would lose their place | none |
+| Stored fold state | no | No harm; transcripts are not stored | Owner asks for remembered folds |
+| Separate Ctrl+T | no | Owner chose one key | Owner asks for it |
+| Unknown Codex types as calls | no | No evidence they are calls (C5) | Codex documents a new call type; add it to the table |
+
+## Risks / Trade-offs
+
+- [A3 false: OMP argument names differ] → The verify task runs before the mapping task. A wrong name yields no subject (C2), never a wrong one.
+- [Codex adds a call item type in a later release] → It stays hidden until added to the table.
+- [Calls stay running after a stopped turn] → Today's behaviour, unchanged here; M2-F5 settles them.
+- [Rebase onto project-frame] → The overlap is the button block of `agent_pane_view.dart`. Rebase after it merges and before the PR.
+
+## ADRs
+
+- **In force, constraining this change:** ADR 0002 (capability negotiation), ADR 0012 (transcript data separate from control state; raw runtime frames never cross), ADR 0016 and ADR 0018 (OMP root tool cards), ADR 0017 (tests never gate on elapsed time), ADR 0020 (theme roles for marks and the rule line).
+- **To record during apply:** none. D2 is an additive capability under ADR 0002's existing rule and is recorded in the protocol spec.
+
+## Open Questions
+
+None.

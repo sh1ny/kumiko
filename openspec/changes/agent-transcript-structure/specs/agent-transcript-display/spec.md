@@ -1,0 +1,165 @@
+# Spec Delta
+
+## Purpose
+
+Defines how every agent chat transcript in Kumiko is structured and shown, whatever runtime produced it: turns, the tool-call line, folded and open items, and the keys that open and fold them.
+
+## ADDED Requirements
+
+### Requirement: Every runtime's transcript uses one structure
+A chat SHALL show each turn as the user's message followed by the agent's thinking, text, tool calls, plan and approvals in arrival order. Questions SHALL keep their place in the question area below the transcript. Claude Code, Codex and OMP chats, and OMP child views, SHALL use the same item kinds and the same look for each kind, with no per-runtime layout.
+
+#### Scenario: Same turn from two runtimes
+- **WHEN** a Claude Code chat and an OMP chat each receive a turn with thinking, one read of `lib/a.dart` that succeeds and a text reply
+- **THEN** both chats show one folded thinking item, one tool-call line with verb Read and subject `lib/a.dart`, and the reply, in that order and with the same item kinds
+
+#### Scenario: Event without normalized fields
+- **WHEN** a tool event arrives without category, subject and state, as from a host that did not negotiate `agent-transcript-v1`
+- **THEN** the chat shows a tool-call line with the event's title as the subject, no verb, a neutral status mark, and its content folded under it; the chat keeps rendering later events
+
+#### Scenario: Event with some normalized fields
+- **WHEN** a tool event has category run and state running but no subject
+- **THEN** the line shows the Run verb, the running mark and the event's title as the subject
+
+### Requirement: A normal turn end is not shown
+The chat SHALL show no line for a turn event with stop reason `end_turn`, and one line naming the stop reason for any other turn event, from every runtime. Tool items SHALL keep the state their runtime last reported when the turn ends.
+
+#### Scenario: Normal end from each runtime
+- **WHEN** Claude Code, Codex and OMP turns each end normally
+- **THEN** each turn event has stop reason `end_turn` and none of the three chats shows a turn-end line
+
+#### Scenario: Stopped turn
+- **WHEN** the user presses Stop and the turn ends with stop reason `cancelled`
+- **THEN** the chat shows one line naming the stop after the turn's last item
+
+### Requirement: Tool calls show one line
+Each tool call SHALL show one header line: a status mark, a verb from the shared set (Read, Edit, Write, Run, Search, Fetch, Agent, `server.tool` for MCP, or the tool's own name outside the set), the subject, and a short summary such as a line count, added and removed lines, extra files, or an exit code. The raw status history SHALL not be shown.
+
+#### Scenario: Completed command
+- **WHEN** a Run of `mise run test:fast` completes with exit code 0 and 46 output lines
+- **THEN** its header shows a success mark, Run, `mise run test:fast` and a summary with 46 lines and exit 0, and no "in_progress → completed" text
+
+#### Scenario: Failed command
+- **WHEN** a Run fails with exit code 1
+- **THEN** its header shows a failure mark and exit 1 in the failure colour
+
+#### Scenario: Declined call
+- **WHEN** a tool event reports state declined
+- **THEN** its header shows a declined mark and the word Declined, and no output
+
+### Requirement: Long output starts folded with a preview
+Tool output and thinking SHALL start folded with a preview chosen in this order: a failed or running call shows its last 4 received lines; Read and Search show no lines; Edit and Write show up to 12 diff lines, or their last 4 text lines without a diff; other calls show their last 4 lines; thinking shows its first line. Lines SHALL be counted over all received text and diff items, after host truncation. A folded item with hidden lines SHALL say how many.
+
+#### Scenario: Long read folded
+- **WHEN** a Read of a 212-line file completes
+- **THEN** the item shows only its header with 212 lines in the summary, and no file lines
+
+#### Scenario: Long command folded
+- **WHEN** a Run completes with 46 output lines
+- **THEN** the folded item shows the last 4 lines and a bar saying 42 more lines are hidden
+
+#### Scenario: Failed read
+- **WHEN** a Read fails with a 3-line error
+- **THEN** the folded item shows those 3 lines under a failure mark
+
+#### Scenario: Running command
+- **WHEN** a Run is in progress and has streamed 30 lines
+- **THEN** the item shows a running mark and its last 4 received lines, and the preview moves as new lines arrive
+
+#### Scenario: Output cut by the host
+- **WHEN** an item's content was truncated by the host bound
+- **THEN** the item shows the kept content and a mark saying output was cut, counts only received lines, and a running item's preview shows the last received lines, not lines the host dropped
+
+#### Scenario: Edit without a diff
+- **WHEN** an OMP edit completes with 2 lines of text output and no diff item
+- **THEN** the folded item shows those 2 lines and its summary has no added or removed counts
+
+#### Scenario: Multi-file diff
+- **WHEN** a Codex file change carries diffs for `lib/a.dart` (3 added, 1 removed) and `lib/b.dart` (2 added)
+- **THEN** the summary shows 5 added, 1 removed and one more file, and the preview shows the first 12 diff lines in order
+
+#### Scenario: Empty or ragged output
+- **WHEN** a Run completes with no output, or with CRLF line ends and no final newline
+- **THEN** the empty item shows only its header with 0 lines, and the CRLF output counts each line once with no blank extra line
+
+### Requirement: Diff counts come only from diff items
+Added and removed counts SHALL be shown only for diff content items, summed over all of an item's diff items: for a diff with old and new text, the line difference between them; for a diff given as unified text, its `+` and `-` lines outside file and hunk headers. Text content SHALL never be parsed as a diff. Preview metadata SHALL keep, per item, its line count and only the lines a preview can show.
+
+#### Scenario: Newline-heavy output
+- **WHEN** a Run streams 200,000 one-character lines
+- **THEN** the item's summary shows 200,000 lines and the retained preview data holds no more than the last 4 lines and the count
+
+### Requirement: Items open and fold one at a time
+Clicking an item's header, or pressing Enter or Space while the header has focus, SHALL open a folded item or fold an open one. An open tool item SHALL show all of its received output and its input as a list of names and values. Opening or folding SHALL keep the toggled header at the same screen position when the scroll range allows; a chat following the latest output SHALL keep following it.
+
+#### Scenario: Open one item
+- **WHEN** the user clicks the header of a folded Run in the middle of the view
+- **THEN** that item shows all its output lines and its input, other items keep their state, and the header stays at the same screen position
+
+#### Scenario: Keyboard toggle
+- **WHEN** a tool header has focus and the user presses Enter
+- **THEN** the item opens; pressing Space then folds it
+
+#### Scenario: Fold the last tall item
+- **WHEN** the user folds an open item at the bottom of a chat scrolled to its end
+- **THEN** the view stays at the new end of the list, and the header is as close to its old position as the shorter list allows
+
+#### Scenario: Item removed while open
+- **WHEN** an open item is evicted from the transcript by the entry bound
+- **THEN** its state is dropped with it and no other item opens or folds
+
+### Requirement: Ctrl+O opens or folds the whole chat
+Pressing Ctrl+O (Cmd+O on macOS) while focus is in a chat, including its composer, SHALL open every retained tool and thinking item in that chat, offscreen ones included, when any is folded, and fold every one otherwise. Items that arrive later SHALL take the chat's last Ctrl+O state. Ctrl+O SHALL not change other chats or an OMP child view's own state, and SHALL not insert text into the composer.
+
+#### Scenario: Open all
+- **WHEN** a chat has three folded tool items and one folded thinking item and the user presses Ctrl+O in its composer
+- **THEN** all four items open, the composer text is unchanged, and the other chats keep their state
+
+#### Scenario: Offscreen folded item
+- **WHEN** every visible item is open, one item scrolled out of view is folded, and the user presses Ctrl+O
+- **THEN** every item opens, including the offscreen one
+
+#### Scenario: New items follow the chat state
+- **WHEN** the user has pressed Ctrl+O to open everything and the agent then starts a new tool call
+- **THEN** the new item appears open
+
+### Requirement: Ctrl+O keeps the reading position
+After Ctrl+O, a chat following the latest output SHALL keep following it. Otherwise the topmost item whose top is visible, of any kind, SHALL keep its screen position as far as the scroll range allows; when no item top is visible, the item under the top edge SHALL keep its top at the same offset above the edge, clamped to the range.
+
+#### Scenario: Following the latest output
+- **WHEN** the chat is scrolled to its end and the user presses Ctrl+O to open everything
+- **THEN** the view stays at the new end of the list
+
+#### Scenario: Reading earlier output
+- **WHEN** the user has scrolled up so a reply's first line is the topmost visible item top and presses Ctrl+O
+- **THEN** that reply line stays at the same screen position while items above and below it open
+
+#### Scenario: Pane moved
+- **WHEN** the user opens items with Ctrl+O and then moves the chat's pane to another group
+- **THEN** the remounted chat shows the same items open
+
+#### Scenario: Child view separate
+- **WHEN** the user presses Ctrl+O in a root chat while its OMP child view is open in another pane
+- **THEN** the child view's items keep their state
+
+### Requirement: Fold state lives only while the chat is open
+Each chat SHALL open with every item folded. Fold state SHALL not be stored in the layout, the session record or the local store, and SHALL stay with the chat while its pane moves.
+
+#### Scenario: Restart
+- **WHEN** the user opens items in a chat, quits Kumiko, reopens it and loads that chat's history
+- **THEN** every loaded item starts folded and the saved layout holds no fold state
+
+#### Scenario: Load history
+- **WHEN** the user loads an earlier session's history into a chat whose last Ctrl+O opened everything
+- **THEN** the loaded items start folded
+
+### Requirement: The transcript clips at its own top edge
+The transcript SHALL start below the pane's header lines, separated by a fixed gap and a visible edge. A row scrolled partly out of view SHALL be cut at that edge and never drawn over or against the header lines, at any window size.
+
+#### Scenario: Scrolled transcript in a small window
+- **WHEN** the window is 1266 by 713 logical pixels and the transcript is scrolled so a reply line is half out of view at the top
+- **THEN** no part of the cut line is drawn above the transcript's top edge, and the gap and edge between the header lines and the transcript stay visible
+
+#### Scenario: Header lines change height
+- **WHEN** the *Delegated activity* line appears or disappears while the transcript is scrolled
+- **THEN** the transcript's top edge moves with the header lines and no row is drawn above it
