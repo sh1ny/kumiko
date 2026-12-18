@@ -40,6 +40,7 @@
 | execution-workspaces → Forget a project without changing its files | Hidden child has tabs | `packages/desktop/test/project_actions_test.dart` | E23 Hidden child has tabs | green |
 | execution-workspaces → New worktree creates and opens one checkout | Pick a base from a worktree | `packages/desktop/test/project_actions_test.dart` | E24 Pick a base from a worktree | green |
 | execution-workspaces → New worktree creates and opens one checkout | Successful creation | `packages/host/test/it/project_create_test.dart` | E25 Successful creation | green |
+| execution-workspaces → New worktree creates and opens one checkout | Successful creation | `packages/host/test/it/project_create_test.dart` | E25 base moves after verification | green |
 | execution-workspaces → New worktree creates and opens one checkout | Cancel or reject before writing | `packages/host/test/it/project_create_test.dart` | E26 Cancel or reject before writing | green |
 | execution-workspaces → New worktree creates and opens one checkout | Creation cannot be confirmed | `packages/host/test/it/project_create_test.dart` | E27 Creation cannot be confirmed | green |
 | workbench-layout → The sidebar shows agent status for each workspace | Approval waits in a hidden surface | `packages/desktop/test/workbench_agent_status_test.dart` | approval waiting in hidden A shows on A's entry and B stays selected | green |
@@ -101,6 +102,8 @@ Use the row IDs in the Test name column. For each red task run the named files t
 
 - [x] 7.1 Write failing P4, P6 and E24–E27. Cover validation, existing empty destination, taken local branch, cancelled dialog, changed base, reservation race, successful real checkout and unknown result. Hold Git at a barrier, fire the deadline and prove no kill, second write or slot reuse before exit.
 - [x] 7.2 Implement preview, base picker, contained creation, validation and verification. Include New worktree from this branch and Check again on discovered rows as drawn. Verify P4, P6 and E24–E27 green, including late rediscovery without automatic retry. Check C6 in the creation requirement and document recovery.
+- [x] 7.3 Reproduce the race in owner item 536: move the base in `beforeWrite`, verify the new branch and checkout HEAD keep the selected commit, the base retains its new tip and the checkout opens. Update `_HeldWriter` and the writer test name.
+- [x] 7.4 Pass the checked commit ID to `git worktree add -b` after full source ref revalidation. Verify E25–E27 and the checks in 9.1.
 
 ## 8. Present the project frame
 

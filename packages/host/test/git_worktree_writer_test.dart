@@ -100,26 +100,29 @@ void main() {
     ),
   );
 
-  test('E25 creates from the full local ref without running hooks', () async {
-    await git(['branch', 'start']);
-    await git(['commit', '--allow-empty', '-m', 'Newer']);
-    await git(['tag', 'start']);
-    final hook = File(p.join(source, '.git', 'hooks', 'post-checkout'))
-      ..writeAsStringSync('#!/bin/sh\necho ran > alarm\nexit 1\n');
-    if (!Platform.isWindows) chmodPath(hook.path, 0x1c0);
-    expect(
-      await writer.preview(source: source, branch: 'feat/topic'),
-      destination,
-    );
-    expect(Directory(parent).existsSync(), isFalse);
-    await create(base: 'start', beforeWrite: expectAsync0(() {}));
-    expect(await git(['rev-parse', 'HEAD'], cwd: destination), tip);
-    expect(
-      await git(['symbolic-ref', 'HEAD'], cwd: destination),
-      'refs/heads/feat/topic',
-    );
-    expect(File(p.join(destination, 'alarm')).existsSync(), isFalse);
-  });
+  test(
+    'E25 creates from the checked local commit without running hooks',
+    () async {
+      await git(['branch', 'start']);
+      await git(['commit', '--allow-empty', '-m', 'Newer']);
+      await git(['tag', 'start']);
+      final hook = File(p.join(source, '.git', 'hooks', 'post-checkout'))
+        ..writeAsStringSync('#!/bin/sh\necho ran > alarm\nexit 1\n');
+      if (!Platform.isWindows) chmodPath(hook.path, 0x1c0);
+      expect(
+        await writer.preview(source: source, branch: 'feat/topic'),
+        destination,
+      );
+      expect(Directory(parent).existsSync(), isFalse);
+      await create(base: 'start', beforeWrite: expectAsync0(() {}));
+      expect(await git(['rev-parse', 'HEAD'], cwd: destination), tip);
+      expect(
+        await git(['symbolic-ref', 'HEAD'], cwd: destination),
+        'refs/heads/feat/topic',
+      );
+      expect(File(p.join(destination, 'alarm')).existsSync(), isFalse);
+    },
+  );
 
   test(
     'E26 rejects invalid refs and unsafe folder leaves in preview',
@@ -165,6 +168,28 @@ void main() {
     },
   );
 
+  test(
+    'E25 deleting the base after verification keeps the checked commit',
+    () async {
+      await git(['branch', 'start']);
+      await create(
+        base: 'start',
+        beforeWrite: () {
+          final deletion = Process.runSync(
+            'git',
+            ['update-ref', '-d', 'refs/heads/start', tip],
+            workingDirectory: source,
+            environment: environment,
+            includeParentEnvironment: false,
+          );
+          expect(deletion.exitCode, 0, reason: '${deletion.stderr}');
+        },
+      );
+      expect(await git(['rev-parse', 'HEAD'], cwd: destination), tip);
+      expect(await git(['branch', '--list', 'start']), isEmpty);
+    },
+  );
+
   test('E26 rejects branch collisions even without a checkout', () async {
     await git(['branch', 'feat/topic']);
     await refused();
@@ -179,8 +204,14 @@ void main() {
       await refused(path: p.join(temp.path, 'elsewhere'));
       final existing = Directory(destination)..createSync(recursive: true);
       await expectLater(
-        writer.preview(source: source, branch: 'feat/topic'),
-        throwsA(isA<GitReadFailure>()),
+        writer.preview(source: source, branch: 'fix/topic'),
+        throwsA(
+          isA<GitReadFailure>().having(
+            (e) => e.reason,
+            'reason',
+            contains('last part'),
+          ),
+        ),
       );
       await refused();
       expect(existing.listSync(), isEmpty);

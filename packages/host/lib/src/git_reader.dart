@@ -64,7 +64,7 @@ final class GitInstallation {
     String source,
     String branch,
     String destination,
-    String base,
+    String checkedCommit,
   ) async {
     final unit = await _spawn('git-write-$pid', source, [
       '-c',
@@ -75,7 +75,7 @@ final class GitInstallation {
       branch,
       '--',
       destination,
-      'refs/heads/$base',
+      checkedCommit,
     ]);
     final pipes = unit.pipes!;
     final tail = _DiagnosticTail();

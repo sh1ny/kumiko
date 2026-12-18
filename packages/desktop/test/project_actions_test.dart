@@ -462,6 +462,42 @@ void main() {
     expect(link.opened, isEmpty);
   });
 
+  uiTest('a bare parent offers open but not worktree creation', (tester) async {
+    final link =
+        linkWith(docOf([], selected: 'linked'), records: [_checkout('linked')])
+          ..projectListAnswers.add(
+            const ProjectListResult(
+              generation: 1,
+              entries: [
+                ProjectListEntry(
+                  handle: 'bare',
+                  path: '/work/repo.git',
+                  main: true,
+                  bare: true,
+                ),
+                ProjectListEntry(
+                  handle: 'other',
+                  path: '/work/other',
+                  branch: 'other',
+                  commit: 'abc1234567',
+                ),
+              ],
+            ),
+          );
+    await pumpRig(tester, link);
+    await tester.pumpAndSettle();
+    expect(find.text('no main folder'), findsOneWidget);
+    expect(find.text('New worktree'), findsNothing);
+    for (final id in ['linked', 'other']) {
+      await _menu(tester, id);
+      expect(find.textContaining('New worktree'), findsNothing);
+      expect(find.text('Check again'), findsOneWidget);
+      if (id == 'other') expect(find.text('Open'), findsOneWidget);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+    }
+  });
+
   uiTest('New worktree stays hidden without a starting commit', (tester) async {
     final link = linkWith(
       docOf([]),

@@ -14,7 +14,9 @@ bool canStartWorktree(WorkbenchController controller, WorkspaceRecord row) {
       membership != null &&
       membership.repository != null &&
       !membership.unborn &&
-      (membership.branch != null || membership.commit != null);
+      (membership.branch != null || membership.commit != null) &&
+      controller.projectPages(membership.repository!)?.mainCheckout?.bare !=
+          true;
 }
 
 void showNewWorktree(

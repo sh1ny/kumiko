@@ -281,6 +281,7 @@ class _HeldWriter extends GitWorktreeWriter {
   final release = Completer<void>();
   var calls = 0;
   String? checkoutBranch;
+  void Function()? afterVerification;
 
   @override
   Future<void> create({
@@ -291,6 +292,20 @@ class _HeldWriter extends GitWorktreeWriter {
     required String destination,
     required void Function() beforeWrite,
   }) async {
+    final moveBase = afterVerification;
+    if (moveBase != null) {
+      return super.create(
+        source: source,
+        base: base,
+        commit: commit,
+        branch: branch,
+        destination: destination,
+        beforeWrite: () {
+          beforeWrite();
+          moveBase();
+        },
+      );
+    }
     beforeWrite();
     calls++;
     started.complete();
@@ -302,7 +317,7 @@ class _HeldWriter extends GitWorktreeWriter {
       checkoutBranch ?? branch,
       '--',
       destination,
-      'refs/heads/$base',
+      commit,
     ]);
   }
 }
@@ -374,6 +389,38 @@ void _writerCases() {
           .handle,
       branch: 'feat/late',
       destination: p.join('${row.path}-wt', 'late'),
+    );
+  });
+
+  test('E25 base moves after verification', () async {
+    final checked = await _git(main, ['rev-parse', 'HEAD']);
+    final other = Directory(p.join(parent.path, 'other'));
+    await _git(other, ['commit', '--allow-empty', '-m', 'new tip']);
+    final moved = await _git(other, ['rev-parse', 'HEAD']);
+    writer.afterVerification = () {
+      final result = Process.runSync(
+        'git',
+        ['update-ref', 'refs/heads/trunk', moved, checked],
+        workingDirectory: main.path,
+        environment: {
+          for (final entry in Platform.environment.entries)
+            if (!entry.key.toUpperCase().startsWith('GIT_'))
+              entry.key: entry.value,
+        },
+        includeParentEnvironment: false,
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+    };
+    final result = await service.createProject(params);
+    expect(result.outcome, ProjectCreateOutcome.opened);
+    expect(await _git(main, ['rev-parse', 'refs/heads/trunk']), moved);
+    expect(
+      await _git(main, ['rev-parse', 'refs/heads/${params.branch}']),
+      checked,
+    );
+    expect(
+      await _git(Directory(params.destination), ['rev-parse', 'HEAD']),
+      checked,
     );
   });
 

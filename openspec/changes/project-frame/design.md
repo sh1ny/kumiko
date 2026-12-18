@@ -53,7 +53,7 @@ Each version commits with its own step (`packages/host/lib/src/store/store.dart:
 - **Important:** yes, binds future checkout discovery.
 - **Chosen by:** agent
 
-Only an explicit Create and open may write. Revalidate the source repository and local ref, branch syntax, destination and collisions before running `git worktree add -b` with the full source ref. Never force, prune, overwrite or silently choose another path. Refuse an existing destination, including an empty directory. Verify the resulting checkout, branch and common directory before opening. If the result is uncertain, refresh and report what exists; do not retry the write or delete a partial checkout. Never start a shell or chat as a side effect.
+Only an explicit Create and open may write. Revalidate the source repository, the full local source ref against the selected commit, branch syntax, destination and collisions. Pass that verified commit ID to `git worktree add -b`, not the moving ref, so a later branch update cannot change the starting point (owner item 536, 2026-12-18: “Yes, pin the checked commit”). Never force, prune, overwrite or silently choose another path. Refuse an existing destination, including an empty directory. Verify the resulting checkout, branch and common directory before opening. If the result is uncertain, refresh and report what exists; do not retry the write or delete a partial checkout. Never start a shell or chat as a side effect.
 
 ### D4: Keep status separate from transcript text
 

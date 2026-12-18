@@ -2,46 +2,50 @@
 
 ## Metadata
 
-- **Round:** 2
-- **Prior round:** Round 1 returned REVISE. It had one Critical (D7 blocked removal on an unreadable layout, against ADR 0021 decision 6), six Moderates (availability had two writers, a Git environment failure was undefined, a status requirement wasn't modified, carried constraints were missing, discovery paging had no ledger row, failure scenarios were missing) and six Suggestions.
+- **Round:** 3
+- **Prior round:** Round 2 returned APPROVE_WITH_CHANGES with three Moderates: gate `agent/continue`, stop killing the creation write at its deadline, and scope and carry D8's Git rules as C8. All three Required Changes were applied and verified word for word (CHANGES_APPLIED: yes). Its six Suggestions were not required and are outside this round.
+- **Scope:** This round covers only the approved amendment at `design.md:56` (owner item 536, 2026-12-18: "Yes, pin the checked commit"). The amendment keeps full revalidation of the local source ref. It then passes the verified commit ID, not `refs/heads/<base>`, to `git worktree add -b`. The code is intentionally unchanged so far.
 - **Reviewer:** cross-model CLI (Claude CLI, claude-opus-5-5)
 - **Reviewed:**
-  - **Change artifacts:** `openspec/changes/project-frame/{proposal.md, design.md, review.md, specs/execution-workspaces/spec.md, specs/workbench-layout/spec.md, specs/desktop-host-protocol/spec.md, specs/local-store/spec.md}`
-  - **Approved design:** `design/ux-pass-2026-11/project-frame-states.html` (sample data, helpers and STATES table, lines 1201–1364). The `project-surfaces.html` and `final.html` drawings were checked only through the design's references to them; round 1 read them in depth.
-  - **Roadmap and ADRs:** `openspec/roadmap.md` (M2 changes 9–16); `docs/adr/0021`, and `0011` (decision 5)
-  - **In-force specs:**
-    - `openspec/specs/execution-workspaces/spec.md` (all)
-    - `openspec/specs/workbench-layout/spec.md` (lines 1–130 and 360–520)
-    - `openspec/specs/desktop-host-protocol/spec.md` (lines 1–60 and the requirement index)
+  - **Change artifacts:** `openspec/changes/project-frame/{proposal.md, design.md, review.md, tasks.md, specs/execution-workspaces/spec.md}`. I searched `specs/desktop-host-protocol/spec.md` for creation and base wording.
+  - **ADRs:** `docs/adr/0022-derived-projects-and-frame-preferences.md` (creation paragraph, Git verification)
   - **Source:**
-    - `packages/host/lib/src/store/store.dart`, `workbench_store.dart`, `workspace_service.dart` (all)
-    - `packages/host/lib/src/workspace_resolver.dart` (slots and timeouts)
-    - `terminal/terminal_service.dart:195-239`
-    - `agent/agent_service.dart:770-814, 936-995, 1430-1494`
-    - `packages/host_protocol/lib/src/messages.dart:26-32, 280-309`; `frame_codec.dart:10-20`
-    - `packages/domain/lib/src/layout/bounds.dart:37-39`
-    - `packages/desktop/lib/src/workbench_page.dart:108-139, 495-549`; `launcher_link.dart:290-329`
-  - **Tracking check:** I had only read-only tools, so I couldn't run `git ls-files`. Instead I checked every cited path against `.gitignore`: none is ignored and none is a symlink. The change directory itself is untracked; it is the subject of the review, not a citation.
+    - `packages/host/lib/src/git_reader.dart` (all; `addWorktree` at 63-100, `localBranches` at 332-351, `localCommit` at 359-368)
+    - `packages/host/lib/src/git_worktree_writer.dart` (all; `create` at 108-138)
+    - `packages/host/lib/src/workspace_service.dart:764-887` (create flow, post-write verification)
+    - `packages/host/lib/src/project_probe.dart:15-55, 120-180`
+  - **Tests:**
+    - `packages/host/test/git_worktree_writer_test.dart` (all)
+    - `packages/host/test/it/project_create_test.dart:180-350` (`_HeldWriter`, E26/E27 cases)
+  - **Tracking check:** I had only read-only tools, so I could not run `git diff` or `git ls-files`. The amendment text is the current `design.md:56`, which the status snapshot shows as the only modified file.
 
 <!-- This verdict covers only the contents reviewed. Editing proposal, specs or design afterward (other than applying Required Changes, or an edit confined to the proposal's `## Release Notes` section) voids it. -->
 
 ## Findings
 
-**Round 1 findings, re-checked:**
+**Prior decisions, re-checked against the amendment:**
 
-- **Critical 1 is fixed.**
-  - D7 now refuses removal only for tabs or a pending launch, and the confirmation names the unreadable copies that will be deleted.
-  - The spec scenario *Unreadable saved copy* matches ADR 0021 decision 6 and `workbench_store.dart:241-255`.
-- **Moderate 1 is fixed.**
-  - D6 retires `workspace/check`. It keeps `workspace/changed` as the only publication, carried through both resolution and Git.
-  - State & Ownership gives availability one writer, WorkspaceService.
-  - The launch gates must require a verified folder.
-- **Moderate 2 is fixed.** D8 covers missing Git, ownership refusal and unsupported Git, backed by the spec scenario *Git is unavailable across restarts*.
-- **Moderate 3 is fixed.** There is now a MODIFIED delta for *The sidebar shows agent status for each workspace*, with a *Hidden failure* scenario.
-- **Moderate 4 is fixed.** C5–C7 were added, each with one destination.
-- **Moderate 5 is fixed.** The ledger has a paging row. It checks against `maxControlMessage = 1024 * 1024` (`frame_codec.dart:10`).
-- **Moderate 6 is fixed.** *Host loss or chat failure* and *Cannot verify the containing checkout* were added.
-- **Suggestions 1–6 are addressed.** The cascade clause is gone, preferences load separately, D8 names the Git executable and fsmonitor rule, containment is display-only, the delta link is fixed, and the filter box is noted as not adding search.
+- **D3 (local branch refs only) still holds, and is stronger.**
+  - The pinned ID can only come from a host-listed local branch. `localBranches` reads `for-each-ref refs/heads/` and accepts only an object ID matching `objectId` (`git_reader.dart:332-351, 370`).
+  - The desktop sends an opaque base handle (`project_probe.dart:37-43`), never a ref or an ID.
+  - The write no longer names a ref. Git can't resolve the base at write time to a tag, a remote-tracking ref or any other ref through DWIM.
+- **The full revalidation is kept.**
+  - `create` still checks the branch syntax with Git, branch collisions, that the listed tip equals the selected commit, and that `rev-parse --verify refs/heads/<base>^{commit}` gives the same commit (`git_worktree_writer.dart:119-131`).
+  - It then checks the destination preview again (`:132-135`) and admission in `beforeWrite` (`workspace_service.dart:798-812`).
+  - Only the write's starting point changes. `create` already receives `commit` (`git_worktree_writer.dart:111`), so the change is confined to the `addWorktree` argument (`git_reader.dart:78`).
+- **The race is closed, as the amendment claims.**
+  - Today a base updated after revalidation but before Git resolves the ref creates the branch at the new tip.
+  - Post-write verification would then reject it (`workspace_service.dart:823-833`), leaving a real checkout reported as `unknown`. That is C6's "never retry, never delete" outcome, caused by a race.
+  - A pinned object ID is immutable. The branch starts at the verified commit, so post-write verification compares against the same value it pinned.
+- **Consistency with the rest of the design:**
+  - Flow & State Gaps (`design.md:245`, "Resolve the base to its verified local commit at confirmation") and Risks (`design.md:274`) now agree with D3 instead of implying it.
+  - The spec scenario *Successful creation* ("the new branch starts at the selected local tip") now holds exactly.
+  - *Cancel or reject before writing* still holds at revalidation. If the base is deleted after revalidation, creation now succeeds from the pinned commit. Before, Git would fail after `outcome = unknown` was set and report an uncertain write that never happened. This is an improvement.
+- **C6, C8 and the deadline rule are unaffected.** Hooks and fsmonitor stay disabled through `GitInstallation.options`, and the internal `git branch` child inherits the same `-c` settings. The writer slot, the 60 s reply deadline and the no-kill rule don't depend on the argument.
+- **The wire contract is unchanged.** `project/create` still carries a local base handle (D6 table, `design.md:89`). No protocol or desktop change is needed. Accepting a full-length hex object ID needs no ambiguity guard: Git treats a full ID as an object name even if a ref with that name exists.
+- **Edge cases fail closed.**
+  - A branch pointing at an annotated tag object lists a tag ID that differs from the peeled commit, so it is refused before the write.
+  - An unreachable pinned commit stays in the reflog for the length of any realistic dialog. If it were pruned, Git would fail before writing.
 
 ### Critical (blocking)
 
@@ -49,46 +53,29 @@ None.
 
 ### Moderate
 
-1. **Continuing a saved chat bypasses the new "verified folder" launch gate.**
-   - **What the design says:** "Both host launch paths (`terminal_service.dart:217-219`, `agent_service.dart:790-791`) must require verified available at admission."
-   - **What the code shows:** There is a third path, `agent/continue`.
-     - `continueSession` runs `_checkContinueTarget` (`agent_service.dart:938-972`), which checks only the saved target's directory identity and its cleanup state.
-     - It never reads workspace availability, and it starts an adapter process in that folder.
-     - The design doesn't say whether this path is gated or deliberately left open.
-   - **Consequence:** After a restart, a folder can still be checking, or its repository check can have failed (`check-failed`). Choosing Continue on a saved chat there still starts an agent. This goes against:
-     - the approved `check-failed` caption ("Nothing new starts here until a check succeeds");
-     - D8's fail-closed rule;
-     - the roadmap's "cannot be checked stays … unavailable".
-
-   A builder following D6 literally would gate two paths and leave this one open.
-
-2. **The 60 s deadline on `git worktree add` kills a write that is not idempotent.**
-   - **What the design says:** Resource Bounds sets "60 s per write", and D7 says "Never infer that killing Git undid its filesystem writes."
-   - **Why that fails:** On Windows, checking out a large repository can take longer than 60 s.
-     - Git registers the worktree metadata and creates the branch before the checkout finishes.
-     - Killing it on time leaves a registered, half-populated worktree, possibly with `index.lock` held, on a branch that is now taken.
+1. **Nothing plans or tests the amendment, and existing tests encode the old behavior.**
+   - **What the artifacts say:**
+     - Every task in `tasks.md` is checked, including 7.1–7.2 and the 9.x verification.
+     - No task or test-map row covers the pinned start.
+     - `git_worktree_writer_test.dart:103` is named "E25 creates from the full local ref without running hooks".
+     - `_HeldWriter` in `project_create_test.dart:298-306` hard-codes `'refs/heads/$base'` as the write argument.
    - **Consequence:**
-     - On large repositories, New worktree turns an ordinary slow success into the *wt-uncertain* path.
-     - The design forbids cleaning up the partial checkout, so the user must repair it by hand with `git worktree remove --force`.
-     - The 10x/100x column covers only how many processes spawn, not how long the write takes as the repository grows.
-
-3. **The scope of D8's Git rules isn't carried forward.**
-   - **What D8 says:** "Disable `core.fsmonitor` and hooks for all invocations." It also requires a host-resolved executable.
-   - **What C5 covers:** Only that probes are read-only and that no decision rests on Git's human-readable output.
-   - **Why it matters:** Change 13 adds SCM actions the user asks for explicitly (for example, commits), where users expect their hooks to run. As written, "all invocations" either binds change 13 to turn hooks off or will be broken without anyone noticing.
-   - **What is missing:** Neither the executable rule nor the hook/fsmonitor rule is in `## Carried constraints`, and its scope (probes and the creation write) isn't stated.
+     - The change could ship without a test that fails before it and passes after. The old ref-based write passes every existing test.
+     - The held integration path would keep exercising the racy argument while production uses a different one.
+     - The writer test's name would describe behavior the design no longer has.
+   - **What is missing:** A test that moves the base after revalidation, for example inside `beforeWrite`, which runs after every check and before Git starts (`git_worktree_writer.dart:136-137`). It should assert two things:
+     - the new branch and checkout `HEAD` equal the verified commit;
+     - the moved base keeps its new tip and is never rewritten.
 
 ### Suggestions
 
-1. **D6's `project/forget` row is missing a parameter.** It omits the "exact acknowledged unreadable IDs" that D7 says the host checks. Add the parameter so the wire contract, rated High reversal cost, matches D7.
-2. **One scenario sits under the wrong requirement.** *Preferences load separately* is under *Project mutations report their actual outcome*, but loading preferences isn't a mutation. Move it under *Project operations require a compatible host*, or give it its own requirement.
-3. **It is unclear who starts the startup checks.** D6 says "the desktop requests checks after loading the saved snapshot". It also says the host's startup pipeline replaces `startLoadChecks` (`workspace_service.dart:370-384`). State which side starts the startup checks, so 64 folders aren't probed twice.
-4. **D8 doesn't say how the Git executable is found.** "Resolve a trusted absolute Git executable from the host installation environment" doesn't name the lookup. When a process is started without an absolute path on Windows, the system's default search includes the application directory and the current directory. Specify the lookup: PATH entries only, and absolute paths only. Record the Git for Windows layout you rely on as an Assumption.
-5. **The MODIFIED *Saved workspaces are checked again on every start* narrows a scenario.** *Directory missing at reopen* now covers only a worktree Git still lists. Keep a plain-folder scenario as well, so today's no-Git case keeps an executable check.
-6. **Builder notes (mockup polish):**
-   - `menu-disc` draws *New worktree from this branch…* and *Check again* on a discovered row. The design's summary lists only *Open here*.
-   - `remove-blocked` shows only tab counts. A pending launch, which also blocks under D7, needs a label.
-   - `remove-confirm` has no line for the unreadable saved copies that D7 requires the dialog to name.
+1. **State the upstream outcome.**
+   - Creating from an object ID ignores `branch.autoSetupMerge=always` or `inherit` in the user's global config, which the host environment does read through `HOME` and `XDG_CONFIG_HOME`. A ref start point would honor them.
+   - The new branch therefore never gets an upstream. That is deterministic and fits S3, but nothing records it.
+   - Add "The new branch has no upstream" to D3, or to ADR 0022's creation paragraph, and assert it with `git config --get branch.<new>.merge` returning nothing in E25.
+2. **Name the commit in the post-write verification.** D3 says "Verify the resulting checkout, branch and common directory". The code also checks the commit (`workspace_service.dart:824, 826-829`). Add "and starting commit" so the verification visibly matches the pin.
+3. **Mirror the pin in ADR 0022 during apply.** The ADR's creation paragraph (`docs/adr/0022-derived-projects-and-frame-preferences.md:26`) says only "Check the base branch and destination before confirming". Add one sentence: the write starts from the checked commit, not the branch name. Future Git actions (C8) can then cite it.
+4. **Optional spec scenario.** *Successful creation* covers the pin loosely. A scenario such as "Base moves after confirmation" would map one-to-one onto the test in Moderate 1. It isn't required, because the existing THEN already says "starts at the selected local tip".
 
 ## Verdict
 
@@ -96,33 +83,14 @@ VERDICT: APPROVE_WITH_CHANGES
 
 ## Required Changes
 
-1. **Gate continued chats (Moderate 1).**
-   - **In design.md D6:** Replace "Both host launch paths (`packages/host/lib/src/terminal/terminal_service.dart:217-219`, `packages/host/lib/src/agent/agent_service.dart:790-791`) must require verified available at admission, including after awaits." with: "All three host launch paths must require verified available at admission, including after awaits, whenever the target's saved workspace still exists: `terminal/open` (`packages/host/lib/src/terminal/terminal_service.dart:217-219`), `agent/start` (`packages/host/lib/src/agent/agent_service.dart:790-791`) and `agent/continue` (`packages/host/lib/src/agent/agent_service.dart:938-972`)."
-   - **In `specs/execution-workspaces/spec.md`, scenario *Git fails with a shell running*:** Change the THEN to: "Check again remains available, the shell continues and neither a new chat, a continued saved chat nor a terminal starts there or in a substitute folder."
-2. **Stop killing the creation write (Moderate 2).**
-   - **In design.md Resource Bounds, the *Git processes* row:** Replace "60 s per write" in the Timeout column with: "60 s per write, after which the reply reports unknown with the path; Git keeps running under containment until it exits and is never killed for the deadline; discovery refreshes when it exits; the writer slot stays busy until then".
-   - **In D7:** Append to the last paragraph: "A deadline ends the wait, never the write."
-3. **Scope and carry D8's Git rules (Moderate 3).**
-   - **In design.md D8:** Change "Disable `core.fsmonitor` and hooks for all invocations." to "Disable `core.fsmonitor` and hooks for every probe and for the creation write."
-   - **Under `## Carried constraints`, add:** "**C8:** Git runs only from the host-resolved absolute executable, never one named by the desktop, with hooks and fsmonitor disabled for probes and worktree creation; a later Git action must state its own hook policy rather than inherit or silently drop this one. Kind: invariant. Destination: ADR 0022"
+1. **Plan and test the pinned start (Moderate 1).**
+   - **In `tasks.md` under `## 7. Create a worktree`, add:**
+     - "- [ ] 7.3 Write a failing race test for owner item 536: move the base inside `beforeWrite` and assert that the new branch and checkout HEAD equal the verified commit, the moved base keeps its new tip, and the outcome is opened. Make `_HeldWriter` in `project_create_test.dart` write from `commit` rather than `refs/heads/$base`. Rename the writer test 'E25 creates from the full local ref without running hooks' to 'E25 creates from the verified commit without running hooks'."
+     - "- [ ] 7.4 Pass the verified commit ID to `git worktree add -b` in `GitInstallation.addWorktree`, keeping all revalidation in `GitWorktreeWriter.create`. Verify 7.3 and E25–E27 green, then rerun task 9.1's checks."
+   - **In the Test map:** Keep E25 mapped to *Successful creation*. Record the new race test name under that row's test file, or add a row for it.
 
 CHANGES_APPLIED: yes
 
 ## Rebuttals
 
-<!-- Author: fixed (cite) or rebutted (reason) per finding. A Critical/Moderate rebuttal counts only once marked "accepted by reviewer". -->
-
-**Round 2 recheck of the Required Changes (reviewer).** I checked only the three Required Changes, against `design.md` and `specs/execution-workspaces/spec.md`. All three are applied word for word.
-
-- **Required Change 1 (Moderate 1) is fixed and verified.**
-  - `design.md:93` (D6) now has the "All three host launch paths…" sentence as specified, naming `terminal/open`, `agent/start` and `agent/continue` (`agent_service.dart:938-972`).
-  - The old "Both host launch paths" wording no longer appears anywhere in `design.md`.
-  - `specs/execution-workspaces/spec.md:41-43`: the THEN of *Git fails with a shell running* now reads "neither a new chat, a continued saved chat nor a terminal starts there or in a substitute folder."
-- **Required Change 2 (Moderate 2) is fixed and verified.**
-  - `design.md:235`: the Timeout cell of the *Git processes* row has the specified text. Git is never killed for the deadline and the writer slot stays busy until it exits.
-  - `design.md:105`: the last paragraph of D7 ends with "A deadline ends the wait, never the write."
-- **Required Change 3 (Moderate 3) is fixed and verified.**
-  - `design.md:109` (D8) now reads "Disable `core.fsmonitor` and hooks for every probe and for the creation write." The phrase "for all invocations" is gone.
-  - `design.md:146`: C8 is under `## Carried constraints` (`design.md:137`) with the specified text, Kind: invariant and Destination: ADR 0022.
-
-Suggestions 1–6 were outside this recheck and stay as they are.
+Moderate 1 fixed in tasks 7.3 and 7.4. The E25 integration test moves the base at the final write barrier. Before the fix it returned `unknown` instead of opening the checkout.

@@ -96,7 +96,8 @@ class GitWorktreeWriter {
           await FileSystemEntity.type(path, followLinks: false) !=
               FileSystemEntityType.notFound) {
         throw const GitReadFailure(
-          'This folder already exists. Choose another branch name; the folder follows it.',
+          'This folder already exists. Change the last part of the branch name; '
+          'Kumiko uses it as the folder name.',
         );
       }
     } on FileSystemException catch (error) {
@@ -134,6 +135,6 @@ class GitWorktreeWriter {
       throw const GitReadFailure('The worktree folder changed. Check again.');
     }
     beforeWrite();
-    await git.addWorktree(source, branch, path, base);
+    await git.addWorktree(source, branch, path, commit);
   }
 }

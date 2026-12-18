@@ -220,7 +220,10 @@ class DiscoveryActions extends StatelessWidget {
               ],
             ),
           ),
-        if (available && !entry.unborn && entry.branch != null)
+        if (available &&
+            !entry.unborn &&
+            entry.branch != null &&
+            pages.mainCheckout?.bare != true)
           _newWorktree(context, owner, entry.branch, fromBranch: true),
         _checkAgain(context, controller, owner),
       ],
