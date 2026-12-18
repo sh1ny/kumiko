@@ -19,4 +19,8 @@ The saved folder owns a surface. Git can add, move or remove a worktree while Ku
 
 Older hosts refuse the upgraded store. Git must be available to verify saved folders. Scratch remains usable without it. A check can change the tree but cannot stop a process, change its target or take another folder's tabs.
 
+Kumiko saves up to 64 folders, including subfolders and missing folders. Scratch and worktrees listed but never opened do not count. At the limit, switch to an open folder or forget a project before opening another worktree. Forgetting removes the project's saved layouts, not its files.
+
+If a check fails, restore access to the folder or repair the Git installation or repository, then choose **Check again**. If the worktree moved, check the project again before opening it from the refreshed list.
+
 Git for Windows 2.55.0.windows.4 returned NUL-separated fields and a double NUL between records from `git worktree list --porcelain -z` on a temporary main checkout and a detached linked checkout. The linked path retained its space; the records distinguished `branch refs/heads/main` from `detached`. This checks the required output, not a minimum version.

@@ -75,6 +75,31 @@ void main() {
   Future<WorkspaceRecord> open(Desktop desktop, Directory dir) async =>
       (await desktop.openWorkspace(dir.path)).workspace;
 
+  Future<ProjectListResult> discoveries(
+    Desktop desktop,
+    WorkspaceRecord row,
+  ) async => ProjectListResult.fromJson(
+    await desktop.connection.request(
+      Method.projectList,
+      ProjectListParams(
+        repository: row.membership!.repository!,
+        generation: row.generation!,
+        kind: ProjectListKind.worktrees,
+      ).toJson(),
+    ) as Json,
+  );
+
+  Future<ProjectOpenResult> select(
+    Desktop desktop,
+    ProjectListEntry entry,
+    int generation,
+  ) async => ProjectOpenResult.fromJson(
+    await desktop.connection.request(
+      Method.projectOpen,
+      ProjectOpenParams(handle: entry.handle, generation: generation).toJson(),
+    ) as Json,
+  );
+
   Future<WorkspaceRecord> settled(Desktop desktop, String id) async =>
       (await desktop.waitChange(
         id,
@@ -452,5 +477,191 @@ void main() {
     expect(row.membership!.commit, head);
     standalone(await open(desktop, bare), Availability.unavailable);
     expect((await desktop.listWorkspaces()).workspaces.first.id, row.id);
+  });
+
+  test('E16 More rows than slots', () async {
+    final main = await repo('main');
+    final linked = await link(main);
+    final tip = await git(main, ['rev-parse', 'HEAD']);
+    // Register the remaining detached, empty worktrees directly, avoiding
+    // 79 separate process starts. Git reads their real HEADs and backlinks.
+    final expected = <String>{linked.resolveSymbolicLinksSync()};
+    for (var i = 1; i < 80; i++) {
+      final checkout = folder('detached-$i').resolveSymbolicLinksSync();
+      final admin = folder('main/.git/worktrees/detached-$i')
+          .resolveSymbolicLinksSync();
+      File(joinPath(admin, 'HEAD')).writeAsStringSync('$tip\n');
+      File(joinPath(admin, 'commondir')).writeAsStringSync('../..\n');
+      File(joinPath(admin, 'gitdir'))
+          .writeAsStringSync('${checkout.replaceAll('\\', '/')}/.git\n');
+      File(joinPath(checkout, '.git'))
+          .writeAsStringSync('gitdir: ${admin.replaceAll('\\', '/')}\n');
+      expected.add(checkout);
+    }
+    final before = await git(main, ['worktree', 'list', '--porcelain']);
+    final desktop = await start();
+    final initial = await desktop.loadWorkbench();
+    final saved = await open(desktop, main);
+    final page = await discoveries(desktop, saved);
+    expect(page.nextCursor, isNull);
+    expect(page.generation, saved.generation);
+    expect(page.entries.first.main, isTrue);
+    expect(page.entries.first.savedId, saved.id);
+    expect(page.entries.skip(1).map((w) => w.path), unorderedEquals(expected));
+    expect(page.entries.skip(1).map((w) => w.savedId), everyElement(isNull));
+    expect(LedgerView(profile).workspaces().single['id'], saved.id);
+    expect(await git(main, ['worktree', 'list', '--porcelain']), before);
+    final snapshot = await desktop.loadWorkbench();
+    expect(snapshot.revision, initial.revision);
+    expect(snapshot.workbench, initial.workbench);
+    expect(
+      (await desktop.preferences(snapshot.revision)).hiddenPanels,
+      isEmpty,
+    );
+    final target = page.entries.singleWhere((w) => w.branch == 'feature');
+    final opened = await select(desktop, target, page.generation);
+    expect(opened.existing, isFalse);
+    expect(opened.workspace.membership!.checkout, target.handle);
+    expect(opened.workspace.path, target.path);
+    expect((await desktop.loadWorkbench()).workbench['surfaces'], isEmpty);
+    final updated = await discoveries(desktop, opened.workspace);
+    final again = updated.entries.singleWhere((w) => w.handle == target.handle);
+    expect(again.savedId, opened.workspace.id);
+    expect(LedgerView(profile).workspaces().map((w) => w['id']), [
+      saved.id,
+      opened.workspace.id,
+    ]);
+    expect(LedgerView(profile).units(), isEmpty);
+  });
+
+  test('E16 Missing and unchecked saved rows are not duplicated', () async {
+    final main = await repo('main');
+    final linked = await link(main);
+    final desktop = await start();
+    final parent = await open(desktop, main);
+    final child = await open(desktop, linked);
+    await desktop.session.quit();
+    await desktop.restart();
+    await desktop.waitState();
+    await desktop.resolveFault(child.path, hang: true);
+    await desktop.loadWorkbench();
+    await waitHeld(desktop, child.path);
+    try {
+      final checked = await settled(desktop, parent.id);
+      expect(
+        (await discoveries(desktop, checked)).entries.single.savedId,
+        parent.id,
+      );
+      linked.deleteSync(recursive: true);
+    } finally {
+      await desktop.releaseResolve(child.path);
+    }
+    await settled(desktop, child.id);
+    final refreshed = (await desktop.checkWorkspace(parent.id)).workspace;
+    expect(
+      (await discoveries(desktop, refreshed)).entries.single.savedId,
+      parent.id,
+    );
+    expect(LedgerView(profile).workspaces().map((w) => w['id']), [
+      parent.id,
+      child.id,
+    ]);
+  });
+
+  test('E17 At capacity', () async {
+    final main = await repo('main');
+    await link(main);
+    await git(main, [
+      'worktree',
+      'add',
+      '-b',
+      'extra',
+      joinPath(root.path, 'extra'),
+    ]);
+    await withStore(profile, (store) {
+      for (var i = 0; i < 62; i++) {
+        final dir =
+            directoryIdentity(folder('saved-$i').path) as ResolvedDirectory;
+        store.execute('INSERT INTO workspace VALUES (?, ?, ?, ?, ?)', [
+          'id-$i',
+          dir.realPath,
+          dir.id,
+          'saved-$i',
+          'x',
+        ]);
+      }
+    });
+    final desktop = await start();
+    final saved = await open(desktop, main);
+    final first = await discoveries(desktop, saved);
+    expect(LedgerView(profile).workspaces(), hasLength(63));
+    final last = await select(
+      desktop,
+      first.entries.singleWhere((w) => w.branch == 'feature'),
+      first.generation,
+    );
+    final full = await discoveries(desktop, last.workspace);
+    final before = LedgerView(profile).workspaces();
+    expect(before, hasLength(64));
+    await expectLater(
+      select(
+        desktop,
+        full.entries.singleWhere((w) => w.branch == 'extra'),
+        full.generation,
+      ),
+      throwsA(
+        isA<RpcException>()
+            .having((e) => e.reason, 'reason', ErrorCode.workspaceCap)
+            .having((e) => e.message, 'limit', contains('64')),
+      ),
+    );
+    final selected = await select(desktop, full.entries.first, full.generation);
+    expect(selected.existing, isTrue);
+    expect(selected.workspace.id, saved.id);
+    expect(LedgerView(profile).workspaces(), before);
+    expect(LedgerView(profile).units(), isEmpty);
+  });
+
+  test('E18 Discovery becomes stale', () async {
+    final main = await repo('main');
+    final linked = await link(main);
+    final desktop = await start();
+    final parent = await open(desktop, main);
+    final page = await discoveries(desktop, parent);
+    final target = page.entries.last;
+    await desktop.resolveFault(target.path!, hang: true);
+    final pending = failureReason(
+      () => select(desktop, target, page.generation),
+    );
+    await waitHeld(desktop, target.path!);
+    late WorkspaceRecord checked;
+    try {
+      checked = (await desktop.checkWorkspace(parent.id)).workspace;
+    } finally {
+      await desktop.releaseResolve(target.path!);
+    }
+    expect(await pending, ErrorCode.staleGeneration);
+    expect(
+      await failureReason(() => discoveries(desktop, parent)),
+      ErrorCode.staleGeneration,
+    );
+    final current = await discoveries(desktop, checked);
+    // Keep the directory identity but replace its repository.
+    File(joinPath(linked.path, '.git')).deleteSync();
+    await git(linked, ['init', '-b', 'other']);
+    await expectLater(
+      select(desktop, current.entries.last, current.generation),
+      throwsA(
+        isA<RpcException>()
+            .having((e) => e.reason, 'reason', ErrorCode.staleGeneration)
+            .having(
+              (e) => e.message.toLowerCase(),
+              'recovery',
+              contains('check again'),
+            ),
+      ),
+    );
+    expect(LedgerView(profile).workspaces().single['id'], parent.id);
+    expect(LedgerView(profile).units(), isEmpty);
   });
 }

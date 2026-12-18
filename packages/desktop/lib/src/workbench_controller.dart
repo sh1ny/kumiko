@@ -24,6 +24,8 @@ import 'view_closer.dart';
 export 'agent/agent_controller.dart' show agentChatKind;
 export 'agent/omp_child_view.dart' show ompChildKind;
 
+part 'project_discovery.dart';
+
 typedef ViewCloserOf = ViewCloser Function(WorkbenchController controller);
 
 /// A view kind registered in the desktop (design D7).
@@ -266,6 +268,10 @@ class WorkbenchController extends ChangeNotifier {
   List<WorkspaceRecord> _workspaces = const [];
   final Set<String> _hiddenPanels = {};
   final Set<String> _editedPanels = {};
+  final _pages = <(String, ProjectListKind), ProjectPages>{};
+  final _checkingPlacement = <String, ProjectMembership>{};
+  NotOpened? _notOpened;
+  int _navigation = 0;
   final Map<String, int> _seq = {};
 
   /// Per workspace: the `cleanupRevision` its cleanup fields were applied at.
@@ -526,6 +532,12 @@ class WorkbenchController extends ChangeNotifier {
   }
 
   void _detachLink() {
+    for (final pages in _pages.values) {
+      pages._reset(null);
+    }
+    _pages.clear();
+    _checkingPlacement.clear();
+    _notOpened = null;
     for (final s in _subscriptions) {
       unawaited(s.cancel());
     }
@@ -714,6 +726,10 @@ class WorkbenchController extends ChangeNotifier {
     if (_frozen) return;
     final before = _doc;
     final shownBefore = before?.selectedSurface;
+    if (before?.selected != d.selected) {
+      _navigation++;
+      _notOpened = null;
+    }
     _doc = d;
     _message = null;
     _saver.change(workbenchToJson(d));
@@ -1471,14 +1487,24 @@ class WorkbenchController extends ChangeNotifier {
   /// surface changes, and nothing is stopped or retargeted (design D7).
   void selectWorkspace(String id) {
     final d = _doc;
-    if (d == null || _beingRemoved(id) || d.selected == id) return;
+    if (d == null || _beingRemoved(id)) return;
+    if (d.selected == id) {
+      _navigation++;
+      dismissNotOpened();
+      return;
+    }
     _setLayout(d.select(id), refocus: true);
   }
 
   /// Sidebar Scratch: the surface of views bound to no workspace.
   void selectScratch() {
     final d = _doc;
-    if (d == null || d.selected == null) return;
+    if (d == null) return;
+    if (d.selected == null) {
+      _navigation++;
+      dismissNotOpened();
+      return;
+    }
     _setLayout(d.select(null), refocus: true);
   }
 
@@ -1553,6 +1579,169 @@ class WorkbenchController extends ChangeNotifier {
     }
   }
 
+  // --- project discovery --------------------------------------------------
+
+  NotOpened? get notOpened => _notOpened;
+
+  void dismissNotOpened() {
+    if (_notOpened == null) return;
+    _notOpened = null;
+    notifyListeners();
+  }
+
+  /// Placement only. Actions and branch labels always use the checked record.
+  ProjectMembership? displayMembership(WorkspaceRecord row) =>
+      row.membership ?? _checkingPlacement[row.id];
+
+  WorkspaceRecord? _repositoryMember(String repository) {
+    WorkspaceRecord? newest;
+    for (final row in _workspaces) {
+      if (row.membership?.repository == repository &&
+          (newest == null || row.generation! > newest.generation!)) {
+        newest = row;
+      }
+    }
+    return newest;
+  }
+
+  /// No RPC until a visible row requests [ProjectPages.load].
+  ProjectPages? projectPages(
+    String repository, {
+    ProjectListKind kind = ProjectListKind.worktrees,
+  }) {
+    final link = _link;
+    if (!_listLoaded || link == null) return null;
+    final key = (repository, kind);
+    final current = _pages[key];
+    if (current != null) return current.generation == null ? null : current;
+    final generation = _repositoryMember(repository)?.generation;
+    if (generation == null) return null;
+    return _pages[key] = ProjectPages._(
+      link,
+      repository,
+      kind,
+      generation,
+      notifyListeners,
+    );
+  }
+
+  void _syncRepository(String repository, {required bool checkoutChanged}) {
+    if (_pages.isEmpty) return;
+    final generation = _repositoryMember(repository)?.generation;
+    for (final kind in ProjectListKind.values) {
+      final key = (repository, kind);
+      final pages = _pages[key];
+      if (pages == null) continue;
+      // Saved siblings can complete one startup generation at different
+      // times. A newly matched row can change even the page boundaries.
+      if (pages.generation != generation ||
+          (checkoutChanged && kind == ProjectListKind.worktrees)) {
+        pages._reset(generation);
+        if (_notOpened?.repository == repository) _notOpened = null;
+      }
+      if (generation == null &&
+          !_checkingPlacement.values.any((m) => m.repository == repository)) {
+        _pages.remove(key);
+      }
+    }
+  }
+
+  void _syncDiscovery(WorkspaceRecord? before, WorkspaceRecord? after) {
+    final previous = before == null ? null : displayMembership(before);
+    if (after?.availability == Availability.checking && previous != null) {
+      _checkingPlacement[after!.id] = ProjectMembership(
+        group: previous.group,
+        kind: previous.kind,
+        repository: previous.repository,
+        checkout: previous.checkout,
+        relativePath: previous.relativePath,
+      );
+    } else if (before != null) {
+      _checkingPlacement.remove(before.id);
+    }
+    final old = previous?.repository;
+    final next = after?.membership?.repository;
+    if (old != null) {
+      _syncRepository(
+        old,
+        checkoutChanged:
+            before?.membership?.checkout != after?.membership?.checkout,
+      );
+    }
+    if (next != null && next != old) {
+      _syncRepository(next, checkoutChanged: true);
+    }
+  }
+
+  /// Only a live, verified checkout may become a selection. The host can
+  /// publish a newer generation during the open itself.
+  Future<void> openDiscovery(ProjectPages pages, ProjectListEntry entry) async {
+    final link = _link;
+    final checked = pages.generation;
+    if (link == null ||
+        _frozen ||
+        checked == null ||
+        pages.kind != ProjectListKind.worktrees ||
+        entry.bare ||
+        entry.reason != null ||
+        !pages._contains(entry) ||
+        _pages[(pages.repository, pages.kind)] != pages) {
+      return;
+    }
+    final saved = entry.savedId;
+    if (saved != null) {
+      if (workspace(saved) != null) selectWorkspace(saved);
+      return;
+    }
+    final generation = _generation;
+    final navigation = ++_navigation;
+    final version = pages._version;
+    dismissNotOpened();
+    try {
+      final result = await link.projectOpen(
+        ProjectOpenParams(handle: entry.handle, generation: checked),
+      );
+      if (_stale(generation)) return;
+      final row = result.workspace;
+      _applyRecord(row, result.cleanupRevision, add: true);
+      if (navigation == _navigation && workspace(row.id)?.seq == row.seq) {
+        selectWorkspace(row.id);
+      } else {
+        notifyListeners();
+      }
+    } on RpcException catch (e) {
+      if (_stale(generation)) return;
+      final reason = e.message.isEmpty ? e.reason : e.message;
+      if (e.reason == ErrorCode.staleGeneration) {
+        if (navigation == _navigation) {
+          _showMessage('Could not open ${entry.path}: $reason');
+        }
+        final member = _repositoryMember(pages.repository);
+        if (member?.generation == checked) {
+          pages._reset(checked);
+          pages._error = reason;
+          await checkAgain(member!.id);
+        }
+      } else if (navigation == _navigation) {
+        if (e.reason == ErrorCode.workspaceCap) {
+          if (version != pages._version) return;
+          _notOpened = (
+            repository: pages.repository,
+            entry: entry,
+            reason: savedFolderLimitReason,
+          );
+          notifyListeners();
+        } else {
+          _showMessage('Could not open ${entry.path}: $reason');
+        }
+      }
+    } on ConnectionClosedException {
+      if (!_stale(generation) && navigation == _navigation) {
+        _showMessage('Could not open ${entry.path}: the host is gone.');
+      }
+    }
+  }
+
   // --- workspaces ---------------------------------------------------------
 
   /// Open folder: the native picker, then `workspace/open`; the folder
@@ -1579,8 +1768,9 @@ class WorkbenchController extends ChangeNotifier {
       selectWorkspace(result.workspace.id);
     } on RpcException catch (e) {
       if (_stale(generation)) return;
-      _message =
-          'Could not open $path: ${e.message.isEmpty ? e.reason : e.message}';
+      _message = e.reason == ErrorCode.workspaceCap
+          ? savedFolderLimitReason
+          : 'Could not open $path: ${e.message.isEmpty ? e.reason : e.message}';
       notifyListeners();
     } on ConnectionClosedException {
       if (_stale(generation)) return;
@@ -1626,10 +1816,12 @@ class WorkbenchController extends ChangeNotifier {
       if (_stale(generation)) return;
       final result = await link.workspaceRemove(id);
       if (_stale(generation)) return;
+      final before = workspace(id);
       _workspaces = [
         for (final w in _workspaces)
           if (w.id != id) w,
       ];
+      _syncDiscovery(before, null);
       _seq.remove(id);
       _cleanupOf.remove(id);
       _hiddenPanels.remove(id);
@@ -1677,6 +1869,7 @@ class WorkbenchController extends ChangeNotifier {
     if (i < 0) {
       if (!add || _removed.contains(record.id)) return;
       _workspaces = [..._workspaces, record];
+      _syncDiscovery(null, record);
       _seq[record.id] = record.seq;
       _cleanupOf[record.id] = cleanupRevision;
       return;
@@ -1701,6 +1894,7 @@ class WorkbenchController extends ChangeNotifier {
     if (newer) _seq[record.id] = record.seq;
     if (cleanupFresh) _cleanupOf[record.id] = cleanupRevision;
     _workspaces = [..._workspaces]..[i] = merged;
+    if (newer) _syncDiscovery(current, merged);
   }
 
   void _onWorkspaceChanged(WorkspaceChanged e) {

@@ -418,6 +418,12 @@ class Host {
       case Method.projectCheck:
         final p = ProjectCheckParams.fromJson(params);
         return (await _workspaces!.check(p.id)).toJson();
+      case Method.projectList:
+        final p = ProjectListParams.fromJson(params);
+        return _workspaces!.listProject(p).toJson();
+      case Method.projectOpen:
+        final p = ProjectOpenParams.fromJson(params);
+        return (await _workspaces!.openProject(p)).toJson();
       case Method.workspaceRemove:
         final p = WorkspaceRemoveParams.fromJson(params);
         return _workbench!.removeWorkspace(p.id).toJson();

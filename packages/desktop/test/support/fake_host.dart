@@ -114,6 +114,10 @@ class FakeHostLink implements HostLink {
   final Queue<Object> saveAnswers = Queue();
   final Queue<Object> openAnswers = Queue();
   final Queue<Object> checkAnswers = Queue();
+  final Queue<Object> projectListAnswers = Queue();
+  final Queue<Object> projectOpenAnswers = Queue();
+  final List<ProjectListParams> projectLists = [];
+  final List<ProjectOpenParams> projectOpens = [];
   final Queue<Object> listAnswers = Queue();
   final Queue<Object> removeAnswers = Queue();
 
@@ -123,6 +127,8 @@ class FakeHostLink implements HostLink {
   Completer<void>? saveGate;
   Completer<void>? openGate;
   Completer<void>? checkGate;
+  Completer<void>? projectListGate;
+  Completer<void>? projectOpenGate;
   Completer<void>? listGate;
   Completer<void>? removeGate;
 
@@ -240,6 +246,28 @@ class FakeHostLink implements HostLink {
         workspace: records.firstWhere((r) => r.id == id),
         cleanupRevision: cleanupRevision,
       ),
+    );
+  }
+
+  @override
+  Future<ProjectListResult> projectList(ProjectListParams params) {
+    calls.add('project/list ${params.repository} ${params.kind.name}');
+    projectLists.add(params);
+    return _answer(
+      projectListAnswers,
+      projectListGate,
+      () => ProjectListResult(generation: params.generation, entries: const []),
+    );
+  }
+
+  @override
+  Future<ProjectOpenResult> projectOpen(ProjectOpenParams params) {
+    calls.add('project/open ${params.handle}');
+    projectOpens.add(params);
+    return _answer(
+      projectOpenAnswers,
+      projectOpenGate,
+      () => throw StateError('unscripted project/open ${params.handle}'),
     );
   }
 

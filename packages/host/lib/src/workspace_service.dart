@@ -8,6 +8,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'host_log.dart';
 import 'host_options.dart';
 import 'ledger.dart';
+import 'project_page.dart';
 import 'project_probe.dart';
 import 'store/store.dart';
 import 'workspace_resolver.dart';
@@ -201,6 +202,7 @@ class WorkspaceService {
       ProbeResult(
         membership: membership,
         worktrees: source.worktrees,
+        localBranches: source.localBranches,
         outputBytes: source.outputBytes,
       );
 
@@ -211,29 +213,38 @@ class WorkspaceService {
     return true;
   }
 
+  bool _fitsProject(ProbeResult result, {String? replacing}) {
+    final counted = {result.membership.repository};
+    var bytes = result.outputBytes;
+    for (final entry in _shown.entries) {
+      if (entry.key == replacing) continue;
+      final peer = entry.value.result;
+      final repository = peer.membership.repository;
+      if (repository != null && counted.add(repository)) {
+        bytes += peer.outputBytes;
+      }
+    }
+    return bytes <= _maxOutputBytes;
+  }
+
   /// Entries are owned by the repository generation, not copied per folder.
   /// A slow sibling may join an already newer generation but cannot replace it.
   void _publishCheck(WorkspaceRow target, int seq, ProbeResult result) {
     final repository = result.membership.repository;
     var generation = seq;
     if (repository != null) {
-      final counted = <String>{};
-      var bytes = result.outputBytes;
       _Shown? previous;
       for (final entry in _shown.entries) {
-        if (entry.key == target.id) continue;
-        final peer = entry.value;
-        final other = peer.result.membership.repository;
-        if (other == repository) {
-          previous = peer;
-        } else if (other != null && counted.add(other)) {
-          bytes += peer.result.outputBytes;
+        if (entry.key != target.id &&
+            entry.value.result.membership.repository == repository) {
+          previous = entry.value;
+          break;
         }
       }
       if (previous != null && previous.generation >= seq) {
         generation = previous.generation;
         result = _shareList(result.membership, previous.result);
-      } else if (bytes > _maxOutputBytes) {
+      } else if (!_fitsProject(result, replacing: target.id)) {
         result = _unavailable(target.id, 'Git project lists exceed 64 MiB');
       } else if (previous != null) {
         for (final entry in _shown.entries) {
@@ -471,6 +482,171 @@ class WorkspaceService {
       ),
     );
     return created;
+  }
+
+  // --- discovery -----------------------------------------------------------
+
+  static Never _staleProject() => throw RpcException(
+    ErrorCode.staleGeneration,
+    'Project or checkout changed. Check again.',
+  );
+
+  ({String id, ProbeResult project}) requireProject(
+    String repository,
+    int generation,
+  ) {
+    for (final id in _shown.keys) {
+      final shown = _checked(id);
+      if (shown != null &&
+          shown.generation == generation &&
+          shown.result.membership.repository == repository) {
+        return (id: id, project: shown.result);
+      }
+    }
+    _staleProject();
+  }
+
+  ProjectListResult listProject(ProjectListParams params) {
+    final project = requireProject(
+      params.repository,
+      params.generation,
+    ).project;
+    if (params.kind == ProjectListKind.localBranches) {
+      return projectPage(params, project.localBranches);
+    }
+    final saved = <String, String>{};
+    final paths = <String>{};
+    for (final row in rows()) {
+      paths.add(row.path);
+      final membership = probeFor(row.id)?.membership;
+      if (membership != null &&
+          (membership.kind == ProjectRowKind.main ||
+              membership.kind == ProjectRowKind.worktree)) {
+        saved[membership.checkout!] = row.id;
+      }
+    }
+    return projectPage(
+      params,
+      project.worktrees,
+      present: (entry) {
+        if (entry.bare) return entry;
+        final id = saved[entry.handle];
+        // A path may suppress a duplicate missing or unchecked saved folder.
+        // Only a checked checkout identity can *establish* a match.
+        if (id == null) return paths.contains(entry.path) ? null : entry;
+        return ProjectListEntry(
+          handle: entry.handle,
+          path: entry.path,
+          branch: entry.branch,
+          commit: entry.commit,
+          main: entry.main,
+          unborn: entry.unborn,
+          savedId: id,
+        );
+      },
+    );
+  }
+
+  ({String repository, ProjectListEntry target}) _discovery(
+    ProjectOpenParams params,
+  ) {
+    final visited = <String>{};
+    for (final id in _shown.keys) {
+      final shown = _checked(id);
+      if (shown == null || shown.generation != params.generation) continue;
+      final repository = shown.result.membership.repository;
+      if (repository == null || !visited.add(repository)) continue;
+      for (final target in shown.result.worktrees) {
+        if (target.handle != params.handle) continue;
+        if (target.bare || target.reason != null) {
+          throw RpcException(
+            ErrorCode.targetUnavailable,
+            target.reason ?? 'A bare repository has no checkout to open.',
+          );
+        }
+        return (repository: repository, target: target);
+      }
+    }
+    _staleProject();
+  }
+
+  Future<ProjectOpenResult> openProject(ProjectOpenParams params) async {
+    final discovery = _discovery(params);
+    final target = discovery.target;
+    final seq = ++_resolveSeq;
+    final resolution = await resolver.resolve(target.path!, queue: false);
+    if (resolution is ResolveBusy || resolution is ResolveStarved) {
+      throw RpcException(
+        ErrorCode.busy,
+        'Host busy resolving folders. Check again.',
+      );
+    }
+    if (resolution is ResolveTimedOut) {
+      throw RpcException(
+        ErrorCode.resolveTimeout,
+        'Checkout did not answer. Check again.',
+      );
+    }
+    if (resolution is! ResolveFound ||
+        resolution.directory.realPath != target.path) {
+      _staleProject();
+    }
+    final directory = resolution.directory;
+    final known = _match(directory);
+    final relocate =
+        known != null &&
+        known.path != directory.realPath &&
+        await _moved(known, directory);
+    final checked = await _probe.check(directory);
+    final reason = checked.reason;
+    if (reason != null) {
+      throw RpcException(ErrorCode.staleGeneration, '$reason Check again.');
+    }
+    final membership = checked.membership;
+    if (membership.repository != discovery.repository ||
+        membership.checkout != target.handle ||
+        membership.kind !=
+            (target.main ? ProjectRowKind.main : ProjectRowKind.worktree)) {
+      _staleProject();
+    }
+
+    // No await from here through publication. A refresh, removal or a picker
+    // opening this same target may have won while the probe was running.
+    requireProject(discovery.repository, params.generation);
+    final existing = _match(directory);
+    if (existing?.id != known?.id ||
+        (existing != null &&
+            (existing.identity != directory.id ||
+                probeFor(existing.id)?.membership.checkout != target.handle))) {
+      _staleProject();
+    }
+    if (!_fitsProject(checked, replacing: existing?.id)) {
+      throw RpcException(
+        ErrorCode.targetUnavailable,
+        'Git project lists exceed 64 MiB',
+      );
+    }
+    final WorkspaceRow opened;
+    if (existing == null) {
+      opened = _create(directory);
+      _latest[opened.id] = seq;
+      _publishCheck(opened, seq, checked);
+    } else {
+      if (!_claim(existing.id, seq)) _staleProject();
+      _apply(
+        existing.id,
+        seq,
+        checked,
+        directory: directory,
+        relocate: relocate,
+      );
+      opened = requireRow(existing.id);
+    }
+    return ProjectOpenResult(
+      workspace: record(opened),
+      existing: existing != null,
+      cleanupRevision: ledger.revision,
+    );
   }
 
   Future<ProjectCheckResult> check(String id) async {

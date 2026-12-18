@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:host_protocol/host_protocol.dart';
 import 'package:path/path.dart' as p;
@@ -12,18 +13,35 @@ final class ProbeResult {
   const ProbeResult({
     required this.membership,
     this.worktrees = const [],
+    this.localBranches = const [],
     this.reason,
     this.outputBytes = 0,
   });
 
   final ProjectMembership membership;
   final List<ProjectListEntry> worktrees;
+  final List<ProjectListEntry> localBranches;
   final String? reason;
   final int outputBytes;
+
+  ProjectListEntry requireBase(String handle) => localBranches.firstWhere(
+    (entry) => entry.handle == handle,
+    orElse: () => throw RpcException(
+      ErrorCode.staleGeneration,
+      'Local branch is no longer listed. Check again.',
+    ),
+  );
 }
 
+// One host process serves one connection. Checkout handles must agree across
+// sibling probes, but never identify a discovery in a replacement host.
+final _random = Random.secure();
+String _nonce() =>
+    base64Url.encode(List.generate(16, (_) => _random.nextInt(256)));
+final _connection = _nonce();
+
 String _handle(String type, String identity) =>
-    '$type-${base64Url.encode(utf8.encode(identity))}';
+    '$type-$_connection-${base64Url.encode(utf8.encode(identity))}';
 
 /// Returns a complete candidate. The workspace service, not Git, decides
 /// whether this check is still current and can publish its membership.
@@ -112,7 +130,18 @@ class ProjectProbe {
             'Git did not identify this checkout in its worktree list.',
           );
         }
-        if (!isRoot) await _confirm(directory);
+        final branches = <ProjectListEntry>[];
+        final bases = _nonce();
+        await read.localBranches((branch, commit) {
+          branches.add(
+            ProjectListEntry(
+              handle: 'base-$bases-${branches.length}',
+              branch: branch,
+              commit: commit,
+            ),
+          );
+        });
+        await _confirm(directory);
         return ProbeResult(
           membership: ProjectMembership(
             group: repository,
@@ -135,6 +164,7 @@ class ProjectProbe {
             unborn: current.unborn,
           ),
           worktrees: entries,
+          localBranches: branches,
           outputBytes: read.outputBytes,
         );
       }, savedId: savedId);

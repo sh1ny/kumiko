@@ -66,6 +66,12 @@ abstract interface class HostLink {
   /// `project/check`: re-checks the directory and repository of [id].
   Future<ProjectCheckResult> projectCheck(String id);
 
+  /// One read-only page of a checked repository's worktrees or local bases.
+  Future<ProjectListResult> projectList(ProjectListParams params);
+
+  /// Verify and save a listed checkout, or return its existing saved ID.
+  Future<ProjectOpenResult> projectOpen(ProjectOpenParams params);
+
   /// `workspace/list`.
   Future<WorkspaceListResult> workspaceList();
 

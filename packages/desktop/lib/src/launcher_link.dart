@@ -210,6 +210,18 @@ class SessionLink implements HostLink {
       );
 
   @override
+  Future<ProjectListResult> projectList(ProjectListParams params) async =>
+      ProjectListResult.fromJson(
+        await _request(Method.projectList, params.toJson()),
+      );
+
+  @override
+  Future<ProjectOpenResult> projectOpen(ProjectOpenParams params) async =>
+      ProjectOpenResult.fromJson(
+        await _request(Method.projectOpen, params.toJson()),
+      );
+
+  @override
   Future<WorkspaceListResult> workspaceList() async =>
       WorkspaceListResult.fromJson(await _request(Method.workspaceList, {}));
 

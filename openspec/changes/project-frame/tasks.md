@@ -9,7 +9,7 @@
 | local-store → The project frame preserves surface layouts | Interrupted upgrade | `packages/host/test/store/frame_v9_test.dart` | S3 Interrupted upgrade | green |
 | local-store → Frame preferences survive empty surfaces | Last tab closed | `packages/host/test/store/frame_preferences_test.dart` | S4 Last tab closed | green |
 | local-store → Frame preferences survive empty surfaces | Stale snapshot | `packages/host/test/store/frame_preferences_test.dart` | S5 Stale snapshot | green |
-| desktop-host-protocol → Project operations require a compatible host | Discovery spans replies | `packages/host/test/it/project_protocol_test.dart` | P1 Discovery spans replies | red |
+| desktop-host-protocol → Project operations require a compatible host | Discovery spans replies | `packages/host/test/it/project_protocol_test.dart` | P1 Discovery spans replies | green |
 | desktop-host-protocol → Project operations require a compatible host | Stale or incompatible peer | `packages/host/test/it/project_protocol_test.dart` | P2 Stale or incompatible peer | green |
 | desktop-host-protocol → Project mutations report their actual outcome | Preferences load separately | `packages/host/test/it/project_protocol_test.dart` | P3 Preferences load separately | green |
 | desktop-host-protocol → Project mutations report their actual outcome | Verified open | `packages/host/test/it/project_protocol_test.dart` | P4 Verified open | red |
@@ -30,9 +30,9 @@
 | execution-workspaces → Projects group verified folders without moving panes | Nested repository and submodule | `packages/host/test/it/project_folders_test.dart` | E13 Nested repository and submodule | green |
 | execution-workspaces → Projects group verified folders without moving panes | Cannot verify the containing checkout | `packages/host/test/it/project_folders_test.dart` | E14 Cannot verify the containing checkout | green |
 | execution-workspaces → Projects group verified folders without moving panes | No ordinary main folder | `packages/host/test/it/project_folders_test.dart` | E15 No ordinary main folder | green |
-| execution-workspaces → Discovery is not an open | More rows than slots | `packages/host/test/it/project_folders_test.dart` | E16 More rows than slots | red |
-| execution-workspaces → Discovery is not an open | At capacity | `packages/host/test/it/project_folders_test.dart` | E17 At capacity | red |
-| execution-workspaces → Discovery is not an open | Discovery becomes stale | `packages/host/test/it/project_folders_test.dart` | E18 Discovery becomes stale | red |
+| execution-workspaces → Discovery is not an open | More rows than slots | `packages/host/test/it/project_folders_test.dart` | E16 More rows than slots | green |
+| execution-workspaces → Discovery is not an open | At capacity | `packages/host/test/it/project_folders_test.dart` | E17 At capacity | green |
+| execution-workspaces → Discovery is not an open | Discovery becomes stale | `packages/host/test/it/project_folders_test.dart` | E18 Discovery becomes stale | green |
 | execution-workspaces → Forget a project without changing its files | Removed workspace was the sidebar selection | `packages/desktop/integration_test/project_frame_test.dart` | E19 Removed workspace was the sidebar selection | red |
 | execution-workspaces → Forget a project without changing its files | Unreadable saved copy | `packages/host/test/it/project_forget_test.dart` | E20 Unreadable saved copy | red |
 | execution-workspaces → Forget a project without changing its files | Confirmation and cancellation | `packages/desktop/test/project_actions_test.dart` | E21 Confirmation and cancellation | red |
@@ -89,8 +89,8 @@ Use the row IDs in the Test name column. For each red task run the named files t
 
 ## 5. Discover and open on demand
 
-- [ ] 5.1 Write failing P1 and E16–E18. Use protocol fixtures crossing the frame limit, real linked worktrees, a stale identity, and 63, 64 and excess folders. Assert no discovery writes and no truncated successful result.
-- [ ] 5.2 Implement D5 handles, paging, virtual rows and explicit open. Verify those rows green and confirm C2 in Discovery is not an open. Document the saved-folder limit and failed-check recovery.
+- [x] 5.1 Write failing P1 and E16–E18. Use protocol fixtures crossing the frame limit, real linked worktrees, a stale identity, and 63, 64 and excess folders. Assert no discovery writes and no truncated successful result.
+- [x] 5.2 Implement D5 handles, paging, virtual rows and explicit open. Verify those rows green and confirm C2 in Discovery is not an open. Document the saved-folder limit and failed-check recovery.
 
 ## 6. Forget a project
 

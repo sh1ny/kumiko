@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:domain/domain.dart';
+import 'package:host/src/project_page.dart';
 import 'package:host/src/workbench_store.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
@@ -27,6 +28,130 @@ void main() {
     addTearDown(desktop.dispose);
     return desktop;
   }
+
+  test('P1 Discovery spans replies', () async {
+    final root = tempDir('paged_project_');
+    addTearDown(() => deleteTree(root));
+    Future<String> git(List<String> args) async {
+      final result = await Process.run(
+        'git',
+        [
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.invalid',
+          '-c',
+          'commit.gpgSign=false',
+          ...args,
+        ],
+        workingDirectory: root.path,
+        environment: {
+          'GIT_CONFIG_NOSYSTEM': '1',
+          'GIT_CONFIG_GLOBAL': joinPath(root.path, 'no-global'),
+        },
+      );
+      expect(result.exitCode, 0, reason: 'git $args: ${result.stderr}');
+      return (result.stdout as String).trim();
+    }
+
+    await git(['init', '-b', 'trunk']);
+    await git(['commit', '--allow-empty', '-m', 'base']);
+    final tip = await git(['rev-parse', 'HEAD']);
+    final names = [
+      for (var i = 0; i < 300; i++) 'topic/${i.toString().padLeft(3, '0')}',
+    ];
+    File(joinPath(root.path, '.git/packed-refs')).writeAsStringSync(
+      [
+        for (final name in names) '$tip refs/heads/$name\n',
+        '$tip refs/remotes/origin/not-a-base\n',
+        '$tip refs/tags/not-a-base\n',
+      ].join(),
+    );
+    final desktop = await start();
+    await desktop.waitState();
+    final row = (await desktop.openWorkspace(root.path)).workspace;
+    final generation = row.generation!;
+    // Exercise the host's actual pager with paths longer than the platform
+    // can create. The same generation and control connection remain live.
+    final entries = [
+      for (var i = 0; i < 300; i++)
+        ProjectListEntry(
+          handle: 'checkout-$i',
+          path: '/${'x' * 4092}${i.toString().padLeft(3, '0')}',
+          commit: tip,
+        ),
+    ];
+    expect(
+      _bytes([for (final entry in entries) entry.toJson()]),
+      greaterThan(maxControlMessage),
+    );
+    final paths = <String?>[];
+    String? next;
+    do {
+      final result = projectPage(
+        ProjectListParams(
+          repository: row.membership!.repository!,
+          generation: generation,
+          kind: ProjectListKind.worktrees,
+          cursor: next,
+        ),
+        entries,
+      );
+      final raw = result.toJson();
+      expect(_bytes(raw), lessThanOrEqualTo(maxProjectPageBytes));
+      final decoded = ProjectListResult.fromJson(raw);
+      expect(decoded.generation, generation);
+      paths.addAll(decoded.entries.map((entry) => entry.path));
+      next = decoded.nextCursor;
+      expect((await desktop.listWorkspaces()).workspaces.single.id, row.id);
+    } while (next != null);
+    expect(paths, entries.map((entry) => entry.path));
+    Future<ProjectListResult> page(ProjectListKind kind, String? cursor) async {
+      final params = ProjectListParams(
+        repository: row.membership!.repository!,
+        generation: generation,
+        kind: kind,
+        cursor: cursor,
+      );
+      final raw = await desktop.connection.request(
+        Method.projectList,
+        params.toJson(),
+      ) as Json;
+      expect(_bytes(raw), lessThanOrEqualTo(maxProjectPageBytes));
+      final result = ProjectListResult.fromJson(raw);
+      expect(result.generation, generation);
+      expect(result.entries.length, lessThanOrEqualTo(maxProjectPageEntries));
+      return result;
+    }
+
+    final branches = <ProjectListEntry>[];
+    String? cursor;
+    final cursors = <String>{};
+    do {
+      final pending = page(ProjectListKind.localBranches, cursor);
+      final unrelated = desktop.listWorkspaces();
+      final result = await pending;
+      expect((await unrelated).workspaces.single.id, row.id);
+      branches.addAll(result.entries);
+      cursor = result.nextCursor;
+      if (cursor != null) expect(cursors.add(cursor), isTrue);
+    } while (cursor != null);
+    expect(branches.map((e) => e.branch), [...names, 'trunk']);
+    expect(branches.map((e) => e.commit), everyElement(tip));
+    expect(branches.map((e) => e.handle).toSet(), hasLength(branches.length));
+    expect(
+      await failureReason(() => page(ProjectListKind.worktrees, cursors.first)),
+      ErrorCode.staleGeneration,
+    );
+    await desktop.checkWorkspace(row.id);
+    expect(
+      await failureReason(
+        () => page(ProjectListKind.localBranches, cursors.first),
+      ),
+      ErrorCode.staleGeneration,
+    );
+    expect(LedgerView(profile).workspaces().single['id'], row.id);
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   group('P2 Stale or incompatible peer', () {
     test('a version 2 peer cannot start a session', () async {
@@ -98,10 +223,18 @@ void main() {
       }
     });
     final desktop = await start();
+    await desktop.loadWorkbench();
+    // Size both replies with the same settled membership. Otherwise checks
+    // finishing during the save can push the layout over the frame limit.
+    for (final id in hidden) {
+      await desktop.waitChange(
+        id,
+        where: (w) => w.availability != Availability.checking,
+      );
+    }
     final initial = await desktop.loadWorkbench();
     expect((await desktop.preferences(initial.revision)).hiddenPanels, isEmpty);
-    // Leave room for sequence numbers to grow between loads, but not for
-    // the preferences, even if they took up the entire envelope allowance.
+    // Leave room for the revision, but not the preferences.
     final padding =
         loadAnswerBudget -
         _bytes(initial.toJson()) +
