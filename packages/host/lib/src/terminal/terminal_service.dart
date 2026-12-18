@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:host_protocol/host_protocol.dart';
+import 'package:path/path.dart' as p;
 import 'package:process_containment/process_containment.dart';
 
 import '../host_faults.dart';
@@ -13,6 +14,7 @@ import '../host_options.dart';
 import '../profiles/profile_service.dart';
 import '../settler.dart';
 import '../unit_manager.dart';
+import '../workspace_resolver.dart';
 import '../workspace_service.dart';
 import 'terminal_environment.dart';
 import 'terminal_io.dart';
@@ -225,7 +227,11 @@ class TerminalService {
       }
       workspaceDir = row.path;
     }
-    final target = workspaceDir ?? _homeDirectory();
+    // Outside a folder Scratch is the execution target, as a folder is
+    // inside one: a profile's own directory changes only where the shell
+    // starts, never the target its cleanup and ledger use.
+    final scratch = workspaceDir == null ? await _scratchDirectory() : null;
+    final target = workspaceDir ?? scratch!.realPath;
 
     if (_pending.isNotEmpty &&
         _activeTerminals + _pending.length >= options.unitCap) {
@@ -244,6 +250,7 @@ class TerminalService {
       try {
         final launched = await units.launch(
           target: target,
+          resolved: scratch,
           kind: 'terminal',
           argv: [profile.executable, ...profile.args],
           workingDirectory: profile.cwd ?? target,
@@ -328,6 +335,30 @@ class TerminalService {
     }
     closePtyHandle(t.pty.readHandle);
     closePtyHandle(t.pty.writeHandle);
+  }
+
+  /// The Scratch folder, `Kumiko/scratch` in the home directory, created
+  /// when it is missing (project-surfaces design D9). Refused
+  /// `target-unavailable` with the path when it cannot be created or does not
+  /// answer within the resolver's deadline; no other folder is used.
+  Future<ResolvedDirectory> _scratchDirectory() async {
+    final path = p.join(_homeDirectory(), 'Kumiko', 'scratch');
+    final result = await workspaces.resolver.ensureDirectory(path);
+    return switch (result) {
+      ResolveFound(:final directory) => directory,
+      ResolveMissing(:final detail) => throw RpcException(
+        ErrorCode.targetUnavailable,
+        'the Scratch folder $path cannot be used: $detail',
+        {'path': path, 'detail': detail},
+      ),
+      ResolveTimedOut() ||
+      ResolveStarved() ||
+      ResolveBusy() => throw RpcException(
+        ErrorCode.targetUnavailable,
+        'the Scratch folder $path did not answer',
+        {'path': path, 'detail': ErrorCode.resolveTimeout},
+      ),
+    };
   }
 
   String _homeDirectory() {

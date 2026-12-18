@@ -42,7 +42,7 @@ void main() {
     return (await desktop.openWorkspace(dir.path)).workspace.id;
   }
 
-  LayoutDocument ok(LayoutResult r) => r.document!;
+  WorkbenchDocument ok(WorkbenchResult r) => r.document!;
 
   PaneNode pane(
     String id, {
@@ -58,26 +58,42 @@ void main() {
     state: state,
   );
 
-  /// One one-pane tab per entry of [bindings] (tab `t<i>`, pane `p<i>`).
-  LayoutDocument layout({List<String?> bindings = const [], String? selected}) {
-    var d = const LayoutDocument.initial();
+  /// One one-pane tab per entry of [bindings] (tab `t<i>`, pane `p<i>`), each
+  /// in the surface of its workspace.
+  WorkbenchDocument layout({
+    List<String?> bindings = const [],
+    String? selected,
+  }) {
+    var d = const WorkbenchDocument.initial();
     for (var i = 0; i < bindings.length; i++) {
-      d = ok(d.openTab(pane('p$i', workspace: bindings[i]), tabId: 't$i'));
+      d = ok(
+        d.openTab(
+          bindings[i],
+          pane('p$i', workspace: bindings[i]),
+          tabId: 't$i',
+        ),
+      );
     }
-    return d.copyWith(selectedWorkspace: selected);
+    return d.select(selected);
   }
 
-  /// Writes a layout straight into the stopped host's store.
-  Future<void> storeLayout(String layout, int format, int revision) =>
+  /// Writes a surface row straight into the stopped host's store.
+  Future<void> storeSurface(String id, String layout, {int? revision}) =>
       withStore(profile, (store) {
-        store.execute(
-          'UPDATE working_set SET layout = ?, layout_format = ?, '
-          "revision = ? WHERE id = 'personal'",
-          [layout, format, revision],
-        );
+        store.execute('INSERT OR REPLACE INTO surface VALUES (?, ?, NULL, ?)', [
+          id,
+          layout,
+          'x',
+        ]);
+        if (revision != null) {
+          store.execute('UPDATE workbench_state SET revision = ?', [revision]);
+        }
       });
 
-  Json json(LayoutDocument d) => layoutToJson(d);
+  Json json(WorkbenchDocument d) => workbenchToJson(d);
+
+  WorkbenchDocument back(WorkbenchLoadResult load) =>
+      workbenchFromJson(load.workbench);
 
   Future<RpcException> failure(Future<Object?> call) async {
     try {
@@ -101,18 +117,110 @@ void main() {
 
     expect(saved.revision, 1);
     expect(load.revision, 1);
-    expect(load.restoreError, isNull);
-    final back = layoutFromJson(load.layout);
-    expect(back.panes.single.workspace, id);
-    expect(back.selectedWorkspace, id);
+    expect(load.unreadable, isEmpty);
+    final restored = back(load);
+    expect(restored.surface(id).panes.single.workspace, id);
+    expect(restored.selected, id);
     expect(load.workspaces.map((w) => w.id), [id]);
   });
+
+  test('a pane moved within A\'s tabs, with B selected, is restored bound to '
+      'A in A\'s surface only', () async {
+    final desktop = await start();
+    final a = await open(desktop, 'a');
+    final b = await open(desktop, 'b');
+    var d = layout(bindings: [a, a, b], selected: a);
+    // Move A's second tab into a split of A's first, then select B.
+    d = ok(d.activateTab('t0'));
+    d = ok(d.moveTabIntoSplit('t1', SplitDirection.vertical, splitId: 's0'));
+    d = d.select(b);
+
+    await desktop.saveWorkbench(json(d), 1);
+    await restart(desktop);
+    final restored = back(await desktop.loadWorkbench());
+
+    expect(restored.selected, b);
+    expect(restored.surface(a).tabs.single.id, 't0');
+    expect(restored.surface(a).panes.map((p) => p.id), ['p0', 'p1']);
+    expect(restored.surface(a).panes.map((p) => p.workspace), [a, a]);
+    expect(restored.surface(b).panes.map((p) => p.id), ['p2']);
+    expect(restored.surfaceOf('p1')?.workspace, a);
+  });
+
+  test(
+    'upgrade keeps a chat of A that names B\'s session in A\'s surface',
+    () async {
+      final a = Directory(joinPath(root.path, 'a'))..createSync();
+      final b = Directory(joinPath(root.path, 'b'))..createSync();
+      final chat = {
+        'type': 'pane',
+        'id': 'chat',
+        'kind': 'agent-chat',
+        'workspace': 'A',
+        'item': 'session-of-b',
+        'state': {'sessionId': 'session-of-b'},
+      };
+      final lock = (await ProfileLock.tryAcquire(profile))!;
+      Store.open(profile, lock, migrations: schemaMigrations.take(7).toList())
+        ..execute('INSERT INTO workspace VALUES (?, ?, ?, ?, ?)', [
+          'A',
+          a.path,
+          'ia',
+          'a',
+          'x',
+        ])
+        ..execute('INSERT INTO workspace VALUES (?, ?, ?, ?, ?)', [
+          'B',
+          b.path,
+          'ib',
+          'b',
+          'x',
+        ])
+        ..execute(
+          "INSERT INTO agent_session VALUES ('session-of-b', 'claude', NULL, "
+          "'acp', '1', 'native', 'coding', 'local', ?, 'ib', 'B', 'x', 'x', "
+          'NULL, NULL)',
+          [b.path],
+        )
+        ..execute(
+          'UPDATE working_set SET layout = ?, layout_format = 2, revision = 3',
+          [
+            jsonEncode({
+              'format': 2,
+              'tabs': [
+                {'id': 't', 'focusedPane': 'chat', 'root': chat},
+              ],
+              'activeTab': 't',
+              'recent': <String>[],
+              'sidebar': {'collapsed': false, 'selected': 'A'},
+            }),
+          ],
+        )
+        ..close();
+      await lock.release();
+
+      final desktop = await start();
+      final load = await desktop.loadWorkbench();
+
+      expect(load.revision, 3);
+      expect(load.unreadable, isEmpty);
+      final restored = back(load);
+      expect(restored.selected, 'A');
+      expect(restored.surfaces.keys, ['A']);
+      final kept = restored.surface('A').panes.single;
+      expect(kept.kind, 'agent-chat');
+      expect(kept.item, 'session-of-b');
+      expect(kept.workspace, 'A');
+      expect(load.upgradeNotice, isNull);
+    },
+  );
 
   test('a one-pane terminal tab keeps its profile across restart', () async {
     final desktop = await start();
     const state = {'profileId': 'builtin:bash', 'profileName': 'bash'};
     final doc = ok(
-      const LayoutDocument.initial().openTab(
+      const WorkbenchDocument.initial().openTab(
+        null,
         pane('p0', item: '0b6b7d8e-2f5a-4c1e-9d3a-6f1b2c3d4e5f', state: state),
         tabId: 't0',
       ),
@@ -122,8 +230,8 @@ void main() {
     await restart(desktop);
     final load = await desktop.loadWorkbench();
 
-    expect(load.restoreError, isNull);
-    final p = layoutFromJson(load.layout).panes.single;
+    expect(load.unreadable, isEmpty);
+    final p = back(load).surface(null).panes.single;
     expect(p.kind, 'terminal');
     expect(p.item, '0b6b7d8e-2f5a-4c1e-9d3a-6f1b2c3d4e5f');
     expect(p.state, state);
@@ -136,7 +244,8 @@ void main() {
       final desktop = await start();
       final id = await open(desktop, 'one');
       var d = ok(
-        const LayoutDocument.initial().openTab(
+        const WorkbenchDocument.initial().openTab(
+          id,
           pane(
             'term',
             workspace: id,
@@ -161,6 +270,7 @@ void main() {
           pane(
             'odd',
             kind: 'chat-over-acp',
+            workspace: id,
             state: {
               'n': [1, 2],
             },
@@ -174,8 +284,8 @@ void main() {
       await restart(desktop);
       final load = await desktop.loadWorkbench();
 
-      expect(load.restoreError, isNull);
-      expect(load.layout, json(d));
+      expect(load.unreadable, isEmpty);
+      expect(load.workbench, json(d));
       expect(LedgerView(profile).units(), isEmpty);
     },
   );
@@ -191,14 +301,16 @@ void main() {
     final load = await desktop.loadWorkbench();
 
     expect(load.revision, 2);
-    final back = layoutFromJson(load.layout);
-    expect(back.tabs.map((t) => t.id), ['t0']);
-    expect(back.panes.map((p) => p.id), ['p0']);
+    final restored = back(load).surface(id);
+    expect(restored.tabs.map((t) => t.id), ['t0']);
+    expect(restored.panes.map((p) => p.id), ['p0']);
   });
 
   test('a closed pane is absent and its sibling holds its place', () async {
     final desktop = await start();
-    var d = ok(const LayoutDocument.initial().openTab(pane('a'), tabId: 't0'));
+    var d = ok(
+      const WorkbenchDocument.initial().openTab(null, pane('a'), tabId: 't0'),
+    );
     d = ok(
       d.splitPane('a', SplitDirection.horizontal, pane('b'), splitId: 's0'),
     );
@@ -208,10 +320,10 @@ void main() {
     await restart(desktop);
     final load = await desktop.loadWorkbench();
 
-    final back = layoutFromJson(load.layout);
-    expect(back.tabs.single.root, isA<PaneNode>());
-    expect(back.panes.map((p) => p.id), ['a']);
-    expect(back.tabs.single.focusedPane, 'a');
+    final restored = back(load).surface(null);
+    expect(restored.tabs.single.root, isA<PaneNode>());
+    expect(restored.panes.map((p) => p.id), ['a']);
+    expect(restored.tabs.single.focusedPane, 'a');
   });
 
   // Kills the host after a save: the stored layout is durable. Desktop loss
@@ -231,7 +343,7 @@ void main() {
     final load = await desktop.loadWorkbench();
 
     expect(load.revision, 1);
-    expect(layoutFromJson(load.layout).panes.single.workspace, id);
+    expect(back(load).surface(id).panes.single.workspace, id);
   });
 
   test(
@@ -260,7 +372,7 @@ void main() {
     expect(storedRevisionOf(e), 5);
     final load = await desktop.loadWorkbench();
     expect(load.revision, 5);
-    expect(layoutFromJson(load.layout).tabs, isEmpty);
+    expect(back(load).surfaces, isEmpty);
   });
 
   test(
@@ -279,7 +391,7 @@ void main() {
       await desktop.setFault(TestFault.layoutSaveFails, enabled: false);
       final load = await desktop.loadWorkbench();
       expect(load.revision, 1);
-      expect(layoutFromJson(load.layout).tabs, isEmpty);
+      expect(back(load).surfaces, isEmpty);
       // The same revision can be saved once the fault is gone.
       expect((await desktop.saveWorkbench(json(layout()), 2)).revision, 2);
     },
@@ -293,53 +405,39 @@ void main() {
       answered = true;
     });
 
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+    // Another request is answered while the save hangs.
+    await desktop.listWorkspaces();
     expect(answered, isFalse);
 
     await desktop.setFault(TestFault.layoutSaveHangs, enabled: false);
     expect((await save).revision, 1);
   });
 
-  test('invalid stored layout loads as restoreError with workspaces', () async {
-    final desktop = await start();
-    final id = await open(desktop, 'one');
-    await desktop.session.quit();
-    await storeLayout('{"format":2,"tabs":42}', 2, 4);
-    await desktop.restart();
-    await desktop.waitState();
-
-    final load = await desktop.loadWorkbench();
-
-    expect(load.layout, isNull);
-    expect(load.restoreError, isNotEmpty);
-    expect(load.revision, 4);
-    expect(load.workspaces.map((w) => w.id), [id]);
-    // The next save overwrites the row, above the stored revision.
-    expect((await desktop.saveWorkbench(json(layout()), 5)).revision, 5);
-    expect((await desktop.loadWorkbench()).restoreError, isNull);
-  });
-
   test(
-    'a stored layout whose activeTab names no tab is a restoreError',
+    'an invalid stored surface loads as unreadable with workspaces',
     () async {
       final desktop = await start();
+      final id = await open(desktop, 'one');
       await desktop.session.quit();
-      final bad = layoutToJson(layout(bindings: [null]))
-        ..['activeTab'] = 'gone';
-      await storeLayout(jsonEncode(bad), 2, 3);
+      await storeSurface(id, '{"format":3,"tabs":42}', revision: 4);
       await desktop.restart();
       await desktop.waitState();
 
       final load = await desktop.loadWorkbench();
 
-      expect(load.layout, isNull);
-      expect(load.restoreError, contains('activeTab'));
-      expect(load.revision, 3);
+      expect(back(load).surfaces, isEmpty);
+      expect(load.unreadable.single.workspace, id);
+      expect(load.unreadable.single.reason, isNotEmpty);
+      expect(load.revision, 4);
+      expect(load.workspaces.map((w) => w.id), [id]);
+      // A save with a tab of that workspace replaces the row.
+      await desktop.saveWorkbench(json(layout(bindings: [id])), 5);
+      expect((await desktop.loadWorkbench()).unreadable, isEmpty);
     },
   );
 
-  test('a store upgraded from v3 with a format 1 layout loads no layout and '
-      'no restoreError', () async {
+  test('a store upgraded from v3 with a format 1 layout loads no surfaces '
+      'and nothing unreadable', () async {
     final lock = (await ProfileLock.tryAcquire(profile))!;
     Store.open(profile, lock, migrations: schemaMigrations.take(3).toList())
       ..execute(
@@ -352,8 +450,9 @@ void main() {
     final desktop = await start();
     final load = await desktop.loadWorkbench();
 
-    expect(load.layout, isNull);
-    expect(load.restoreError, isNull);
+    expect(back(load).surfaces, isEmpty);
+    expect(load.unreadable, isEmpty);
+    expect(load.upgradeNotice, isNull);
     expect(load.revision, 6);
     // The kept revision still guards saves.
     final e = await failure(desktop.saveWorkbench(json(layout()), 6));
@@ -361,26 +460,19 @@ void main() {
     expect((await desktop.saveWorkbench(json(layout()), 7)).revision, 7);
   });
 
-  test('a format 1 save is refused layout-invalid', () async {
+  test('a format 2 layout in a save is refused layout-invalid', () async {
     final desktop = await start();
     final old = {
-      'format': 1,
-      'root': {
-        'type': 'group',
-        'id': 'g1',
-        'context': null,
-        'tabs': <Object?>[],
-        'active': null,
-      },
-      'focusedGroup': 'g1',
+      'format': 2,
+      'tabs': <Object?>[],
+      'activeTab': null,
       'recent': <Object?>[],
-      'sidebar': {'collapsed': false},
+      'sidebar': {'collapsed': false, 'selected': null},
     };
 
     final e = await failure(desktop.saveWorkbench(old, 1));
 
     expect(e.reason, ErrorCode.layoutInvalid);
-    expect(e.message, contains('unsupported layout format 1'));
     expect((await desktop.loadWorkbench()).revision, 0);
   });
 
@@ -390,14 +482,19 @@ void main() {
       final desktop = await start();
       final id = await open(desktop, 'one');
       await desktop.session.quit();
-      await storeLayout(encodeLayout(layout(selected: 'gone-workspace')), 2, 2);
+      await withStore(profile, (store) {
+        store.execute(
+          "UPDATE workbench_state SET selected = 'gone-workspace', "
+          'revision = 2',
+        );
+      });
       await desktop.restart();
       await desktop.waitState();
 
       final load = await desktop.loadWorkbench();
 
-      expect(load.restoreError, isNull);
-      expect(layoutFromJson(load.layout).selectedWorkspace, isNull);
+      expect(load.unreadable, isEmpty);
+      expect(back(load).selected, isNull);
       expect(load.workspaces.map((w) => w.id), [id]);
     },
   );
@@ -417,12 +514,12 @@ void main() {
     },
   );
 
-  test('an oversized document is refused layout-invalid', () async {
+  test('an oversized snapshot is refused layout-invalid', () async {
     final desktop = await start();
-    // Within every field bound, over the document bound: one big unknown key
+    // Within every field bound, over the snapshot bound: one big unknown key
     // is dropped by the decoder but counts toward the received size.
-    final big = json(layout())..['padding'] = 'x' * (300 * 1024);
-    expect(utf8.encode(jsonEncode(big)).length, greaterThan(maxDocumentBytes));
+    final big = json(layout())..['padding'] = 'x' * (400 * 1024);
+    expect(utf8.encode(jsonEncode(big)).length, greaterThan(maxWorkbenchBytes));
 
     final e = await failure(desktop.saveWorkbench(big, 1));
 

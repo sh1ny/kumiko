@@ -106,6 +106,7 @@ class UnitManager {
     required String kind,
     required List<String> argv,
     String? expectedIdentity,
+    ResolvedDirectory? resolved,
     String? workingDirectory,
     Map<String, String>? environment,
     PtyOptions? pty,
@@ -141,7 +142,11 @@ class UnitManager {
 
     _launching++;
     try {
-      final resolved = await resolver.resolve(target, queue: false);
+      // A caller that resolved [target] for this launch passes it, so the
+      // folder is not resolved a second time under a deadline of its own.
+      final result = resolved != null
+          ? ResolveFound(resolved)
+          : await resolver.resolve(target, queue: false);
       if (shuttingDown) {
         throw RpcException(ErrorCode.shuttingDown, 'the host is shutting down');
       }
@@ -152,7 +157,7 @@ class UnitManager {
         );
       }
       final ResolvedDirectory identity;
-      switch (resolved) {
+      switch (result) {
         case ResolveFound(:final directory):
           identity = directory;
         case ResolveBusy() || ResolveStarved():

@@ -592,7 +592,7 @@ void main() {
       addTearDown(tester.view.reset);
       final warnings = [
         for (var i = 0; i < 64; i++)
-          (paneId: 'p$i', title: 'Terminal $i', reason: 'running'),
+          (paneId: 'p$i', title: 'Terminal $i', folder: '', reason: 'running'),
       ];
       bool? confirmed;
       await tester.pumpWidget(
@@ -849,7 +849,7 @@ void main() {
         'below it', (tester) async {
       final rig = await pumpTerminals(
         tester,
-        layout: docOf([tabOf('t1', overviewOf('p1', 'B'))], selected: 'A'),
+        layout: docOf([tabOf('t1', overviewOf('p1', 'B'))]),
         records: [workspaceRecord('A'), workspaceRecord('B')],
       );
 
@@ -862,11 +862,7 @@ void main() {
       expect(root.first.id, 'p1');
       final below = root.second as PaneNode;
       expect(below.kind, terminalKind);
-      expect(
-        below.workspace,
-        'B',
-        reason: "the split pane's, not the selection",
-      );
+      expect(below.workspace, 'B', reason: "the split pane's workspace");
       expect(rig.link.opened.single.workspaceId, 'B');
       expect(rig.layout.pane('p1')!.kind, workspaceOverviewKind);
       expect(rig.layout.pane('p1')!.workspace, 'B');
@@ -895,7 +891,7 @@ void main() {
         defaultId: 'builtin:pwsh',
         defaultAvailable: false,
       );
-      final before = jsonOf(rig.layout);
+      final before = jsonOf(rig.controller.document!);
 
       await tester.tap(key('split-down-p1'));
       await flush(tester);
@@ -908,7 +904,7 @@ void main() {
       );
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(jsonOf(rig.layout), before);
+      expect(jsonOf(rig.controller.document!), before);
       expect(rig.link.opened, isEmpty);
     });
 
@@ -1307,7 +1303,7 @@ void main() {
 
       final next = FakeHostLink(
         hello: helloResult(capabilities: terminalCapabilities),
-      )..storedLayout = jsonOf(rig.layout);
+      )..storedLayout = jsonOf(rig.controller.document!);
       unawaited(rig.controller.attach(next));
       await flush(tester);
       rig.link.terminalOpenGate!.complete();
@@ -1334,7 +1330,7 @@ void main() {
 
       final saved = rig.link.saves.last.layout;
       expect(jsonEncode(saved), isNot(contains('secret output')));
-      final pane = layoutFromJson(saved).panes.single;
+      final pane = storedOf(saved).panes.single;
       expect(pane.kind, 'terminal');
       expect(pane.workspace, 'ws-a');
       expect(pane.state.keys.toSet(), {'profileId', 'profileName'});
@@ -1456,7 +1452,9 @@ void main() {
       // The replacement is what the pane restores next time.
       await tester.pump(const Duration(seconds: 1));
       await flush(tester);
-      final saved = layoutFromJson(rig.link.saves.last.layout).pane('p9')!;
+      final saved = storedOf(rig.link.saves.last.layout)
+          .surface(null)
+          .pane('p9')!;
       expect(saved.state['profileId'], 'builtin:pwsh');
       expect(saved.state['profileName'], isNot('Old shell'));
     });
@@ -1507,7 +1505,7 @@ void main() {
       await tester.tap(key('split-right-${first.id}'));
       await flush(tester);
       await tester.pumpAndSettle();
-      final before = jsonOf(rig.layout);
+      final before = jsonOf(rig.controller.document!);
 
       for (final id in ['t1']) {
         rig.link.setBusy(id);
@@ -1516,7 +1514,7 @@ void main() {
       await tester.tap(key('close-warning-cancel'));
       await tester.pumpAndSettle();
 
-      expect(jsonOf(rig.layout), before);
+      expect(jsonOf(rig.controller.document!), before);
       expect(rig.linkOf(first.id)!.status, TerminalStatus.live);
       expect(rig.link.closed, isEmpty);
       expect(rig.link.terminals['t1']!.listening, isTrue);
@@ -1901,7 +1899,7 @@ void main() {
       await tester.tap(key('start-shell-p2'));
       await flush(tester);
       await tester.pumpAndSettle();
-      final before = jsonOf(rig.layout);
+      final before = jsonOf(rig.controller.document!);
 
       for (final id in ['t1']) {
         rig.link.setBusy(id);
@@ -1910,7 +1908,7 @@ void main() {
       await tester.tap(key('close-warning-cancel'));
       await tester.pumpAndSettle();
 
-      expect(jsonOf(rig.layout), before);
+      expect(jsonOf(rig.controller.document!), before);
       expect(rig.link.closed, isEmpty);
       expect(rig.linkOf('p2')!.status, TerminalStatus.live);
     });
@@ -2015,7 +2013,7 @@ void main() {
       await tester.tap(key('start-shell-p2'));
       await flush(tester);
       await tester.pumpAndSettle();
-      final before = jsonOf(rig.layout);
+      final before = jsonOf(rig.controller.document!);
 
       for (final id in ['t1']) {
         rig.link.setBusy(id);
@@ -2026,7 +2024,7 @@ void main() {
       await flush(tester);
       await tester.pumpAndSettle();
 
-      expect(jsonOf(rig.layout), before);
+      expect(jsonOf(rig.controller.document!), before);
       expect(
         inside('pane-p2', find.textContaining('scan-unreadable')),
         findsOneWidget,

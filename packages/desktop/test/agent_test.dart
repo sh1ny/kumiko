@@ -24,8 +24,10 @@ FakeHostLink agentHost({LayoutDocument? layout}) => linkWith(
   records: [workspaceRecord('A'), workspaceRecord('B')],
   hello: helloResult(capabilities: agentCapabilities),
 );
+
+/// The first chat pane of any surface, shown or not.
 PaneNode chat(Rig rig) =>
-    rig.layout.panes.firstWhere((p) => p.kind == 'agent-chat');
+    rig.controller.document!.panes.firstWhere((p) => p.kind == 'agent-chat');
 AgentController agents(Rig rig) => rig.controller.agents;
 Future<void> start(Rig rig, WidgetTester tester) async {
   await rig.controller.launchAgent();
@@ -85,6 +87,7 @@ class _PendingContinueHost extends FakeHostLink {
     agentRecordMap['saved'] = const AgentRecord(
       known: true,
       workspaceAvailable: true,
+      workspace: 'A',
     );
   }
 
@@ -1072,6 +1075,7 @@ void main() {
         ..agentRecordMap['saved'] = const AgentRecord(
           known: true,
           workspaceAvailable: true,
+          workspace: 'A',
         );
       await rig.controller.attach(next);
       await controller.continueSession('saved-pane');
@@ -1191,12 +1195,12 @@ void main() {
             .send(pane.id, 'work not yet acknowledged');
         expect(link.sending, isTrue);
         expect(link.state, AgentState.idle);
-        final before = jsonOf(rig.layout);
+        final before = jsonOf(rig.controller.document!);
         await rig.controller.requestClose([pane.id], (warnings) async {
           expect(warnings.single.reason, agentCloseWarning);
           return false;
         });
-        expect(jsonOf(rig.layout), before);
+        expect(jsonOf(rig.controller.document!), before);
         expect(host.agentCloses, isEmpty);
         expect(host.agentStops, isEmpty);
         await rig.controller.splitWithTerminal(
@@ -1279,7 +1283,7 @@ void main() {
           final pane = chat(rig);
           final id = session(rig);
           host.agentState(id, state);
-          final before = jsonOf(rig.layout);
+          final before = jsonOf(rig.controller.document!);
           await rig.controller.requestClose([pane.id], (warnings) async {
             expect(
               warnings.single.reason,
@@ -1287,7 +1291,7 @@ void main() {
             );
             return false;
           });
-          expect(jsonOf(rig.layout), before);
+          expect(jsonOf(rig.controller.document!), before);
           expect(host.agentCloses, isEmpty);
           expect(host.agentStops, isEmpty);
           await rig.controller.requestClose([pane.id], (_) async {
@@ -1338,7 +1342,7 @@ void main() {
     );
 
     uiTest(
-      'host loss disables actions; restart restores Saved without automatic Continue or stale mutation',
+      "host loss disables actions; restart restores Saved without automatic Continue or stale mutation (record names the pane's workspace)",
       (tester) async {
         final host = agentHost();
         final rig = await controllerRig(tester, host);
@@ -1354,6 +1358,7 @@ void main() {
           ..agentRecordMap[id] = const AgentRecord(
             known: true,
             workspaceAvailable: true,
+            workspace: 'A',
           );
         await rig.controller.attach(next);
         expect(agents(rig).linkOf(pane.id)!.statusLabel, 'Saved, not running');
@@ -1718,6 +1723,7 @@ void main() {
         host.agentRecordMap['saved'] = const AgentRecord(
           known: true,
           workspaceAvailable: true,
+          workspace: 'A',
         );
         final rig = await controllerRig(tester, host);
         await agents(rig).continueSession('p1');
@@ -2331,11 +2337,11 @@ void main() {
       },
     );
 
-    uiTest('Personal needs workspace and Open folder sends no agent start', (
+    uiTest('Scratch needs workspace and Open folder sends no agent start', (
       tester,
     ) async {
       final rig = await pumpRig(tester, agentHost());
-      rig.controller.selectPersonal();
+      rig.controller.selectScratch();
       await tester.pump();
       await tester.tap(key('add-tab'));
       await tester.pumpAndSettle();

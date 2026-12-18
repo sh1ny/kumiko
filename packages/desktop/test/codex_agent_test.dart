@@ -408,16 +408,25 @@ void main() {
     expect(host.agentPrompts, isEmpty);
     expect(link.canSend, true);
   });
-  uiTest('Codex: Codex without a workspace', (tester) async {
+  uiTest('Codex: Codex in Scratch offers Open folder and creates no '
+      'process, tab or record', (tester) async {
     final host = nativeHost(workspace: false);
-    await pumpRig(tester, host);
+    final rig = await pumpRig(tester, host);
+    expect(rig.controller.selectedWorkspace, isNull);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
     expect(
       tester.widget<PopupMenuItem<String>>(key('launch-codex')).enabled,
       false,
     );
+    expect(
+      tester.widget<PopupMenuItem<String>>(key('open-folder')).enabled,
+      isTrue,
+    );
     expect(host.agentStarts, isEmpty);
+    expect(host.agentRecordMap, isEmpty);
+    expect(rig.layout.tabs, isEmpty);
+    expect(rig.controller.document!.paneCount, 0);
   });
   uiTest('Codex: Explicit steering is separate from Send', (tester) async {
     final host = nativeHost();

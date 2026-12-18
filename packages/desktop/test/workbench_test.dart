@@ -54,10 +54,10 @@ const ms500 = Duration(milliseconds: 500);
 
 /// A tab holding [count] panes in a balanced tree of alternating splits, so
 /// every pane keeps a usable size.
-LayoutTabNode gridTab(String id, int count) {
+LayoutTabNode gridTab(String id, int count, {String? ws}) {
   var n = 0;
   LayoutNode build(int panes, SplitDirection direction) {
-    if (panes == 1) return paneOf('$id-p${++n}');
+    if (panes == 1) return paneOf('$id-p${++n}', ws: ws);
     final firstCount = panes ~/ 2;
     final other = direction == SplitDirection.horizontal
         ? SplitDirection.vertical
@@ -146,10 +146,10 @@ void main() {
     );
 
     uiTest(
-      'Personal with no workspace marks Claude Code as needing one with Open folder and sends no agent/start',
+      '+ with Scratch selected marks Claude Code as needing a workspace with Open folder and sends no agent/start',
       (tester) async {
         final rig = await pumpRig(tester, host());
-        rig.controller.selectPersonal();
+        rig.controller.selectScratch();
         await tester.pump();
         await tester.tap(key('add-tab'));
         await tester.pumpAndSettle();
@@ -587,7 +587,7 @@ void main() {
       expect(find.byKey(const Key('pane-p1')), findsOneWidget);
     });
 
-    uiTest('the tab renders a terminal and an overview side by side', (
+    uiTest('the tab renders a terminal and an overview of A side by side', (
       tester,
     ) async {
       final link = linkWith(
@@ -670,12 +670,12 @@ void main() {
         docOf([
           tabOf(
             't1',
-            splitOf('s1', overviewOf('p1', 'A'), paneOf('p2')),
+            splitOf('s1', overviewOf('p1', 'A'), paneOf('p2', ws: 'A')),
             focused: 'p1',
           ),
-          tabOf('t2', overviewOf('p3', 'B')),
+          tabOf('t2', paneOf('p3', kind: 'sketch', ws: 'A')),
         ]),
-        records: [workspaceRecord('A'), workspaceRecord('B')],
+        records: [workspaceRecord('A')],
       );
       await pumpWorkbench(tester, link);
 
@@ -685,7 +685,7 @@ void main() {
       );
       expect(inside('tab-t1', find.text('2')), findsOneWidget);
       expect(
-        inside('tab-t2', find.textContaining('Workspace overview · B')),
+        inside('tab-t2', find.textContaining('Unsupported view')),
         findsOneWidget,
       );
       expect(inside('tab-t2', find.text('1')), findsNothing);
@@ -693,9 +693,8 @@ void main() {
   });
 
   group('empty state', () {
-    uiTest('closing the last tab shows the empty-state message and New '
-        'terminal with its shortcut; + stays, sidebar and selection are '
-        'unchanged', (tester) async {
+    uiTest('closing the last tab of the selected surface shows the empty '
+        'state; the sidebar and selection are unchanged', (tester) async {
       final link = linkWith(
         docOf([tabOf('t1', overviewOf('p1', 'A'))], selected: 'A'),
         records: [workspaceRecord('A')],
@@ -720,52 +719,143 @@ void main() {
       expect(key('add-tab'), findsOneWidget);
       expect(key('tab-strip'), findsOneWidget);
       expect(key('sidebar'), findsOneWidget);
-      expect(c.layout!.selectedWorkspace, 'A');
+      expect(c.selectedWorkspace, 'A');
       await tester.pump(const Duration(seconds: 3));
     });
 
-    uiTest('first launch shows Personal with no tabs, the empty state and no '
+    uiTest('first launch shows Scratch with no tabs, the empty state and no '
         'prompt', (tester) async {
       final c = await pumpWorkbench(tester, linkWith(null));
       expect(c.layout!.tabs, isEmpty);
       expect(c.layout!.activeTab, isNull);
-      expect(c.layout!.selectedWorkspace, isNull);
-      expect(find.text('Personal'), findsOneWidget);
+      expect(c.selectedWorkspace, isNull);
+      expect(c.document!.surfaces, isEmpty);
+      expect(find.text('Scratch'), findsOneWidget);
       expect(find.text('Open folder'), findsOneWidget);
       expect(key('empty-state'), findsOneWidget);
       expect(find.byTooltip('New tab'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
     });
 
-    uiTest('an invalid stored layout shows no tabs, the empty state and the '
-        'restore notice', (tester) async {
-      final link = linkWith(null, records: [workspaceRecord('A')]);
-      link.restoreError = 'activeTab "t9" is not a tab';
+    uiTest('an invalid stored layout of A opens A empty with a notice naming '
+        'A and the reason, and B with its tabs', (tester) async {
+      final link = linkWith(
+        docOf([tabOf('tb', overviewOf('pb', 'B'))], selected: 'A'),
+        records: [workspaceRecord('A'), workspaceRecord('B')],
+      );
+      link.unreadable = [
+        UnreadableSurface(
+          workspace: 'A',
+          reason: 'activeTab "t9" is not a tab',
+        ),
+      ];
       final c = await pumpWorkbench(tester, link);
 
+      expect(c.selectedWorkspace, 'A');
       expect(c.layout!.tabs, isEmpty);
       expect(key('empty-state'), findsOneWidget);
+      final notice = inside('restore-notice', find.byType(Text));
       expect(
-        find.textContaining('saved layout could not be restored'),
-        findsOneWidget,
+        tester.widget<Text>(notice.first).data,
+        allOf(contains('A'), contains('activeTab "t9" is not a tab')),
       );
-      expect(
-        find.textContaining('activeTab "t9" is not a tab'),
-        findsOneWidget,
-      );
-      expect(key('ws-A'), findsOneWidget);
+
+      c.selectWorkspace('B');
+      await tester.pump();
+      expect(c.layout!.tabs.single.id, 'tb');
+      expect(key('pane-pb'), findsOneWidget);
     });
 
-    uiTest('a stored format 2 layout that fails validation on the desktop '
-        'is reported the same way', (tester) async {
+    uiTest('65 unreadable surfaces leave the readable tabs and the dismiss '
+        'button on screen, with every folder in the notice', (tester) async {
+      final ids = [for (var i = 0; i < 64; i++) 'W$i'];
+      final link = linkWith(
+        docOf([tabOf('tb', overviewOf('pb', 'B'))], selected: 'B'),
+        records: [
+          workspaceRecord('B'),
+          for (final id in ids) workspaceRecord(id),
+        ],
+      );
+      link.unreadable = [
+        const UnreadableSurface(workspace: null, reason: 'damaged'),
+        for (final id in ids)
+          UnreadableSurface(workspace: id, reason: 'damaged'),
+      ];
+      final c = await pumpWorkbench(tester, link);
+      expect(c.layout!.tabs.single.id, 'tb');
+
+      final window = tester.view.physicalSize / tester.view.devicePixelRatio;
+      final notice = tester.getRect(key('restore-notice'));
+      expect(notice.height, lessThan(window.height / 3));
+      final text = tester.widget<Text>(
+        inside('restore-notice', find.byType(Text)).first,
+      );
+      for (final id in ['Scratch', ...ids]) {
+        expect(text.data, contains(id == 'Scratch' ? id : '$id '));
+      }
+      expect(tester.getRect(key('pane-pb')).top, lessThan(window.height));
+
+      await tester.tap(find.byTooltip('Dismiss'));
+      await tester.pump();
+      expect(key('restore-notice'), findsNothing);
+    });
+
+    uiTest('a restore notice for one of two folders with the same name gives '
+        'its path', (tester) async {
+      final link = linkWith(
+        docOf([tabOf('tb', overviewOf('pb', 'B'))], selected: 'B'),
+        records: [
+          workspaceRecord('A', label: 'app', path: '/work/one/app'),
+          workspaceRecord('B', label: 'app', path: '/work/two/app'),
+        ],
+      );
+      link.unreadable = [
+        const UnreadableSurface(workspace: 'A', reason: 'damaged'),
+      ];
+      await pumpWorkbench(tester, link);
+
+      final text = tester.widget<Text>(
+        inside('restore-notice', find.byType(Text)).first,
+      );
+      expect(text.data, contains('app (/work/one/app)'));
+    });
+
+    uiTest('a stored workbench that fails validation on the desktop opens '
+        'Scratch empty with the reason', (tester) async {
       final link = linkWith(null);
-      link.storedLayout = {'format': 2, 'tabs': <Object?>[], 'activeTab': 't1'};
+      link.storedLayout = {
+        'selected': null,
+        'sidebarCollapsed': false,
+        'surfaces': [
+          {
+            'workspace': null,
+            'layout': {'format': 3, 'tabs': <Object?>[], 'activeTab': 't1'},
+          },
+        ],
+      };
       final c = await pumpWorkbench(tester, link);
       expect(c.layout!.tabs, isEmpty);
       expect(
-        find.textContaining('saved layout could not be restored'),
+        find.textContaining('saved tabs could not be restored'),
         findsOneWidget,
       );
+    });
+
+    uiTest('a format 1 store upgrades through v8 to Scratch with no tabs and '
+        'no notice, workspaces kept', (tester) async {
+      // The host's v8 step leaves a store whose format 1 layout was
+      // discarded at v4 with empty surfaces, Scratch selected and no notice.
+      final c = await pumpWorkbench(
+        tester,
+        linkWith(null, records: [workspaceRecord('A')]),
+      );
+
+      expect(c.selectedWorkspace, isNull);
+      expect(c.document!.surfaces, isEmpty);
+      expect(key('upgrade-notice'), findsNothing);
+      expect(key('restore-notice'), findsNothing);
+      expect(key('ws-A'), findsOneWidget);
+      expect(key('empty-state'), findsOneWidget);
     });
 
     uiTest('New terminal is disabled with the reason when the host has no '
@@ -899,7 +989,10 @@ void main() {
     ) async {
       final link = linkWith(
         docOf([
-          tabOf('t1', splitOf('s1', paneOf('p1'), paneOf('p2'))),
+          tabOf(
+            't1',
+            splitOf('s1', paneOf('p1', ws: 'B'), paneOf('p2', ws: 'B')),
+          ),
           tabOf('t2', overviewOf('p3', 'B')),
         ]),
         records: [workspaceRecord('B')],
@@ -931,11 +1024,11 @@ void main() {
         docOf([
           tabOf(
             't1',
-            splitOf('s1', overviewOf('p1', 'A'), paneOf('p2', ws: 'B')),
+            splitOf('s1', overviewOf('p1', 'A'), paneOf('p2', ws: 'A')),
           ),
-          tabOf('t9', paneOf('p9')),
+          tabOf('t9', paneOf('p9', ws: 'A')),
         ]),
-        records: [workspaceRecord('A'), workspaceRecord('B')],
+        records: [workspaceRecord('A')],
       );
       final c = await pumpWorkbench(tester, link);
 
@@ -949,7 +1042,7 @@ void main() {
       final moved = c.layout!.tabs[1];
       expect(moved.root.id, 'p2');
       expect(c.layout!.activeTab, moved.id);
-      expect(c.layout!.pane('p2')!.workspace, 'B');
+      expect(c.layout!.pane('p2')!.workspace, 'A');
       expect(c.layout!.tab('t1')!.root.id, 'p1');
       await tester.pump(const Duration(seconds: 3));
     });
@@ -959,21 +1052,21 @@ void main() {
     ) async {
       final link = linkWith(docOf([gridTab('t1', 9), gridTab('t2', 8)]));
       final c = await pumpWorkbench(tester, link);
-      final before = jsonOf(c.layout!);
+      final before = jsonOf(c.document!);
 
       await tester.tap(key('tab-menu-t2'));
       await tester.pumpAndSettle();
       await tester.tap(key('move-split-right-t2'));
       await tester.pumpAndSettle();
 
-      expect(jsonOf(c.layout!), before);
+      expect(jsonOf(c.document!), before);
       expect(find.textContaining('16 panes'), findsOneWidget);
     });
   });
 
   group('launcher', () {
-    uiTest('+ opens Workspace overview in a new active tab bound to the '
-        'sidebar selection, other views unchanged', (tester) async {
+    uiTest("+ opens Workspace overview in a new tab of B's surface; A's tabs "
+        'are unchanged', (tester) async {
       final link = linkWith(
         docOf([tabOf('t1', overviewOf('p1', 'A'))], selected: 'B'),
         records: [workspaceRecord('A'), workspaceRecord('B')],
@@ -986,18 +1079,20 @@ void main() {
       await tester.pumpAndSettle();
 
       final d = c.layout!;
-      expect(d.tabs, hasLength(2));
-      expect(d.tabs.first.id, 't1');
-      expect((d.tabs.first.root as PaneNode).workspace, 'A');
-      final fresh = d.tabs.last.root as PaneNode;
+      expect(d.tabs, hasLength(1));
+      final fresh = d.tabs.single.root as PaneNode;
       expect(fresh.kind, workspaceOverviewKind);
       expect(fresh.workspace, 'B');
-      expect(d.activeTab, d.tabs.last.id);
+      expect(d.activeTab, d.tabs.single.id);
       expect(d.focusedPane, fresh.id);
+      final a = c.document!.surface('A');
+      expect(a.tabs.single.id, 't1');
+      expect(a.activeTab, 't1');
+      expect((a.tabs.single.root as PaneNode).workspace, 'A');
       await tester.pump(const Duration(seconds: 3));
     });
 
-    uiTest('+ with Personal selected marks workspace-needing kinds, offers '
+    uiTest('+ with Scratch selected marks workspace-needing kinds, offers '
         'Open folder and creates no tab', (tester) async {
       final c = await pumpWorkbench(tester, linkWith(null));
 
@@ -1016,7 +1111,10 @@ void main() {
     ) async {
       final link = linkWith(
         docOf(
-          [tabOf('t1', overviewOf('p1', 'A')), tabOf('t2', paneOf('p2'))],
+          [
+            tabOf('t1', overviewOf('p1', 'A')),
+            tabOf('t2', paneOf('p2', ws: 'A')),
+          ],
           active: 't2',
           selected: 'A',
         ),
@@ -1036,7 +1134,7 @@ void main() {
     });
 
     uiTest('the launcher reports the limit', (tester) async {
-      final tabs = [for (var i = 1; i <= 8; i++) gridTab('t$i', 16)];
+      final tabs = [for (var i = 1; i <= 8; i++) gridTab('t$i', 16, ws: 'A')];
       final link = linkWith(
         docOf(tabs, selected: 'A'),
         records: [workspaceRecord('A')],
@@ -1125,8 +1223,11 @@ void main() {
       final link = linkWith(
         docOf(
           [
-            tabOf('t1', splitOf('s1', paneOf('p1', ws: 'A'), paneOf('p2'))),
-            tabOf('t2', paneOf('p3')),
+            tabOf(
+              't1',
+              splitOf('s1', paneOf('p1', ws: 'A'), paneOf('p2', ws: 'A')),
+            ),
+            tabOf('t2', paneOf('p3', ws: 'A')),
           ],
           active: 't1',
           selected: 'A',
@@ -1143,7 +1244,7 @@ void main() {
       await tester.pump();
       expect(key('sidebar'), findsNothing);
       expect(find.byTooltip('Expand sidebar'), findsOneWidget);
-      expect(c.layout!.sidebarCollapsed, isTrue);
+      expect(c.document!.sidebarCollapsed, isTrue);
       expect(c.layout!.activeTab, 't1');
       expect(c.layout!.focusedPane, 'p2');
       expect(key('pane-p1'), findsOneWidget);
@@ -1166,7 +1267,7 @@ void main() {
       expect(find.byTooltip('Expand sidebar'), findsOneWidget);
     });
 
-    uiTest('Personal returns the selection to no workspace without moving '
+    uiTest('Scratch returns the selection to no workspace without moving '
         'any binding', (tester) async {
       final link = linkWith(
         docOf([tabOf('t1', overviewOf('p1', 'A'))], selected: 'A'),
@@ -1174,11 +1275,12 @@ void main() {
       );
       final c = await pumpWorkbench(tester, link);
 
-      await tester.tap(key('personal'));
+      await tester.tap(key('scratch'));
       await tester.pump();
 
-      expect(c.layout!.selectedWorkspace, isNull);
-      expect(c.layout!.pane('p1')!.workspace, 'A');
+      expect(c.selectedWorkspace, isNull);
+      expect(c.layout!.tabs, isEmpty);
+      expect(c.document!.surface('A').pane('p1')!.workspace, 'A');
       await tester.pump(const Duration(seconds: 3));
     });
   });
@@ -1234,8 +1336,10 @@ void main() {
         }
       }
 
-      for (final t in saved['tabs']! as List) {
-        walk((t as Map)['root']);
+      for (final s in saved['surfaces']! as List) {
+        for (final t in ((s as Map)['layout'] as Map)['tabs']! as List) {
+          walk((t as Map)['root']);
+        }
       }
       final stored = panes.singleWhere((p) => p['id'] == 'p1');
       expect(stored, {
@@ -1273,10 +1377,10 @@ void main() {
                   restoredTerminal('p2', ws: 'A'),
                   direction: SplitDirection.vertical,
                 ),
-                paneOf('p3', kind: 'sketch', item: 'x'),
+                paneOf('p3', kind: 'sketch', ws: 'A', item: 'x'),
               ),
             ),
-            tabOf('t2', paneOf('p4')),
+            tabOf('t2', paneOf('p4', ws: 'A')),
           ],
           selected: 'A',
           collapsed: true,
@@ -1302,11 +1406,13 @@ void main() {
   });
 
   group('workbench', () {
-    uiTest('workbench and layout show while the host reconciles', (
-      tester,
-    ) async {
+    uiTest('while the host reconciles, the selected surface and its tabs '
+        'show at once', (tester) async {
       final layout = docOf([
-        tabOf('t1', splitOf('s1', overviewOf('p1', 'A'), paneOf('p2'))),
+        tabOf(
+          't1',
+          splitOf('s1', overviewOf('p1', 'A'), paneOf('p2', ws: 'A')),
+        ),
       ], selected: 'A');
       final link = linkWith(
         layout,
@@ -1315,8 +1421,9 @@ void main() {
       );
       await pumpWorkbench(tester, link);
 
-      expect(find.text('Personal'), findsOneWidget);
+      expect(find.text('Scratch'), findsOneWidget);
       expect(key('tab-t1'), findsOneWidget);
+      expect(key('pane-p1'), findsOneWidget);
       expect(key('ws-A'), findsOneWidget);
       expect(find.textContaining('Cleaning up'), findsOneWidget);
     });
@@ -1333,7 +1440,7 @@ void main() {
       await tester.pump();
 
       // Killed: no flush, no quit, nothing more runs in this desktop.
-      final sent = jsonOf(c.layout!);
+      final sent = jsonOf(c.document!);
       await tester.pumpWidget(const SizedBox());
       expect(
         link.calls.where((x) => x.startsWith('workbench/save')),
@@ -1348,8 +1455,8 @@ void main() {
       final reopened = await pumpWorkbench(tester, next);
       await tester.pump();
 
-      expect(jsonOf(reopened.layout!), sent);
-      expect(reopened.layout!.sidebarCollapsed, isTrue);
+      expect(jsonOf(reopened.document!), sent);
+      expect(reopened.document!.sidebarCollapsed, isTrue);
       expect(find.byTooltip('Expand sidebar'), findsOneWidget);
     });
 
@@ -1365,7 +1472,7 @@ void main() {
       expect(find.textContaining('Layout not saved'), findsOneWidget);
       expect(find.textContaining('disk full'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
-      expect(c.layout!.sidebarCollapsed, isTrue, reason: 'arrangement kept');
+      expect(c.document!.sidebarCollapsed, isTrue, reason: 'arrangement kept');
     });
 
     uiTest('save without answer fails after 10 s and frees the slot', (
@@ -1401,7 +1508,7 @@ void main() {
       await tester.pump();
 
       expect(find.textContaining('Layout not saved'), findsNothing);
-      expect(link.storedLayout, jsonOf(c.layout!));
+      expect(link.storedLayout, jsonOf(c.document!));
     });
 
     uiTest('the save notice stays until a save succeeds', (tester) async {
@@ -1430,7 +1537,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.textContaining('Layout not saved'), findsNothing);
-      expect(link.storedLayout, jsonOf(c.layout!));
+      expect(link.storedLayout, jsonOf(c.document!));
     });
 
     uiTest('the picked folder appears and becomes the sidebar selection', (
@@ -1448,7 +1555,7 @@ void main() {
       expect(find.text('new-project'), findsOneWidget);
       expect(find.text('/work/new-project'), findsOneWidget);
       final id = c.workspaces.single.id;
-      expect(c.layout!.selectedWorkspace, id);
+      expect(c.selectedWorkspace, id);
       await tester.pump(const Duration(seconds: 3));
     });
 
@@ -1467,7 +1574,7 @@ void main() {
       await tester.pump();
 
       expect(c.workspaces, hasLength(1));
-      expect(c.layout!.selectedWorkspace, 'A');
+      expect(c.selectedWorkspace, 'A');
       await tester.pump(const Duration(seconds: 3));
     });
 
@@ -1487,7 +1594,7 @@ void main() {
       c.selectWorkspace('C');
       await tester.pump();
       expect(c.layout!.tabs, hasLength(1));
-      expect(c.layout!.selectedWorkspace, isNull);
+      expect(c.selectedWorkspace, isNull);
       expect(find.textContaining('being removed'), findsOneWidget);
 
       link.removeGate!.complete();
@@ -1498,8 +1605,8 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
-    uiTest('removing the selected workspace returns the in-memory selection '
-        'to Personal', (tester) async {
+    uiTest('removing the selected workspace selects Scratch and the next '
+        'save names no tab of it', (tester) async {
       final layout = docOf([tabOf('t1', paneOf('p1'))], selected: 'C');
       final link = linkWith(layout, records: [workspaceRecord('C')]);
       link.removeAnswers.add(const WorkspaceRemoveResult(9));
@@ -1526,15 +1633,17 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(c.layout!.selectedWorkspace, isNull);
+      expect(c.selectedWorkspace, isNull);
       expect(c.workspace('C'), isNull);
       expect(c.saver.counter, greaterThanOrEqualTo(9));
       await tester.pump(ms500);
       await tester.pump();
       expect(link.saves.last.revision, greaterThan(9));
-      final saved = layoutFromJson(link.saves.last.layout);
-      expect(saved.selectedWorkspace, isNull);
+      final saved = storedOf(link.saves.last.layout);
+      expect(saved.selected, isNull);
       expect(saved.sidebarCollapsed, isTrue);
+      expect(saved.surfaces.keys, [null], reason: 'no surface of C');
+      expect(saved.surface(null).tabs.single.id, 't1');
 
       await tester.tap(find.byTooltip('New tab'));
       await tester.pumpAndSettle();
@@ -1578,8 +1687,13 @@ void main() {
       await tester.pump();
       expect(c.layout!.activeTab, 't1');
       expect(c.layout!.focusedPane, 'p1');
-      expect(c.layout!.selectedWorkspace, 'A');
-      expect(c.layout!.pane('p2')!.workspace, 'B', reason: 'never rebinds');
+      expect(c.selectedWorkspace, 'A');
+      expect(
+        c.document!.surface('B').pane('p2')!.workspace,
+        'B',
+        reason: 'never rebinds',
+      );
+      expect(c.document!.surface('B').activeTab, 't2');
       await tester.pump(const Duration(seconds: 3));
     });
 
@@ -1606,7 +1720,7 @@ void main() {
       final picker = FakePicker();
       final link = linkWith(null);
       final c = await pumpWorkbench(tester, link, picker: picker);
-      final before = jsonOf(c.layout!);
+      final before = jsonOf(c.document!);
 
       await tester.tap(find.text('Open folder'));
       await tester.pump();
@@ -1616,7 +1730,7 @@ void main() {
       expect(link.calls.where((x) => x.startsWith('workspace/open')), isEmpty);
       expect(c.workspaces, isEmpty);
       expect(link.saves, isEmpty);
-      expect(jsonOf(c.layout!), before);
+      expect(jsonOf(c.document!), before);
     });
 
     uiTest('a failing picker reports why and adds nothing', (tester) async {
@@ -1713,8 +1827,7 @@ void main() {
       // The load snapshot still has A checking, then is held.
       link.loadAnswers.add(
         WorkbenchLoadResult(
-          layout: null,
-          restoreError: null,
+          workbench: workbenchToJson(const WorkbenchDocument.initial()),
           revision: 0,
           workspaces: [
             workspaceRecord('A', availability: Availability.checking),
@@ -1751,8 +1864,7 @@ void main() {
       // The load snapshot is taken at cleanup revision 1, then held.
       link.loadAnswers.add(
         WorkbenchLoadResult(
-          layout: null,
-          restoreError: null,
+          workbench: workbenchToJson(const WorkbenchDocument.initial()),
           revision: 0,
           workspaces: [workspaceRecord('A', cleanupGroups: 2, seq: 4)],
           cleanupRevision: 1,
@@ -1969,13 +2081,11 @@ void main() {
       await tester.pump(ms500);
       await tester.pump();
 
-      expect(c.layout!.sidebarCollapsed, isFalse);
+      expect(c.document!.sidebarCollapsed, isFalse);
       expect(c.workspace('A'), isNotNull);
       expect(second.saves, isNotEmpty);
-      expect(second.saves.last.layout['sidebar'], {
-        'collapsed': false,
-        'selected': null,
-      });
+      expect(second.saves.last.layout['sidebarCollapsed'], isFalse);
+      expect(second.saves.last.layout['selected'], isNull);
       expect(second.saves.last.revision, greaterThan(1));
     });
   });

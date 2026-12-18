@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:domain/domain.dart';
@@ -43,7 +44,14 @@ class ViewKind {
 }
 
 /// One pane a close would end running work in, and why.
-typedef CloseWarning = ({String paneId, String title, String reason});
+/// One pane a close warning names: its title, its folder (see
+/// [WorkbenchController.folderName]) and what closing it would end.
+typedef CloseWarning = ({
+  String paneId,
+  String title,
+  String folder,
+  String reason,
+});
 
 /// Asks the user to confirm a close that warns; true to go on.
 typedef ConfirmClose = Future<bool> Function(List<CloseWarning> warnings);
@@ -65,16 +73,24 @@ enum TerminalLaunchKind {
   failed,
 }
 
+/// The surface a launch opens in, fixed when the launch starts: a record so
+/// that Scratch (`workspace: null`) differs from no target given (design D8).
+typedef LaunchTarget = ({String? workspace});
+
 class TerminalLaunch {
   const TerminalLaunch(
     this.kind, {
     this.profiles = const [],
     this.missingDefault,
     this.message,
+    this.target,
   });
 
   final TerminalLaunchKind kind;
   final List<ShellProfile> profiles;
+
+  /// The surface the launch opens in; a profile choice passes it back.
+  final LaunchTarget? target;
 
   /// The name (or id) of the default profile that is no longer there.
   final String? missingDefault;
@@ -172,8 +188,10 @@ class WorkbenchController extends ChangeNotifier {
     String Function(String prefix)? newId,
     TerminalSurfaceFactory? surfaceFactory,
     AgentBatchTimerFactory startAgentBatchTimer = Timer.new,
+    String? scratchPath,
   }) : _newId = newId ?? _randomId,
-       _hasEngine = surfaceFactory != null {
+       _hasEngine = surfaceFactory != null,
+       scratchPath = scratchPath ?? defaultScratchPath() {
     _saver = LayoutSaver(save: _save);
     _saver.addListener(notifyListeners);
     terminals = TerminalController(
@@ -188,15 +206,16 @@ class WorkbenchController extends ChangeNotifier {
       splitOmpChild: _splitOmpChild,
       reportMessage: _showMessage,
       savePaneState: (id, state) {
-        final d = _layout;
+        final d = _doc;
         if (d != null && d.pane(id) != null) _commit(d.setPaneState(id, state));
       },
       focusPane: (id) {
-        final tab = _layout?.tabOf(id);
+        final tab = _doc?.tabOf(id);
         if (tab != null) activateTab(tab.id);
         focusPane(id);
       },
     );
+    agents.folderName = folderName;
     agents.addListener(notifyListeners);
     agents.addListener(_onTerminals);
   }
@@ -221,10 +240,15 @@ class WorkbenchController extends ChangeNotifier {
   bool _disposed = false;
   final List<StreamSubscription<Object?>> _subscriptions = [];
 
-  LayoutDocument? _layout;
+  WorkbenchDocument? _doc;
   bool _loading = false;
   String? _loadError;
   String? _restoreNotice;
+  String? _upgradeNotice;
+
+  /// The user dismissed the upgrade notice: every save from here on asks the
+  /// host to clear it.
+  bool _noticeDismissed = false;
   String? _message;
   bool _reconciling = false;
   int _unresolvedWorkspaces = 0;
@@ -262,8 +286,30 @@ class WorkbenchController extends ChangeNotifier {
   /// meanwhile would be lost under the snapshot. Null when not loading.
   List<WorkspaceChanged>? _heldChanges;
 
-  /// The layout, or null until the first load.
-  LayoutDocument? get layout => _layout;
+  /// Every surface, the selection and the sidebar state, or null until the
+  /// first load (design D7).
+  WorkbenchDocument? get document => _doc;
+
+  /// The selected surface, or null until the first load.
+  LayoutDocument? get layout => _doc?.selectedSurface;
+
+  /// The selected workspace, or null for Scratch.
+  String? get selectedWorkspace => _doc?.selected;
+
+  /// The ratio of split [splitId] in whichever surface holds it.
+  double? ratioOf(String splitId) {
+    final at = _doc?.surfaceOfSplit(splitId);
+    return at == null
+        ? null
+        : _doc!.surface(at.workspace).splitNode(splitId)?.ratio;
+  }
+
+  /// Whether [paneId] is the focused pane of its own surface.
+  bool focusedInSurface(String paneId) {
+    final at = _doc?.surfaceOf(paneId);
+    return at != null && _doc!.surface(at.workspace).focusedPane == paneId;
+  }
+
   List<WorkspaceRecord> get workspaces => _workspaces;
   LayoutSaver get saver => _saver;
   HelloResult? get hello => _link?.hello;
@@ -273,8 +319,12 @@ class WorkbenchController extends ChangeNotifier {
   /// Why the workbench could not be loaded, or null.
   String? get loadError => _loadError;
 
-  /// Set when the saved layout was invalid and an empty one replaced it.
+  /// Set when stored tabs could not be restored: each surface's name and
+  /// reason (design D3).
   String? get restoreNotice => _restoreNotice;
+
+  /// What the store upgrade did with the saved tabs, until dismissed.
+  String? get upgradeNotice => _upgradeNotice;
 
   /// The last operation's problem (a limit, a failed open ...), or null.
   String? get message => _message;
@@ -317,7 +367,7 @@ class WorkbenchController extends ChangeNotifier {
     _runtimes = null;
     _profiles = null;
     _loadError = null;
-    _loading = _layout == null;
+    _loading = _doc == null;
     _listLoaded = false;
     _listRequested = 0;
     _latestStateRevision = 0;
@@ -371,39 +421,45 @@ class WorkbenchController extends ChangeNotifier {
     _listLoaded = true;
     _saver.raiseCounter(result.revision);
 
-    final first = _layout == null;
+    final first = _doc == null;
     if (first) {
-      final stored = result.layout;
-      if (stored != null) {
-        try {
-          _layout = layoutFromJson(stored);
-        } on LayoutInvalid catch (e) {
-          _restoreNotice =
-              'The saved layout could not be restored: ${e.reason}';
-        }
-      } else if (result.restoreError != null) {
-        _restoreNotice =
-            'The saved layout could not be restored: ${result.restoreError}';
+      final notices = <String>[];
+      try {
+        _doc = workbenchFromJson(result.workbench);
+      } on LayoutInvalid catch (e) {
+        notices.add('The saved tabs could not be restored: ${e.reason}.');
       }
-      _layout ??= LayoutDocument.initial();
+      for (final u in result.unreadable) {
+        notices.add(
+          'The saved tabs of ${folderName(u.workspace)} could not be '
+          'restored: ${u.reason}. They are kept until a tab there is saved.',
+        );
+      }
+      _restoreNotice = notices.isEmpty ? null : notices.join('\n');
+      _upgradeNotice = upgradeNoticeText(result.upgradeNotice);
+      _doc ??= const WorkbenchDocument.initial();
     }
     _loading = false;
     final known = {for (final w in _workspaces) w.id};
-    final repaired = _layout!.repairSelection(known);
-    final repairedChanged = _encode(repaired) != _encode(_layout!);
-    _layout = repaired;
+    final repaired = _doc!.repairSelection(known);
+    final repairedChanged = _encode(repaired) != _encode(_doc!);
+    _doc = repaired;
     if (repairedChanged) {
-      _saver.change(layoutToJson(repaired));
+      _saver.change(workbenchToJson(repaired));
     } else if (!first) {
       // The in-memory layout survived a lost host: save it when it is dirty
       // or the new host stores an older one.
       if (_saver.dirty) {
         _saver.retry();
       } else if (result.revision < _saver.acknowledged) {
-        _saver.change(layoutToJson(repaired));
+        _saver.change(workbenchToJson(repaired));
       }
     }
-    _syncAgents(_layout!);
+    terminals.sync({
+      for (final p in _doc!.panes)
+        if (p.kind == terminalKind) p.id,
+    });
+    _syncAgents(_doc!);
     await agents.restore();
     if (_stale(generation)) return;
     notifyListeners();
@@ -455,15 +511,77 @@ class WorkbenchController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<WorkbenchSaveResult> _save(Json layout, int revision) {
+  Future<WorkbenchSaveResult> _save(Json workbench, int revision) {
     final link = _link;
     if (link == null) {
       throw RpcException(ErrorCode.internalError, 'the host is gone');
     }
-    return link.workbenchSave(layout, revision);
+    return link.workbenchSave(
+      workbench,
+      revision,
+      dismissNotice: _noticeDismissed,
+    );
   }
 
-  static String _encode(LayoutDocument d) => jsonEncode(layoutToJson(d));
+  static String _encode(WorkbenchDocument d) => jsonEncode(workbenchToJson(d));
+
+  /// A surface's name for a notice: its workspace's label, or Scratch.
+  String _surfaceName(String? workspaceId) {
+    if (workspaceId == null) return 'Scratch';
+    return workspace(workspaceId)?.label ?? workspaceId;
+  }
+
+  /// The chat links of [workspaceId]'s surface (Scratch for null), shown or
+  /// not.
+  List<AgentLink> chatsOf(String? workspaceId) {
+    final d = _doc;
+    if (d == null) return const [];
+    return [
+      for (final pane in d.surface(workspaceId).panes)
+        if (pane.kind == agentChatKind) ?agents.linkOf(pane.id),
+    ];
+  }
+
+  /// Every chat link of every surface.
+  List<AgentLink> get allChats => [
+    for (final pane in _doc?.panes ?? const <PaneNode>[])
+      if (pane.kind == agentChatKind) ?agents.linkOf(pane.id),
+  ];
+
+  /// The most urgent agent status of [workspaceId]'s chats (S3), or null.
+  FolderAgentStatus? folderStatus(String? workspaceId) {
+    FolderAgentStatus? most;
+    for (final link in chatsOf(workspaceId)) {
+      final status = link.folderStatus;
+      if (status != null && (most == null || status.index < most.index)) {
+        most = status;
+      }
+    }
+    return most;
+  }
+
+  /// How many chats of any surface wait for approval.
+  int get chatsWaitingForApproval => allChats
+      .where((l) => l.folderStatus == FolderAgentStatus.approval)
+      .length;
+
+  /// The Scratch folder the host starts Scratch shells in, or null when the
+  /// home directory is not known.
+  final String? scratchPath;
+
+  /// The folder of [workspaceId] (Scratch for null) as a warning or the exit
+  /// dialog names it: its name, with its path when another workspace or
+  /// Scratch has the same name.
+  String folderName(String? workspaceId) {
+    final name = _surfaceName(workspaceId);
+    final path = workspaceId == null
+        ? scratchPath
+        : workspace(workspaceId)?.path;
+    final shared =
+        (workspaceId != null && name == 'Scratch') ||
+        _workspaces.any((w) => w.id != workspaceId && w.label == name);
+    return shared && path != null ? '$name ($path)' : name;
+  }
 
   // --- layout operations --------------------------------------------------
 
@@ -505,8 +623,8 @@ class WorkbenchController extends ChangeNotifier {
   void _applyKeyboardFocus() {
     final id = _keyboardTarget;
     if (id == null || _disposed) return;
-    final pane = _layout?.pane(id);
-    if (pane == null || _layout?.focusedPane != id) {
+    final pane = _doc?.pane(id);
+    if (pane == null || layout?.focusedPane != id) {
       _keyboardTarget = null;
       return;
     }
@@ -547,24 +665,30 @@ class WorkbenchController extends ChangeNotifier {
     return inside;
   }
 
-  void _setLayout(LayoutDocument d, {bool refocus = false}) {
+  /// Installs [d]. The keyboard moves only when the selected surface changed:
+  /// a change in a hidden surface leaves it where the user is (design D8).
+  void _setLayout(WorkbenchDocument d, {bool refocus = false}) {
     if (_frozen) return;
-    final focusedBefore = _layout?.focusedPane;
-    _layout = d;
+    final before = _doc;
+    final shownBefore = before?.selectedSurface;
+    _doc = d;
     _message = null;
-    _saver.change(layoutToJson(d));
+    _saver.change(workbenchToJson(d));
     terminals.sync({
       for (final p in d.panes)
         if (p.kind == terminalKind) p.id,
     });
     _syncAgents(d);
-    if (refocus || d.focusedPane != focusedBefore) {
-      _wantKeyboard(d.focusedPane);
+    final shown = d.selectedSurface;
+    final touched =
+        before?.selected != d.selected || !identical(shown, shownBefore);
+    if (touched && (refocus || shown.focusedPane != shownBefore?.focusedPane)) {
+      _wantKeyboard(shown.focusedPane);
     }
     notifyListeners();
   }
 
-  bool _commit(LayoutResult r, {bool refocus = false}) {
+  bool _commit(WorkbenchResult r, {bool refocus = false}) {
     if (_frozen) return false;
     final d = r.document;
     if (d == null) {
@@ -576,6 +700,9 @@ class WorkbenchController extends ChangeNotifier {
           'Cannot add the pane: a tab holds at most $maxPanesPerTab panes.',
         LayoutRefusal.stateTooLarge => 'The view state is too large.',
         LayoutRefusal.nothingToMove => 'There is nothing to move.',
+        LayoutRefusal.wrongSurface =>
+          'A pane stays in the folder it belongs to.',
+        LayoutRefusal.workspaceInUse => 'Close the panes of this folder first.',
         LayoutRefusal.unknownTab ||
         LayoutRefusal.unknownPane ||
         LayoutRefusal.unknownSplit => 'That item is no longer there.',
@@ -598,9 +725,11 @@ class WorkbenchController extends ChangeNotifier {
       }
     }
 
-    for (final t in _layout?.tabs ?? const <LayoutTabNode>[]) {
-      used.add(t.id);
-      walk(t.root);
+    for (final s in _doc?.surfaces.values ?? const <LayoutDocument>[]) {
+      for (final t in s.tabs) {
+        used.add(t.id);
+        walk(t.root);
+      }
     }
     return used;
   }
@@ -616,19 +745,19 @@ class WorkbenchController extends ChangeNotifier {
   }
 
   void splitPane(String paneId, SplitDirection direction, PaneNode view) {
-    final d = _layout;
+    final d = _doc;
     if (d == null) return;
     _commit(d.splitPane(paneId, direction, view, splitId: _fresh('s')));
   }
 
-  void _syncAgents(LayoutDocument document) => agents.sync(
+  void _syncAgents(WorkbenchDocument document) => agents.sync(
     document.panes.where(
       (pane) => pane.kind == agentChatKind || pane.kind == ompChildKind,
     ),
   );
 
   String? _splitOmpChild(String parentId, Json state) {
-    final d = _layout;
+    final d = _doc;
     final parent = d?.pane(parentId);
     if (d == null || parent?.kind != agentChatKind) return null;
     final pane = PaneNode(
@@ -654,22 +783,23 @@ class WorkbenchController extends ChangeNotifier {
   /// Moves a pane into a new tab after its source. Nothing is sent to the
   /// host: the pane keeps its id, so its terminal link follows it.
   void movePaneToNewTab(String paneId) {
-    final d = _layout;
+    final d = _doc;
     if (d == null) return;
     _commit(d.movePaneToNewTab(paneId, newTabId: _fresh('t')), refocus: true);
   }
 
-  /// Whether tab [tabId] can be moved into a split of the active tab.
+  /// Whether tab [tabId] can be moved into a split of the active tab: both
+  /// are tabs of the selected surface.
   bool canMoveIntoSplit(String tabId) {
-    final d = _layout;
-    return d != null &&
-        d.tab(tabId) != null &&
-        d.activeTab != null &&
-        d.activeTab != tabId;
+    final s = layout;
+    return s != null &&
+        s.tab(tabId) != null &&
+        s.activeTab != null &&
+        s.activeTab != tabId;
   }
 
   void moveTabIntoSplit(String tabId, SplitDirection direction) {
-    final d = _layout;
+    final d = _doc;
     if (d == null) return;
     _commit(
       d.moveTabIntoSplit(tabId, direction, splitId: _fresh('s')),
@@ -680,20 +810,20 @@ class WorkbenchController extends ChangeNotifier {
   /// Removes one pane from the layout (an ended terminal, or the others of a
   /// confirmed close); a tab's last pane takes the tab with it.
   void removePane(String paneId) {
-    final d = _layout;
+    final d = _doc;
     if (d == null || d.pane(paneId) == null) return;
     _commit(d.closePane(paneId));
   }
 
   /// Closes the panes in one layout change; unknown ids are skipped.
   void _closePanes(Iterable<String> paneIds) {
-    var d = _layout;
+    var d = _doc;
     if (d == null) return;
     for (final id in paneIds) {
       if (d!.pane(id) == null) continue;
       if (d.closePane(id).document case final next?) d = next;
     }
-    if (!identical(d, _layout)) _setLayout(d!);
+    if (!identical(d, _doc)) _setLayout(d!);
   }
 
   /// Pane and tab close go through here: panes whose kind warns are named in
@@ -703,22 +833,33 @@ class WorkbenchController extends ChangeNotifier {
     // Panes are grouped by owner so each asks once for all of its panes.
     final byCloser = <ViewCloser, List<String>>{};
     for (final id in paneIds) {
-      final pane = _layout?.pane(id);
+      final pane = _doc?.pane(id);
       if (pane == null) continue;
       final closer = viewKindOf(pane.kind)?.closer?.call(this);
       if (closer != null) (byCloser[closer] ??= []).add(id);
     }
+    // What each pane holds as it is checked: a confirmation acts on the pane
+    // only while it still holds that (C13).
+    final checked = <String, Object?>{
+      for (final e in byCloser.entries)
+        for (final id in e.value) id: e.key.checkedWork(id),
+    };
     final reasons = await Future.wait([
       for (final e in byCloser.entries) e.key.warningsFor(e.value),
     ]);
     final warnings = <CloseWarning>[];
     for (final id in paneIds) {
-      final pane = _layout?.pane(id);
+      final pane = _doc?.pane(id);
       if (pane == null) continue;
       for (final r in reasons) {
         final reason = r[id];
         if (reason != null) {
-          warnings.add((paneId: id, title: paneTitle(pane), reason: reason));
+          warnings.add((
+            paneId: id,
+            title: paneTitle(pane),
+            folder: folderName(pane.workspace),
+            reason: reason,
+          ));
           break;
         }
       }
@@ -728,10 +869,12 @@ class WorkbenchController extends ChangeNotifier {
     final plain = <String>[];
     final closes = <Future<void>>[];
     for (final id in paneIds) {
-      final pane = _layout?.pane(id);
+      final pane = _doc?.pane(id);
       if (pane == null) continue;
       final closer = viewKindOf(pane.kind)?.closer?.call(this);
       if (closer != null) {
+        // Another shell or run started here meanwhile: left open (C13).
+        if (closer.checkedWork(id) != checked[id]) continue;
         closes.add(closer.closeConfirmed(id));
       } else {
         plain.add(id);
@@ -743,7 +886,7 @@ class WorkbenchController extends ChangeNotifier {
 
   /// The ids of every pane in tab [tabId].
   List<String> panesOfTab(String tabId) => [
-    for (final p in _layout?.tab(tabId)?.panes ?? const <PaneNode>[]) p.id,
+    for (final p in _doc?.tab(tabId)?.panes ?? const <PaneNode>[]) p.id,
   ];
 
   static String _runtimeLabel(Object? kind) => switch (kind) {
@@ -864,8 +1007,9 @@ class WorkbenchController extends ChangeNotifier {
       _ => agentsUnavailableReason,
     };
     final link = _link;
-    final target = workspaceId ?? _layout?.selectedWorkspace;
-    if (reason != null || link == null || _layout == null) {
+    // Fixed before the first wait: a switch meanwhile changes nothing (D8).
+    final target = workspaceId ?? _doc?.selected;
+    if (reason != null || link == null || _doc == null) {
       return AgentLaunch(AgentLaunchKind.unavailable, message: reason);
     }
     if (target == null) return const AgentLaunch(AgentLaunchKind.noWorkspace);
@@ -876,6 +1020,12 @@ class WorkbenchController extends ChangeNotifier {
     final list = await refreshRuntimes();
     if (_stale(generation) || list == null) {
       return const AgentLaunch(AgentLaunchKind.failed);
+    }
+    // The workspace may have gone while the list was asked for: that is
+    // reported before any profile choice is offered for it.
+    if (workspace(target) == null) return _workspaceGone();
+    if (_beingRemoved(target)) {
+      return AgentLaunch(AgentLaunchKind.failed, message: _message);
     }
     final compatible = list.profiles
         .where((p) => p.runtimeKind == runtimeKind)
@@ -902,9 +1052,11 @@ class WorkbenchController extends ChangeNotifier {
         workspaceId: target,
       );
     }
-    final d = _layout;
-    if (d == null || workspace(target) == null || _beingRemoved(target)) {
-      return const AgentLaunch(AgentLaunchKind.failed);
+    final d = _doc;
+    if (d == null) return const AgentLaunch(AgentLaunchKind.failed);
+    if (workspace(target) == null) return _workspaceGone();
+    if (_beingRemoved(target)) {
+      return AgentLaunch(AgentLaunchKind.failed, message: _message);
     }
     final pane = PaneNode(
       id: _fresh('p'),
@@ -916,7 +1068,7 @@ class WorkbenchController extends ChangeNotifier {
         if (runtimeKind != 'claude-code') 'runtimeKind': runtimeKind,
       },
     );
-    if (!_commit(d.openTab(pane, tabId: _fresh('t')))) {
+    if (!_commit(d.openTab(target, pane, tabId: _fresh('t')))) {
       return AgentLaunch(AgentLaunchKind.failed, message: _message);
     }
     unawaited(
@@ -1005,12 +1157,14 @@ class WorkbenchController extends ChangeNotifier {
 
   /// The launcher's Terminal entry: opens a new tab holding a terminal pane
   /// with the default profile, or with [profileId], bound to the sidebar
-  /// selection. [choose] asks for the list instead, for the profile picker.
+  /// selection at the call, or to [target] when a profile choice passes it
+  /// back. [choose] asks for the list instead, for the profile picker.
   /// Nothing starts without a usable profile, and none is substituted.
   Future<TerminalLaunch> launchTerminal({
     String? profileId,
     bool choose = false,
-  }) => _launch(profileId: profileId, choose: choose);
+    LaunchTarget? target,
+  }) => _launch(profileId: profileId, choose: choose, target: target);
 
   /// A pane header's split: a terminal beside or below [paneId], bound to
   /// that pane's workspace; the pane itself is untouched. With a host that
@@ -1032,10 +1186,11 @@ class WorkbenchController extends ChangeNotifier {
     bool choose = false,
     String? splitOf,
     SplitDirection direction = SplitDirection.horizontal,
+    LaunchTarget? target,
   }) async {
     final reason = terminalsUnavailableReason;
     final link = _link;
-    if (reason != null || link == null || _layout == null) {
+    if (reason != null || link == null || _doc == null) {
       final message = reason == null
           ? 'There is no workbench yet.'
           : 'A terminal cannot be started: $reason.';
@@ -1043,11 +1198,20 @@ class WorkbenchController extends ChangeNotifier {
       notifyListeners();
       return TerminalLaunch(TerminalLaunchKind.unavailable, message: message);
     }
-    if (splitOf != null && _layout!.pane(splitOf) == null) {
-      return const TerminalLaunch(
-        TerminalLaunchKind.failed,
-        message: 'That item is no longer there.',
-      );
+    // The surface is fixed before the first wait: the split pane's, else the
+    // selection at the call (design D8).
+    final LaunchTarget fixed;
+    if (splitOf != null) {
+      final pane = _doc!.pane(splitOf);
+      if (pane == null) {
+        return const TerminalLaunch(
+          TerminalLaunchKind.failed,
+          message: 'That item is no longer there.',
+        );
+      }
+      fixed = (workspace: pane.workspace);
+    } else {
+      fixed = target ?? (workspace: _doc!.selected);
     }
     final generation = _generation;
     final ProfileListResult list;
@@ -1062,6 +1226,15 @@ class WorkbenchController extends ChangeNotifier {
       return const TerminalLaunch(TerminalLaunchKind.failed);
     }
     _setProfiles(list);
+    // The workspace may have gone while the list was asked for: that is
+    // reported before any profile choice is offered for it.
+    if (fixed.workspace case final ws? when workspace(ws) == null) {
+      final gone = _workspaceGone();
+      return TerminalLaunch(TerminalLaunchKind.failed, message: gone.message);
+    }
+    if (_beingRemoved(fixed.workspace)) {
+      return TerminalLaunch(TerminalLaunchKind.failed, message: _message);
+    }
     if (list.profiles.isEmpty) {
       return const TerminalLaunch(TerminalLaunchKind.noProfile);
     }
@@ -1077,27 +1250,20 @@ class WorkbenchController extends ChangeNotifier {
         missingDefault: choose || profileId != null || list.defaultId == null
             ? null
             : profileNameOf(list.defaultId!),
+        target: fixed,
       );
     }
-    final d = _layout;
-    if (d == null) {
+    final d = _doc;
+    if (d == null || (splitOf != null && d.pane(splitOf) == null)) {
       return const TerminalLaunch(
         TerminalLaunchKind.failed,
         message: 'That item is no longer there.',
       );
     }
-    final String? workspaceId;
-    if (splitOf != null) {
-      final pane = d.pane(splitOf);
-      if (pane == null) {
-        return const TerminalLaunch(
-          TerminalLaunchKind.failed,
-          message: 'That item is no longer there.',
-        );
-      }
-      workspaceId = pane.workspace;
-    } else {
-      workspaceId = d.selectedWorkspace;
+    final workspaceId = fixed.workspace;
+    if (workspaceId != null && workspace(workspaceId) == null) {
+      final gone = _workspaceGone();
+      return TerminalLaunch(TerminalLaunchKind.failed, message: gone.message);
     }
     if (_beingRemoved(workspaceId)) {
       return TerminalLaunch(TerminalLaunchKind.failed, message: _message);
@@ -1110,7 +1276,7 @@ class WorkbenchController extends ChangeNotifier {
       state: {'profileId': profile.id, 'profileName': profile.name},
     );
     final result = splitOf == null
-        ? d.openTab(view, tabId: _fresh('t'))
+        ? d.openTab(workspaceId, view, tabId: _fresh('t'))
         : d.splitPane(splitOf, direction, view, splitId: _fresh('s'));
     if (!_commit(result)) {
       return TerminalLaunch(TerminalLaunchKind.failed, message: _message);
@@ -1126,6 +1292,15 @@ class WorkbenchController extends ChangeNotifier {
     return const TerminalLaunch(TerminalLaunchKind.opened);
   }
 
+  /// The workspace a launch started in was removed while it waited: nothing
+  /// opens and nothing starts.
+  AgentLaunch _workspaceGone() {
+    const message = 'The launch failed: its workspace was removed.';
+    _message = message;
+    notifyListeners();
+    return const AgentLaunch(AgentLaunchKind.failed, message: message);
+  }
+
   TerminalLaunch _launchFailed(String reason) {
     final message = 'Could not list the shell profiles: $reason';
     _message = message;
@@ -1137,10 +1312,10 @@ class WorkbenchController extends ChangeNotifier {
   /// (the pane's own, or the default the pane offered because its profile is
   /// gone). The host's current list decides whether it still exists.
   Future<void> startShell(String paneId, String profileId) async {
-    final pane = _layout?.pane(paneId);
+    final pane = _doc?.pane(paneId);
     if (pane == null || terminalsUnavailableReason != null) return;
     final list = await refreshProfiles();
-    if (list == null || _layout?.pane(paneId) == null) return;
+    if (list == null || _doc?.pane(paneId) == null) return;
     ShellProfile? profile;
     for (final p in list.profiles) {
       if (p.id == profileId) profile = p;
@@ -1151,7 +1326,7 @@ class WorkbenchController extends ChangeNotifier {
       return;
     }
     // A replacement (the offered default) is what the pane restores next.
-    final current = _layout?.pane(paneId);
+    final current = _doc?.pane(paneId);
     if (current != null &&
         (current.state['profileId'] != profile.id ||
             current.state['profileName'] != profile.name)) {
@@ -1160,7 +1335,7 @@ class WorkbenchController extends ChangeNotifier {
         'profileId': profile.id,
         'profileName': profile.name,
       };
-      if (!_commit(_layout!.setPaneState(paneId, state))) return;
+      if (!_commit(_doc!.setPaneState(paneId, state))) return;
     }
     await terminals.start(
       paneId,
@@ -1171,15 +1346,17 @@ class WorkbenchController extends ChangeNotifier {
   }
 
   void activateTab(String tabId) {
-    final d = _layout;
-    if (d == null || d.activeTab == tabId) return;
+    final d = _doc;
+    final at = d?.surfaceOfTab(tabId);
+    if (d == null || at == null) return;
+    if (d.surface(at.workspace).activeTab == tabId) return;
     _commit(d.activateTab(tabId));
   }
 
   void focusPane(String paneId) {
-    final d = _layout;
-    if (d == null) return;
-    if (d.focusedPane == paneId) {
+    final d = _doc;
+    if (d == null || d.pane(paneId) == null) return;
+    if (focusedInSurface(paneId)) {
       // Clicked while the keys went elsewhere.
       _wantKeyboard(paneId, unlessInPane: true);
       return;
@@ -1188,24 +1365,24 @@ class WorkbenchController extends ChangeNotifier {
   }
 
   void setRatio(String splitId, double ratio) {
-    final d = _layout;
+    final d = _doc;
     if (d == null) return;
     _commit(d.setRatio(splitId, ratio));
   }
 
   void setSidebarCollapsed(bool collapsed) {
-    final d = _layout;
+    final d = _doc;
     if (d == null || d.sidebarCollapsed == collapsed) return;
     _setLayout(d.setSidebarCollapsed(collapsed));
   }
 
-  /// Opens a view of [kindId] in a new tab, bound to the sidebar selection;
-  /// an open item is focused where it is instead.
+  /// Opens a view of [kindId] in a new tab of the selected surface, bound to
+  /// its workspace; an open item of that surface is focused instead.
   void openView(String kindId) {
-    final d = _layout;
+    final d = _doc;
     final kind = viewKindOf(kindId);
     if (d == null || kind == null || kind.id == agentChatKind) return;
-    final selected = d.selectedWorkspace;
+    final selected = d.selected;
     if (kind.needsWorkspace && selected == null) {
       _message = 'This view needs a workspace. Open a folder first.';
       notifyListeners();
@@ -1214,10 +1391,11 @@ class WorkbenchController extends ChangeNotifier {
     if (kind.needsWorkspace && _beingRemoved(selected)) return;
     _commit(
       d.openOrFocus(
+        selected,
         PaneNode(
           id: _fresh('p'),
           kind: kind.id,
-          workspace: kind.needsWorkspace ? selected : null,
+          workspace: selected,
           item: kind.needsWorkspace ? selected : null,
           state: const {},
         ),
@@ -1226,19 +1404,19 @@ class WorkbenchController extends ChangeNotifier {
     );
   }
 
-  /// Sidebar selection: sets the selection and focuses the most recent pane
-  /// bound to the workspace. No binding changes.
+  /// Sidebar selection: shows the workspace's surface as it was left. No
+  /// surface changes, and nothing is stopped or retargeted (design D7).
   void selectWorkspace(String id) {
-    final d = _layout;
-    if (d == null || _beingRemoved(id)) return;
-    _setLayout(d.selectWorkspace(id));
+    final d = _doc;
+    if (d == null || _beingRemoved(id) || d.selected == id) return;
+    _setLayout(d.select(id), refocus: true);
   }
 
-  /// Sidebar Personal: no workspace selected. No binding changes.
-  void selectPersonal() {
-    final d = _layout;
-    if (d == null || d.selectedWorkspace == null) return;
-    _setLayout(d.copyWith(selectedWorkspace: null));
+  /// Sidebar Scratch: the surface of views bound to no workspace.
+  void selectScratch() {
+    final d = _doc;
+    if (d == null || d.selected == null) return;
+    _setLayout(d.select(null), refocus: true);
   }
 
   /// A remove of [id] is out: nothing new may bind to it until it answers,
@@ -1262,6 +1440,17 @@ class WorkbenchController extends ChangeNotifier {
 
   void dismissRestoreNotice() {
     _restoreNotice = null;
+    notifyListeners();
+  }
+
+  /// **OK** on the upgrade notice: hidden now, and cleared in the store by
+  /// the next save, which this sends (design D6).
+  void dismissUpgradeNotice() {
+    final d = _doc;
+    if (_upgradeNotice == null || d == null) return;
+    _upgradeNotice = null;
+    _noticeDismissed = true;
+    _saver.change(workbenchToJson(d));
     notifyListeners();
   }
 
@@ -1307,7 +1496,7 @@ class WorkbenchController extends ChangeNotifier {
   /// becomes the sidebar selection.
   Future<void> openFolder() async {
     final link = _link;
-    if (link == null || _layout == null) return;
+    if (link == null || _doc == null) return;
     final generation = _generation;
     final String? path;
     try {
@@ -1360,13 +1549,13 @@ class WorkbenchController extends ChangeNotifier {
   }
 
   /// Whether panes are bound to the workspace; Remove is disabled then.
-  bool isBound(String id) => _layout?.boundWorkspaces.contains(id) ?? false;
+  bool isBound(String id) => _doc?.boundWorkspaces.contains(id) ?? false;
 
   /// Remove (design D11): flush the layout, `workspace/remove`, then clear
   /// the selection in memory and raise the revision counter.
   Future<void> removeWorkspace(String id) async {
     final link = _link;
-    if (link == null || _layout == null || isBound(id)) return;
+    if (link == null || _doc == null || isBound(id)) return;
     if (!_removing.add(id)) return;
     final generation = _generation;
     try {
@@ -1382,7 +1571,8 @@ class WorkbenchController extends ChangeNotifier {
       _cleanupOf.remove(id);
       _removed.add(id);
       _saver.raiseCounter(result.revision);
-      _setLayout(_layout!.clearSelection(id));
+      final removed = _doc!.removeWorkspace(id).document;
+      if (removed != null) _setLayout(removed);
     } on RpcException catch (e) {
       if (_stale(generation)) return;
       _message = e.reason == ErrorCode.workspaceInUse
@@ -1513,4 +1703,46 @@ class WorkbenchController extends ChangeNotifier {
     _saver.dispose();
     super.dispose();
   }
+}
+
+/// The text of the upgrade notice the host stored, or null for none
+/// (workbench-layout: *The upgrade says where the tabs went*).
+String? upgradeNoticeText(Json? notice) {
+  if (notice == null) return null;
+  final unreadable = notice['unreadable'];
+  if (unreadable is String) {
+    return 'The saved tabs could not be read: $unreadable. Kumiko opened with '
+        'no tabs and kept the old copy.';
+  }
+  final split = notice['splitTabs'] is int ? notice['splitTabs']! as int : 0;
+  final leftOut = notice['leftOut'] is int ? notice['leftOut']! as int : 0;
+  final parts = ['Your tabs now belong to their folders.'];
+  if (split > 0) {
+    parts.add(
+      split == 1
+          ? '1 tab was split between folders.'
+          : '$split tabs were split between folders.',
+    );
+  }
+  if (leftOut > 0) {
+    parts.add(
+      '${leftOut == 1 ? '1 pane was' : '$leftOut panes were'} left out '
+      'because ${leftOut == 1 ? 'its folder is' : 'their folders are'} not '
+      'saved. The old copy is kept.',
+    );
+  } else {
+    parts.add('Nothing was closed.');
+  }
+  return parts.join(' ');
+}
+
+/// The Scratch folder under the home directory, as the host builds it from
+/// the same variable; null when the home directory is not known.
+String? defaultScratchPath() {
+  final windows = Platform.isWindows;
+  final home = Platform.environment[windows ? 'USERPROFILE' : 'HOME'];
+  if (home == null || home.isEmpty) return null;
+  final sep = windows ? r'\' : '/';
+  final base = home.endsWith(sep) ? home.substring(0, home.length - 1) : home;
+  return '$base${sep}Kumiko${sep}scratch';
 }

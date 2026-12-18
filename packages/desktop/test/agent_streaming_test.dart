@@ -104,6 +104,12 @@ Map<String, int> _builds() {
               key.value.startsWith('agent-transcript-') =>
         key.value.substring('agent-transcript-'.length),
       _ when type == '_Sidebar' || type == '_TabStrip' => type,
+      // The sidebar's agent status controls, open and collapsed.
+      _
+          when key is ValueKey<String> &&
+              (key.value.startsWith('ws-status-watch-') ||
+                  key.value == 'expand-approval-watch') =>
+        key.value,
       _ => null,
     };
     if (label != null) {
@@ -316,6 +322,32 @@ void main() {
     expect(rig.link.agentStarts, hasLength(3));
   });
 
+  uiTest('Sidebar status, open or collapsed, changes on control but ignores '
+      'text batches', (tester) async {
+    final (rig, [link], clock) = await _open(tester, 1);
+    expect(key('ws-status-watch-A'), findsOneWidget);
+    final builds = _builds();
+    _text(rig, link, 'working');
+    await _releaseBatch(tester, clock);
+    expect(builds, {link.paneId: 1});
+    builds.clear();
+    rig.link.agentState(link.sessionId!, AgentState.waitingApproval, 3);
+    await tester.pump();
+    expect(builds['ws-status-watch-A'], 1);
+
+    rig.controller.setSidebarCollapsed(true);
+    await tester.pumpAndSettle();
+    expect(key('expand-approval'), findsOneWidget);
+    builds.clear();
+    _text(rig, link, ' while collapsed');
+    await _releaseBatch(tester, clock);
+    expect(builds, {link.paneId: 1});
+    rig.link.agentState(link.sessionId!, AgentState.running, 4);
+    await tester.pump();
+    expect(builds['expand-approval-watch'], 1);
+    expect(key('expand-approval'), findsNothing);
+  });
+
   uiTest('Tab status changes on control but ignores text batches', (
     tester,
   ) async {
@@ -370,7 +402,8 @@ void main() {
       AgentEventKind.turn,
     ]);
     await _releaseBatch(tester, clock);
-    expect(builds, {link.paneId: 1});
+    // The permission request is a status change: A's status shows it once.
+    expect(builds, {link.paneId: 1, 'ws-status-watch-A': 1});
   });
 
   uiTest('Live permission precedes data delivery without reordering history', (
@@ -495,6 +528,7 @@ void main() {
       rig.link.agentRecordMap[id] = const AgentRecord(
         known: true,
         workspaceAvailable: true,
+        workspace: 'A',
       );
       controller.attach(rig.link);
       await controller.restore();

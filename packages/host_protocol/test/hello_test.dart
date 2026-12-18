@@ -100,6 +100,36 @@ void main() {
     expect(n?.capabilities, {'b'});
   });
 
+  test('this release speaks protocol version 2 only, on either side', () async {
+    expect(protocolVersions.min, 2);
+    expect(protocolVersions.max, 2);
+    final pipe = PipeSink();
+    expect(
+      Connection(input: const Stream.empty(), output: pipe).versions,
+      same(protocolVersions),
+    );
+    expect(
+      HostLauncher(executable: 'host', profileDir: 'p').versions,
+      same(protocolVersions),
+    );
+
+    final (desktop, host) = connectedPair();
+    addTearDown(host.close);
+    addTearDown(desktop.close);
+    expect((await desktop.hello()).version, 2);
+
+    for (final (a, b) in [
+      (const VersionRange(1, 1), protocolVersions),
+      (protocolVersions, const VersionRange(1, 1)),
+    ]) {
+      final (d, h) = connectedPair(versionsA: a, versionsB: b);
+      addTearDown(h.close);
+      addTearDown(d.close);
+      final error = await _failure(d.hello());
+      expect(error?.reason, ErrorCode.incompatibleVersion);
+    }
+  });
+
   test('disjoint ranges fail with both ranges', () async {
     final (desktop, host) = connectedPair(
       versionsA: const VersionRange(1, 2),

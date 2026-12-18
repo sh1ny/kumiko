@@ -1392,4 +1392,56 @@ void main() {
       }
     });
   });
+
+  group('format 3 validation', () {
+    Json surface({
+      List<Json>? tabs,
+      String? activeTab = 't1',
+      List<String> recent = const ['p1'],
+    }) => {
+      'format': 3,
+      'tabs': tabs ?? [tabJson('t1', paneJson('p1'), 'p1')],
+      'activeTab': activeTab,
+      'recent': recent,
+    };
+
+    void expectSurfaceInvalid(Json json, Pattern reason) => expect(
+      () => surfaceFromJson(json, workspace: null),
+      throwsA(
+        isA<LayoutInvalid>().having(
+          (e) => e.reason,
+          'reason',
+          contains(reason),
+        ),
+      ),
+    );
+
+    test('an active tab, focused pane or focus history entry that names '
+        'nothing is invalid', () {
+      expect(surfaceFromJson(surface(), workspace: null).paneCount, 1);
+      expectSurfaceInvalid(
+        surface(activeTab: 'tX'),
+        'activeTab "tX" is not a tab',
+      );
+      expectSurfaceInvalid(
+        surface(tabs: [tabJson('t1', paneJson('p1'), 'pX')]),
+        'focusedPane "pX" is not a pane of tab "t1"',
+      );
+      expectSurfaceInvalid(
+        surface(recent: ['p1', 'pX']),
+        'recent names an unknown pane: pX',
+      );
+    });
+
+    test('a format 2 document or one with a sidebar is not a surface', () {
+      expectSurfaceInvalid(
+        surface()..['format'] = 2,
+        'unsupported layout format 2',
+      );
+      expectSurfaceInvalid(
+        surface()..['sidebar'] = {'collapsed': false, 'selected': null},
+        'a surface layout has no sidebar',
+      );
+    });
+  });
 }

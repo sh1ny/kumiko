@@ -340,6 +340,13 @@ class TestHostExtension implements HostExtension {
           TestResolveReleaseParams.fromJson(params).path,
         );
         return <String, Object?>{};
+      case 'test/resolve.expire':
+        final path = params['path'];
+        if (path is! String) {
+          throw RpcException(ErrorCode.invalidParams, 'missing "path"');
+        }
+        host.terminals.workspaces.resolver.expire(path);
+        return <String, Object?>{};
       case 'test/tools.state':
       case 'test/tools.grant':
       case 'test/tools.bind':
@@ -395,6 +402,9 @@ class TestHostExtension implements HostExtension {
         return {
           'sessions': host.agents.snapshot(),
           'heldResolutions': host.faults.heldResolutions,
+          'hungResolutions': host.terminals.workspaces.resolver.hung,
+          'queuedResolutions': host.terminals.workspaces.resolver.queued,
+          'startedResolutions': host.terminals.workspaces.resolver.started,
           if (scanRoots != null)
             'secretAudit': await host.agents.auditToolFilesForTesting(
               scanSession! as String,

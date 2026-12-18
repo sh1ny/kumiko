@@ -42,6 +42,21 @@ class NativeQuestion {
 
 enum AgentLinkPhase { pending, live, closing, ended }
 
+/// A chat's part in its folder's status on the sidebar (S3), most urgent
+/// first: a folder shows the first of its chats' statuses in this order.
+enum FolderAgentStatus {
+  approval('Waiting for approval'),
+  failed('Failed'),
+  stoppedOrUnknown('Stopped or unknown'),
+  working('Running'),
+  delegated('Delegated work running'),
+  ompMayBeWorking('OMP may still be working');
+
+  const FolderAgentStatus(this.label);
+
+  final String label;
+}
+
 class AgentLink extends ChangeNotifier {
   AgentLink({
     required this.paneId,
@@ -69,6 +84,25 @@ class AgentLink extends ChangeNotifier {
   bool _ompHistoryNegotiated = false;
   String? _continueUnavailable;
   String? _historyUnconfirmed;
+
+  /// Why this pane does not run its saved session: the record names another
+  /// workspace, or none (D11). Such a pane keeps the record and shows
+  /// [savedPath] with this reason; it has no composer, binds no draft and
+  /// offers no Continue. Worked out again on every restore.
+  String? mismatch;
+
+  /// The folder the saved session ran in, as its record gives it.
+  String? savedPath;
+
+  /// A restored pane whose session record has not answered yet: its folder
+  /// is not known to match, so it takes no text and offers no Continue
+  /// until the record arrives (D11). A failed read leaves it set.
+  bool awaitingRecord = false;
+
+  /// This pane's session is known to belong to its folder: it was started
+  /// here, or its record said so. A session's folder never changes, so a
+  /// restarted host's record check does not take its composer away.
+  bool folderConfirmed = false;
   String? get continueUnavailable => runtimeKind != 'omp'
       ? null
       : !_ompHistoryNegotiated
@@ -92,6 +126,10 @@ class AgentLink extends ChangeNotifier {
     _ => 'OMP history save was not confirmed before cleanup.',
   };
   String? runId;
+
+  /// Counts the runs this link began after its first: Continue starts a new
+  /// run in the same link (a close compares it, see [ViewCloser]).
+  int runs = 0;
   String? turnId;
   final Map<String, AgentEvent> _ompChildren = {};
   Iterable<AgentEvent> get ompChildren => _ompChildren.values;
@@ -412,6 +450,8 @@ class AgentLink extends ChangeNotifier {
   bool get canContinue =>
       connected &&
       known &&
+      mismatch == null &&
+      !awaitingRecord &&
       phase == AgentLinkPhase.ended &&
       !_draining &&
       continueUnavailable == null;
@@ -434,6 +474,38 @@ class AgentLink extends ChangeNotifier {
       connected && phase == AgentLinkPhase.ended && !_draining;
   bool get live =>
       phase == AgentLinkPhase.live || phase == AgentLinkPhase.closing;
+
+  /// What this chat adds to its folder's status (S3); null when it is idle
+  /// with no delegated work, saved, ended, or names another folder's
+  /// session (D11).
+  FolderAgentStatus? get folderStatus {
+    if (mismatch != null) return null;
+    if (hostLost) return FolderAgentStatus.stoppedOrUnknown;
+    if (saved) return null;
+    if (state == AgentState.waitingApproval ||
+        _pendingPermissions.isNotEmpty ||
+        (live && (delegated?.waitingRequests ?? 0) > 0)) {
+      return FolderAgentStatus.approval;
+    }
+    if (streamFailed || state == AgentState.failed) {
+      return FolderAgentStatus.failed;
+    }
+    if (phase == AgentLinkPhase.pending) return FolderAgentStatus.working;
+    if (!live) return null;
+    switch (state) {
+      case AgentState.starting || AgentState.running || AgentState.stopping:
+        return FolderAgentStatus.working;
+      case _:
+    }
+    final activity = delegated;
+    if (activity == null || !activity.hasWork) return null;
+    if (activity.activeChildren > 0) return FolderAgentStatus.delegated;
+    // The work cannot be ruled out, but none is seen running.
+    return runtimeKind == 'omp'
+        ? FolderAgentStatus.ompMayBeWorking
+        : FolderAgentStatus.delegated;
+  }
+
   String get statusLabel {
     if (hostLost) return 'Stopped or unknown';
     if (saved) return 'Saved, not running';
@@ -705,20 +777,28 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     }
   }
 
-  /// A session id has one link with a composer: the first pane that names it.
-  void _assignComposerOwners(Iterable<PaneNode> panes) {
+  /// The chat panes in layout order, as the last [sync] gave them.
+  List<String> _chatOrder = const [];
+
+  /// A session id has one link with a composer: the first pane that names
+  /// it and whose record does not name another workspace (D11). Runs again
+  /// once the records are known; [loadDrafts] false leaves the drafts to the
+  /// caller.
+  void _assignComposerOwners({bool loadDrafts = true}) {
     final owners = <String, AgentLink>{};
-    for (final pane in panes) {
-      final link = _links[pane.id];
+    for (final paneId in _chatOrder) {
+      final link = _links[paneId];
       final id = link?.sessionId;
       if (link == null || id == null) continue;
-      final owner = owners.putIfAbsent(id, () => link);
-      final hidden = !identical(owner, link);
+      final hidden =
+          link.mismatch != null ||
+          link.awaitingRecord ||
+          !identical(owners.putIfAbsent(id, () => link), link);
       if (link.composerHidden == hidden) continue;
       link.composerHidden = hidden;
       if (hidden) {
         link.draft.unbind();
-      } else if (link.known && _host != null) {
+      } else if (loadDrafts && link.known && _host != null) {
         link.draft.bind(id);
         unawaited(_loadDraft(link));
       }
@@ -989,6 +1069,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
                     ? pane.state['sessionId']! as String
                     : null,
               )
+              ..awaitingRecord = pane.state['sessionId'] is String
               ..runtimeKind = pane.state['runtimeKind'] is String
                   ? pane.state['runtimeKind']! as String
                   : 'claude-code'
@@ -1020,7 +1101,11 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       }
       _disposeLink(link, store: true);
     }
-    _assignComposerOwners(panes.where((pane) => pane.kind == agentChatKind));
+    _chatOrder = [
+      for (final pane in panes)
+        if (pane.kind == agentChatKind) pane.id,
+    ];
+    _assignComposerOwners();
   }
 
   Future<void> restore() async {
@@ -1041,17 +1126,23 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.state = AgentState.ended;
       link.known = false;
       link.saved = false;
+      link.mismatch = null;
+      link.savedPath = null;
+      link.awaitingRecord = link.sessionId != null && !link.folderConfirmed;
     }
-    final ids = candidates
+    _assignComposerOwners(loadDrafts: false);
+    // The host answers with the records that fit one message and names the
+    // ids it held back; those are asked for again (D11).
+    final queue = candidates
         .map((l) => l.sessionId)
         .whereType<String>()
         .toSet()
         .toList();
-    for (var offset = 0; offset < ids.length; offset += maxAgentRecordIds) {
+    while (queue.isNotEmpty) {
+      final chunk = queue.sublist(0, min(maxAgentRecordIds, queue.length));
+      queue.removeRange(0, chunk.length);
       try {
-        final records = await host.agentRecords(
-          ids.sublist(offset, min(offset + maxAgentRecordIds, ids.length)),
-        );
+        final records = await host.agentRecords(chunk);
         if (!_current(host, generation)) return;
         for (final link in candidates) {
           if (!_owns(link) ||
@@ -1061,10 +1152,37 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           }
           final record = records.records[link.sessionId];
           if (record == null) continue;
+          link.awaitingRecord = false;
+          if (record.known && record.workspace == link.workspaceId) {
+            link.folderConfirmed = true;
+          }
           link.known = record.known;
           link.saved = record.known;
           link._continueUnavailable = record.continueUnavailable;
           link._historyUnconfirmed = record.historyUnconfirmed;
+          if (record.known && record.workspace != link.workspaceId) {
+            link.savedPath = record.targetPath;
+            link.mismatch = record.workspace == null
+                ? "This chat's session has no recorded folder, so it is "
+                      'not continued here.'
+                : "This chat's session started in "
+                      '${folderName(record.workspace)}, so it is not '
+                      'continued here.';
+          }
+        }
+        final held = [
+          for (final id in records.heldBack)
+            if (chunk.contains(id)) id,
+        ];
+        if (held.length == chunk.length) {
+          // Nothing came back: say so rather than ask forever.
+          for (final link in candidates) {
+            if (_owns(link) && held.contains(link.sessionId)) {
+              link.error = "The host did not send this chat's saved record.";
+            }
+          }
+        } else {
+          queue.insertAll(0, held);
         }
       } on RpcException catch (e) {
         if (!_current(host, generation)) return;
@@ -1075,6 +1193,8 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         return;
       }
     }
+    // Ownership is worked out again now that the records are known.
+    _assignComposerOwners(loadDrafts: false);
     // Each restored composer shows its own session's stored draft; the loads
     // run in the background, so the pane is usable while they are out.
     for (final link in candidates) {
@@ -1176,6 +1296,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         return;
       }
       link.sessionId = result.sessionId;
+      link.folderConfirmed = true;
       link.known = true;
       link.draft.bind(result.sessionId, storedRevision: 0);
       link.adapter = result.adapter;
@@ -1245,6 +1366,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
 
     // Reserve before the await so two Continue clicks cannot race a duplicate.
     _bySession[id] = link;
+    link.runs++;
     link.phase = AgentLinkPhase.pending;
     link.saved = false;
     link.state = AgentState.starting;
@@ -1613,6 +1735,10 @@ class AgentController extends ChangeNotifier implements ViewCloser {
   void _endChildren(AgentLink link) {
     if (link.runtimeKind != 'omp') return;
     link._ompChildren.clear();
+    // The views belong to the pane that runs the session; a pane that only
+    // names it (D11) leaves them alone.
+    final runner = link.sessionId == null ? null : _bySession[link.sessionId];
+    if (runner != null && !identical(runner, link)) return;
     for (final view in _childViews.values) {
       if (view.runId != null && view.rootSessionId == link.sessionId) {
         view.end();
@@ -2074,14 +2200,30 @@ class AgentController extends ChangeNotifier implements ViewCloser {
   }
 
   @override
+  Object? checkedWork(String paneId) {
+    final link = _links[paneId];
+    return (link, link?.runs);
+  }
+
+  /// Names a workspace (Scratch for null) as a warning shows it; the
+  /// workbench sets it to its own folder naming.
+  String Function(String? workspaceId) folderName = (id) => id ?? 'Scratch';
+
+  /// The folder of the chat in [paneId], as a warning names it.
+  String folderOf(String paneId) => folderName(_links[paneId]?.workspaceId);
+
+  @override
   Future<void> closeConfirmed(String paneId) async {
     final link = _links[paneId];
     final host = _host;
     if (link != null) {
+      // The confirmation covered the run checked just before this call;
+      // Continue during the draft save below starts another, which stays.
+      final runs = link.runs;
       // The draft is stored before the session closes; if that fails and the
       // confirmation did not name it, the pane stays with its text.
       await _storeDraft(paneId);
-      if (!_owns(link)) return;
+      if (!_owns(link) || link.runs != runs) return;
       if (link.unsavedReason != null && !link.draftWarned) {
         _changed(link: link);
         return;

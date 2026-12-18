@@ -132,7 +132,7 @@ void main() {
       final split = c.layout!.active!.root as SplitNode;
       c.setRatio(split.id, 0.37);
       await tester.pump();
-      final before = layoutToJson(c.layout!);
+      final before = workbenchToJson(c.document!);
       await harness.quit(tester);
       await harness.launch(tester);
       final reopened = harness.controller(tester);
@@ -145,7 +145,7 @@ void main() {
         ),
         'all saved records resolved',
       );
-      expect(layoutToJson(reopened.layout!), before);
+      expect(workbenchToJson(reopened.document!), before);
       expect(reopened.layout!.splitNode(split.id)!.ratio, 0.37);
       for (final pane in panes) {
         expect(harness.agents(tester).linkOf(pane)!.sessionId, ids[pane]);

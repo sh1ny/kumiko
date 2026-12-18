@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kumiko UX · Project surfaces, missing states</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Shippori+Mincho:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/*@include kit.css*/
+/*@include final.css*/
+/* ===== States final.html leaves out. Open one with #s=<name>; the list is in STATES below. ===== */
+#app{grid-template-rows:32px minmax(0,1fr) 24px}
+.cap{display:flex;align-items:center;gap:8px;padding-left:10px;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle);font-size:12px;color:var(--text-secondary)}
+.cap .wc span{height:32px}
+.main.lhid{grid-template-columns:44px minmax(0,1fr) var(--pane-right)}
+.main.lhid.norp{grid-template-columns:44px minmax(0,1fr)}
+.main.narrow{grid-template-columns:var(--pane-left) minmax(0,1fr) 44px}
+.lstrip{display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:6px;background:var(--surface-sunken);border-right:1px solid var(--border-subtle)}
+.main.narrow .rstrip{display:flex}
+.prow.l3{padding-left:52px}.prow.l3 .nm{font-weight:400;font-family:var(--font-mono);font-size:11.5px}
+.prow.gone .nm{color:var(--text-muted)}
+.mini.err{color:var(--status-error)}
+.sect .ibtn{width:20px;height:20px}
+.bar-n{display:flex;align-items:center;gap:10px;padding:8px 16px;background:var(--surface-attention);border-bottom:1px solid var(--border-subtle);font-size:12.5px;color:var(--text-secondary);flex:none}
+.bar-n.bad{background:var(--error-soft)}
+.bar-n b{color:var(--text-primary);font-weight:600}
+.dlg label{display:block;margin-top:12px;font-size:12px;color:var(--text-muted)}
+.fld{display:flex;align-items:center;gap:8px;height:32px;margin-top:4px;padding:0 10px;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:var(--radius-sm);color:var(--text-primary)}
+.ended{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--text-muted);background:var(--surface-terminal)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+//@include kit.js
+
+/* Sample data. The frame is what this change ships: the native window caption, no mode switch, quick links,
+   search, sleep timer or Git counts (later changes add them), and a right panel that holds Sessions only. */
+const row = (o) => `<div class="prow ${o.lv === 2 ? 'wt' : o.lv === 3 ? 'l3' : ''} ${o.on ? 'on' : ''} ${o.gone ? 'gone' : ''}">${o.fold ? `<button class="fold" title="${o.fold === 'open' ? 'Hide' : 'Show'} worktrees and folders">${ic(o.fold === 'open' ? 'chevd' : 'chev','s')}</button>` : o.lv >= 2 ? ic(o.icon || 'branch','s muted') : `<span class="fold">${ic(o.icon || 'folder','s')}</span>`}<button class="go" title="${esc(o.tip || o.n)}"><span class="nm">${esc(o.n)}</span><span class="st-in">${o.more ? `<span class="mini">+${o.more}</span>` : ''}${o.run ? '<span class="dot run" title="Agent working"></span>' : ''}${o.need ? `<span class="badge" title="Needs you">${o.need}</span>` : ''}${o.tag ? `<span class="mini ${o.bad ? 'err' : ''}">${esc(o.tag)}</span>` : ''}</span></button>${o.menu ? `<button class="ibtn" style="width:20px;height:20px" title="Menu">${ic('dots','s')}</button>` : ''}</div>`;
+const addWt = `<button class="prow wt add">${ic('plus','s muted')}<span class="nm" style="font-family:var(--font-body)">New worktree</span></button>`;
+const filter = `<div class="lsearch search">${ic('search','s')}<input placeholder="Filter projects"></div>`;
+const sect = `<div class="sect">Projects<span class="grow"></span><button class="ibtn" title="Open folder">${ic('plus','s')}</button><button class="ibtn" title="Hide this pane">${ic('panel','s')}</button></div>`;
+const scratchRow = on => `<div class="sect">Outside projects</div>` + row({n:'Scratch', icon:'doc', on});
+const left = rows => `<div class="left"><div class="left-scroll">${filter}${sect}${rows}</div></div>`;
+const kumiko = sel => row({n:'kumiko', fold:'open', need:1, on:sel === 'main'}) + row({lv:2, n:'workspace-git-panel', run:1, on:sel === 'wt'}) + row({lv:3, n:'packages/host', icon:'folder', on:sel === 'folder', tip:'Folder inside workspace-git-panel'}) + row({lv:2, n:'stream-batching', on:sel === 'empty'}) + addWt;
+const rest = row({n:'blackgrid', fold:'shut', more:2}) + row({n:'lattice-notes'});
+const tabs = (list, on = 0) => `<div class="tabstrip">${list.map((t, i) => `<div class="tab ${i === on ? 'on' : ''}"><button class="tab-go">${ic(t[0],'s')}<span class="t">${esc(t[1])}</span>${t[2] ? `<span class="st">${t[2]}</span>` : ''}</button><button class="x" title="Close">${ic('x','s')}</button></div>`).join('')}<button class="add" title="New tab">${ic('plus','s')}</button></div>`;
+const head = (a, o = {}) => `<div class="phead"><span class="ttl">${esc(a)}</span>${(o.path || []).map(p => `<span class="muted">›</span><span class="mono" style="color:var(--text-primary)">${esc(p)}</span>`).join('')}<span class="sep"></span>${o.branch ? `<span class="row">${ic('branch','s muted')}<span class="mono">${esc(o.branch)}</span></span>` : ''}${o.mono ? `<span class="mono muted">${esc(o.mono)}</span>` : ''}${o.chip ? `<span class="chip ${o.chipc || 'ghost'}">${esc(o.chip)}</span>` : ''}${o.quiet ? '' : `<span class="sep"></span>${o.run ? `<span class="row"><span class="dot run"></span>1 agent working</span>` : '<span class="muted">No agents working</span>'}`}${o.need ? `<span class="chip acc">${o.need} needs you</span>` : ''}<span class="grow"></span>${o.panel ? `<button class="btn sm">${ic('panel','s')} Panel</button>` : ''}</div>`;
+const sessions = list => `<div class="right"><div class="rp"><div class="rp-tabs"><button class="on">${ic('hist','s')}Sessions</button><span class="grow"></span><button class="ibtn" title="Hide panel">${ic('panel','s')}</button></div><div class="rp-body">${list.map(s => `<button class="srow">${ic('chat','s muted')}<div class="grow"><div>${esc(s[0])}</div><div class="muted" style="font-size:11.5px">${s[1]}</div></div><span class="chip ${s[2] === 'idle' ? '' : 'acc'}">${s[2]}</span></button>`).join('') || '<div class="empty" style="padding:24px">No chats open here.</div>'}</div></div></div>`;
+const rstrip = `<div class="right"><div class="rstrip"><button title="Show Sessions">${ic('hist')}</button></div></div>`;
+const lstrip = `<div class="lstrip"><button class="ibtn" title="Show projects">${ic('panel')}</button><button class="ibtn" title="1 permission waits in kumiko"><span class="badge">1</span></button></div>`;
+// Every chat drawn here belongs to a working agent, so its box shows Stop, as in final.html.
+const chat = id => `<div class="pane focus"><div class="pane-h">${ic('chat','s')}<span>Codex · Git panel: change list</span><span class="grow"></span><button class="ibtn">${ic('splitr','s')}</button><button class="ibtn">${ic('splitd','s')}</button><button class="ibtn">${ic('x','s')}</button></div><div class="chat"><div class="chat-scroll"><div class="chat-col">${chatStatic(id)}</div></div><div class="composer"><div class="composer-in"><textarea placeholder="Queue a follow-up. Enter sends after this turn ends"></textarea><div class="cbar">${ic('plus','s')}<span>@ file</span><span>/ command</span><span class="grow"></span><button class="btn sm">${ic('stop','s')} Stop</button><button class="btn pri sm">Send</button></div></div></div></div></div>`;
+const term = (path, body = '') => `<div class="pane"><div class="pane-h">${ic('term','s')}<span>pwsh</span></div><div class="term"><span class="p">PS ${esc(path)}&gt;</span> ${body}</div></div>`;
+const split = (a, b) => `<div class="panes">${a}<div class="grip"></div>${b}</div>`;
+const nothing = extra => `<div class="empty">Nothing open here yet.<div class="row" style="margin-top:12px;justify-content:center"><button class="btn pri sm">${ic('term','s')} New terminal</button>${extra}</div></div>`;
+const newChat = `<button class="btn sm">${ic('chat','s')} New agent chat</button>`;
+const WT = 'F:\\Dev\\kumiko-wt\\workspace-git-panel';
+const streamTabs = tabs([['chat','Git panel: change list','Running'],['term','pwsh']]);
+const streamHead = o => head('kumiko', {path:['workspace-git-panel'], branch:'feat/workspace-git-panel', run:1, ...o});
+const streamPanes = split(chat('gitpanel'), term(WT));
+const win = (title, cls, l, c, r, path, over = '') => `<div class="cap"><span class="mark sm">組</span>${esc(title)}<span class="grow"></span><div class="wc"><span>—</span><span>▢</span><span>✕</span></div></div><div class="main ${cls}">${l}<div class="center">${c}</div>${r}</div><div class="statusbar"><span><span class="dot ok"></span> Host connected</span><span>${ic('folder','s')} ${esc(path)}</span><span class="grow"></span><span class="sample-tag">Sample data</span></div>${over}`;
+const chats = sessions([['Git panel: change list','Codex','working']]);
+
+const STATES = {
+  'frame': ['The frame as this change ships it', () => win('kumiko › workspace-git-panel', '', left(kumiko('wt') + rest + scratchRow()), streamHead() + streamTabs + streamPanes, chats, WT)],
+  'left-hidden': ['Projects pane hidden; waiting requests stay visible on the strip', () => win('kumiko › workspace-git-panel', 'lhid', lstrip, streamHead() + streamTabs + streamPanes, chats, WT)],
+  'right-hidden': ['Right panel hidden', () => win('kumiko › workspace-git-panel', 'norp', left(kumiko('wt') + rest + scratchRow()), streamHead({panel:1}) + streamTabs + streamPanes, '', WT)],
+  'both-hidden': ['Both side panes hidden', () => win('kumiko › workspace-git-panel', 'lhid norp', lstrip, streamHead({panel:1}) + streamTabs + streamPanes, '', WT)],
+  'narrow': ['Under 1440 px: the right panel is an icon strip', () => win('kumiko › workspace-git-panel', 'narrow', left(kumiko('wt') + rest + scratchRow()), streamHead() + streamTabs + streamPanes, rstrip, WT)],
+  'folder-row': ['A saved subfolder: its own tabs, the branch of the checkout around it', () => win('kumiko › workspace-git-panel › packages/host', '', left(kumiko('folder') + rest + scratchRow()), head('kumiko', {path:['workspace-git-panel','packages/host'], branch:'feat/workspace-git-panel'}) + tabs([['term','pwsh']]) + `<div class="panes">${term(WT + '\\packages\\host', 'dart test')}</div>`, sessions([]), WT + '\\packages\\host')],
+  'empty': ['A checkout with nothing open', () => win('kumiko › stream-batching', '', left(kumiko('empty') + rest + scratchRow()), head('kumiko', {path:['stream-batching'], branch:'fix/stream-batching'}) + tabs([]) + nothing(newChat), sessions([]), 'F:\\Dev\\kumiko-wt\\stream-batching')],
+  'first-launch': ['First launch: Scratch, empty', () => win('Scratch', 'norp', left(`<div class="empty" style="padding:10px 12px;text-align:left">No projects yet.<div class="row" style="margin-top:8px"><button class="btn sm">${ic('folder','s')} Open folder</button></div></div>` + scratchRow(1)), head('Scratch', {mono:'C:\\Users\\you\\Kumiko\\scratch', quiet:1}) + tabs([]) + nothing(''), '', 'C:\\Users\\you\\Kumiko\\scratch')],
+  'unavailable': ['The folder is gone: the tabs and chats stay, and nothing new starts there', () => win('kumiko › workspace-git-panel', '', left(row({n:'kumiko', fold:'open', need:1}) + row({lv:2, n:'workspace-git-panel', on:1, gone:1, tag:'not found', bad:1}) + row({lv:2, n:'stream-batching'}) + addWt + rest + scratchRow()), head('kumiko', {path:['workspace-git-panel'], chip:'folder not found', chipc:'err', quiet:1}) + `<div class="bar-n bad"><span><b>Kumiko can't find this folder.</b> ${esc(WT)}. Your tabs are kept, and nothing is moved to another folder.</span><span class="grow"></span><button class="btn sm">${ic('refresh','s')} Check again</button></div>` + tabs([['chat','Git panel: change list'],['term','pwsh']], 1) + `<div class="panes"><div class="ended"><span>This terminal has ended.</span><button class="btn sm" disabled style="opacity:.5">Start shell</button><span style="font-size:12px">Available again when the folder is back.</span></div></div>`, sessions([['Git panel: change list','Codex','idle']]), WT)],
+  'rows': ['Rows with a problem: unchecked folder, unresolved cleanup, no branch, no main folder', () => win('tools', '', left(row({n:'kumiko', fold:'open'}) + row({lv:2, n:'workspace-git-panel', tag:'cleanup', bad:1, tip:'Some processes could not be confirmed stopped. Open the cleanup list.'}) + row({lv:2, n:'at 4f2c91a', tip:'No branch checked out'}) + addWt + row({n:'correlia', fold:'open', gone:1, tag:'no main folder', tip:'A bare repository: only its worktrees can be opened'}) + row({lv:2, n:'dead-letter-replay'}) + addWt + row({n:'tools', on:1, tag:'not checked', bad:1}) + row({n:'lattice-notes'}) + scratchRow()), head('tools', {mono:'\\\\nas\\dev\\tools', chip:'repository not checked', chipc:'err'}) + `<div class="bar-n"><span><b>Kumiko couldn't check which project this folder belongs to.</b> Git did not answer. It stays here on its own until a check works.</span><span class="grow"></span><button class="btn sm">${ic('refresh','s')} Check again</button></div>` + tabs([['term','pwsh']]) + `<div class="panes">${term('\\\\nas\\dev\\tools')}</div>`, sessions([]), '\\\\nas\\dev\\tools')],
+  'menu': ['Project menu, with Remove', () => win('kumiko', '', left(row({n:'kumiko', fold:'open', need:1, on:1, menu:1}) + row({lv:2, n:'workspace-git-panel', run:1}) + addWt + rest + scratchRow()), head('kumiko', {branch:'main', need:1}) + tabs([['term','pwsh']]) + `<div class="panes">${term('F:\\Dev\\kumiko')}</div>`, sessions([]), 'F:\\Dev\\kumiko', `<div class="menu" style="left:270px;top:112px;width:300px"><button>${ic('branch','s')} New worktree…</button><button>${ic('refresh','s')} Check again</button><button disabled>${ic('x','s')} <span>Remove from Kumiko<span class="mini" style="display:block;white-space:normal">Close its 3 tabs first. Your files stay.</span></span></button></div>`)],
+  'new-worktree': ['New worktree', () => win('kumiko', '', left(kumiko('main') + rest + scratchRow()), head('kumiko', {branch:'main', need:1}) + tabs([['term','pwsh']]) + `<div class="panes">${term('F:\\Dev\\kumiko')}</div>`, sessions([]), 'F:\\Dev\\kumiko', `<div class="dlg-wrap"><div class="dlg"><h3>New worktree in kumiko</h3><label>Branch</label><div class="fld mono">feat/session-search<span class="caret"></span></div><label>Start from</label><div class="fld mono">${ic('branch','s muted')} main <span class="grow"></span>${ic('chevd','s muted')}</div><label>Folder</label><div class="mono muted" style="margin-top:4px">F:\\Dev\\kumiko-wt\\session-search</div><div class="row" style="margin-top:18px"><span class="grow"></span><button class="btn sm">Cancel</button><button class="btn pri sm">Create and open</button></div></div></div>`)],
+  'moved': ['Once, after the upgrade: where the tabs went', () => win('kumiko › workspace-git-panel', '', left(kumiko('wt') + rest + scratchRow()), streamHead() + `<div class="bar-n"><span><b>Your tabs now live with their projects.</b> Two tabs held panes from several folders, so each was split. Nothing was closed.</span><span class="grow"></span><button class="btn sm">OK</button></div>` + streamTabs + streamPanes, chats, WT)],
+  'unreadable': ['The saved layout could not be read: the old copy is kept', () => win('Scratch', 'norp', left(kumiko() + rest + scratchRow(1)), head('Scratch', {mono:'C:\\Users\\you\\Kumiko\\scratch', quiet:1}) + `<div class="bar-n bad"><span><b>Kumiko couldn't read your saved tabs.</b> Your projects and chat history are safe, and the old copy is kept. Reason: tabs must be a list.</span><span class="grow"></span><button class="btn sm">OK</button></div>` + tabs([]) + nothing(''), '', 'C:\\Users\\you\\Kumiko\\scratch')],
+};
+function show(){ const s = new URLSearchParams(location.hash.slice(1)).get('s'); const k = Object.hasOwn(STATES, s) ? s : 'frame'; document.title = `Kumiko UX · ${STATES[k][0]}`; document.getElementById('app').innerHTML = STATES[k][1](); }
+// Left and Right step through the states.
+document.addEventListener('keydown', e => { const d = {ArrowRight:1, ArrowLeft:-1}[e.key]; if (!d || /INPUT|TEXTAREA/.test(e.target.tagName)) return; const ks = Object.keys(STATES), i = ks.indexOf(new URLSearchParams(location.hash.slice(1)).get('s') || 'frame'); location.hash = 's=' + ks[(i + d + ks.length) % ks.length]; });
+addEventListener('hashchange', show); show();
+</script>
+</body>
+</html>

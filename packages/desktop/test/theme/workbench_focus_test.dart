@@ -18,7 +18,7 @@ void main() {
         containsAll([latticeTheme.edges.focus, latticeTheme.text.onAccent]),
       );
 
-      final sidebar = find.byKey(const Key('personal'));
+      final sidebar = find.byKey(const Key('scratch'));
       await _tabTo(tester, sidebar);
       expect(_focusInks(tester, sidebar), contains(latticeTheme.edges.focus));
     },

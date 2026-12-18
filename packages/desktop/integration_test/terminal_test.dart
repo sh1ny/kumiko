@@ -55,24 +55,30 @@ void main() {
 
   group('terminal', () {
     late Directory profile;
+    late Directory home;
     HostLink? link;
 
-    setUp(() => profile = Directory.systemTemp.createTempSync('kumiko_it_'));
+    setUp(() {
+      profile = Directory.systemTemp.createTempSync('kumiko_it_');
+      home = Directory.systemTemp.createTempSync('kumiko_it_home_');
+    });
 
     tearDown(() async {
       await link?.quit();
       link = null;
       await Future<void>.delayed(const Duration(milliseconds: 500));
-      try {
-        profile.deleteSync(recursive: true);
-      } on FileSystemException {
-        // Best effort: the host may still be releasing its log file.
+      for (final d in [profile, home]) {
+        try {
+          d.deleteSync(recursive: true);
+        } on FileSystemException {
+          // Best effort: the host may still be releasing its log file.
+        }
       }
     });
 
     testWidgets(
       'first launch shows the empty state; New terminal opens a terminal in '
-      'Personal and Split right a second shell',
+      'Scratch and Split right a second shell',
       (tester) async {
         final os = HostOs.current;
         final hostPath = resolveHostExecutable(
@@ -85,6 +91,9 @@ void main() {
             executable: hostPath,
             profileDir: profile.path,
             capabilities: const {Capability.workbench, Capability.terminal},
+            // Scratch is created under the host's home: a test home keeps
+            // it out of the real one.
+            environment: {'USERPROFILE': home.path, 'HOME': home.path},
           ),
         );
         await tester.pumpWidget(
@@ -105,7 +114,7 @@ void main() {
         );
         final c = _controller(tester);
         expect(c.layout!.tabs, isEmpty, reason: 'a fresh profile has no tab');
-        expect(c.layout!.selectedWorkspace, isNull, reason: 'Personal');
+        expect(c.selectedWorkspace, isNull, reason: 'Scratch');
         expect(find.byKey(const Key('empty-state')), findsOneWidget);
         expect(find.text('New terminal'), findsOneWidget);
 

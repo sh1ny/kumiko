@@ -36,7 +36,7 @@ void main() {
       'running turn',
     );
     await tester.pump();
-    final before = layoutToJson(c.layout!);
+    final before = workbenchToJson(c.document!);
 
     final request = await harness.requestQuit(tester);
     expect(find.byKey(Key('exit-item-$first')), findsOneWidget);
@@ -69,7 +69,7 @@ void main() {
       ),
       'both panes saved and in place',
     );
-    expect(layoutToJson(reopened.layout!), before);
+    expect(workbenchToJson(reopened.document!), before);
     expect(harness.agentUnits(), isEmpty);
   });
 

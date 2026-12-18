@@ -26,6 +26,7 @@ FakeHostLink _host([List<String> sessions = const []]) {
     host.agentRecordMap[id] = const AgentRecord(
       known: true,
       workspaceAvailable: true,
+      workspace: 'A',
     );
   }
   return host;
@@ -173,6 +174,53 @@ void main() {
         'draft text, edited after the restart',
       );
       expect(link.draftNotice, isNull);
+    });
+
+    uiTest('text typed before the host was lost stays in its composer, warns '
+        'until a restarted host answers its record, and is then stored', (
+      tester,
+    ) async {
+      final host = _host(['s0']);
+      final rig = await _rig(tester, host);
+      final restored = _agents(rig).linkOf('pane-s0')!;
+      final launched = await _started(rig, tester);
+      for (final link in [restored, launched]) {
+        link.prompt.text = 'unsaved ${link.paneId}';
+      }
+      // The host goes before the quiet period ends: nothing was stored.
+      rig.controller.detach();
+      await flush(tester);
+
+      final restarted = _host(['s0'])
+        ..agentRecordsGate = Completer<void>()
+        ..agentRecordMap[launched.sessionId!] = const AgentRecord(
+          known: true,
+          workspaceAvailable: true,
+          workspace: 'A',
+        );
+      // The attach waits on the held record answer.
+      final attached = rig.controller.attach(restarted);
+      await flush(tester);
+      expect(restarted.agentRecordRequests, isNotEmpty);
+
+      for (final link in [restored, launched]) {
+        expect(link.composerHidden, isFalse, reason: link.paneId);
+        expect(link.prompt.text, 'unsaved ${link.paneId}');
+        // A close or quit now warns that the text is not stored.
+        expect(link.unsavedReason, isNotNull, reason: link.paneId);
+      }
+      restarted.agentRecordsGate!.complete();
+      await attached;
+      await flush(tester);
+      await _wait(tester, 600);
+      for (final link in [restored, launched]) {
+        expect(
+          restarted.storedDrafts[link.sessionId]?.text,
+          'unsaved ${link.paneId}',
+          reason: link.paneId,
+        );
+        expect(link.unsavedReason, isNull, reason: link.paneId);
+      }
     });
 
     uiTest('close confirmation names the unsaved draft; Cancel keeps it', (

@@ -121,7 +121,7 @@ class HostLauncher {
     this.executableArguments = const [],
     this.environment,
     this.includeParentEnvironment = true,
-    this.versions = const VersionRange(1, 1),
+    this.versions = protocolVersions,
     this.capabilities = const {},
     this.helloTimeout = defaultHelloTimeout,
     this.quitTimeout = defaultQuitTimeout,

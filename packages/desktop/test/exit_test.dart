@@ -50,12 +50,13 @@ class _Env {
 Future<_Env> _env(
   WidgetTester tester, {
   Set<String> capabilities = _capabilities,
+  List<WorkspaceRecord>? records,
 }) async {
   tester.view.physicalSize = const Size(1400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final host = FakeHostLink(hello: helloResult(capabilities: capabilities));
-  host.records.add(workspaceRecord('A'));
+  host.records.addAll(records ?? [workspaceRecord('A')]);
   host.storedLayout = jsonOf(docOf([], selected: 'A'));
   final surfaces = FakeSurfaces();
   var n = 0;
@@ -64,6 +65,7 @@ Future<_Env> _env(
       picker: NoPicker(),
       newId: (prefix) => '$prefix${++n}',
       surfaceFactory: surfaces.call,
+      scratchPath: '/home/me/Kumiko/scratch',
     ),
   );
   final navigator = GlobalKey<NavigatorState>();
@@ -152,6 +154,30 @@ Future<void> _tap(WidgetTester tester, String k) async {
   await tester.tap(key(k));
   await flush(tester);
   await tester.pumpAndSettle();
+}
+
+/// The folder line of [paneId]'s exit item.
+String? _folderOf(WidgetTester tester, String paneId) {
+  final line = key('exit-folder-$paneId');
+  if (line.evaluate().isEmpty) return null;
+  return tester.widget<Text>(line).data;
+}
+
+/// A terminal running vim in workspace [id], or in Scratch for null.
+Future<String> _busyTerminalIn(
+  _Env env,
+  WidgetTester tester,
+  String? id,
+) async {
+  if (id == null) {
+    env.controller.selectScratch();
+  } else {
+    env.controller.selectWorkspace(id);
+  }
+  await flush(tester);
+  final pane = await _terminal(env, tester);
+  env.host.setBusy(_terminalIdOf(env, pane), ['vim']);
+  return pane;
 }
 
 void main() {
@@ -357,7 +383,7 @@ void main() {
 
     _ompState(env, root, 7);
     await flush(tester);
-    final layout = jsonOf(env.rig.layout);
+    final layout = jsonOf(env.rig.controller.document!);
     final quit = await _quit(env, tester);
     expect(quit.answer, AppExitResponse.exit);
     expect(env.host.storedLayout, layout);
@@ -366,7 +392,7 @@ void main() {
       ..storedLayout = env.host.storedLayout
       ..agentRecordMap.addAll(env.host.agentRecordMap);
     final reopened = await pumpRig(tester, reopenedHost);
-    expect(jsonOf(reopened.layout), layout);
+    expect(jsonOf(reopened.controller.document!), layout);
     expect(
       find.text('This subagent view is from an earlier run.'),
       findsNWidgets(2),
@@ -468,10 +494,7 @@ void main() {
           env.host.storedDrafts[link.sessionId]?.text,
           'half-written prompt',
         );
-        expect(
-          (env.host.saves.last.layout['sidebar']! as Map)['collapsed'],
-          isTrue,
-        );
+        expect(env.host.saves.last.layout['sidebarCollapsed'], isTrue);
         expect(env.host.quitAnnounced, isTrue);
         expect(env.host.quitCalled, isTrue);
         expect(env.shutdowns, 1);
@@ -566,6 +589,82 @@ void main() {
       expect(find.text('Stop processes and close'), findsOneWidget);
       expect(key('exit-cancel'), findsOneWidget);
       expect(env.shutdowns, 0);
+      await _tap(tester, 'exit-cancel');
+    });
+
+    uiTest('the exit dialog lists work of hidden surfaces with its workspace '
+        'or Scratch', (tester) async {
+      final env = await _env(
+        tester,
+        records: [workspaceRecord('A'), workspaceRecord('B')],
+      );
+      final agent = await _agent(env, tester);
+      _runTurn(env, agent);
+      final terminal = await _busyTerminalIn(env, tester, null);
+      env.controller.selectWorkspace('B');
+      await flush(tester);
+
+      final request = await _quit(env, tester);
+
+      expect(request.answer, isNull);
+      expect(
+        inside(
+          'exit-item-${agent.paneId}',
+          find.textContaining('running a turn'),
+        ),
+        findsOneWidget,
+      );
+      expect(_folderOf(tester, agent.paneId), 'In A');
+      expect(
+        inside('exit-item-$terminal', find.textContaining('vim')),
+        findsOneWidget,
+      );
+      expect(_folderOf(tester, terminal), 'In Scratch');
+      expect(_stop(agent.paneId), findsOneWidget);
+      expect(_stop(terminal), findsOneWidget);
+      expect(env.controller.selectedWorkspace, 'B');
+      await _tap(tester, 'exit-cancel');
+    });
+
+    uiTest('items of two workspaces named app also show their paths', (
+      tester,
+    ) async {
+      final env = await _env(
+        tester,
+        records: [
+          workspaceRecord('A', label: 'app', path: '/work/one/app'),
+          workspaceRecord('B', label: 'app', path: '/work/two/app'),
+        ],
+      );
+      final first = await _busyTerminalIn(env, tester, 'A');
+      final second = await _busyTerminalIn(env, tester, 'B');
+
+      await _quit(env, tester);
+
+      expect(_folderOf(tester, first), 'In app (/work/one/app)');
+      expect(_folderOf(tester, second), 'In app (/work/two/app)');
+      await _tap(tester, 'exit-cancel');
+    });
+
+    uiTest('items of Scratch and a workspace named Scratch each show their '
+        'path', (tester) async {
+      final env = await _env(
+        tester,
+        records: [
+          workspaceRecord('A'),
+          workspaceRecord('S', label: 'Scratch', path: '/work/Scratch'),
+        ],
+      );
+      final scratch = await _busyTerminalIn(env, tester, null);
+      final named = await _busyTerminalIn(env, tester, 'S');
+
+      await _quit(env, tester);
+
+      expect(
+        _folderOf(tester, scratch),
+        'In Scratch (/home/me/Kumiko/scratch)',
+      );
+      expect(_folderOf(tester, named), 'In Scratch (/work/Scratch)');
       await _tap(tester, 'exit-cancel');
     });
 
@@ -971,7 +1070,7 @@ void main() {
       final before = layoutToJson(env.rig.layout);
       final saves = env.host.saves.length;
       env.controller.setSidebarCollapsed(true);
-      env.controller.selectPersonal();
+      env.controller.selectScratch();
       await _wait(tester, 3000);
 
       expect(layoutToJson(env.rig.layout), before);

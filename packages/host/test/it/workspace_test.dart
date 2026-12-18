@@ -256,7 +256,8 @@ void main() {
     expect((await desktop.listWorkspaces()).workspaces, hasLength(1));
   });
 
-  test('65th open is refused workspace-cap', () async {
+  test('opening past the workspace limit is refused with the limit and adds '
+      'no workspace', () async {
     expect(HostOptions.defaultWorkspaceCap, 64);
     final desktop = await start();
     for (var i = 0; i < 64; i++) {
@@ -264,10 +265,14 @@ void main() {
     }
     expect(LedgerView(profile).workspaces(), hasLength(64));
 
-    expect(
-      await refusal(desktop.openWorkspace(folder('w64').path)),
-      ErrorCode.workspaceCap,
-    );
+    final refused = await desktop
+        .openWorkspace(folder('w64').path)
+        .then<RpcException?>(
+          (_) => null,
+          onError: (Object e) => e as RpcException,
+        );
+    expect(refused?.reason, ErrorCode.workspaceCap);
+    expect(refused?.message, contains('64 workspaces'));
     expect(LedgerView(profile).workspaces(), hasLength(64));
 
     // A known directory is still returned: it adds no row.
@@ -288,7 +293,7 @@ void main() {
     await restart(desktop);
     final load = await desktop.loadWorkbench();
 
-    expect(load.layout, isNull);
+    expect(load.workbench['surfaces'], isEmpty);
     expect(load.revision, 0);
     expect(load.workspaces.map((w) => w.id), [recordA.id, recordB.id]);
     expect(
@@ -554,25 +559,21 @@ void main() {
     final desktop = await start();
     final a = (await desktop.openWorkspace(folder('sa').path)).workspace;
     final b = (await desktop.openWorkspace(folder('sb').path)).workspace;
-    final doc = const LayoutDocument.initial().copyWith(
-      selectedWorkspace: b.id,
-    );
-    await desktop.saveWorkbench(layoutToJson(doc), 3);
+    final doc = const WorkbenchDocument.initial().select(b.id);
+    await desktop.saveWorkbench(workbenchToJson(doc), 3);
 
     final removed = await desktop.removeWorkspace(a.id);
 
     expect(removed.revision, 3);
     final load = await desktop.loadWorkbench();
-    expect(layoutFromJson(load.layout).selectedWorkspace, b.id);
+    expect(workbenchFromJson(load.workbench).selected, b.id);
   });
 
   test('remove clears a stored selection at the next revision', () async {
     final desktop = await start();
     final opened = (await desktop.openWorkspace(folder('ctx').path)).workspace;
-    final doc = const LayoutDocument.initial().copyWith(
-      selectedWorkspace: opened.id,
-    );
-    await desktop.saveWorkbench(layoutToJson(doc), 3);
+    final doc = const WorkbenchDocument.initial().select(opened.id);
+    await desktop.saveWorkbench(workbenchToJson(doc), 3);
 
     final removed = await desktop.removeWorkspace(opened.id);
 
@@ -581,18 +582,15 @@ void main() {
     await stopHost(desktop);
     await withStore(profile, (store) {
       final row = store
-          .select(
-            "SELECT layout, revision FROM working_set WHERE id = 'personal'",
-          )
+          .select('SELECT selected, revision FROM workbench_state')
           .single;
       expect(row['revision'], 4);
-      final stored = decodeLayout(row['layout'] as String);
-      expect(stored.selectedWorkspace, isNull);
+      expect(row['selected'], isNull);
     });
     await restart(desktop);
     final load = await desktop.loadWorkbench();
     expect(load.revision, 4);
-    expect(jsonEncode(load.layout), isNot(contains(opened.id)));
+    expect(jsonEncode(load.workbench), isNot(contains(opened.id)));
   });
 
   test('check in flight at removal publishes nothing', () async {
@@ -629,17 +627,20 @@ void main() {
         )
         .document!;
     await withStore(profile, (store) {
-      store.execute(
-        "UPDATE working_set SET layout = ?, layout_format = 2, revision = 3 "
-        "WHERE id = 'personal'",
-        [encodeLayout(layout)],
-      );
+      store
+        ..execute('INSERT INTO surface VALUES (?, ?, NULL, ?)', [
+          opened.id,
+          encodeSurface(layout),
+          'x',
+        ])
+        ..execute('UPDATE workbench_state SET revision = 3');
     });
     await restart(desktop);
 
     final load = await desktop.loadWorkbench();
     expect(load.revision, 3);
-    expect(load.layout, isNotNull);
+    expect(load.unreadable, isEmpty);
+    expect(load.workbench['surfaces'], hasLength(1));
     expect(
       await refusal(desktop.removeWorkspace(opened.id)),
       ErrorCode.workspaceInUse,

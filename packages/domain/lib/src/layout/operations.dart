@@ -24,6 +24,13 @@ enum LayoutRefusal {
 
   /// A tab's only pane, or the active tab, cannot be moved.
   nothingToMove,
+
+  /// The view or tab belongs to another surface than the one acted on
+  /// (ADR 0021).
+  wrongSurface,
+
+  /// The workspace still has panes in its surface.
+  workspaceInUse,
 }
 
 /// Either the new document or a refusal (document unchanged).

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:host_protocol/host_protocol.dart';
 
+import 'agent/agent_controller.dart';
 import 'agent/agent_pane_view.dart';
 import 'agent/runtime_profiles_dialog.dart';
 import 'cleanup_controller.dart';
@@ -90,8 +91,8 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       body: ListenableBuilder(
         listenable: controller,
         builder: (context, _) {
-          final layout = controller.layout;
-          if (layout == null) {
+          final document = controller.document;
+          if (document == null) {
             final error = controller.loadError;
             return Center(
               child: error != null
@@ -117,7 +118,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               Expanded(
                 child: Row(
                   children: [
-                    if (layout.sidebarCollapsed)
+                    if (document.sidebarCollapsed)
                       _CollapsedStrip(controller: controller)
                     else
                       _Sidebar(controller: controller),
@@ -154,8 +155,22 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                   builder: (_) => _CleanupDialog.shared(cleanup!),
                 ),
         ),
+      if (controller.upgradeNotice case final notice?)
+        _Banner(
+          key: const Key('upgrade-notice'),
+          color: scheme.tertiaryContainer,
+          text: notice,
+          actions: [
+            TextButton(
+              key: const Key('upgrade-notice-ok'),
+              onPressed: controller.dismissUpgradeNotice,
+              child: const Text('OK'),
+            ),
+          ],
+        ),
       if (controller.restoreNotice case final notice?)
         _Banner(
+          key: const Key('restore-notice'),
           color: scheme.tertiaryContainer,
           text: notice,
           actions: [
@@ -195,8 +210,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 }
 
-class _Banner extends StatelessWidget {
+class _Banner extends StatefulWidget {
   const _Banner({
+    super.key,
     required this.color,
     required this.text,
     this.actions = const [],
@@ -207,19 +223,51 @@ class _Banner extends StatelessWidget {
   final List<Widget> actions;
 
   @override
+  State<_Banner> createState() => _BannerState();
+}
+
+class _BannerState extends State<_Banner> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Material(
-      color: color,
+      color: widget.color,
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: KumikoTheme.of(context).spacing.md,
           vertical: KumikoTheme.of(context).spacing.xs,
         ),
-        child: Row(
-          children: [
-            Expanded(child: Text(text)),
-            ...actions,
-          ],
+        // A long notice (one line per unreadable folder) scrolls within a
+        // quarter of the window, so the workbench and the actions stay on
+        // screen.
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight:
+                MediaQuery.sizeOf(context).height *
+                LayoutGeometry.noticeHeightShare,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Scrollbar(
+                  controller: _scroll,
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    child: Text(widget.text),
+                  ),
+                ),
+              ),
+              ...widget.actions,
+            ],
+          ),
         ),
       ),
     );
@@ -305,14 +353,41 @@ class _CollapsedStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = KumikoTheme.of(context);
+    // Follows the chats themselves, so a chat in any folder that starts or
+    // stops waiting for approval marks the control at once (S3).
     return SizedBox(
       width: LayoutGeometry.sidebarCollapsed,
       child: Align(
         alignment: Alignment.topCenter,
-        child: IconButton(
-          tooltip: 'Expand sidebar',
-          icon: const Icon(Icons.chevron_right),
-          onPressed: () => controller.setSidebarCollapsed(false),
+        child: _StatusOf<int>(
+          key: const Key('expand-approval-watch'),
+          listenable: Listenable.merge(controller.allChats),
+          select: () => controller.chatsWaitingForApproval,
+          builder: (context, waiting) {
+            return IconButton(
+              key: const Key('expand-sidebar'),
+              tooltip: switch (waiting) {
+                0 => 'Expand sidebar',
+                1 => 'Expand sidebar. A chat is waiting for approval.',
+                _ => 'Expand sidebar. $waiting chats are waiting for approval.',
+              },
+              icon: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.chevron_right),
+                  if (waiting > 0)
+                    Icon(
+                      Icons.front_hand_outlined,
+                      key: const Key('expand-approval'),
+                      size: tokens.spacing.icon,
+                      color: tokens.status.warning.foreground,
+                    ),
+                ],
+              ),
+              onPressed: () => controller.setSidebarCollapsed(false),
+            );
+          },
         ),
       ),
     );
@@ -328,9 +403,8 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KumikoTheme.of(context);
     final space = tokens.spacing;
-    final layout = controller.layout!;
-    final selected = layout.selectedWorkspace;
-    final personalSelected = selected == null;
+    final selected = controller.selectedWorkspace;
+    final scratchSelected = selected == null;
     return SizedBox(
       key: const Key('sidebar'),
       width: LayoutGeometry.sidebar,
@@ -360,12 +434,12 @@ class _Sidebar extends StatelessWidget {
             FocusOutline(
               builder: (node) => ListTile(
                 focusNode: node,
-                key: const Key('personal'),
+                key: const Key('scratch'),
                 dense: true,
-                selected: personalSelected,
-                onTap: controller.selectPersonal,
-                leading: const Icon(Icons.person_outline),
-                title: const Text('Personal'),
+                selected: scratchSelected,
+                onTap: controller.selectScratch,
+                leading: const Icon(Icons.edit_note),
+                title: const Text('Scratch'),
               ),
             ),
             Padding(
@@ -471,6 +545,7 @@ class _WorkspaceTile extends StatelessWidget {
                     ),
                   ],
                 ),
+                _FolderStatus(controller: controller, workspaceId: record.id),
                 if (bound)
                   Text(
                     "${record.label}'s panes must be closed first.",
@@ -517,6 +592,121 @@ class _WorkspaceTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The most urgent agent status of [workspaceId]'s chats, shown or not
+/// (S3). It follows the chats themselves, so streamed text rebuilds only
+/// this line.
+class _FolderStatus extends StatelessWidget {
+  const _FolderStatus({required this.controller, required this.workspaceId});
+
+  final WorkbenchController controller;
+  final String workspaceId;
+
+  @override
+  Widget build(BuildContext context) {
+    final chats = controller.chatsOf(workspaceId);
+    if (chats.isEmpty) return const SizedBox.shrink();
+    return _StatusOf<FolderAgentStatus?>(
+      key: Key('ws-status-watch-$workspaceId'),
+      listenable: Listenable.merge(chats),
+      select: () => controller.folderStatus(workspaceId),
+      builder: (context, status) {
+        if (status == null) return const SizedBox.shrink();
+        final tokens = KumikoTheme.of(context);
+        final space = tokens.spacing;
+        final (icon, color) = switch (status) {
+          FolderAgentStatus.approval => (
+            Icons.front_hand_outlined,
+            tokens.status.warning.foreground,
+          ),
+          FolderAgentStatus.failed => (
+            Icons.error_outline,
+            tokens.status.error.foreground,
+          ),
+          FolderAgentStatus.stoppedOrUnknown => (
+            Icons.help_outline,
+            tokens.text.secondary,
+          ),
+          FolderAgentStatus.working ||
+          FolderAgentStatus.delegated ||
+          FolderAgentStatus.ompMayBeWorking => (
+            Icons.play_arrow_outlined,
+            tokens.accent,
+          ),
+        };
+        return Padding(
+          key: Key('ws-status-$workspaceId'),
+          padding: EdgeInsets.only(top: space.tight),
+          child: Row(
+            children: [
+              Icon(icon, size: space.icon, color: color),
+              SizedBox(width: space.xs),
+              Flexible(
+                child: Text(
+                  status.label,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: color),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Builds from [select] over [listenable], again only when the selected value
+/// changes: a chat notifies on every streamed text batch, and the sidebar's
+/// status controls must not rebuild for those.
+class _StatusOf<T> extends StatefulWidget {
+  const _StatusOf({
+    super.key,
+    required this.listenable,
+    required this.select,
+    required this.builder,
+  });
+
+  final Listenable listenable;
+  final T Function() select;
+  final Widget Function(BuildContext context, T value) builder;
+
+  @override
+  State<_StatusOf<T>> createState() => _StatusOfState<T>();
+}
+
+class _StatusOfState<T> extends State<_StatusOf<T>> {
+  late T _value = widget.select();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.listenable.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(_StatusOf<T> old) {
+    super.didUpdateWidget(old);
+    old.listenable.removeListener(_changed);
+    widget.listenable.addListener(_changed);
+    _value = widget.select();
+  }
+
+  @override
+  void dispose() {
+    widget.listenable.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final value = widget.select();
+    if (value == _value) return;
+    setState(() => _value = value);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _value);
 }
 
 /// Opens the *cleanup unresolved* list filtered to one workspace.
@@ -593,9 +783,16 @@ class _CleanupDialogState extends State<_CleanupDialog> {
 String newTerminalShortcutLabel() =>
     defaultTargetPlatform == TargetPlatform.macOS ? 'Cmd+T' : 'Ctrl+Shift+T';
 
+/// The workbench page's context, which outlives the button a launch or a
+/// close started from: the empty state and a tab leave on a switch, and the
+/// prompts they asked for must still appear (design D8).
+BuildContext workbenchContextOf(BuildContext context) =>
+    context.findAncestorStateOfType<_WorkbenchPageState>()?.context ?? context;
+
 /// Runs a terminal launch (the launcher, New terminal, the shortcut, or a
 /// pane's split) and the prompts it may need: a profile to choose, or none
-/// to add.
+/// to add. The surface is fixed by the first call and carried through the
+/// profile choice (design D8).
 Future<void> launchTerminalFlow(
   BuildContext context,
   WorkbenchController controller, {
@@ -603,9 +800,15 @@ Future<void> launchTerminalFlow(
   SplitDirection direction = SplitDirection.horizontal,
   bool choose = false,
   String? profileId,
+  LaunchTarget? target,
 }) async {
+  context = workbenchContextOf(context);
   final result = splitOf == null
-      ? await controller.launchTerminal(profileId: profileId, choose: choose)
+      ? await controller.launchTerminal(
+          profileId: profileId,
+          choose: choose,
+          target: target,
+        )
       : await controller.splitWithTerminal(
           splitOf,
           direction,
@@ -631,6 +834,7 @@ Future<void> launchTerminalFlow(
           splitOf: splitOf,
           direction: direction,
           profileId: chosen,
+          target: result.target,
         );
       }
     case TerminalLaunchKind.noProfile:
@@ -645,10 +849,13 @@ Future<void> _closePanes(
   BuildContext context,
   WorkbenchController controller,
   List<String> paneIds,
-) => controller.requestClose(paneIds, (warnings) async {
-  if (!context.mounted) return false;
-  return showCloseWarning(context, warnings);
-});
+) {
+  final page = workbenchContextOf(context);
+  return controller.requestClose(paneIds, (warnings) async {
+    if (!page.mounted) return false;
+    return showCloseWarning(page, warnings);
+  });
+}
 
 /// The tab strip over the active tab's pane tree, or the empty state.
 class _CentralArea extends StatelessWidget {
@@ -658,38 +865,44 @@ class _CentralArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final layout = controller.layout!;
-    final active = layout.active;
+    final document = controller.document!;
+    final active = document.selectedSurface.active;
     return Column(
       key: const Key('central-area'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _TabStrip(controller: controller),
         Expanded(
-          child: active == null
-              ? _EmptyState(controller: controller)
-              // Every tab stays mounted, only the active one shown: a
-              // terminal view keeps its scroll, selection and search while
-              // its tab is in the background.
-              : Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    for (final t in layout.tabs)
-                      KeyedSubtree(
-                        key: ValueKey('tab-body-${t.id}'),
-                        child: Offstage(
-                          offstage: t.id != active.id,
-                          child: TickerMode(
-                            enabled: t.id == active.id,
-                            child: ExcludeFocus(
-                              excluding: t.id != active.id,
-                              child: _NodeView(controller, t.root),
-                            ),
-                          ),
+          // Every tab of every surface stays mounted, only the selected
+          // surface's active one shown: a terminal or chat keeps its scroll,
+          // selection and search while its tab or folder is out of view
+          // (design D7). The empty state covers them when the selected
+          // surface has no tab.
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (final surface in document.surfaces.values)
+                for (final t in surface.tabs)
+                  KeyedSubtree(
+                    key: ValueKey('tab-body-${t.id}'),
+                    child: Offstage(
+                      offstage: t.id != active?.id,
+                      child: TickerMode(
+                        enabled: t.id == active?.id,
+                        child: ExcludeFocus(
+                          excluding: t.id != active?.id,
+                          child: _NodeView(controller, t.root),
                         ),
                       ),
-                  ],
+                    ),
+                  ),
+              if (active == null)
+                KeyedSubtree(
+                  key: const ValueKey('empty-state-body'),
+                  child: _EmptyState(controller: controller),
                 ),
+            ],
+          ),
         ),
       ],
     );
@@ -705,7 +918,7 @@ class _TabStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KumikoTheme.of(context);
     final layout = controller.layout!;
-    final selected = layout.selectedWorkspace;
+    final selected = controller.selectedWorkspace;
     final reason = controller.terminalsUnavailableReason;
     final suffix = reason == null ? '' : ' ($reason)';
     final ompUnavailable = controller.ompUnavailableReason;
@@ -718,6 +931,9 @@ class _TabStrip extends StatelessWidget {
           children: [
             Expanded(
               child: SingleChildScrollView(
+                // Each surface keeps its own scroll position, so a short
+                // strip never clamps a long one's.
+                key: PageStorageKey<String?>(selected),
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
@@ -1154,7 +1370,7 @@ class _SplitView extends StatelessWidget {
   /// Moves the divider by [share] from the current ratio: several updates
   /// can arrive before the rebuild that would refresh [node].
   void _drag(double share) {
-    final current = controller.layout?.splitNode(node.id)?.ratio ?? node.ratio;
+    final current = controller.ratioOf(node.id) ?? node.ratio;
     controller.setRatio(node.id, current + share);
   }
 
@@ -1215,8 +1431,7 @@ class _PaneView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final layout = controller.layout!;
-    final focused = layout.focusedPane == pane.id;
+    final focused = controller.focusedInSurface(pane.id);
     return Column(
       key: Key('pane-${pane.id}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1257,7 +1472,7 @@ class _PaneHeader extends StatelessWidget {
         : controller.workspace(pane.workspace!);
     final unavailable = workspace?.availability == Availability.unavailable;
     final reason = controller.terminalsUnavailableReason;
-    final tab = controller.layout!.tabOf(pane.id);
+    final tab = controller.document!.tabOf(pane.id);
     final canMove = tab != null && tab.paneCount > 1;
     String splitTip(String label) =>
         reason == null ? label : '$label ($reason)';
@@ -1439,7 +1654,7 @@ class _PaneBody extends StatelessWidget {
         key: ValueKey('agent-view-${pane.id}'),
         controller: controller.agents,
         paneId: pane.id,
-        focused: controller.layout!.focusedPane == pane.id,
+        focused: controller.focusedInSurface(pane.id),
         chooseRuntimeProfile: (profiles) => chooseRecoveryRuntime(
           context,
           controller,

@@ -1,5 +1,5 @@
 /// JSON codec and validation for the working-set document, format 2
-/// (design D11).
+/// (design D11), and for one surface's layout, format 3 (ADR 0021).
 library;
 
 import 'dart:convert';
@@ -53,6 +53,91 @@ Map<String, Object?> _nodeToJson(LayoutNode n) => switch (n) {
 
 String encodeLayout(LayoutDocument d) => jsonEncode(layoutToJson(d));
 
+/// One surface's layout in format 3: the tabs, active tab and focus history.
+/// The window state lives beside the surfaces, not in them.
+Map<String, Object?> surfaceToJson(LayoutDocument d) => {
+  'format': surfaceLayoutFormat,
+  'tabs': [for (final t in d.tabs) _tabToJson(t)],
+  'activeTab': d.activeTab,
+  'recent': d.recent,
+};
+
+String encodeSurface(LayoutDocument d) => jsonEncode(surfaceToJson(d));
+
+/// Validates and decodes one surface's format 3 layout on its own. Every
+/// pane must be bound to [workspace], or to none for Scratch (null).
+LayoutDocument surfaceFromJson(Object? json, {required String? workspace}) =>
+    _Decoder.surface(workspace, const {}, 0).surfaceDocument(json);
+
+/// The name a reason uses for the surface of [workspace].
+String surfaceName(String? workspace) => workspace ?? 'Scratch';
+
+/// Reads surfaces one after another and checks each against those already
+/// read: an id may appear once over all of them, and the pane limit and the
+/// size limit count them together (design D3, D4). A surface that fails
+/// leaves nothing behind, so the next one is checked against the accepted
+/// ones only.
+final class SurfaceReader {
+  final _ids = <String>{};
+  var _panes = 0;
+  var _size = 0;
+
+  /// Panes in the surfaces accepted so far.
+  int get paneCount => _panes;
+
+  /// Encoded bytes of the surfaces accepted so far.
+  int get bytes => _size;
+
+  /// Decodes the stored layout [source] of [workspace]'s surface (null for
+  /// Scratch). Throws [LayoutInvalid] with the reason.
+  LayoutDocument read(String? workspace, String source) {
+    final size = _bytes(source);
+    _checkSize(size);
+    Object? json;
+    try {
+      json = jsonDecode(source);
+    } on FormatException catch (e) {
+      throw LayoutInvalid('layout is not valid JSON: ${e.message}');
+    }
+    return _accept(workspace, json, size);
+  }
+
+  /// Decodes an already-parsed layout of [workspace]'s surface; its size is
+  /// measured re-encoded.
+  LayoutDocument readJson(String? workspace, Object? json) {
+    final int size;
+    try {
+      size = _bytes(jsonEncode(json));
+    } on JsonUnsupportedObjectError {
+      throw const LayoutInvalid('layout is not JSON');
+    }
+    _checkSize(size);
+    return _accept(workspace, json, size);
+  }
+
+  void _checkSize(int size) {
+    if (_size + size > maxWorkbenchBytes) {
+      throw const LayoutInvalid(
+        'the workbench exceeds $maxWorkbenchBytes bytes',
+      );
+    }
+  }
+
+  LayoutDocument _accept(String? workspace, Object? json, int size) {
+    final decoder = _Decoder.surface(workspace, _ids, _panes);
+    final layout = decoder.surfaceDocument(json);
+    if (layout.tabs.isEmpty) {
+      throw LayoutInvalid(
+        'the surface of ${surfaceName(workspace)} has no tabs',
+      );
+    }
+    _ids.addAll(decoder.ids);
+    _panes = decoder.totalPanes;
+    _size += size;
+    return layout;
+  }
+}
+
 /// Decodes and validates [source]; the 256 KiB size bound applies to it.
 LayoutDocument decodeLayout(String source) {
   if (_bytes(source) > maxDocumentBytes) {
@@ -71,8 +156,21 @@ LayoutDocument decodeLayout(String source) {
 LayoutDocument layoutFromJson(Object? json) => _Decoder().document(json);
 
 final class _Decoder {
+  _Decoder() : surfaceMode = false, surfaceWorkspace = null, ids = <String>{};
+
+  /// Decodes one surface of [workspace]; [taken] ids and [panes] belong to
+  /// surfaces already read and are not changed.
+  _Decoder.surface(String? workspace, Set<String> taken, int panes)
+    : surfaceMode = true,
+      surfaceWorkspace = workspace,
+      ids = {...taken},
+      totalPanes = panes;
+
+  final bool surfaceMode;
+  final String? surfaceWorkspace;
+
   /// Ids of tabs, splits and panes share one namespace.
-  final ids = <String>{};
+  final Set<String> ids;
   final paneIds = <String>{};
   var currentTab = '';
   var panesInTab = 0;
@@ -103,6 +201,40 @@ final class _Decoder {
     final m = obj(json, 'layout');
     final format = m['format'];
     if (format != layoutFormat) fail('unsupported layout format $format');
+    final body = this.body(m);
+    final sidebar = obj(m['sidebar'], 'sidebar');
+    final collapsed = sidebar['collapsed'];
+    if (collapsed is! bool) fail('sidebar.collapsed must be a boolean');
+    final selected = optId(sidebar['selected'], 'sidebar.selected');
+    return LayoutDocument(
+      tabs: body.tabs,
+      activeTab: body.active,
+      recent: body.recent,
+      sidebarCollapsed: collapsed,
+      selectedWorkspace: selected,
+    );
+  }
+
+  LayoutDocument surfaceDocument(Object? json) {
+    final m = obj(json, 'layout');
+    final format = m['format'];
+    if (format != surfaceLayoutFormat) {
+      fail('unsupported layout format $format');
+    }
+    if (m.containsKey('sidebar')) fail('a surface layout has no sidebar');
+    final body = this.body(m);
+    return LayoutDocument(
+      tabs: body.tabs,
+      activeTab: body.active,
+      recent: body.recent,
+      sidebarCollapsed: false,
+      selectedWorkspace: null,
+    );
+  }
+
+  ({List<LayoutTabNode> tabs, String? active, List<String> recent}) body(
+    Map<String, Object?> m,
+  ) {
     final tabsRaw = m['tabs'];
     if (tabsRaw is! List) fail('tabs must be a list');
     if (tabsRaw.length > maxTabs) fail('layout has more than $maxTabs tabs');
@@ -131,16 +263,10 @@ final class _Decoder {
       if (!seen.add(r)) fail('recent contains duplicate pane "$r"');
       recent.add(r);
     }
-    final sidebar = obj(m['sidebar'], 'sidebar');
-    final collapsed = sidebar['collapsed'];
-    if (collapsed is! bool) fail('sidebar.collapsed must be a boolean');
-    final selected = optId(sidebar['selected'], 'sidebar.selected');
-    return LayoutDocument(
-      tabs: List.unmodifiable(tabs),
-      activeTab: active,
-      recent: List.unmodifiable(recent),
-      sidebarCollapsed: collapsed,
-      selectedWorkspace: selected,
+    return (
+      tabs: List<LayoutTabNode>.unmodifiable(tabs),
+      active: active,
+      recent: List<String>.unmodifiable(recent),
     );
   }
 
@@ -200,12 +326,24 @@ final class _Decoder {
     final pid = id(m['id'], 'pane id');
     unique(pid, 'pane');
     paneIds.add(pid);
-    if (++totalPanes > maxPanes) fail('layout has more than $maxPanes panes');
+    if (++totalPanes > maxPanes) {
+      fail(
+        surfaceMode
+            ? 'the workbench has more than $maxPanes panes'
+            : 'layout has more than $maxPanes panes',
+      );
+    }
     if (++panesInTab > maxPanesPerTab) {
       fail('tab "$currentTab" has more than $maxPanesPerTab panes');
     }
     final kind = id(m['kind'], 'pane kind');
     final workspace = optId(m['workspace'], 'pane workspace');
+    if (surfaceMode && workspace != surfaceWorkspace) {
+      fail(
+        'pane "$pid" is bound to ${workspace ?? 'no workspace'}, '
+        'not to ${surfaceName(surfaceWorkspace)}',
+      );
+    }
     final item = m['item'];
     if (item != null) {
       if (item is! String) fail('pane item must be a string or null');
@@ -215,7 +353,13 @@ final class _Decoder {
     }
     final state = m['state'];
     if (state is! Map) fail('pane state must be a JSON object');
-    if (_bytes(jsonEncode(state)) > maxTabStateBytes) {
+    final String encoded;
+    try {
+      encoded = jsonEncode(state);
+    } on JsonUnsupportedObjectError {
+      fail('pane state holds a value JSON cannot encode');
+    }
+    if (_bytes(encoded) > maxTabStateBytes) {
       fail('pane state exceeds $maxTabStateBytes bytes');
     }
     return PaneNode(

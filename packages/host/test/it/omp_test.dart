@@ -1112,9 +1112,7 @@ void main() {
           .workspace
           .id;
       await fixture.desktop.saveWorkbench(
-        layoutToJson(
-          const LayoutDocument.initial().copyWith(selectedWorkspace: focus),
-        ),
+        workbenchToJson(const WorkbenchDocument.initial().select(focus)),
         1,
       );
       await peer.prompt();

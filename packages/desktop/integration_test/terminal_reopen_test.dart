@@ -181,13 +181,13 @@ void main() {
           what: 'four shells to start',
         );
         expect(_terminalUnits(profile), hasLength(4));
-        final before = layoutToJson(c.layout!);
+        final before = workbenchToJson(c.document!);
 
         await quit(tester);
 
         await launch(tester);
         final after = _controller(tester);
-        expect(layoutToJson(after.layout!), before);
+        expect(workbenchToJson(after.document!), before);
         expect(after.restoreNotice, isNull);
 
         // Every pane is in place and says so; nothing is running.

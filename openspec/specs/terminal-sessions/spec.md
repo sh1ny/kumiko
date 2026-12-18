@@ -20,21 +20,6 @@ Opening a terminal SHALL make the execution host start the selected shell profil
 - **WHEN** the user opens a terminal whose profile executable no longer exists
 - **THEN** the terminal reports that the executable was not found, naming its path, and no other shell is started in its place
 
-### Requirement: A terminal in a workspace starts in that workspace
-A terminal view bound to a workspace SHALL start in that workspace's directory unless its profile sets a working directory. A terminal bound to no workspace, opened in Personal, SHALL start in the user's home directory unless its profile sets one.
-
-#### Scenario: Open a terminal in a checkout
-- **WHEN** the user opens a terminal bound to the workspace `C:\src\kumiko`, from the launcher with that workspace selected or by splitting a pane bound to it, with a profile that sets no working directory
-- **THEN** the shell's working directory is `C:\src\kumiko`
-
-#### Scenario: Open a terminal in Personal
-- **WHEN** the user chooses **New terminal** in Personal with no workspace on first launch
-- **THEN** the shell starts in the user's home directory, with no project, server or network prompt
-
-#### Scenario: Workspace is unavailable
-- **WHEN** the user opens a terminal for a workspace shown as *unavailable*
-- **THEN** the launch is refused with the reason that the workspace directory is unavailable, and no shell is started
-
 ### Requirement: Terminal launch follows the host's unit limits
 Each terminal's shell process tree SHALL be a contained unit of the host, counted against the host unit cap and refused while its workspace is under *cleanup unresolved*, with the refusal shown to the user.
 
@@ -168,17 +153,6 @@ A human terminal SHALL be its own host-owned process, separate from any agent's 
 - **WHEN** the user opens a terminal while no agent session is running or configured
 - **THEN** the terminal opens and works without any agent adapter
 
-### Requirement: Coding-agent CLIs run in a terminal without an adapter
-The user SHALL be able to run an installed coding-agent CLI such as Claude Code, Codex or OMP in a terminal as ordinary terminal work, with no project, repository, team account or Chat UI adapter, and with the left sidebar visible or collapsed.
-
-#### Scenario: Run Claude Code in a Personal terminal
-- **WHEN** a user with no project or workspace starts `claude` in a Personal terminal
-- **THEN** the CLI runs with normal input and output in the terminal, and no adapter or mode change is required
-
-#### Scenario: The CLI is not installed
-- **WHEN** the user types the name of a CLI that is not installed
-- **THEN** the shell's own not-found error is shown in the terminal, and the terminal stays usable
-
 ### Requirement: Closing live terminals warns about process loss
 Closing a pane or a tab that holds busy terminals, or terminals whose activity is unknown, SHALL first warn that their running processes will end, naming every such terminal and its reported programs. Cancel SHALL keep them running, apart from a shell that exits on its own meanwhile; confirm SHALL end the terminals still alive. Idle and ended terminals close without a warning, and their shells end. Moving SHALL NOT warn or end any process. Source: D7, user decision 2026-11-02.
 
@@ -279,3 +253,41 @@ On request the host SHALL report each named terminal as busy, idle, ended or unk
 #### Scenario: Unknown terminal id
 - **WHEN** the request names a terminal id the host does not hold
 - **THEN** that id is reported ended, and the other ids are still reported
+
+### Requirement: A terminal starts in its workspace or in the Scratch folder
+A terminal view bound to a workspace SHALL start in that workspace's directory unless its profile sets a working directory. A terminal bound to no workspace, opened in Scratch, SHALL start in the Scratch folder, `Kumiko/scratch` in the user's home directory, unless its profile sets one. Kumiko SHALL create that folder when it is missing. Source: D57.
+
+#### Scenario: Open a terminal in a checkout
+- **WHEN** the user opens a terminal bound to the workspace `C:\src\kumiko`, from the launcher with that workspace selected or by splitting a pane bound to it, with a profile that sets no working directory
+- **THEN** the shell's working directory is `C:\src\kumiko`
+
+#### Scenario: Open a terminal in Scratch
+- **WHEN** the user chooses **New terminal** in Scratch on first launch, with no Scratch folder yet
+- **THEN** the folder is created and the shell starts in it, with no project, server or network prompt
+
+#### Scenario: Scratch folder already holds files
+- **WHEN** the user opens a terminal in Scratch and the Scratch folder exists with files in it
+- **THEN** the shell starts there and the files are unchanged
+
+#### Scenario: Scratch folder does not answer
+- **WHEN** creating or opening the Scratch folder does not finish within the host's folder deadline
+- **THEN** the launch is refused with the folder's path and that it did not answer, and no shell starts when the folder answers later
+
+#### Scenario: Scratch folder cannot be created
+- **WHEN** the user opens a terminal in Scratch and the Scratch folder cannot be created, for example because a file has its name
+- **THEN** the launch is refused with the folder's path and the reason, and no shell is started in another folder
+
+#### Scenario: Workspace is unavailable
+- **WHEN** the user opens a terminal for a workspace shown as *unavailable*
+- **THEN** the launch is refused with the reason that the workspace directory is unavailable, and no shell is started
+
+### Requirement: Coding-agent CLIs run in any terminal without an adapter
+The user SHALL be able to run an installed coding-agent CLI such as Claude Code, Codex or OMP in a terminal as ordinary terminal work, with no project, repository, team account or Chat UI adapter, and with the left sidebar visible or collapsed.
+
+#### Scenario: Run Claude Code in a Scratch terminal
+- **WHEN** a user with no project or workspace starts `claude` in a Scratch terminal
+- **THEN** the CLI runs with normal input and output in the terminal, and no adapter or mode change is required
+
+#### Scenario: The CLI is not installed
+- **WHEN** the user types the name of a CLI that is not installed
+- **THEN** the shell's own not-found error is shown in the terminal, and the terminal stays usable

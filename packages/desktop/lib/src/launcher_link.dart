@@ -168,13 +168,20 @@ class SessionLink implements HostLink {
       WorkbenchLoadResult.fromJson(await _request(Method.workbenchLoad, {}));
 
   @override
-  Future<WorkbenchSaveResult> workbenchSave(Json layout, int revision) async =>
-      WorkbenchSaveResult.fromJson(
-        await _request(
-          Method.workbenchSave,
-          WorkbenchSaveParams(layout: layout, revision: revision).toJson(),
-        ),
-      );
+  Future<WorkbenchSaveResult> workbenchSave(
+    Json workbench,
+    int revision, {
+    bool dismissNotice = false,
+  }) async => WorkbenchSaveResult.fromJson(
+    await _request(
+      Method.workbenchSave,
+      WorkbenchSaveParams(
+        workbench: workbench,
+        revision: revision,
+        dismissNotice: dismissNotice,
+      ).toJson(),
+    ),
+  );
 
   @override
   Future<WorkspaceOpenResult> workspaceOpen(String path) async =>

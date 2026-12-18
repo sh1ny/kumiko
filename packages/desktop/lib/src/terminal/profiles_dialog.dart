@@ -136,7 +136,9 @@ Future<bool> showCloseWarning(
                 children: [
                   for (final w in warnings)
                     Text(
-                      '${w.title}: ${w.reason}',
+                      w.folder.isEmpty
+                          ? '${w.title}: ${w.reason}'
+                          : '${w.title} in ${w.folder}: ${w.reason}',
                       key: Key('close-warning-item-${w.paneId}'),
                     ),
                 ],

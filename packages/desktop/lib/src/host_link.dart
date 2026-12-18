@@ -42,14 +42,19 @@ abstract interface class HostLink {
   /// The `workspace/changed` notifications.
   Stream<WorkspaceChanged> get workspaceChanges;
 
-  /// `workbench/load`: the stored layout, the workspaces and the cleanup
-  /// revision.
+  /// `workbench/load`: the stored surfaces, those that could not be read, the
+  /// upgrade notice, the workspaces and the cleanup revision.
   Future<WorkbenchLoadResult> workbenchLoad();
 
-  /// `workbench/save`. The host stores the layout only when [revision] is
-  /// above its stored one; otherwise it fails with `stale-revision`
-  /// ([storedRevisionOf]).
-  Future<WorkbenchSaveResult> workbenchSave(Json layout, int revision);
+  /// `workbench/save` of the whole [workbench]. The host stores it only when
+  /// [revision] is above its stored one; otherwise it fails with
+  /// `stale-revision` ([storedRevisionOf]). [dismissNotice] clears the
+  /// upgrade notice.
+  Future<WorkbenchSaveResult> workbenchSave(
+    Json workbench,
+    int revision, {
+    bool dismissNotice = false,
+  });
 
   /// `workspace/open`: registers the folder at [path] (or finds it).
   Future<WorkspaceOpenResult> workspaceOpen(String path);
