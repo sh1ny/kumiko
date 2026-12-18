@@ -49,6 +49,16 @@ void main() {
     return desktop;
   }
 
+  Future<void> waitHeld(Desktop desktop, String path) => eventually(
+    () async {
+      final stats =
+          await desktop.connection.request('test/agent.stats', {}) as Json;
+      return (stats['heldResolutions'] as Json)[path] == 1;
+    },
+    within: const Duration(minutes: 2),
+    reason: 'resolution not held for $path',
+  );
+
   /// Ends the host so the test can change the store, then starts another.
   Future<void> stopHost(Desktop desktop) => desktop.session.quit();
 
@@ -70,8 +80,11 @@ void main() {
   );
 
   test('open returns canonical path and identity', () async {
-    final checkout = folder('checkout')..createSync();
-    Directory(joinPath(checkout.path, '.git')).createSync();
+    final checkout = folder('checkout');
+    final init = await Process.run('git', [
+      'init',
+    ], workingDirectory: checkout.path);
+    expect(init.exitCode, 0, reason: '${init.stderr}');
     final desktop = await start();
 
     final result = await desktop.openWorkspace(checkout.path);
@@ -346,27 +359,34 @@ void main() {
 
   test('older resolution finishing last is not applied', () async {
     final dir = folder('slow');
-    final desktop = await start(environment: longTimeout);
+    final desktop = await start(
+      environment: {'KUMIKO_TEST_RESOLVE_TIMEOUT_MS': '600000'},
+    );
     final opened = (await desktop.openWorkspace(dir.path)).workspace;
     await stopHost(desktop);
     await restart(desktop);
 
-    // The startup check sees the directory as it is now, and reports late.
-    await desktop.resolveFault(opened.path, delayMs: 1500);
-    await desktop.loadWorkbench();
+    // Unlike the fire-and-forget startup covered in E5, an explicit request
+    // lets the test await the completion of the superseded resolution.
+    await desktop.resolveFault(opened.path, hang: true);
+    final older = desktop.checkWorkspace(opened.id);
+    await waitHeld(desktop, opened.path);
     final fresh = replace(dir);
     final checked = await desktop.checkWorkspace(opened.id);
+    await desktop.releaseResolve(opened.path);
+    expect((await older).workspace.seq, checked.workspace.seq);
 
     final newIdentity = resolved(fresh).id;
     expect(checked.workspace.availability, Availability.available);
     expect(checked.workspace.identity, newIdentity);
-    // Give the older resolution time to finish, then look again.
-    await Future<void>.delayed(const Duration(milliseconds: 2000));
     final shown = (await desktop.listWorkspaces()).workspaces.single;
     expect(shown.identity, newIdentity);
     expect(shown.seq, checked.workspace.seq);
     expect(
-      desktop.changesOf(opened.id).map((c) => c.workspace.identity),
+      desktop
+          .changesOf(opened.id)
+          .where((c) => c.workspace.availability != Availability.checking)
+          .map((c) => c.workspace.identity),
       everyElement(newIdentity),
     );
     expect(LedgerView(profile).workspaces().single['identity'], newIdentity);
@@ -593,21 +613,28 @@ void main() {
     expect(jsonEncode(load.workbench), isNot(contains(opened.id)));
   });
 
-  test('check in flight at removal publishes nothing', () async {
+  test('check in flight at removal publishes no late result', () async {
     final dir = folder('inflight');
-    final desktop = await start(environment: longTimeout);
+    final desktop = await start(
+      environment: {'KUMIKO_TEST_RESOLVE_TIMEOUT_MS': '600000'},
+    );
     final opened = (await desktop.openWorkspace(dir.path)).workspace;
-    await desktop.resolveFault(opened.path, delayMs: 1000);
-    final before = desktop.changesOf(opened.id).length;
-
+    await desktop.resolveFault(opened.path, hang: true);
     final check = refusal(desktop.checkWorkspace(opened.id));
+    await waitHeld(desktop, opened.path);
+    final pending = await desktop.waitChange(
+      opened.id,
+      where: (w) => w.availability == Availability.checking,
+    );
     await desktop.removeWorkspace(opened.id);
-    await check; // the check ends; its answer is not the point
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-
+    await desktop.releaseResolve(opened.path);
+    expect(await check, ErrorCode.unknownWorkspace);
     expect((await desktop.listWorkspaces()).workspaces, isEmpty);
     expect(LedgerView(profile).workspaces(), isEmpty);
-    expect(desktop.changesOf(opened.id), hasLength(before));
+    expect(
+      desktop.changesOf(opened.id).last.workspace.seq,
+      pending.workspace.seq,
+    );
   });
 
   test('remove refused workspace-in-use', () async {

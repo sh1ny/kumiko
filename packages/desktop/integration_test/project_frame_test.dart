@@ -1,0 +1,369 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:desktop/main.dart';
+import 'package:desktop/src/folder_picker.dart';
+import 'package:desktop/src/host_link.dart';
+import 'package:desktop/src/launcher_link.dart';
+import 'package:desktop/src/terminal/alacritty_surface.dart';
+import 'package:desktop/src/terminal/terminal_controller.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
+import 'package:desktop/src/workbench_controller.dart';
+import 'package:desktop/src/workbench_page.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:host_protocol/host_protocol.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import 'support/agent_harness.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(AlacrittySurface.init);
+  const guard = Timeout(Duration(minutes: 3));
+
+  testWidgets('E9 Git fails with a shell running', (tester) async {
+    final h = _Projects(tester);
+    addTearDown(h.dispose);
+    final c = await h.openRepository();
+    final id = c.selectedWorkspace!;
+    final path = c.workspace(id)!.path;
+    final chat = await h.newChat(tester);
+    final saved = c.agents.linkOf(chat)!;
+    final session = saved.sessionId!;
+    final link = h.link! as SessionLink;
+    await link.closeAgent(session);
+    await h.until(tester, () => saved.canContinue, 'saved chat released');
+    final shell = await h.shell();
+    await h.writeFrom(shell, h.workspace, 'before');
+
+    // Go through the desktop's real connection, even if a disabled launcher
+    // would otherwise prevent the host from seeing the request.
+    final launches = [
+      () => link.openTerminal(
+        TerminalOpenParams(
+          workspaceId: id,
+          profileId: 'shell',
+          cols: 80,
+          rows: 24,
+        ),
+      ),
+      () => link.startAgent(
+        AgentStartParams(workspaceId: id, runtimeProfileId: 'fixture'),
+      ),
+      () => link.continueAgent(session),
+    ];
+    const refused = [
+      ErrorCode.workspaceUnavailable,
+      ErrorCode.workspaceUnavailable,
+      ErrorCode.resumeUnavailable,
+    ];
+    final config = File(p.join(path, '.git', 'config'));
+    final original = config.readAsBytesSync();
+    final pending = <Future<String>>[];
+    final connection = link.session.connection;
+    // One fault per resolution. Wait for each acknowledgement before arming
+    // the next, so all three launches have passed initial admission when the
+    // recheck takes the fourth slot. No timeout or filesystem race is needed.
+    Future<void> holdNext(Future<void> Function() start, int count) async {
+      await connection.request(
+        Method.testResolveFault,
+        TestResolveFaultParams(path, hang: true).toJson(),
+      );
+      var finished = false;
+      final done = start().whenComplete(() => finished = true);
+      while (!finished) {
+        final stats = await connection.request('test/agent.stats', {}) as Json;
+        if ((stats['heldResolutions'] as Json)[path] == count) return;
+      }
+      await done;
+      fail('Request $count finished without reaching the resolver barrier');
+    }
+
+    late Future<void> check;
+    try {
+      for (final launch in launches) {
+        await holdNext(() {
+          final reply = _outcome(launch());
+          pending.add(reply);
+          return reply;
+        }, pending.length + 1);
+      }
+      await holdNext(() => check = c.checkAgain(id), 4);
+      await h.writeFrom(shell, h.workspace, 'during');
+      config.writeAsStringSync('\n[invalid\n', mode: FileMode.append);
+    } finally {
+      await connection.request(
+        Method.testResolveRelease,
+        TestResolveReleaseParams(path).toJson(),
+      );
+    }
+    await check;
+    await tester.pump();
+    expect(c.workspace(id)!.availability, Availability.unavailable);
+    expect(c.workspace(id)!.reason, isNotEmpty);
+    expect(await Future.wait(pending), refused);
+    expect(
+      await Future.wait([for (final launch in launches) _outcome(launch())]),
+      refused,
+    );
+    expect(h.agentUnits(), isEmpty);
+    expect(c.agents.linkOf(chat)!.sessionId, session);
+    expect(c.terminals.linkOf(shell.paneId), same(shell));
+    await h.writeFrom(shell, h.workspace, 'after');
+
+    config.writeAsBytesSync(original);
+    await tester.tap(find.byKey(Key('check-$id')));
+    await h.until(
+      tester,
+      () => c.workspace(id)!.availability == Availability.available,
+      'Check again restored the folder',
+    );
+    expect(c.workspace(id)!.membership?.branch, 'frame');
+    await h.quit(tester);
+  }, timeout: guard);
+
+  testWidgets('E10 Root and saved subfolder', (tester) async {
+    final h = _Projects(tester);
+    addTearDown(h.dispose);
+    final c = await h.openRepository();
+    final root = c.selectedWorkspace!;
+    c.openView(workspaceOverviewKind);
+    final overview = c.layout!.focusedPane!;
+    final folder = Directory(p.join(h.workspace.path, 'packages', 'host'))
+      ..createSync(recursive: true);
+    h.picked = folder;
+    await c.openFolder();
+    await tester.pump();
+    final child = c.selectedWorkspace!;
+    expect(child, isNot(root));
+    expect(c.layout!.tabs, isEmpty);
+    final main = c.workspace(root)!.membership;
+    final member = c.workspace(child)!.membership;
+    expect(main?.kind, ProjectRowKind.main);
+    expect(main!.branch, 'frame');
+    expect(member?.kind, ProjectRowKind.folder);
+    expect(member!.relativePath, 'packages/host');
+    expect(member.checkout, main.checkout);
+    expect(member.branch, main.branch);
+
+    final chat = await h.newChat(tester);
+    final session = c.agents.linkOf(chat)!.sessionId!;
+    final target = (await h.link!.agentRecords([session])).records[session]!;
+    expect(target.workspace, child);
+    expect(target.targetPath, c.workspace(child)!.path);
+    // The adapter process and its ACP session must both target the child.
+    final reports = h.report
+        .readAsLinesSync()
+        .map((line) => jsonDecode(line) as Json)
+        .toList();
+    for (final field in ['cwd', 'newCwd']) {
+      final actual =
+          reports.singleWhere((r) => r.containsKey(field))[field] as String;
+      expect(
+        FileSystemEntity.identicalSync(actual, folder.path),
+        isTrue,
+        reason: field,
+      );
+    }
+    final shell = await h.shell();
+    await h.writeFrom(shell, folder, 'default');
+    final override = Directory(p.join(h.root.path, 'override'))..createSync();
+    await c.saveProfile(h.shellProfile('custom', cwd: override.path));
+    final custom = await h.shell(profileId: 'custom');
+    await h.writeFrom(custom, override, 'custom');
+
+    await tester.tap(find.byKey(Key('ws-$root')));
+    await tester.pump();
+    expect(c.layout!.panes.single.id, overview);
+    await tester.tap(find.byKey(Key('ws-$child')));
+    await tester.pump();
+    expect(
+      c.layout!.panes.map((pane) => pane.id),
+      unorderedEquals([chat, shell.paneId, custom.paneId]),
+    );
+    expect(c.agents.linkOf(chat)!.sessionId, session);
+    expect(c.agents.linkOf(chat)!.canSend, isTrue);
+    expect(c.terminals.linkOf(shell.paneId), same(shell));
+    expect(c.terminals.linkOf(custom.paneId), same(custom));
+    await h.writeFrom(shell, folder, 'returned');
+    await h.quit(tester);
+  }, timeout: guard);
+}
+
+Future<String> _outcome(Future<Object> request) async {
+  try {
+    await request;
+    return 'launched';
+  } on RpcException catch (error) {
+    return error.reason;
+  }
+}
+
+class _Projects extends AgentHarness implements FolderPicker {
+  _Projects(this.tester)
+    : super(Directory.systemTemp.createTempSync('kumiko-frame-'));
+
+  final WidgetTester tester;
+  late Directory picked = workspace;
+  File get report => File(p.join(root.path, 'launch.jsonl'));
+
+  @override
+  Future<String?> pickFolder() async => picked.path;
+
+  // Live binding: each pump admits real host notifications and PTY output.
+  // The only test deadline is the outer hang guard.
+  @override
+  Future<void> until(
+    WidgetTester tester,
+    bool Function() condition,
+    String what,
+  ) async {
+    while (!condition()) {
+      await tester.pump();
+    }
+  }
+
+  Future<WorkbenchController> openRepository() async {
+    profile.createSync();
+    workspace.createSync();
+    final environment = {
+      for (final entry in Platform.environment.entries)
+        if (!entry.key.toUpperCase().startsWith('GIT_')) entry.key: entry.value,
+      'HOME': root.path,
+      'USERPROFILE': root.path,
+      'GIT_CONFIG_NOSYSTEM': '1',
+      'GIT_CONFIG_GLOBAL': p.join(root.path, 'no-global-config'),
+      'GIT_TERMINAL_PROMPT': '0',
+    };
+    for (final args in [
+      ['init', '--template=', '--initial-branch=frame'],
+      [
+        '-c',
+        'user.name=Frame',
+        '-c',
+        'user.email=frame@example.invalid',
+        'commit',
+        '--allow-empty',
+        '-m',
+        'fixture',
+      ],
+    ]) {
+      final result = await Process.run(
+        'git',
+        args,
+        workingDirectory: workspace.path,
+        environment: environment,
+        includeParentEnvironment: false,
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+    }
+    final launcher = HostLauncher(
+      executable: host,
+      profileDir: profile.path,
+      capabilities: const {
+        ...workbenchCapabilities,
+        Capability.terminal,
+        Capability.agent,
+        Capability.lifecycle,
+        Capability.testFaults,
+      },
+      includeParentEnvironment: false,
+      environment: {
+        ...environment,
+        'KUMIKO_TEST_RESOLVE_TIMEOUT_MS': '300000',
+        'KUMIKO_TEST_RUNTIME_PATH': '',
+        'KUMIKO_TEST_SHELL_PATH': '',
+        'KUMIKO_TEST_QUALIFIED_ADAPTERS':
+            '[["scripted-acp","test-only",["load","resume"]]]',
+      },
+    );
+    await tester.pumpWidget(
+      KumikoApp(
+        connector: () async => link = SessionLink(await launcher.start()),
+        hostPath: host,
+        onExit: () {},
+        folderPicker: this,
+        surfaceFactory: AlacrittySurface.forTheme(latticeTheme),
+      ),
+    );
+    await until(
+      tester,
+      () =>
+          find.byType(WorkbenchPage).evaluate().isNotEmpty &&
+          controller(tester).layout != null,
+      'workbench loaded',
+    );
+    final c = controller(tester);
+    await c.saveProfile(shellProfile('shell'));
+    await c.setDefaultProfile('shell');
+    await c.saveRuntimeProfile(
+      RuntimeProfile(
+        id: 'fixture',
+        name: 'Scripted ACP',
+        runtimeKind: 'claude-code',
+        executable: host,
+        args: const ['--test-fixture', 'acp-agent'],
+        env: {
+          'KUMIKO_TEST_ACP_SCRIPT': jsonEncode({
+            'reportLaunch': true,
+            'reportFile': report.path,
+            'agentCapabilities': {'loadSession': true},
+          }),
+        },
+      ),
+    );
+    await c.setDefaultRuntimeProfile('fixture');
+    await c.openFolder();
+    await tester.pump();
+    expect(c.workspaces.single.availability, Availability.available);
+    return c;
+  }
+
+  ShellProfile shellProfile(String id, {String? cwd}) => ShellProfile(
+    id: id,
+    name: id,
+    cwd: cwd,
+    executable: Platform.isWindows
+        ? p.join(Platform.environment['SystemRoot']!, 'System32', 'cmd.exe')
+        : '/bin/sh',
+    args: Platform.isWindows ? const ['/d', '/q'] : const ['-i'],
+    env: {'FRAME_ROOT': root.path},
+  );
+
+  Future<TerminalLink> shell({String? profileId}) async {
+    final c = controller(tester);
+    final launch = await c.launchTerminal(profileId: profileId);
+    expect(launch.kind, TerminalLaunchKind.opened, reason: launch.message);
+    final terminal = c.terminals.linkOf(c.layout!.focusedPane!)!;
+    await until(
+      tester,
+      () => terminal.status != TerminalStatus.starting,
+      'shell started',
+    );
+    expect(terminal.status, TerminalStatus.live, reason: terminal.error);
+    expect(terminal.workspaceId, c.selectedWorkspace);
+    return terminal;
+  }
+
+  // A relative write proves the actual shell cwd. The absolute acknowledgement
+  // follows redirection close, so even a wrong cwd produces an immediate failure.
+  Future<void> writeFrom(
+    TerminalLink shell,
+    Directory expected,
+    String tag,
+  ) async {
+    final ack = File(p.join(root.path, '$tag.ack'));
+    final home = Platform.isWindows ? '%FRAME_ROOT%' : r'$FRAME_ROOT';
+    final surface = shell.surface as AlacrittySurface;
+    surface.engine.write(
+      utf8.encode('echo ok > $tag.out && echo done > "$home/$tag.ack"\r'),
+    );
+    await until(tester, ack.existsSync, 'shell acknowledged $tag');
+    expect(
+      File(p.join(expected.path, '$tag.out')).readAsStringSync().trim(),
+      'ok',
+    );
+  }
+}

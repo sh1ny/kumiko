@@ -1589,13 +1589,13 @@ class WorkbenchController extends ChangeNotifier {
     }
   }
 
-  /// Check again: `workspace/check`.
+  /// Check again: `project/check`.
   Future<void> checkAgain(String id) async {
     final link = _link;
     if (link == null) return;
     final generation = _generation;
     try {
-      final result = await link.workspaceCheck(id);
+      final result = await link.projectCheck(id);
       if (_stale(generation)) return;
       _applyRecord(result.workspace, result.cleanupRevision);
       notifyListeners();
@@ -1694,6 +1694,8 @@ class WorkbenchController extends ChangeNotifier {
       availability: identity.availability,
       reason: identity.reason,
       seq: identity.seq,
+      generation: identity.generation,
+      membership: identity.membership,
       cleanup: cleanupFresh ? record.cleanup : current.cleanup,
     );
     if (newer) _seq[record.id] = record.seq;

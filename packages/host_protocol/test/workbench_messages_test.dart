@@ -33,7 +33,7 @@ void main() {
       Method.workbenchLoad,
       Method.workbenchSave,
       Method.workspaceOpen,
-      Method.workspaceCheck,
+      Method.projectCheck,
       Method.workspaceList,
       Method.workspaceRemove,
     ]) {
@@ -42,7 +42,7 @@ void main() {
     expect(Method.workbenchLoad, 'workbench/load');
     expect(Method.workbenchSave, 'workbench/save');
     expect(Method.workspaceOpen, 'workspace/open');
-    expect(Method.workspaceCheck, 'workspace/check');
+    expect(Method.projectCheck, 'project/check');
     expect(Method.workspaceList, 'workspace/list');
     expect(Method.workspaceRemove, 'workspace/remove');
     expect(Method.workspaceChanged, 'workspace/changed');
@@ -356,12 +356,6 @@ void main() {
       }),
     );
 
-    final check = WorkspaceCheckResult(workspace: record(), cleanupRevision: 6);
-    expect(
-      WorkspaceCheckResult.fromJson(check.toJson()).toJson(),
-      check.toJson(),
-    );
-
     final list = WorkspaceListResult(
       workspaces: [record()],
       cleanupRevision: 7,
@@ -378,10 +372,9 @@ void main() {
     );
   });
 
-  test('WorkspaceCheck and Remove params round-trip', () {
+  test('ProjectCheck and Remove params round-trip', () {
     expect(
-      WorkspaceCheckParams.fromJson(const WorkspaceCheckParams('w').toJson())
-          .id,
+      ProjectCheckParams.fromJson(const ProjectCheckParams('w').toJson()).id,
       'w',
     );
     expect(
@@ -389,7 +382,7 @@ void main() {
           .id,
       'w',
     );
-    expectInvalid(() => WorkspaceCheckParams.fromJson({}));
+    expectInvalid(() => ProjectCheckParams.fromJson({}));
     expectInvalid(() => WorkspaceRemoveParams.fromJson({'id': 1}));
   });
 

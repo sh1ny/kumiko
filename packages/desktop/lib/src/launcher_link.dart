@@ -204,12 +204,9 @@ class SessionLink implements HostLink {
       );
 
   @override
-  Future<WorkspaceCheckResult> workspaceCheck(String id) async =>
-      WorkspaceCheckResult.fromJson(
-        await _request(
-          Method.workspaceCheck,
-          WorkspaceCheckParams(id).toJson(),
-        ),
+  Future<ProjectCheckResult> projectCheck(String id) async =>
+      ProjectCheckResult.fromJson(
+        await _request(Method.projectCheck, ProjectCheckParams(id).toJson()),
       );
 
   @override

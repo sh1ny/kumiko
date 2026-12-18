@@ -63,8 +63,8 @@ abstract interface class HostLink {
   /// `workspace/open`: registers the folder at [path] (or finds it).
   Future<WorkspaceOpenResult> workspaceOpen(String path);
 
-  /// `workspace/check`: re-checks the availability of workspace [id].
-  Future<WorkspaceCheckResult> workspaceCheck(String id);
+  /// `project/check`: re-checks the directory and repository of [id].
+  Future<ProjectCheckResult> projectCheck(String id);
 
   /// `workspace/list`.
   Future<WorkspaceListResult> workspaceList();

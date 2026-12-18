@@ -202,6 +202,10 @@ class TerminalService {
   /// profile, directory and environment, launch the shell under a PTY and
   /// answer with the ids once the spawn is confirmed executed.
   Future<TerminalOpenResult> open(TerminalOpenParams params) async {
+    final workspaceId = params.workspaceId;
+    final admission = workspaceId == null
+        ? null
+        : WorkspaceAdmission(workspaces, workspaces.requireRow(workspaceId));
     final profile = await profiles.find(params.profileId);
     if (profile == null) {
       throw RpcException(
@@ -210,23 +214,7 @@ class TerminalService {
         {'detail': 'unknown-profile'},
       );
     }
-    String? workspaceDir;
-    final workspaceId = params.workspaceId;
-    if (workspaceId != null) {
-      final row = workspaces.requireRow(workspaceId);
-      final unavailable =
-          workspaces.record(row).availability == Availability.unavailable ||
-          directoryIdentity(row.path) is! ResolvedDirectory;
-      if (unavailable) {
-        throw RpcException(
-          ErrorCode.workspaceUnavailable,
-          'the directory of workspace ${row.label} (${row.path}) is '
-          'unavailable',
-          {'workspace': workspaceId, 'path': row.path},
-        );
-      }
-      workspaceDir = row.path;
-    }
+    final workspaceDir = admission?.record.path;
     // Outside a folder Scratch is the execution target, as a folder is
     // inside one: a profile's own directory changes only where the shell
     // starts, never the target its cleanup and ledger use.
@@ -250,6 +238,7 @@ class TerminalService {
       try {
         final launched = await units.launch(
           target: target,
+          admission: admission,
           resolved: scratch,
           kind: 'terminal',
           argv: [profile.executable, ...profile.args],
@@ -262,6 +251,14 @@ class TerminalService {
         );
         unitId = launched.id;
         unit = launched.unit;
+      } on RpcException catch (e) {
+        if (admission == null || e.reason != ErrorCode.targetUnavailable) {
+          rethrow;
+        }
+        throw RpcException(ErrorCode.workspaceUnavailable, e.message, {
+          'workspaceId': workspaceId,
+          'path': target,
+        });
       } on SpawnFailed catch (e) {
         throw _spawnRefusal(e, profile.executable);
       } on ProcessException catch (e) {

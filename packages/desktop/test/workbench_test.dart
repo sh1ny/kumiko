@@ -2108,6 +2108,29 @@ void main() {
       expect(c.workspace('Z'), isNull, reason: 'not listed');
     });
 
+    uiTest('a late cleanup update keeps the verified checkout', (tester) async {
+      final link = linkWith(null, records: [workspaceRecord('A', seq: 1)]);
+      final c = await pumpWorkbench(tester, link);
+      link.emitWorkspaceChanged(
+        WorkspaceRecord.fromJson({
+          ...workspaceRecord('A', seq: 3).toJson(),
+          'generation': 7,
+          'membership': const ProjectMembership(
+            group: 'repo',
+            repository: 'repo',
+            checkout: 'main',
+            kind: ProjectRowKind.main,
+            branch: 'trunk',
+          ).toJson(),
+        }),
+      );
+      await tester.pump();
+      link.emitWorkspaceChanged(workspaceRecord('A', seq: 2));
+      await tester.pump();
+      expect(c.workspace('A')!.generation, 7);
+      expect(c.workspace('A')!.membership?.branch, 'trunk');
+    });
+
     uiTest('Check again applies the checked record', (tester) async {
       final link = linkWith(
         null,
@@ -2120,7 +2143,7 @@ void main() {
         ],
       );
       link.checkAnswers.add(
-        WorkspaceCheckResult(
+        ProjectCheckResult(
           workspace: workspaceRecord('A', seq: 2),
           cleanupRevision: 1,
         ),

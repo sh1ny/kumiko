@@ -808,6 +808,7 @@ void main() {
     await d.session.lost;
     await d.restart();
     await d.waitState();
+    await d.checkWorkspace(workspace);
     final units = LedgerView(profile).units();
     if (units.isEmpty) {
       await expectAllGone(tree);

@@ -159,7 +159,6 @@ void main() {
         'workbench/save',
         'workspace/open',
         'workspace/list',
-        'workspace/check',
         'workspace/remove',
       ]) {
         final error = await _failure(desktop.request(method));

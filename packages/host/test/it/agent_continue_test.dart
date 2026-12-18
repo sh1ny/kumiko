@@ -298,6 +298,7 @@ void main() {
     await d.session.quit();
     await d.restart();
     await d.waitState();
+    await d.checkWorkspace(row['workspace_id'] as String);
     final inspected = (await records(d, [
       row['id'] as String,
       'unknown',

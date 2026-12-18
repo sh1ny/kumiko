@@ -15,21 +15,21 @@
 | desktop-host-protocol → Project mutations report their actual outcome | Verified open | `packages/host/test/it/project_protocol_test.dart` | P4 Verified open | red |
 | desktop-host-protocol → Project mutations report their actual outcome | Stale removal | `packages/host/test/it/project_protocol_test.dart` | P5 Stale removal | red |
 | desktop-host-protocol → Project mutations report their actual outcome | Lost creation result | `packages/desktop/test/project_actions_test.dart` | P6 Lost creation result | red |
-| execution-workspaces → A local directory opens as a workspace | Open a checkout | `packages/host/test/it/project_folders_test.dart` | E1 Open a checkout | red |
-| execution-workspaces → A local directory opens as a workspace | Directory is not a repository | `packages/host/test/it/project_folders_test.dart` | E2 Directory is not a repository | red |
+| execution-workspaces → A local directory opens as a workspace | Open a checkout | `packages/host/test/it/project_folders_test.dart` | E1 Open a checkout | green |
+| execution-workspaces → A local directory opens as a workspace | Directory is not a repository | `packages/host/test/it/project_folders_test.dart` | E2 Directory is not a repository | green |
 | execution-workspaces → A local directory opens as a workspace | Picker cancelled | `packages/desktop/test/workbench_test.dart` | workbench > cancelled picker adds nothing | green |
-| execution-workspaces → Saved workspaces are checked again on every start | Directory missing at reopen | `packages/host/test/it/project_folders_test.dart` | E4 Directory missing at reopen | red |
-| execution-workspaces → Saved workspaces are checked again on every start | Older check finishes after a newer one | `packages/host/test/it/project_folders_test.dart` | E5 Older check finishes after a newer one | red |
-| execution-workspaces → Saved workspaces are checked again on every start | Check finishes after its timeout | `packages/host/test/it/project_folders_test.dart` | E6 Check finishes after its timeout | red |
-| execution-workspaces → Saved workspaces are checked again on every start | Directory back | `packages/host/test/it/project_folders_test.dart` | E7 Directory back | red |
-| execution-workspaces → Saved workspaces are checked again on every start | Git is unavailable across restarts | `packages/host/test/it/project_folders_test.dart` | E8 Git is unavailable across restarts | red |
-| execution-workspaces → Saved workspaces are checked again on every start | Git fails with a shell running | `packages/desktop/integration_test/project_frame_test.dart` | E9 Git fails with a shell running | red |
-| execution-workspaces → Projects group verified folders without moving panes | Root and saved subfolder | `packages/desktop/integration_test/project_frame_test.dart` | E10 Root and saved subfolder | red |
-| execution-workspaces → Projects group verified folders without moving panes | Open a subfolder in an unseen linked checkout | `packages/host/test/it/project_folders_test.dart` | E11 Open a subfolder in an unseen linked checkout | red |
-| execution-workspaces → Projects group verified folders without moving panes | Already open main checkout | `packages/host/test/it/project_folders_test.dart` | E12 Already open main checkout | red |
-| execution-workspaces → Projects group verified folders without moving panes | Nested repository and submodule | `packages/host/test/it/project_folders_test.dart` | E13 Nested repository and submodule | red |
-| execution-workspaces → Projects group verified folders without moving panes | Cannot verify the containing checkout | `packages/host/test/it/project_folders_test.dart` | E14 Cannot verify the containing checkout | red |
-| execution-workspaces → Projects group verified folders without moving panes | No ordinary main folder | `packages/host/test/it/project_folders_test.dart` | E15 No ordinary main folder | red |
+| execution-workspaces → Saved workspaces are checked again on every start | Directory missing at reopen | `packages/host/test/it/project_folders_test.dart` | E4 Directory missing at reopen | green |
+| execution-workspaces → Saved workspaces are checked again on every start | Older check finishes after a newer one | `packages/host/test/it/project_folders_test.dart` | E5 Older check finishes after a newer one | green |
+| execution-workspaces → Saved workspaces are checked again on every start | Check finishes after its timeout | `packages/host/test/it/project_folders_test.dart` | E6 Check finishes after its timeout | green |
+| execution-workspaces → Saved workspaces are checked again on every start | Directory back | `packages/host/test/it/project_folders_test.dart` | E7 Directory back | green |
+| execution-workspaces → Saved workspaces are checked again on every start | Git is unavailable across restarts | `packages/host/test/it/project_folders_test.dart` | E8 Git is unavailable across restarts | green |
+| execution-workspaces → Saved workspaces are checked again on every start | Git fails with a shell running | `packages/desktop/integration_test/project_frame_test.dart` | E9 Git fails with a shell running | green |
+| execution-workspaces → Projects group verified folders without moving panes | Root and saved subfolder | `packages/desktop/integration_test/project_frame_test.dart` | E10 Root and saved subfolder | green |
+| execution-workspaces → Projects group verified folders without moving panes | Open a subfolder in an unseen linked checkout | `packages/host/test/it/project_folders_test.dart` | E11 Open a subfolder in an unseen linked checkout | green |
+| execution-workspaces → Projects group verified folders without moving panes | Already open main checkout | `packages/host/test/it/project_folders_test.dart` | E12 Already open main checkout | green |
+| execution-workspaces → Projects group verified folders without moving panes | Nested repository and submodule | `packages/host/test/it/project_folders_test.dart` | E13 Nested repository and submodule | green |
+| execution-workspaces → Projects group verified folders without moving panes | Cannot verify the containing checkout | `packages/host/test/it/project_folders_test.dart` | E14 Cannot verify the containing checkout | green |
+| execution-workspaces → Projects group verified folders without moving panes | No ordinary main folder | `packages/host/test/it/project_folders_test.dart` | E15 No ordinary main folder | green |
 | execution-workspaces → Discovery is not an open | More rows than slots | `packages/host/test/it/project_folders_test.dart` | E16 More rows than slots | red |
 | execution-workspaces → Discovery is not an open | At capacity | `packages/host/test/it/project_folders_test.dart` | E17 At capacity | red |
 | execution-workspaces → Discovery is not an open | Discovery becomes stale | `packages/host/test/it/project_folders_test.dart` | E18 Discovery becomes stale | red |
@@ -82,10 +82,10 @@ Use the row IDs in the Test name column. For each red task run the named files t
 
 ## 4. Check and group saved folders
 
-- [ ] 4.1 Write failing E1–E2, E4–E8 and E11–E15 with real Git and resolver barriers. Cover missing plain folders as well as worktrees, aliases, independent nested repos, initialized submodules, bare and detached checkouts, unsupported Git, ownership refusal and reordered checks. Verify failures expose directory-only state.
-- [ ] 4.2 Implement D1, D3 and D8 checks. Resolve only absolute executable candidates from absolute host PATH entries, never relative or current-directory lookup. Let desktop initiate startup once after restore. Publish one generation through WorkspaceService. Verify the preceding rows green, including no repository changes or hook execution. Preserve C1 and C7 in the grouping and startup requirements; check them against the tests.
-- [ ] 4.3 Write failing E9–E10 with the bundled test host and real temporary folders. Hold the probe while a live shell accepts input, then fail it. Check terminal, new and continued chat refusal after awaits. Assert actual chat targets and terminal working directories, including profile override.
-- [ ] 4.4 Enforce host admission on all three launch paths and preserve original bindings through switches. Verify E9–E10 green and rerun the picker cancellation green row.
+- [x] 4.1 Write failing E1–E2, E4–E8 and E11–E15 with real Git and resolver barriers. Cover missing plain folders as well as worktrees, aliases, independent nested repos, initialized submodules, bare and detached checkouts, unsupported Git, ownership refusal and reordered checks. Verify failures expose directory-only state.
+- [x] 4.2 Implement D1, D3 and D8 checks. Resolve only absolute executable candidates from absolute host PATH entries, never relative or current-directory lookup. Let desktop initiate startup once after restore. Publish one generation through WorkspaceService. Verify the preceding rows green, including no repository changes or hook execution. Preserve C1 and C7 in the grouping and startup requirements; check them against the tests.
+- [x] 4.3 Write failing E9–E10 with the bundled test host and real temporary folders. Hold the probe while a live shell accepts input, then fail it. Check terminal, new and continued chat refusal after awaits. Assert actual chat targets and terminal working directories, including profile override.
+- [x] 4.4 Enforce host admission on all three launch paths and preserve original bindings through switches. Verify E9–E10 green and rerun the picker cancellation green row.
 
 ## 5. Discover and open on demand
 

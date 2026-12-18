@@ -651,6 +651,7 @@ Future<void> _dryRun(
       fixture: true,
     );
     try {
+      await host.workspace(workspace);
       if (extras.isEmpty) {
         try {
           await host.call(
@@ -1226,6 +1227,7 @@ Future<void> _realRun(
         continue;
       }
       try {
+        await host.workspace(workspace);
         final result = AgentContinueResult.fromJson(
           await host.call(
             Method.agentContinue,

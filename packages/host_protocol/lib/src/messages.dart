@@ -34,7 +34,6 @@ abstract final class Method {
   static const String workbenchLoad = 'workbench/load';
   static const String workbenchSave = 'workbench/save';
   static const String workspaceOpen = 'workspace/open';
-  static const String workspaceCheck = 'workspace/check';
   static const String workspaceList = 'workspace/list';
   static const String workspaceRemove = 'workspace/remove';
   static const String testUnitLaunch = 'test/unit.launch';
@@ -115,7 +114,6 @@ const Map<String, String> methodCapability = {
   Method.workbenchLoad: Capability.projectFrame,
   Method.workbenchSave: Capability.projectFrame,
   Method.workspaceOpen: Capability.projectFrame,
-  Method.workspaceCheck: Capability.projectFrame,
   Method.workspaceList: Capability.projectFrame,
   Method.workspaceRemove: Capability.projectFrame,
   Method.projectCheck: Capability.projectFrame,
@@ -1088,34 +1086,6 @@ class WorkspaceOpenResult {
   Json toJson() => {
     'workspace': workspace.toJson(),
     'existing': existing,
-    'cleanupRevision': cleanupRevision,
-  };
-}
-
-class WorkspaceCheckParams {
-  const WorkspaceCheckParams(this.id);
-  factory WorkspaceCheckParams.fromJson(Json json) =>
-      WorkspaceCheckParams(_req<String>(json, 'id'));
-  final String id;
-  Json toJson() => {'id': id};
-}
-
-class WorkspaceCheckResult {
-  const WorkspaceCheckResult({
-    required this.workspace,
-    required this.cleanupRevision,
-  });
-
-  factory WorkspaceCheckResult.fromJson(Json json) => WorkspaceCheckResult(
-    workspace: WorkspaceRecord.fromJson(_req<Json>(json, 'workspace')),
-    cleanupRevision: _req<int>(json, 'cleanupRevision'),
-  );
-
-  final WorkspaceRecord workspace;
-  final int cleanupRevision;
-
-  Json toJson() => {
-    'workspace': workspace.toJson(),
     'cleanupRevision': cleanupRevision,
   };
 }

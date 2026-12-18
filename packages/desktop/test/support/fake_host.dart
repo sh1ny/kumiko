@@ -231,12 +231,12 @@ class FakeHostLink implements HostLink {
   }
 
   @override
-  Future<WorkspaceCheckResult> workspaceCheck(String id) {
-    calls.add('workspace/check $id');
+  Future<ProjectCheckResult> projectCheck(String id) {
+    calls.add('project/check $id');
     return _answer(
       checkAnswers,
       checkGate,
-      () => WorkspaceCheckResult(
+      () => ProjectCheckResult(
         workspace: records.firstWhere((r) => r.id == id),
         cleanupRevision: cleanupRevision,
       ),

@@ -298,9 +298,9 @@ class Desktop {
         await _call(Method.workspaceOpen, WorkspaceOpenParams(path).toJson()),
       );
 
-  Future<WorkspaceCheckResult> checkWorkspace(String id) async =>
-      WorkspaceCheckResult.fromJson(
-        await _call(Method.workspaceCheck, WorkspaceCheckParams(id).toJson()),
+  Future<ProjectCheckResult> checkWorkspace(String id) async =>
+      ProjectCheckResult.fromJson(
+        await _call(Method.projectCheck, ProjectCheckParams(id).toJson()),
       );
 
   Future<WorkspaceListResult> listWorkspaces() async =>

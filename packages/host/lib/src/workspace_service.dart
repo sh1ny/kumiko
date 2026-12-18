@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:host_protocol/host_protocol.dart';
@@ -7,6 +8,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'host_log.dart';
 import 'host_options.dart';
 import 'ledger.dart';
+import 'project_probe.dart';
 import 'store/store.dart';
 import 'workspace_resolver.dart';
 
@@ -32,11 +34,18 @@ class WorkspaceRow {
   final String label;
 }
 
-/// What the host shows of a workspace beyond its row (host memory).
+/// A folder was checked at [request]. A later open in the same repository
+/// can refresh its shared discoveries without changing the folder's binding.
 class _Shown {
-  const _Shown(this.availability, this.reason);
-  final Availability availability;
-  final String? reason;
+  const _Shown(this.request, this.generation, this.result, this.published);
+
+  Availability get availability =>
+      result.reason == null ? Availability.available : Availability.unavailable;
+
+  final int request;
+  final int generation;
+  final ProbeResult result;
+  final int published;
 }
 
 /// Reasons a workspace is unavailable.
@@ -46,8 +55,8 @@ abstract final class UnavailableReason {
   static const String hostBusy = 'host busy resolving folders';
 }
 
-/// The workspaces: `workspace/open`, `workspace/check`, `workspace/list`, the
-/// load-time checks and the ordering of resolutions (design D4, D5).
+/// `workspace/open`, `project/check` and load all verify a directory and its
+/// Git membership before publishing a single result.
 class WorkspaceService {
   WorkspaceService({
     required this._store,
@@ -67,14 +76,23 @@ class WorkspaceService {
   /// Sends a notification to the desktop.
   final void Function(String method, Json params) notify;
 
-  /// One host-wide counter: every resolution takes the next number when its
-  /// request arrives, before it resolves.
+  late final _probe = ProjectProbe(resolver);
+  bool _loadStarted = false;
+
+  /// Reserve one sequence for a request before any await. The latest request
+  /// supersedes even a still-running check; only its final result is usable.
   int _resolveSeq = 0;
-
-  /// The `seq` last applied per workspace; host memory, reset on start.
-  final Map<String, int> _applied = {};
-
+  final Map<String, int> _latest = {};
   final Map<String, _Shown> _shown = {};
+  final Map<String, Future<ResolveResult>> _queued = {};
+
+  _Shown? _checked(String id) {
+    final shown = _shown[id];
+    return shown?.request == _latest[id] ? shown : null;
+  }
+
+  ProbeResult? probeFor(String id) => _checked(id)?.result;
+  int? generationFor(String id) => _checked(id)?.generation;
 
   static final Random _random = Random.secure();
 
@@ -125,22 +143,24 @@ class WorkspaceService {
 
   /// Forgets what the host remembers of a workspace whose row is gone.
   void forget(String id) {
-    _applied.remove(id);
+    _latest.remove(id);
     _shown.remove(id);
   }
 
   // --- records -------------------------------------------------------------
 
   WorkspaceRecord record(WorkspaceRow r) {
-    final shown = _shown[r.id];
+    final shown = _checked(r.id);
     return WorkspaceRecord(
       id: r.id,
       path: r.path,
       label: r.label,
       identity: r.identity,
       availability: shown?.availability ?? Availability.checking,
-      reason: shown?.reason,
-      seq: _applied[r.id] ?? 0,
+      reason: shown?.result.reason,
+      seq: shown?.published ?? _latest[r.id] ?? 0,
+      generation: shown?.generation,
+      membership: shown?.result.membership,
       cleanup: WorkspaceCleanup(
         groups: ledger.unresolvedGroupCountFor(
           identity: r.identity,
@@ -167,80 +187,168 @@ class WorkspaceService {
 
   // --- ordering ------------------------------------------------------------
 
-  /// Applies a resolution of workspace [id] that took [seq] and returns true,
-  /// unless the row is gone or a later resolution was applied first.
-  /// Applying writes back a changed identity, sets what is shown and
-  /// publishes `workspace/changed`. With [relocate], the workspace also
-  /// moves to the resolved path and its folder name.
-  bool _apply(
+  ProbeResult _unavailable(String id, String reason) => ProbeResult(
+    membership: ProjectMembership(
+      group: 'workspace:$id',
+      kind: ProjectRowKind.standalone,
+    ),
+    reason: reason,
+  );
+
+  static const _maxOutputBytes = 64 * 1024 * 1024;
+
+  ProbeResult _shareList(ProjectMembership membership, ProbeResult source) =>
+      ProbeResult(
+        membership: membership,
+        worktrees: source.worktrees,
+        outputBytes: source.outputBytes,
+      );
+
+  /// Never let a delayed picker resolution displace a newer check.
+  bool _claim(String id, int seq) {
+    if ((_latest[id] ?? 0) > seq) return false;
+    _latest[id] = seq;
+    return true;
+  }
+
+  /// Entries are owned by the repository generation, not copied per folder.
+  /// A slow sibling may join an already newer generation but cannot replace it.
+  void _publishCheck(WorkspaceRow target, int seq, ProbeResult result) {
+    final repository = result.membership.repository;
+    var generation = seq;
+    if (repository != null) {
+      final counted = <String>{};
+      var bytes = result.outputBytes;
+      _Shown? previous;
+      for (final entry in _shown.entries) {
+        if (entry.key == target.id) continue;
+        final peer = entry.value;
+        final other = peer.result.membership.repository;
+        if (other == repository) {
+          previous = peer;
+        } else if (other != null && counted.add(other)) {
+          bytes += peer.result.outputBytes;
+        }
+      }
+      if (previous != null && previous.generation >= seq) {
+        generation = previous.generation;
+        result = _shareList(result.membership, previous.result);
+      } else if (bytes > _maxOutputBytes) {
+        result = _unavailable(target.id, 'Git project lists exceed 64 MiB');
+      } else if (previous != null) {
+        for (final entry in _shown.entries) {
+          final peer = entry.value;
+          if (entry.key == target.id ||
+              peer.result.membership.repository != repository) {
+            continue;
+          }
+          final visible = _checked(entry.key) != null;
+          _shown[entry.key] = _Shown(
+            peer.request,
+            seq,
+            _shareList(peer.result.membership, result),
+            visible ? ++_resolveSeq : peer.published,
+          );
+          if (visible) _publish(requireRow(entry.key));
+        }
+      }
+    }
+    _shown[target.id] = _Shown(seq, generation, result, ++_resolveSeq);
+    _publish(target);
+  }
+
+  /// Commit the staged identity only after Git succeeds. There is no await
+  /// between the ordering check, the store update and publication.
+  void _apply(
     String id,
     int seq,
-    ResolveResult result, {
+    ProbeResult result, {
+    ResolvedDirectory? directory,
     bool relocate = false,
   }) {
-    final current = row(id);
-    if (current == null || seq <= (_applied[id] ?? 0)) return false;
-    var updated = current;
-    switch (result) {
-      case ResolveFound(:final directory):
-        if (relocate && directory.realPath != current.path) {
-          final label = _labelOf(directory.realPath);
-          _guard(
-            () => _store.execute(
-              'UPDATE workspace SET path = ?, identity = ?, label = ? '
-              'WHERE id = ?',
-              [directory.realPath, directory.id, label, id],
-            ),
-          );
-          updated = WorkspaceRow(
-            id: id,
-            path: directory.realPath,
-            identity: directory.id,
-            label: label,
-          );
-        } else if (directory.id != current.identity) {
-          _guard(
-            () => _store.execute(
-              'UPDATE workspace SET identity = ? WHERE id = ?',
-              [directory.id, id],
-            ),
-          );
-          updated = WorkspaceRow(
-            id: id,
-            path: current.path,
-            identity: directory.id,
-            label: current.label,
-          );
-        }
-        _shown[id] = const _Shown(Availability.available, null);
-      case ResolveMissing():
-        _shown[id] = const _Shown(
-          Availability.unavailable,
-          UnavailableReason.missing,
+    if (_latest[id] != seq) return;
+    var current = requireRow(id);
+    if (directory != null && result.reason == null) {
+      final path = relocate ? directory.realPath : current.path;
+      if (path != current.path || directory.id != current.identity) {
+        final label = relocate ? _labelOf(path) : current.label;
+        _guard(
+          () => _store.execute(
+            'UPDATE workspace SET path = ?, identity = ?, label = ? WHERE id = ?',
+            [path, directory.id, label, id],
+          ),
         );
-      case ResolveTimedOut():
-        _shown[id] = const _Shown(
-          Availability.unavailable,
-          UnavailableReason.notAnswering,
+        current = WorkspaceRow(
+          id: id,
+          path: path,
+          identity: directory.id,
+          label: label,
         );
-      case ResolveStarved():
-        _shown[id] = const _Shown(
-          Availability.unavailable,
-          UnavailableReason.hostBusy,
-        );
-      case ResolveBusy():
-        return false;
+      }
     }
-    _applied[id] = seq;
-    _publish(updated);
-    return true;
+    _publishCheck(current, seq, result);
+  }
+
+  Future<void> _checkSaved(
+    WorkspaceRow target,
+    int seq, {
+    required bool queue,
+    bool startup = false,
+  }) async {
+    final id = target.id;
+    _latest[id] = seq;
+    if (!startup) _publish(target);
+    // Keep at most one background resolution queued per ID. An interactive
+    // retry may overtake it without inheriting the older directory snapshot.
+    final previous = _queued[id];
+    if (queue && previous != null) {
+      await previous;
+      if (_latest[id] != seq) return;
+    }
+    final pending = resolver.resolve(target.path, queue: queue);
+    if (queue) _queued[id] = pending;
+    final resolution = await pending;
+    if (queue) _queued.remove(id);
+    if (_latest[id] != seq) return;
+    switch (resolution) {
+      case ResolveFound(:final directory):
+        final result = await _probe.check(directory, savedId: id);
+        _apply(id, seq, result, directory: directory);
+      case ResolveMissing():
+        _apply(id, seq, _unavailable(id, UnavailableReason.missing));
+      case ResolveTimedOut():
+        _apply(id, seq, _unavailable(id, UnavailableReason.notAnswering));
+      case ResolveStarved() || ResolveBusy():
+        _apply(id, seq, _unavailable(id, UnavailableReason.hostBusy));
+    }
+  }
+
+  WorkspaceRecord _settled(String id) {
+    final current = record(requireRow(id));
+    if (current.availability == Availability.checking) {
+      throw RpcException(
+        ErrorCode.staleGeneration,
+        'a newer check is still running',
+      );
+    }
+    return current;
   }
 
   // --- requests ------------------------------------------------------------
 
   Future<WorkspaceOpenResult> open(String path) async {
     final seq = ++_resolveSeq;
+    final saved = _rowWhere('path', path);
+    if (saved != null) _latest[saved.id] = seq;
     final result = await resolver.resolve(path, queue: false);
+    if (saved != null && result is! ResolveFound) {
+      final reason = switch (result) {
+        ResolveMissing() => UnavailableReason.missing,
+        ResolveTimedOut() => UnavailableReason.notAnswering,
+        _ => UnavailableReason.hostBusy,
+      };
+      _apply(saved.id, seq, _unavailable(saved.id, reason));
+    }
     switch (result) {
       case ResolveBusy():
         throw RpcException(
@@ -257,43 +365,63 @@ class WorkspaceService {
       case ResolveStarved():
         throw RpcException(ErrorCode.busy, 'the host is resolving folders');
       case ResolveFound(:final directory):
-        final known =
-            _rowWhere('identity', directory.id) ??
-            _rowWhere('path', directory.realPath);
-        if (known != null) {
-          final relocate = await _moved(known, directory);
-          // Removed while its old path was checked: the folder is opened
-          // again below, unless another open stored it meanwhile.
-          final current =
-              row(known.id) ??
-              _rowWhere('identity', directory.id) ??
-              _rowWhere('path', directory.realPath);
-          if (current != null) {
-            // An open that lost the ordering writes and publishes nothing.
-            _apply(
-              current.id,
-              seq,
-              result,
-              relocate: current.id == known.id && relocate,
-            );
-            return WorkspaceOpenResult(
-              workspace: record(row(current.id) ?? current),
-              existing: true,
-              cleanupRevision: ledger.revision,
-            );
+        var known = _match(directory);
+        var relocate = false;
+        if (saved != null && saved.id != known?.id) {
+          _apply(
+            saved.id,
+            seq,
+            _unavailable(saved.id, UnavailableReason.missing),
+          );
+        }
+        if (known != null && !_claim(known.id, seq)) {
+          return _opened(_settled(known.id), existing: true);
+        }
+        if (known != null && known.path != directory.realPath) {
+          relocate = await _moved(known, directory);
+          // The old path check may outlive removal. Only the original row
+          // can be relocated; another open may already own the new path.
+          if (row(known.id) == null) {
+            known = _match(directory);
+            relocate = false;
+          }
+          if (known != null && !_claim(known.id, seq)) {
+            return _opened(_settled(known.id), existing: true);
           }
         }
+        final checked = await _probe.check(directory, savedId: known?.id);
+        // Concurrent opens through aliases can finish in either order.
+        final existing = known ?? _match(directory);
+        if (existing != null) {
+          if (known == null) _claim(existing.id, seq);
+          _apply(
+            existing.id,
+            seq,
+            checked,
+            directory: directory,
+            relocate: relocate,
+          );
+          return _opened(_settled(existing.id), existing: true);
+        }
         final created = _create(directory);
-        _applied[created.id] = seq;
-        _shown[created.id] = const _Shown(Availability.available, null);
-        _publish(created);
-        return WorkspaceOpenResult(
-          workspace: record(created),
-          existing: false,
-          cleanupRevision: ledger.revision,
-        );
+        _latest[created.id] = seq;
+        _publishCheck(created, seq, checked);
+        return _opened(record(created), existing: false);
     }
   }
+
+  WorkspaceRow? _match(ResolvedDirectory directory) =>
+      _rowWhere('identity', directory.id) ??
+      _rowWhere('path', directory.realPath);
+
+  WorkspaceOpenResult _opened(
+    WorkspaceRecord workspace, {
+    required bool existing,
+  }) => WorkspaceOpenResult(
+    workspace: workspace,
+    existing: existing,
+    cleanupRevision: ledger.revision,
+  );
 
   /// The directory of [known], matched by identity, was opened at another
   /// path: it moved when its stored path no longer resolves to it (missing
@@ -301,8 +429,7 @@ class WorkspaceService {
   /// does a stored path that cannot be resolved now, or one another
   /// workspace already holds.
   Future<bool> _moved(WorkspaceRow known, ResolvedDirectory directory) async {
-    if (known.path == directory.realPath ||
-        known.identity != directory.id ||
+    if (known.identity != directory.id ||
         _rowWhere('path', directory.realPath) != null) {
       return false;
     }
@@ -346,41 +473,44 @@ class WorkspaceService {
     return created;
   }
 
-  Future<WorkspaceCheckResult> check(String id) async {
+  Future<ProjectCheckResult> check(String id) async {
     final target = requireRow(id);
+    final repository = _shown[id]?.result.membership.repository;
     final seq = ++_resolveSeq;
-    final result = await resolver.resolve(target.path, queue: false);
-    if (result is ResolveBusy) {
-      throw RpcException(
-        ErrorCode.busy,
-        'the host is resolving too many folders',
-      );
-    }
-    // Removed while it resolved: nothing is applied or published.
-    final now = requireRow(id);
-    _apply(id, seq, result);
-    return WorkspaceCheckResult(
-      workspace: record(row(id) ?? now),
+    // Mark all saved members checking before yielding to a launch request.
+    await Future.wait([
+      _checkSaved(target, seq, queue: false),
+      if (repository != null)
+        for (final entry in _shown.entries)
+          if (entry.key != id &&
+              entry.value.result.membership.repository == repository)
+            _checkSaved(requireRow(entry.key), seq, queue: true),
+    ]);
+    return ProjectCheckResult(
+      workspace: _settled(id),
       cleanupRevision: ledger.revision,
     );
   }
 
-  /// Marks every workspace *checking* and resolves each of them, queueing for
-  /// a slot; one `workspace/changed` follows per workspace. Returns at once.
+  /// The first load starts the checks and returns the pending snapshot.
+  /// Reading the workbench again must not invalidate running checks.
   List<WorkspaceRecord> startLoadChecks() {
+    if (_loadStarted) return records();
     final all = rows();
+    _loadStarted = true;
+    final seq = ++_resolveSeq;
     for (final r in all) {
-      _shown[r.id] = const _Shown(Availability.checking, null);
-      final seq = ++_resolveSeq;
-      resolver.resolve(r.path, queue: true).then((result) {
-        try {
-          _apply(r.id, seq, result);
-        } on RpcException catch (e) {
-          log.event('workspace-check-failed', code: e.reason);
-        }
-      });
+      unawaited(_loadCheck(r, seq));
     }
     return [for (final r in all) record(r)];
+  }
+
+  Future<void> _loadCheck(WorkspaceRow r, int seq) async {
+    try {
+      await _checkSaved(r, seq, queue: true, startup: true);
+    } on RpcException catch (e) {
+      log.event('workspace-check-failed', code: e.reason);
+    }
   }
 
   /// Deletes the row of [id]; the caller holds the transaction.
