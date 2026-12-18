@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:domain/domain.dart';
@@ -43,7 +44,14 @@ class ViewKind {
 }
 
 /// One pane a close would end running work in, and why.
-typedef CloseWarning = ({String paneId, String title, String reason});
+/// One pane a close warning names: its title, its folder (see
+/// [WorkbenchController.folderName]) and what closing it would end.
+typedef CloseWarning = ({
+  String paneId,
+  String title,
+  String folder,
+  String reason,
+});
 
 /// Asks the user to confirm a close that warns; true to go on.
 typedef ConfirmClose = Future<bool> Function(List<CloseWarning> warnings);
@@ -180,8 +188,10 @@ class WorkbenchController extends ChangeNotifier {
     String Function(String prefix)? newId,
     TerminalSurfaceFactory? surfaceFactory,
     AgentBatchTimerFactory startAgentBatchTimer = Timer.new,
+    String? scratchPath,
   }) : _newId = newId ?? _randomId,
-       _hasEngine = surfaceFactory != null {
+       _hasEngine = surfaceFactory != null,
+       scratchPath = scratchPath ?? defaultScratchPath() {
     _saver = LayoutSaver(save: _save);
     _saver.addListener(notifyListeners);
     terminals = TerminalController(
@@ -205,6 +215,7 @@ class WorkbenchController extends ChangeNotifier {
         focusPane(id);
       },
     );
+    agents.folderName = folderName;
     agents.addListener(notifyListeners);
     agents.addListener(_onTerminals);
   }
@@ -520,6 +531,24 @@ class WorkbenchController extends ChangeNotifier {
     return workspace(workspaceId)?.label ?? workspaceId;
   }
 
+  /// The Scratch folder the host starts Scratch shells in, or null when the
+  /// home directory is not known.
+  final String? scratchPath;
+
+  /// The folder of [workspaceId] (Scratch for null) as a warning or the exit
+  /// dialog names it: its name, with its path when another workspace or
+  /// Scratch has the same name.
+  String folderName(String? workspaceId) {
+    final name = _surfaceName(workspaceId);
+    final path = workspaceId == null
+        ? scratchPath
+        : workspace(workspaceId)?.path;
+    final shared =
+        (workspaceId != null && name == 'Scratch') ||
+        _workspaces.any((w) => w.id != workspaceId && w.label == name);
+    return shared && path != null ? '$name ($path)' : name;
+  }
+
   // --- layout operations --------------------------------------------------
 
   /// The pane whose view should take the keyboard focus once it is mounted.
@@ -775,6 +804,12 @@ class WorkbenchController extends ChangeNotifier {
       final closer = viewKindOf(pane.kind)?.closer?.call(this);
       if (closer != null) (byCloser[closer] ??= []).add(id);
     }
+    // What each pane holds as it is checked: a confirmation acts on the pane
+    // only while it still holds that (C13).
+    final checked = <String, Object?>{
+      for (final e in byCloser.entries)
+        for (final id in e.value) id: e.key.checkedWork(id),
+    };
     final reasons = await Future.wait([
       for (final e in byCloser.entries) e.key.warningsFor(e.value),
     ]);
@@ -785,7 +820,12 @@ class WorkbenchController extends ChangeNotifier {
       for (final r in reasons) {
         final reason = r[id];
         if (reason != null) {
-          warnings.add((paneId: id, title: paneTitle(pane), reason: reason));
+          warnings.add((
+            paneId: id,
+            title: paneTitle(pane),
+            folder: folderName(pane.workspace),
+            reason: reason,
+          ));
           break;
         }
       }
@@ -799,6 +839,8 @@ class WorkbenchController extends ChangeNotifier {
       if (pane == null) continue;
       final closer = viewKindOf(pane.kind)?.closer?.call(this);
       if (closer != null) {
+        // Another shell or run started here meanwhile: left open (C13).
+        if (closer.checkedWork(id) != checked[id]) continue;
         closes.add(closer.closeConfirmed(id));
       } else {
         plain.add(id);
@@ -1643,4 +1685,15 @@ String? upgradeNoticeText(Json? notice) {
     parts.add('Nothing was closed.');
   }
   return parts.join(' ');
+}
+
+/// The Scratch folder under the home directory, as the host builds it from
+/// the same variable; null when the home directory is not known.
+String? defaultScratchPath() {
+  final windows = Platform.isWindows;
+  final home = Platform.environment[windows ? 'USERPROFILE' : 'HOME'];
+  if (home == null || home.isEmpty) return null;
+  final sep = windows ? r'\' : '/';
+  final base = home.endsWith(sep) ? home.substring(0, home.length - 1) : home;
+  return '$base${sep}Kumiko${sep}scratch';
 }

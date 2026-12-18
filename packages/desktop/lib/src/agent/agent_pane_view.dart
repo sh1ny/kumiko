@@ -315,6 +315,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                               (
                                 paneId: paneId,
                                 title: 'Agent chat',
+                                folder: widget.controller.folderOf(paneId),
                                 reason: reason,
                               ),
                             ]),

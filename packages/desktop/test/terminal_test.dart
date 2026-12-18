@@ -592,7 +592,7 @@ void main() {
       addTearDown(tester.view.reset);
       final warnings = [
         for (var i = 0; i < 64; i++)
-          (paneId: 'p$i', title: 'Terminal $i', reason: 'running'),
+          (paneId: 'p$i', title: 'Terminal $i', folder: '', reason: 'running'),
       ];
       bool? confirmed;
       await tester.pumpWidget(

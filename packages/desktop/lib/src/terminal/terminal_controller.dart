@@ -618,6 +618,12 @@ class TerminalController extends ChangeNotifier implements ViewCloser {
   /// recorded, `terminal/close` sent, and the pane goes when the host reports
   /// the exit of any reason.
   @override
+  Object? checkedWork(String paneId) {
+    final link = _links[paneId];
+    return (link, link?.terminalId);
+  }
+
+  @override
   Future<void> closeConfirmed(String paneId) async {
     final link = _links[paneId];
     final host = _host;

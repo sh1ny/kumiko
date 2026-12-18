@@ -92,6 +92,10 @@ class AgentLink extends ChangeNotifier {
     _ => 'OMP history save was not confirmed before cleanup.',
   };
   String? runId;
+
+  /// Counts the runs this link began after its first: Continue starts a new
+  /// run in the same link (a close compares it, see [ViewCloser]).
+  int runs = 0;
   String? turnId;
   final Map<String, AgentEvent> _ompChildren = {};
   Iterable<AgentEvent> get ompChildren => _ompChildren.values;
@@ -1245,6 +1249,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
 
     // Reserve before the await so two Continue clicks cannot race a duplicate.
     _bySession[id] = link;
+    link.runs++;
     link.phase = AgentLinkPhase.pending;
     link.saved = false;
     link.state = AgentState.starting;
@@ -2072,6 +2077,19 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       _ => false,
     };
   }
+
+  @override
+  Object? checkedWork(String paneId) {
+    final link = _links[paneId];
+    return (link, link?.runs);
+  }
+
+  /// Names a workspace (Scratch for null) as a warning shows it; the
+  /// workbench sets it to its own folder naming.
+  String Function(String? workspaceId) folderName = (id) => id ?? 'Scratch';
+
+  /// The folder of the chat in [paneId], as a warning names it.
+  String folderOf(String paneId) => folderName(_links[paneId]?.workspaceId);
 
   @override
   Future<void> closeConfirmed(String paneId) async {
