@@ -326,7 +326,43 @@ final class GitRead {
       const ['worktree', 'list', '--porcelain', '-z'],
       (record) => onRecord(record.split('\x00')),
       separator: 0,
+      doubleZero: true,
     );
+  }
+
+  Future<void> checkCheckoutFilters() async {
+    // A conditional include can become active only on the new branch.
+    // Inspect names, not values: global Git configuration can contain secrets.
+    String? scope;
+    await _command(
+      const ['config', '--list', '--show-scope', '--name-only', '-z'],
+      (field) {
+        if (scope == null) {
+          scope = field;
+          return;
+        }
+        final repository = scope == 'local' || scope == 'worktree';
+        scope = null;
+        if (!repository) return;
+        if (field.startsWith('filter.') &&
+            (field.endsWith('.smudge') ||
+                field.endsWith('.process') ||
+                field.endsWith('.clean'))) {
+          throw const GitReadFailure(
+            'This repository defines external file filters. '
+            'Create the worktree outside Kumiko, then check again.',
+          );
+        }
+        if (field.startsWith('includeif.') && field.endsWith('.path')) {
+          throw const GitReadFailure(
+            'A conditional Git configuration could enable external file filters. '
+            'Create the worktree outside Kumiko, then check again.',
+          );
+        }
+      },
+      separator: 0,
+    );
+    if (scope != null) throw _malformed;
   }
 
   Future<void> localBranches(
@@ -376,6 +412,7 @@ final class GitRead {
     List<String> args,
     void Function(String) emit, {
     int? separator,
+    bool doubleZero = false,
     bool allowDiscoveryFailure = false,
   }) async {
     ensureActive();
@@ -388,7 +425,7 @@ final class GitRead {
       ensureActive();
       await Future.wait<void>([
         pipes.stdin.close(),
-        _consume(pipes.stdout, separator, emit),
+        _consume(pipes.stdout, separator, doubleZero, emit),
         pipes.stderr.forEach(tail.add),
         unit.exitCode.then<void>((_) {}),
       ], eagerError: true);
@@ -420,6 +457,7 @@ final class GitRead {
   Future<void> _consume(
     Stream<Uint8List> stream,
     int? separator,
+    bool doubleZero,
     void Function(String) emit,
   ) async {
     final record = BytesBuilder(copy: false);
@@ -440,7 +478,7 @@ final class GitRead {
       if (separator != null) {
         for (var i = 0; i < chunk.length; i++) {
           final byte = chunk[i];
-          if (byte == separator && (separator != 0 || previousZero)) {
+          if (byte == separator && (!doubleZero || previousZero)) {
             add(chunk, start, i);
             final bytes = record.takeBytes();
             emit(
@@ -448,7 +486,7 @@ final class GitRead {
                 Uint8List.sublistView(
                   bytes,
                   0,
-                  bytes.length - (separator == 0 ? 1 : 0),
+                  bytes.length - (doubleZero ? 1 : 0),
                 ),
               ),
             );

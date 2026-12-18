@@ -106,6 +106,40 @@ class GitWorktreeWriter {
     return path;
   }
 
+  // Git appends to existing reflogs. A new branch must not inherit a file
+  // (even a hard link) or traverse a redirected control directory.
+  Future<void> _checkControlPaths(String common, String branch) async {
+    const unsafe = GitReadFailure(
+      'Git control paths are redirected or already in use. '
+      'Check the repository before creating a worktree.',
+    );
+    try {
+      if (!p.equals(await Directory(common).resolveSymbolicLinks(), common)) {
+        throw unsafe;
+      }
+      final parts = branch.split('/');
+      for (final (components, directoryOnly) in [
+        (['refs', 'heads', ...parts], false),
+        (['logs', 'refs', 'heads', ...parts], false),
+        (const ['worktrees'], true),
+      ]) {
+        var path = common;
+        for (var i = 0; i < components.length; i++) {
+          path = p.join(path, components[i]);
+          final type = await FileSystemEntity.type(path, followLinks: false);
+          if (type == FileSystemEntityType.notFound) break;
+          if ((!directoryOnly && i == components.length - 1) ||
+              type != FileSystemEntityType.directory ||
+              !p.equals(await Directory(path).resolveSymbolicLinks(), path)) {
+            throw unsafe;
+          }
+        }
+      }
+    } on FileSystemException {
+      throw unsafe;
+    }
+  }
+
   Future<void> create({
     required String source,
     required String base,
@@ -129,6 +163,8 @@ class GitWorktreeWriter {
       if (tip != commit || await read.localCommit(base) != commit) {
         throw const GitReadFailure('The starting branch changed. Check again.');
       }
+      await read.checkCheckoutFilters();
+      await _checkControlPaths(await read.commonDirectory(), branch);
     });
     final path = await preview(source: source, branch: branch);
     if (path != destination) {

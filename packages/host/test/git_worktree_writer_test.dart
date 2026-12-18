@@ -190,6 +190,48 @@ void main() {
     },
   );
 
+  test('E26 refuses repository checkout filters before any write', () async {
+    for (final key in [
+      'filter.assets.smudge',
+      'filter.assets.process',
+      'filter.nested.assets.clean',
+      'includeIf.onbranch:feat/topic.path',
+    ]) {
+      await git(['config', '--local', key, 'unused']);
+      await refused();
+      expect(Directory(parent).existsSync(), isFalse);
+      await git(['config', '--local', '--unset', key]);
+    }
+    await git(['config', 'extensions.worktreeConfig', 'true']);
+    await git(['config', '--worktree', 'filter.assets.process', 'unused']);
+    await refused();
+    expect(Directory(parent).existsSync(), isFalse);
+  });
+
+  test('E26 refuses redirected reflog files and directories', () async {
+    final logs = Directory(
+      p.join(source, '.git', 'logs', 'refs', 'heads', 'feat'),
+    );
+    final outside = Directory(p.join(temp.path, 'outside'))..createSync();
+    final target = File(p.join(outside.path, 'topic'))
+      ..writeAsStringSync('unchanged');
+    final redirect = Link(logs.path)..createSync(outside.path);
+    await refused();
+    redirect.deleteSync();
+    logs.createSync(recursive: true);
+    final leaf = p.join(logs.path, 'topic');
+    if (Platform.isWindows) {
+      // dart:io on Windows creates directory junctions, not file links.
+      File(leaf).writeAsStringSync('existing log');
+    } else {
+      Link(leaf).createSync(target.path);
+    }
+    await refused();
+    expect(target.readAsStringSync(), 'unchanged');
+    expect(Directory(parent).existsSync(), isFalse);
+    expect(await git(['branch', '--list', 'feat/topic']), isEmpty);
+  });
+
   test('E26 rejects branch collisions even without a checkout', () async {
     await git(['branch', 'feat/topic']);
     await refused();
