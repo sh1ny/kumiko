@@ -217,8 +217,8 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 | D7 | Top edge | Fixed gap plus rule, clip at viewport | Fade mask; header in the list | low | yes | user |
 | D8 | OMP tool table | Verified table, subject from one named string argument, native name visible | First string argument | low | no | agent |
 | D9 | OMP normal end | Report `end_turn` for root and admission, every desktop | Shared ending field; desktop special case; capability gate | low | no | user |
+| D10 | Redaction | Every mapped string redacted after mapping, on every route, before bounds | Redact `content` only; rely on pre-mapping JSON redaction | low | yes | agent |
 | D11 | Codex dynamic calls | Text items as output, images noted, not shown | Show the image URL | low | no | agent |
-| D10 | Redaction | New strings join existing redaction, bounds after | Redact `content` only | low | yes | agent |
 
 ## Assumptions
 
