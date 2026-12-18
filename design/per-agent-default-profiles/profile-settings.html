@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Kumiko - per-agent default profiles (profile settings)</title>
+<title>Kumiko - per-agent default profiles (profile settings, approved)</title>
 <style>
 :root{
 --surface-base:#16130F;--surface-sunken:#13100C;--surface-raised:#1D1914;--surface-selected:#2A231B;
@@ -101,8 +101,8 @@ code{font:12px var(--font-mono);color:var(--text-secondary)}
     <div class="allrow"><span>Permissions for all agents</span><span class="sel">Accept edits</span></div>
     <div class="group">
       <div class="gh">Claude Code <span class="sub">default: Claude Code</span></div>
-      <div class="prof"><span class="name">Claude Code <span class="exe">claude-agent-acp</span><span class="summary">Model <b>agent default</b> · Effort <b>default</b> · Permissions <b>same as all agents (accept edits)</b></span></span><span class="chip">default</span><button class="btn icon">Start</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button></div>
-      <div class="prof"><span class="name">claude-opus-long <span class="exe">claude-agent-acp</span><span class="summary">Model <b>opus</b> · Effort <b>high</b> · Permissions <b>ask</b></span></span><button class="btn icon">Start</button><button class="btn ghost">Set default</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button><button class="btn ghost">Remove</button></div>
+      <div class="prof"><span class="name">Claude Code <span class="exe">claude</span><span class="summary">Model <b>agent default</b> · Effort <b>default</b> · Permissions <b>same as all agents (accept edits)</b></span></span><span class="chip">default</span><button class="btn icon">Start</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button></div>
+      <div class="prof"><span class="name">claude-opus-long <span class="exe">claude</span><span class="summary">Model <b>opus</b> · Effort <b>high</b> · Permissions <b>ask</b></span></span><button class="btn icon">Start</button><button class="btn ghost">Set default</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button><button class="btn ghost">Remove</button></div>
     </div>
     <div class="group">
       <div class="gh">Codex <span class="sub">default: Codex</span></div>
@@ -147,7 +147,7 @@ code{font:12px var(--font-mono);color:var(--text-secondary)}
     <p class="msg">Built-in profile.</p>
     <div class="form">
       <span class="lbl">Name</span><span class="inp">Claude Code</span>
-      <span class="lbl">Command<small>name or path</small></span><span class="inp">claude-agent-acp</span>
+      <span class="lbl">Command<small>name or path</small></span><span class="inp">claude</span>
       <span class="lbl">Model</span><span class="sel">opus</span>
       <span class="lbl">Reasoning effort</span><span class="sel">High</span>
       <span class="lbl">Permissions</span><span class="sel">Ask</span>
@@ -218,8 +218,8 @@ code{font:12px var(--font-mono);color:var(--text-secondary)}
 <table class="dec">
 <tr><th>Question</th><th>Shown here</th></tr>
 <tr><td>Can a built-in profile be edited?</td><td>Yes. Your changes are stored with the built-in id and kept across detection. Reset returns it to what Kumiko detected. A built-in is never removed.</td></tr>
-<tr><td>What does a row show?</td><td>Name, the command as you would type it (<code>claude-agent-acp</code>, <code>codex</code>, <code>omp</code>) and a summary of Model, Effort and Permissions. Paths, Node and the adapter script live under Advanced in the form.</td></tr>
-<tr><td>Which command does Claude Code show?</td><td><code>claude-agent-acp</code>, the adapter Kumiko starts, because that is what the user installs. If you would rather see <code>claude</code>, say so.</td></tr>
+<tr><td>What does a row show?</td><td>Name, the command as you would type it (<code>claude</code>, <code>codex</code>, <code>omp</code>) and a summary of Model, Effort and Permissions. Paths, Node and the adapter script live under Advanced in the form.</td></tr>
+<tr><td>Which command does Claude Code show?</td><td><code>claude</code>, the Claude Code program. The ACP adapter and Node that Kumiko starts live under Advanced. (Owner decision.)</td></tr>
 <tr><td>Where does "Same as all agents" come from?</td><td>One permission level for all agents at the top of Runtime profiles; a profile follows it unless it sets its own.</td></tr>
 <tr><td>Do raw arguments still exist?</td><td>Yes, as extras after Kumiko's own. Model, Effort and Permissions are never set through them.</td></tr>
 <tr><td>Who builds what?</td><td>This change: the form, the stored fields for every agent, and applying them for Claude Code and OMP. <code>codex-session-speed</code>: how Codex applies them.</td></tr>
