@@ -420,7 +420,10 @@ AgentEvent? boundAgentToolEvent(AgentEvent event) {
     for (final location in locations.take(maxAgentLocations)) {
       final item = Map<String, Object?>.of(location! as Json);
       if (item['path'] case final String path) {
-        item['path'] = clampJsonString(path, maxAgentLocationPathBytes);
+        final clamped = clampJsonString(path, maxAgentLocationPathBytes);
+        // A shortened path is a lost location too, not a complete one.
+        truncated |= clamped.length != path.length;
+        item['path'] = clamped;
       }
       final size =
           utf8.encode(jsonEncode(item)).length + (kept.isEmpty ? 0 : 1);

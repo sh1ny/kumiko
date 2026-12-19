@@ -179,10 +179,26 @@ class AgentTranscriptEntry {
     return text == null ? '' : text.substring(line.start, line.end);
   }
 
-  /// How many diff items the retained content holds.
-  int get diffFiles => (fields['content'] as List? ?? const [])
-      .where((item) => item is Map && item['type'] == 'diff')
-      .length;
+  /// How many files the call touched: the distinct paths of its retained
+  /// diff items and locations, a path in both counted once. A diff item
+  /// without a path counts as a file of its own.
+  int get files {
+    final paths = <String>{};
+    var unnamed = 0;
+    for (final item in (fields['content'] as List? ?? const [])) {
+      if (item is Map && item['type'] == 'diff') {
+        if (item['path'] case final String path) {
+          paths.add(path);
+        } else {
+          unnamed++;
+        }
+      }
+    }
+    for (final location in (fields['locations'] as List? ?? const [])) {
+      if (location case {'path': final String path}) paths.add(path);
+    }
+    return paths.length + unnamed;
+  }
 
   bool get foldable =>
       kind == AgentEventKind.tool ||

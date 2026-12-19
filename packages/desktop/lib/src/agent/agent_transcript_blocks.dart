@@ -75,12 +75,12 @@ class AgentToolBlock extends StatelessWidget {
       final removed = fields['linesRemoved'] as int?;
       if (added != null || removed != null) {
         part('+${added ?? 0} −${removed ?? 0}');
-        final files = entry.diffFiles;
-        if (files > 1) {
-          part(files == 2 ? '1 more file' : '${files - 1} more files');
-        }
       } else if (state != 'running' || preview.lines > 0) {
         part(preview.lines == 1 ? '1 line' : '${preview.lines} lines');
+      }
+      final files = entry.files;
+      if (files > 1) {
+        part(files == 2 ? '1 more file' : '${files - 1} more files');
       }
       if (fields['exitCode'] case final int code) {
         part('exit $code', color: code == 0 ? null : failure);

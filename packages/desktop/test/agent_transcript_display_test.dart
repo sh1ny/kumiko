@@ -308,6 +308,50 @@ void main() {
       },
     );
 
+    uiTest('an event with any one field alone renders, folded and open', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      final events = <String, AgentEvent>{
+        'category': AgentEvent.tool(
+          toolCallId: 'category',
+          category: AgentToolCategory.search,
+        ),
+        'verb': AgentEvent.tool(toolCallId: 'verb', verb: 'Lookup'),
+        'subject': AgentEvent.tool(toolCallId: 'subject', subject: 'a.dart'),
+        'state': AgentEvent.tool(
+          toolCallId: 'state',
+          state: AgentToolState.failed,
+        ),
+        'exit': AgentEvent.tool(toolCallId: 'exit', exitCode: 3),
+        'added': AgentEvent.tool(toolCallId: 'added', linesAdded: 2),
+        'removed': AgentEvent.tool(toolCallId: 'removed', linesRemoved: 1),
+        'format': AgentEvent.tool(
+          toolCallId: 'format',
+          diffFormat: AgentDiffFormat.unified,
+        ),
+        'input': AgentEvent.tool(
+          toolCallId: 'input',
+          input: const [AgentToolInput('path', 'a.dart')],
+        ),
+        'clipped': AgentEvent.tool(toolCallId: 'clipped', inputClipped: true),
+      };
+      await c.emit([
+        ...events.values,
+        AgentEvent.text(AgentEventKind.agentText, 'still rendering'),
+      ]);
+      for (final id in events.keys) {
+        expect(c.header(c.tool(id)), findsOneWidget, reason: id);
+      }
+      expect(c.headerText('subject'), contains('a.dart'));
+      expect(c.headerText('exit'), contains('exit 3'));
+      await c.ctrlO();
+      expect(c.inBlock('input', 'path: a.dart'), findsOneWidget);
+      expect(find.text('still rendering', findRichText: true), findsOneWidget);
+      expect(c.link.error, isNull);
+      expect(c.link.transcriptOrderError, isNull);
+    });
+
     uiTest('run without subject shows its title as subject', (tester) async {
       final c = await openChat(tester);
       await c.emit([
@@ -806,6 +850,51 @@ void main() {
       expect(c.inBlock('e', 'replaced two'), findsOneWidget);
       expect(c.headerText('e'), isNot(contains('+')));
       expect(c.headerText('e'), isNot(contains('−')));
+    });
+
+    uiTest('a read of three locations shows two more files', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'read',
+          title: 'Read',
+          category: AgentToolCategory.read,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+          locations: const [
+            {'path': 'lib/a.dart'},
+            {'path': 'lib/b.dart'},
+            {'path': 'lib/c.dart'},
+          ],
+          content: text(lines(3)),
+        ),
+      ]);
+      expect(c.headerText('read'), 'Read lib/a.dart  3 lines · 2 more files');
+    });
+
+    uiTest('a path in both a diff and a location counts once', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'change',
+          title: 'Edit',
+          category: AgentToolCategory.edit,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+          locations: const [
+            {'path': 'lib/a.dart', 'line': 3},
+            {'path': 'lib/b.dart'},
+          ],
+          content: const [
+            {'type': 'diff', 'path': 'lib/a.dart', 'newText': '+a'},
+            {'type': 'diff', 'path': 'lib/b.dart', 'newText': '+b'},
+          ],
+          linesAdded: 2,
+          linesRemoved: 0,
+          diffFormat: AgentDiffFormat.texts,
+        ),
+      ]);
+      expect(c.headerText('change'), 'Edit lib/a.dart  +2 −0 · 1 more file');
     });
 
     uiTest('two-file diff shows summed counts and one more file', (

@@ -2534,6 +2534,45 @@ void main() {
       expect(entry.preview.lines, 100);
     });
 
+    test(
+      'status-only failure keeps the edit preview on its tail without a rescan',
+      () {
+        final diff = [for (var i = 0; i < 100; i++) '+line $i'].join('\n');
+        final model = AgentTranscript()
+          ..add(
+            AgentEvent.tool(
+              toolCallId: 'edit',
+              title: 'Edit',
+              category: AgentToolCategory.edit,
+              state: AgentToolState.running,
+              content: [
+                {'type': 'diff', 'path': 'a', 'newText': diff},
+              ],
+              diffFormat: AgentDiffFormat.unified,
+            ),
+          );
+        final entry = only(model);
+        List<String> shown() => [
+          for (final line in agentPreviewLines(entry)) entry.lineText(line),
+        ];
+        final tail = ['+line 96', '+line 97', '+line 98', '+line 99'];
+        expect(shown(), tail);
+        expect(entry.previewScans, 1);
+        model.add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            update: true,
+            status: 'failed',
+            state: AgentToolState.failed,
+          ),
+        );
+        expect(entry.fields['state'], 'failed');
+        expect(shown(), tail);
+        expect(entry.previewScans, 1);
+        expect(entry.preview.lines, 100);
+      },
+    );
+
     test('empty and CRLF output count lines once', () {
       AgentToolPreview scan(String text) => AgentToolPreview.scan([
         {'type': 'text', 'text': text},

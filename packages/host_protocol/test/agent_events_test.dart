@@ -528,6 +528,35 @@ void main() {
       expect(wire['toolCallId'], raw.toolCallId);
     });
 
+    test('one shortened location path marks the locations cut', () {
+      final bounded = boundAgentToolEvent(
+        AgentEvent.tool(
+          toolCallId: 't',
+          locations: [
+            {'path': 'p' * (5 * 1024)},
+          ],
+        ),
+      )!;
+      final json = bounded.toJson();
+      final path =
+          ((json['locations'] as List).single as Map)['path'] as String;
+      expect(path.length, maxAgentLocationPathBytes);
+      expect(json['locationsTruncated'], isTrue);
+      expect(json['truncated'], isTrue);
+    });
+
+    test('a location path at its bound is not marked cut', () {
+      final bounded = boundAgentToolEvent(
+        AgentEvent.tool(
+          toolCallId: 't',
+          locations: [
+            {'path': 'p' * maxAgentLocationPathBytes},
+          ],
+        ),
+      )!;
+      expect(bounded.toJson().containsKey('locationsTruncated'), isFalse);
+    });
+
     test('identity over its bound is not bounded into a shorter one', () {
       final event = AgentEvent.tool(toolCallId: 'i' * 5000, title: 'Run');
       expect(boundAgentToolEvent(event), isNull);
