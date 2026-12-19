@@ -39,11 +39,15 @@ For a peer that negotiated `agent-transcript-v1`, the host SHALL map ACP kinds `
 - **THEN** the event carries category other, the title as verb, no subject and no input
 
 ### Requirement: The host maps Codex items to shared terms
-For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex `commandExecution` to run (subject the command), `fileChange` to write when every change adds a file and to edit otherwise (subject the first path), `mcpToolCall` to mcp (verb `server.tool`) and `dynamicToolCall` to other (verb its tool name), with input from the item's `arguments` when present and output from its `inputText` content items as bounded text. Other Codex item types SHALL not become tool lines.
+For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex `commandExecution` to run (subject the command), `fileChange` to write when every change adds a file and to edit otherwise (subject the first path), `mcpToolCall` to mcp (verb `server.tool`) and `dynamicToolCall` to other (verb its tool name), with input from the item's `arguments` when present, a command's input from its `command` and `cwd`, and output from its `inputText` content items as bounded text. Other Codex item types SHALL not become tool lines.
 
 #### Scenario: Command started
 - **WHEN** Codex sends `item/started` for a command execution and sends no output or completion yet
 - **THEN** the chat shows a running Run line for that command until `item/completed` arrives
+
+#### Scenario: Command too wide for the pane
+- **WHEN** Codex starts a command in working folder `/repo` whose text is wider than the header but fits within 1 KiB of encoded JSON string contents and contains no run secret
+- **THEN** the event's input holds `command` with the whole command and `cwd` `/repo`, and the open card shows the whole command even though the header cuts it off
 
 #### Scenario: Mixed file change
 - **WHEN** a Codex `fileChange` adds `lib/new.dart` and updates `lib/old.dart`
