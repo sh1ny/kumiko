@@ -145,8 +145,12 @@ AgentEvent run(
   content: output == null ? null : text(output),
 );
 
-/// The background of the span that holds exactly [text] in the one
-/// widget [finder] finds, or null when that span has none.
+/// The background every character of [text] shows in the one widget
+/// [finder] finds, or null when it shows none. A span's background holds for
+/// its children unless they set their own, so the colour is read per
+/// character whatever the span boundaries. [text] must occur once in the
+/// widget's text, and its characters must share one background; without
+/// [text] the whole text is read.
 Color? background(WidgetTester tester, Finder finder, [String? text]) {
   final widget = tester.widget(finder);
   final InlineSpan root = widget is RichText
@@ -156,21 +160,41 @@ Color? background(WidgetTester tester, Finder finder, [String? text]) {
               find.ancestor(of: finder, matching: find.byType(SelectableText)),
             )
             .textSpan!;
-  Color? found;
-  var seen = false;
-  root.visitChildren((span) {
-    if (span is TextSpan &&
-        (text == null
-            ? span.text != null && span.text!.isNotEmpty
-            : span.text == text)) {
-      if (!seen) {
-        seen = true;
-        found = span.style?.backgroundColor;
+  final plain = StringBuffer();
+  final colours = <Color?>[];
+  void walk(InlineSpan span, Color? inherited) {
+    if (span is TextSpan) {
+      final colour = span.style?.backgroundColor ?? inherited;
+      final own = span.text ?? '';
+      plain.write(own);
+      colours.addAll(List.filled(own.length, colour));
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        walk(child, colour);
       }
+    } else {
+      // A placeholder is one character of the plain text.
+      plain.write('\uFFFC');
+      colours.add(null);
     }
-    return true;
-  });
-  return found;
+  }
+
+  walk(root, null);
+  final whole = plain.toString();
+  final wanted = text ?? whole;
+  final at = whole.indexOf(wanted);
+  expect(at, isNot(-1), reason: '"$wanted" is not in "$whole"');
+  expect(
+    whole.indexOf(wanted, at + 1),
+    -1,
+    reason: '"$wanted" occurs more than once in "$whole"',
+  );
+  final shown = colours.sublist(at, at + wanted.length).toSet();
+  expect(
+    shown,
+    hasLength(lessThanOrEqualTo(1)),
+    reason: '"$wanted" has more than one background: $shown',
+  );
+  return shown.isEmpty ? null : shown.single;
 }
 
 void main() {

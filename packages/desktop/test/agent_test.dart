@@ -3171,6 +3171,38 @@ void main() {
       });
     });
 
+    test('a cut text pair previews its first new lines, not its last', () {
+      final newText = [for (var i = 0; i < 20; i++) 'line $i'].join('\n');
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            subject: 'a.txt',
+            state: AgentToolState.succeeded,
+            diffFormat: AgentDiffFormat.texts,
+            content: [
+              {
+                'type': 'diff',
+                'path': 'a.txt',
+                'oldText': 'old',
+                'newText': newText,
+                'truncated': true,
+              },
+            ],
+          ),
+        );
+      final entry = only(model);
+      final shown = agentPreviewLines(entry);
+      expect(
+        [for (final l in shown) entry.lineText(l)],
+        [for (var i = 0; i < maxPreviewHeadLines; i++) 'line $i'],
+      );
+      // No line of the old text is inferred as removed.
+      expect(shown.where((l) => l.old), isEmpty);
+    });
+
     test('empty and CRLF output count lines once', () {
       AgentToolPreview scan(String text) => AgentToolPreview.scan([
         {'type': 'text', 'text': text},

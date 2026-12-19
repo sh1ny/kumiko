@@ -304,7 +304,9 @@ final class AgentToolPreview {
           count: region.newLines,
         );
       } else if (old is String) {
-        if (text != null) scanText(i, text, diff: false);
+        // A cut pair: its new text is still the diff the preview shows first,
+        // uncoloured, with no deletions inferred from the old text.
+        if (text != null) scanText(i, text, diff: true);
       } else if (text != null) {
         // Hunk headers are read only in a unified diff, which has no old
         // text; any other text is file text.
