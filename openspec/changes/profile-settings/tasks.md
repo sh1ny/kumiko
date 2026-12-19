@@ -15,9 +15,9 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → An installed adapter is detected as a built-in profile | Adapter installed with npm on Windows | `packages/host/test/agent/adapter_detector_test.dart` | Windows npm layout (fixture dir with claude-agent-acp.cmd, node_modules/.../dist/index.js, node.exe) yields node.exe + absolute index.js | green |
 | agent-runtimes → An installed adapter is detected as a built-in profile | Adapter on PATH on macOS | `packages/host/test/agent/adapter_detector_test.dart` | POSIX npm layout (bin symlink to dist/index.js, node beside it) yields absolute node + absolute index.js | green |
 | agent-runtimes → An installed adapter is detected as a built-in profile | Desktop started from the Dock | `packages/host/test/agent/adapter_detector_test.dart; tool/check_qualification.dart` | PATH without the install dir still finds the adapter in a well-known directory (fixture home); qualification check > the macOS Finder/Dock item is recorded pass or unproven (user-verified) | green |
-| agent-runtimes → An installed adapter is detected as a built-in profile | Adapter not installed | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Adapter not installed | red |
-| agent-runtimes → An installed adapter is detected as a built-in profile | Built-in profile cannot be edited | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Built-in profile cannot be edited | red |
-| agent-runtimes → An installed adapter is detected as a built-in profile | Built-in profile edited | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Built-in profile edited | red |
+| agent-runtimes → An installed adapter is detected as a built-in profile | Adapter not installed | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Adapter not installed | green |
+| agent-runtimes → An installed adapter is detected as a built-in profile | Built-in profile cannot be edited | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Built-in profile cannot be edited | green |
+| agent-runtimes → An installed adapter is detected as a built-in profile | Built-in profile edited | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Built-in profile edited | green |
 | agent-runtimes → An installed adapter is detected as a built-in profile | Only Codex is installed | `packages/host/test/it/codex_profiles_test.dart; packages/desktop/test/agent_test.dart` | Codex: Codex is installed on PATH; focused agent UI launcher with no runtime profile offers Add profile naming package and Node >= 22 | green |
 | agent-runtimes → Runtime capabilities are claimed only from evidence | Qualified version | `packages/host/test/agent/qualification_test.dart` | listed (name, version) advertising loadSession claims load | green |
 | agent-runtimes → Runtime capabilities are claimed only from evidence | Unqualified version | `packages/host/test/it/agent_continue_test.dart` | same exact unlisted fixture without override is not-qualified; records remain known and read-only | green |
@@ -37,15 +37,15 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → A profile carries Model, Reasoning effort and Permissions | Invalid value refused | `packages/domain/test/runtime_profile_test.dart` | runtimes: Invalid value refused | green |
 | agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | First start after the upgrade | `packages/host/test/it/agent_test.dart` | runtimes: First start after the upgrade | red |
 | agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | Profile overrides the level | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Profile overrides the level | red |
-| agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | Unknown level refused | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Unknown level refused | red |
+| agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | Unknown level refused | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Unknown level refused | green |
 | agent-runtimes → An agent that cannot do a level uses the nearest stricter one | OMP asked to approve for the user | `packages/host/test/it/omp_profiles_test.dart` | runtimes: OMP asked to approve for the user | red |
 | agent-runtimes → An agent that cannot do a level uses the nearest stricter one | Claude Code at Full access | `packages/host/test/it/agent_test.dart` | runtimes: Claude Code at Full access | red |
 | agent-runtimes → An agent that cannot do a level uses the nearest stricter one | Codex levels not applied by Kumiko | `packages/host/test/it/codex_profiles_test.dart` | runtimes: Codex levels not applied by Kumiko | red |
-| agent-runtimes → Arguments never set what Kumiko manages | Save refused | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Save refused | red |
+| agent-runtimes → Arguments never set what Kumiko manages | Save refused | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Save refused | green |
 | agent-runtimes → Arguments never set what Kumiko manages | Stored profile flagged and refused at start | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Stored profile flagged and refused at start | red |
 | agent-runtimes → Arguments never set what Kumiko manages | Continue refused | `packages/host/test/it/omp_test.dart` | runtimes: Continue refused | red |
 | agent-runtimes → A managed argument is matched with the value it takes | Flag without a value | `packages/domain/test/runtime_profile_test.dart` | runtimes: Flag without a value | green |
-| agent-runtimes → A managed argument is matched with the value it takes | Inline value before a positional argument | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Inline value before a positional argument | red |
+| agent-runtimes → A managed argument is matched with the value it takes | Inline value before a positional argument | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Inline value before a positional argument | green |
 | agent-runtimes → Claude Code settings are set and confirmed before the chat starts | Settings confirmed | `packages/host/test/it/agent_test.dart` | runtimes: Settings confirmed | red |
 | agent-runtimes → Claude Code settings are set and confirmed before the chat starts | Continue applies settings after restoration | `packages/host/test/it/agent_continue_test.dart` | runtimes: Continue applies settings after restoration | red |
 | agent-runtimes → A Claude Code session whose settings fail never becomes ready | Model not offered | `packages/host/test/it/agent_test.dart` | runtimes: Model not offered | red |
@@ -65,18 +65,18 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → OMP settings go on its command line | Continue with a start-only argument | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Continue with a start-only argument | red |
 | agent-runtimes → OMP settings go on its command line | Continue of the OMP built-in | `packages/host/test/it/omp_test.dart` | runtimes: Continue of the OMP built-in | red |
 | agent-runtimes → OMP below the settings minimum is refused | OMP older than the settings minimum | `packages/host/test/it/omp_profiles_test.dart` | runtimes: OMP older than the settings minimum | red |
-| agent-runtimes → A built-in profile stores only the edits made to it | Detection moves the executable | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Detection moves the executable | red |
-| agent-runtimes → A built-in profile stores only the edits made to it | Reset | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Reset | red |
-| agent-runtimes → A built-in profile stores only the edits made to it | Limit reached | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Limit reached | red |
-| agent-runtimes → A built-in profile stores only the edits made to it | Edits too large | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Edits too large | red |
-| agent-runtimes → A built-in profile stores only the edits made to it | Edits pass a count limit with the detected base | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Edits pass a count limit with the detected base | red |
-| agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Built-in not detected | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Built-in not detected | red |
-| agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Redetected with its edits | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Redetected with its edits | red |
-| agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Detected path puts the edits over a limit | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Detected path puts the edits over a limit | red |
-| agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Reset while not detected | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Reset while not detected | red |
+| agent-runtimes → A built-in profile stores only the edits made to it | Detection moves the executable | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Detection moves the executable | green |
+| agent-runtimes → A built-in profile stores only the edits made to it | Reset | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Reset | green |
+| agent-runtimes → A built-in profile stores only the edits made to it | Limit reached | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Limit reached | green |
+| agent-runtimes → A built-in profile stores only the edits made to it | Edits too large | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Edits too large | green |
+| agent-runtimes → A built-in profile stores only the edits made to it | Edits pass a count limit with the detected base | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Edits pass a count limit with the detected base | green |
+| agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Built-in not detected | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Built-in not detected | green |
+| agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Redetected with its edits | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Redetected with its edits | green |
+| agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Detected path puts the edits over a limit | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Detected path puts the edits over a limit | green |
+| agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Reset while not detected | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Reset while not detected | green |
 | agent-runtimes → A copy of a built-in holds its complete launch | Copy of an unedited built-in | `packages/desktop/test/settings_test.dart` | runtimes: Copy of an unedited built-in | red |
-| agent-runtimes → A copy of a built-in holds its complete launch | Copy keeps an edited Command | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Copy keeps an edited Command | red |
-| agent-runtimes → A copy of a built-in holds its complete launch | Copy of a built-in with the longest name | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Copy of a built-in with the longest name | red |
+| agent-runtimes → A copy of a built-in holds its complete launch | Copy keeps an edited Command | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Copy keeps an edited Command | green |
+| agent-runtimes → A copy of a built-in holds its complete launch | Copy of a built-in with the longest name | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Copy of a built-in with the longest name | green |
 | agent-runtimes → A copy of a built-in holds its complete launch | Copy of an edited Claude Code built-in | `packages/desktop/test/settings_test.dart` | runtimes: Copy of an edited Claude Code built-in | red |
 | agent-runtimes → The Claude Code built-in's Command is the Claude Code program | Command set | `packages/host/test/it/agent_runtime_environment_test.dart` | runtimes: Command set | red |
 | agent-runtimes → The Claude Code built-in's Command is the Claude Code program | Command not found | `packages/host/test/it/agent_test.dart` | runtimes: Command not found | red |
@@ -96,19 +96,19 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-sessions → A chat accepts prompts only after showing its settings | Settings failure is not a stream failure | `packages/desktop/test/agent_test.dart` | sessions: Settings failure is not a stream failure | red |
 | desktop-host-protocol → Project operations require a compatible host | Discovery spans replies | `packages/host/test/it/project_protocol_test.dart` | P1 Discovery spans replies | green |
 | desktop-host-protocol → Project operations require a compatible host | Stale or incompatible peer | `packages/host/test/it/project_protocol_test.dart` | P2 Stale or incompatible peer | green |
-| desktop-host-protocol → Runtime profile changes answer with the current list | Save answers with the list | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Save answers with the list | red |
-| desktop-host-protocol → Runtime profile changes answer with the current list | Refused change | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Refused change | red |
-| desktop-host-protocol → Runtime profile changes answer with the current list | List cannot be built after the change | `packages/host/test/it/runtime_profiles_test.dart` | protocol: List cannot be built after the change | red |
-| desktop-host-protocol → Runtime profile changes answer with the current list | Retried save keeps the profile identity | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Retried save keeps the profile identity | red |
+| desktop-host-protocol → Runtime profile changes answer with the current list | Save answers with the list | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Save answers with the list | green |
+| desktop-host-protocol → Runtime profile changes answer with the current list | Refused change | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Refused change | green |
+| desktop-host-protocol → Runtime profile changes answer with the current list | List cannot be built after the change | `packages/host/test/it/runtime_profiles_test.dart` | protocol: List cannot be built after the change | green |
+| desktop-host-protocol → Runtime profile changes answer with the current list | Retried save keeps the profile identity | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Retried save keeps the profile identity | green |
 | desktop-host-protocol → Every runtime list carries a generation | Older list arrives late | `packages/desktop/test/agent_profiles_test.dart` | protocol: Older list arrives late | red |
 | desktop-host-protocol → Every runtime list carries a generation | Failed list request keeps the shown list | `packages/desktop/test/agent_profiles_test.dart` | protocol: Failed list request keeps the shown list | red |
-| desktop-host-protocol → Every runtime list carries a generation | Model report raises the generation | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Model report raises the generation | red |
+| desktop-host-protocol → Every runtime list carries a generation | Model report raises the generation | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Model report raises the generation | green |
 | desktop-host-protocol → The runtime list reports what each profile will run with | Largest list | `packages/host_protocol/test/agent_messages_test.dart` | protocol: Largest list | green |
-| desktop-host-protocol → The runtime list reports what each profile will run with | One flag repeated with different values | `packages/host/test/it/runtime_profiles_test.dart` | protocol: One flag repeated with different values | red |
-| desktop-host-protocol → Each profile carries a fingerprint of its launch | Inherited level changes the fingerprint | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Inherited level changes the fingerprint | red |
-| desktop-host-protocol → Each profile carries a fingerprint of its launch | Same native mode keeps the fingerprint | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Same native mode keeps the fingerprint | red |
-| desktop-host-protocol → Each profile carries a fingerprint of its launch | Codex fingerprint ignores the level | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Codex fingerprint ignores the level | red |
-| desktop-host-protocol → Each profile carries a fingerprint of its launch | Start anyway fingerprints the launch without settings | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Start anyway fingerprints the launch without settings | red |
+| desktop-host-protocol → The runtime list reports what each profile will run with | One flag repeated with different values | `packages/host/test/it/runtime_profiles_test.dart` | protocol: One flag repeated with different values | green |
+| desktop-host-protocol → Each profile carries a fingerprint of its launch | Inherited level changes the fingerprint | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Inherited level changes the fingerprint | green |
+| desktop-host-protocol → Each profile carries a fingerprint of its launch | Same native mode keeps the fingerprint | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Same native mode keeps the fingerprint | green |
+| desktop-host-protocol → Each profile carries a fingerprint of its launch | Codex fingerprint ignores the level | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Codex fingerprint ignores the level | green |
+| desktop-host-protocol → Each profile carries a fingerprint of its launch | Start anyway fingerprints the launch without settings | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Start anyway fingerprints the launch without settings | green |
 | desktop-host-protocol → Each run reports its applied settings once on its event channel | Ready arrives first | `packages/desktop/test/agent_test.dart` | protocol: Ready arrives first | red |
 | desktop-host-protocol → Each run reports its applied settings once on its event channel | Desktop attaches late | `packages/host/test/it/agent_test.dart` | protocol: Desktop attaches late | red |
 | desktop-host-protocol → Each run reports its applied settings once on its event channel | Failure while applying | `packages/host/test/it/agent_test.dart` | protocol: Failure while applying | red |
@@ -244,7 +244,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
 
 ## 3. Host runtime profile service
 
-- [ ] 3.1 Write failing tests in `packages/host/test/it/runtime_profiles_test.dart` for every row of these requirements mapped to that file:
+- [x] 3.1 Write failing tests in `packages/host/test/it/runtime_profiles_test.dart` for every row of these requirements mapped to that file:
   - "A built-in profile stores only the edits made to it";
   - "Edits of a built-in that is not detected are kept but never launched";
   - "One Permissions level applies to every agent unless a profile sets its own";
@@ -257,8 +257,8 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - "Copy keeps an edited Command" and "Copy of a built-in with the longest name" (host side: the copy validates as a user profile).
 
   Use a store fault injected after the change and before commit for "List cannot be built after the change". Verify each fails for the right reason.
-- [ ] 3.2 Implement D3 in `packages/host/lib/src/agent/runtime_profile_service.dart`: the edits table, `composeBuiltin`, `launchArgs`, `launchEnv`, the 8 KiB edit bound, the composed limits (256 arguments with `baseArgs`, 128 environment entries with the program entry, 12 KiB − 256 B encoded), `retainedEdits` with `over-limit` kept out of `profiles` and default resolution, and `launchEnv` holding stored overrides only, never the inherited or host-built `PATH`. Write the C6 doc comment on `composeBuiltin`. Verify the built-in rows pass and flip green.
-- [ ] 3.3 Implement D4, D5, D10 and D12 in the same service:
+- [x] 3.2 Implement D3 in `packages/host/lib/src/agent/runtime_profile_service.dart`: the edits table, `composeBuiltin`, `launchArgs`, `launchEnv`, the 8 KiB edit bound, the composed limits (256 arguments with `baseArgs`, 128 environment entries with the program entry, 12 KiB − 256 B encoded), `retainedEdits` with `over-limit` kept out of `profiles` and default resolution, and `launchEnv` holding stored overrides only, never the inherited or host-built `PATH`. Write the C6 doc comment on `composeBuiltin`. Verify the built-in rows pass and flip green.
+- [x] 3.3 Implement D4, D5, D10 and D12 in the same service:
   - `effectiveSettings`, with the C11 doc comment;
   - the `agents.permissions` setting, read as Full access when missing;
   - the fingerprint;
@@ -267,7 +267,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - model reports.
 
   Verify the remaining rows from task 3.1 pass and flip green. Write C7 and C12 into their spec destinations; verify `openspec validate profile-settings --strict`.
-- [ ] 3.4 Re-run the green rows in `runtime_profiles_test.dart` and `codex_profiles_test.dart`, then `mise run test:host`. All green.
+- [x] 3.4 Re-run the green rows in `runtime_profiles_test.dart` and `codex_profiles_test.dart`, then `mise run test:host`. All green.
 
 ## 4. Host agent service: checks, OMP and Claude settings
 
