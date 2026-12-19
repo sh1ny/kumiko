@@ -240,7 +240,12 @@ class AgentToolBlock extends StatelessWidget {
       if (output)
         for (final item in (fields['content'] as List? ?? const []))
           if (item is Map)
-            ..._item(theme, item.cast<String, Object?>(), unified),
+            ..._item(
+              theme,
+              item.cast<String, Object?>(),
+              unified,
+              cut: fields['contentTruncated'] == true,
+            ),
       if (fields['input'] case final List<Object?> input) ...[
         Text('Input', style: muted),
         for (final value in input)
@@ -257,16 +262,40 @@ class AgentToolBlock extends StatelessWidget {
     ];
   }
 
-  Iterable<Widget> _item(KumikoTheme theme, Json item, bool unified) sync* {
+  Iterable<Widget> _item(
+    KumikoTheme theme,
+    Json item,
+    bool unified, {
+    required bool cut,
+  }) sync* {
     switch (item['type']) {
       case 'diff':
         yield Text('${item['path'] ?? ''}', style: theme.typography.strong);
-        if (item['oldText'] case final String old when old.isNotEmpty) {
-          yield Text('Before', style: TextStyle(color: theme.text.muted));
-          yield SelectableText(old);
-          yield Text('After', style: TextStyle(color: theme.text.muted));
-        }
         final text = agentToolItemText(item) ?? '';
+        if (item['oldText'] case final String old) {
+          // The changed region in the diff colours, the shared lines plain;
+          // a cut pair no longer tells what changed, so it stays plain.
+          final region = cut ? null : changedTextRegion(old, text);
+          if (old.isNotEmpty) {
+            yield Text('Before', style: TextStyle(color: theme.text.muted));
+            yield _paired(
+              theme,
+              old,
+              region?.oldStart,
+              region?.oldLines,
+              theme.diff.removal,
+            );
+            yield Text('After', style: TextStyle(color: theme.text.muted));
+          }
+          yield _paired(
+            theme,
+            text,
+            region?.newStart,
+            region?.newLines,
+            theme.diff.addition,
+          );
+          return;
+        }
         final hunks = UnifiedHunks();
         yield unified
             ? SelectableText.rich(
@@ -296,6 +325,41 @@ class AgentToolBlock extends StatelessWidget {
     }
   }
 
+  /// [text] with its [count] lines from [start] in the [pair] colours. An
+  /// empty changed line shows a coloured space, so it is seen.
+  static Widget _paired(
+    KumikoTheme theme,
+    String text,
+    int? start,
+    int? count,
+    ColorPair pair,
+  ) {
+    if (start == null || count == null || count == 0) {
+      return SelectableText(text);
+    }
+    final style = TextStyle(
+      color: pair.foreground,
+      backgroundColor: pair.background,
+    );
+    final spans = <TextSpan>[TextSpan(text: text.substring(0, start))];
+    var at = start;
+    for (var n = 0; n < count && at <= text.length; n++) {
+      final newline = text.indexOf('\n', at);
+      final end = newline < 0 ? text.length : newline;
+      final line = text.substring(at, end);
+      final shown = line.isEmpty || line == '\r' ? ' ' : line;
+      spans.add(TextSpan(text: shown, style: style));
+      if (newline < 0) {
+        at = text.length;
+        break;
+      }
+      spans.add(const TextSpan(text: '\n'));
+      at = newline + 1;
+    }
+    spans.add(TextSpan(text: text.substring(at)));
+    return SelectableText.rich(TextSpan(children: spans));
+  }
+
   static Widget _line(
     KumikoTheme theme,
     AgentTranscriptEntry entry,
@@ -308,14 +372,15 @@ class AgentToolBlock extends StatelessWidget {
     // A texts diff's changed region shows its removed lines, then its added
     // lines, in the diff colours: folded, no Before heading sets them apart.
     // A new file (no old text) stays plain.
-    final paired = diff && item['oldText'] is String;
+    final paired = diff && item['oldText'] is String && !entry.textsDiffCut;
     final pair = paired
         ? (line.old ? theme.diff.removal : theme.diff.addition)
         : null;
     return Text.rich(
       pair != null
           ? TextSpan(
-              text: text,
+              // An empty changed line shows its mark, so it is seen.
+              text: text.isEmpty ? (line.old ? '-' : '+') : text,
               style: TextStyle(
                 color: pair.foreground,
                 backgroundColor: pair.background,

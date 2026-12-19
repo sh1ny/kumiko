@@ -2706,6 +2706,83 @@ void main() {
       expect(entry.preview.lines, 3);
     });
 
+    test('a cut texts diff previews its received lines, not deletions', () {
+      // A long file with one replacement: the encoder fills old text first,
+      // so the new text it keeps is short or empty.
+      final context = [for (var i = 0; i < 40000; i++) 'same $i'].join('\n');
+      final event = AgentEvent.tool(
+        toolCallId: 'edit',
+        title: 'Edit',
+        category: AgentToolCategory.edit,
+        state: AgentToolState.succeeded,
+        content: [
+          {
+            'type': 'diff',
+            'path': 'a',
+            'oldText': '$context\nold line\n',
+            'newText': '$context\nnew line\n',
+          },
+        ],
+        linesAdded: 1,
+        linesRemoved: 1,
+        diffFormat: AgentDiffFormat.texts,
+      );
+      final received = AgentEventDecoder()
+          .add(encodeAgentEvent(event).single)
+          .single;
+      expect(received.toJson()['contentTruncated'], true);
+      final model = AgentTranscript()..add(received);
+      final entry = only(model);
+      expect(agentPreviewLines(entry).where((line) => line.old), isEmpty);
+      final item = (entry.fields['content']! as List).single as Map;
+      final kept = item['newText']! as String;
+      expect(
+        entry.preview.lines,
+        kept.isEmpty
+            ? 0
+            : '\n'.allMatches(kept).length + (kept.endsWith('\n') ? 0 : 1),
+      );
+    });
+
+    test('a sparse diff format update rescans the preview', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.succeeded,
+            content: [
+              {'type': 'diff', 'path': 'a', 'newText': '@@ -1 +1 @@\n-a\n+b\n'},
+            ],
+          ),
+        );
+      final entry = only(model);
+      expect(agentPreviewLines(entry).any((line) => line.hunk), false);
+      model.add(
+        AgentEvent.fromJson({
+          'kind': 'toolUpdate',
+          'toolCallId': 'edit',
+          'diffFormat': 'unified',
+        }),
+      );
+      expect(
+        [for (final line in agentPreviewLines(only(model))) line.hunk],
+        [false, true, true],
+      );
+      // A status-only update keeps the scan.
+      final scans = only(model).previewScans;
+      model.add(
+        AgentEvent.fromJson({
+          'kind': 'toolUpdate',
+          'toolCallId': 'edit',
+          'status': 'completed',
+        }),
+      );
+      only(model).preview;
+      expect(only(model).previewScans, scans);
+    });
+
     test('CRLF and LF lines with the same text are shared context', () {
       final model = AgentTranscript()
         ..add(

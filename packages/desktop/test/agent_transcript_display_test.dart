@@ -260,6 +260,78 @@ void main() {
       }
     });
 
+    uiTest('an open texts diff keeps its changed lines coloured', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'edit',
+          title: 'Edit',
+          category: AgentToolCategory.edit,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+          content: [
+            {
+              'type': 'diff',
+              'path': 'lib/a.dart',
+              'oldText': 'keep one\ngone\nkeep two\n',
+              'newText': 'keep one\ncame\nkeep two\n',
+            },
+          ],
+          linesAdded: 1,
+          linesRemoved: 1,
+          diffFormat: AgentDiffFormat.texts,
+        ),
+      ]);
+      final diff = KumikoTheme.of(tester.element(c.block('edit'))).diff;
+      expect(
+        background(tester, c.inBlock('edit', 'gone')),
+        diff.removal.background,
+      );
+      await tester.tap(c.header(c.tool('edit')));
+      await tester.pump();
+      Color? open(String text) =>
+          background(tester, c.openText('edit', text).first, text);
+      expect(open('gone'), diff.removal.background);
+      expect(open('came'), diff.addition.background);
+      expect(open('keep one\n'), isNull);
+    });
+
+    uiTest('an empty changed line is marked, folded and open', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'edit',
+          title: 'Edit',
+          category: AgentToolCategory.edit,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+          content: [
+            {
+              'type': 'diff',
+              'path': 'lib/a.dart',
+              'oldText': 'keep\n\nend\n',
+              'newText': 'keep\nend\n',
+            },
+          ],
+          linesRemoved: 1,
+          diffFormat: AgentDiffFormat.texts,
+        ),
+      ]);
+      final diff = KumikoTheme.of(tester.element(c.block('edit'))).diff;
+      expect(
+        background(tester, c.inBlock('edit', '-'), '-'),
+        diff.removal.background,
+      );
+      await tester.tap(c.header(c.tool('edit')));
+      await tester.pump();
+      expect(
+        background(tester, c.openText('edit', 'keep\n').first, ' '),
+        diff.removal.background,
+      );
+    });
+
     uiTest('a folded replacement shows removed then added lines only', (
       tester,
     ) async {
