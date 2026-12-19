@@ -383,6 +383,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - a Claude Code chat started at Ask shows Ask, confirmed by Claude Code;
   - an OMP chat started at Approve for me shows Accept edits in place of it;
   - an unqualified adapter offers **Start anyway** and the chat says the settings are not applied.
+  Owner report: all four checks passed on the staged Windows release (`62529b6a`). This is the owner walk only, not a settings probe or full OMP qualification.
 
 ## 7. Integration
 
