@@ -1266,6 +1266,22 @@ void main() {
       expect(cards(events).last.state, AgentToolState.succeeded);
     });
 
+    test('an OMP tool update carries its name, fields and input', () async {
+      // A child pane opened between start and completion sees only updates.
+      final terminal = await begin();
+      peer.send(startTool('r', 'read', args: {'path': 'lib/a.dart'}));
+      peer.send(toolResult('r', 'read', 'contents'));
+      finishTurn('k3');
+      await terminal;
+      final done = cards(events).last;
+      expect(done.kind, AgentEventKind.toolUpdate);
+      expect(done.title, 'read');
+      expect(done.category, AgentToolCategory.read);
+      expect(done.subject, 'lib/a.dart');
+      expect(input(done), [('path', 'lib/a.dart')]);
+      expect(done.state, AgentToolState.succeeded);
+    });
+
     test('OMP bash without command has no subject and ignores cwd', () async {
       final start = (await starts([
         startTool('b', 'bash', args: {'cwd': '/repo', 'timeout': 5}),

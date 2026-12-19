@@ -2401,6 +2401,33 @@ void main() {
   group('normalized tool fields', () {
     AgentTranscriptEntry only(AgentTranscript model) => model.entries.single;
 
+    test('a card first seen as an update keeps its name and input', () {
+      // An OMP child pane opened during a call sees no start event.
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'read',
+            update: true,
+            title: 'read',
+            status: 'completed',
+            category: AgentToolCategory.read,
+            subject: 'lib/a.dart',
+            state: AgentToolState.succeeded,
+            input: const [AgentToolInput('path', 'lib/a.dart')],
+            content: const [
+              {'type': 'text', 'text': 'contents'},
+            ],
+          ),
+        );
+      final fields = only(model).fields;
+      expect(fields['title'], 'read');
+      expect(fields['category'], 'read');
+      expect(fields['subject'], 'lib/a.dart');
+      expect(fields['input'], [
+        {'name': 'path', 'value': 'lib/a.dart'},
+      ]);
+    });
+
     test('status-only update keeps category and subject', () {
       final model = AgentTranscript()
         ..add(

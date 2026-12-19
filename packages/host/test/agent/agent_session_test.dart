@@ -1039,6 +1039,30 @@ void main() {
       expect(terminals.last, 'term-<redacted>');
     });
 
+    test('a terminal id over the item bound is omitted, not cut', () async {
+      // The secret crosses the 64 KiB item bound: a cut id would keep part
+      // of it.
+      final id = '${'t' * (64 * 1024 - 40)}$secret';
+      p.update({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'run',
+        'title': 'Run',
+        'kind': 'execute',
+        'status': 'pending',
+        'content': [
+          {'type': 'terminal', 'terminalId': id},
+        ],
+      });
+      await finish('end_turn');
+      final fragment = secret.substring(0, secret.length ~/ 2);
+      for (final line in raw) {
+        expect(line, isNot(contains(fragment)));
+      }
+      final tool = events.singleWhere((e) => e.kind == AgentEventKind.tool);
+      expect(tool.content, isEmpty);
+      expect(tool.toJson()['omittedItems'], 1);
+    });
+
     test('two option ids that redact alike stay two options', () async {
       // Both native ids read `allow-<redacted>` after redaction.
       const withSecret = 'allow-$secret';

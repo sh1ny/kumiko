@@ -205,6 +205,23 @@ void main() {
     expect(_round(back).single.content, back.content);
   });
 
+  test('a terminal id is never cut: its item is kept whole or omitted', () {
+    final long = 't' * (64 * 1024);
+    final event = AgentEvent.tool(
+      toolCallId: 't',
+      title: 'Run',
+      content: [
+        {'type': 'terminal', 'terminalId': 'short'},
+        {'type': 'terminal', 'terminalId': long},
+      ],
+    );
+    final back = AgentEventDecoder().add(encodeAgentEvent(event).single).single;
+    expect(back.content, [
+      {'type': 'terminal', 'terminalId': 'short'},
+    ]);
+    expect(back.toJson()['omittedItems'], 1);
+  });
+
   test('locations-only truncation stays distinct from complete content through re-encoding', () {
     final back = _round(
       AgentEvent.tool(

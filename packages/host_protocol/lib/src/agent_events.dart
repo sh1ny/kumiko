@@ -663,9 +663,12 @@ Json? _boundItem(Json whole, int limit, {bool mark = false}) {
   if (original.length <= limit) return whole;
   final item = mark ? {...whole, 'truncated': true} : whole;
   // Retain discriminators and statuses even when earlier text is enormous;
-  // otherwise a plan/tool item's meaning would depend on JSON key order.
+  // otherwise a plan/tool item's meaning would depend on JSON key order. A
+  // terminal id is an identity the host maps whole (D10): an item it does
+  // not fit in is omitted, never cut.
   bool metadata(String? key) =>
       key == 'type' ||
+      key == 'terminalId' ||
       key == 'status' ||
       key == 'priority' ||
       key == 'mimeType';

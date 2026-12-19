@@ -201,15 +201,15 @@ final class OmpToolActivity {
     var event = AgentEvent.tool(
       toolCallId: tool.card,
       update: update,
-      title: update ? null : tool.name,
+      // A negotiated snapshot stands on its own: a child pane opened during
+      // the call keeps no start event, so each update repeats the native
+      // name and the normalized fields.
+      title: update && tool.fields == null ? null : tool.name,
       status: status,
       content: content,
     );
     if (tool.fields case final fields?) {
-      event = event.withFields({
-        if (!update) ...fields,
-        'state': ompState(status)?.name,
-      });
+      event = event.withFields({...fields, 'state': ompState(status)?.name});
     }
     if (!clipped && omitted == 0) return event;
     return AgentEvent.fromJson({
