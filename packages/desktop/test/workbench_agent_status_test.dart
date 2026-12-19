@@ -14,6 +14,7 @@ FakeHostLink _folders({bool omp = false}) {
     hello: helloResult(
       capabilities: {
         Capability.workbench,
+        Capability.projectFrame,
         Capability.terminal,
         Capability.agent,
         if (omp) Capability.omp,
@@ -94,6 +95,7 @@ void main() {
       hello: helloResult(
         capabilities: {
           Capability.workbench,
+          Capability.projectFrame,
           Capability.terminal,
           Capability.agent,
         },
@@ -149,6 +151,7 @@ void main() {
       hello: helloResult(
         capabilities: {
           Capability.workbench,
+          Capability.projectFrame,
           Capability.terminal,
           Capability.agent,
         },
@@ -172,6 +175,7 @@ void main() {
         hello: helloResult(
           capabilities: {
             Capability.workbench,
+            Capability.projectFrame,
             Capability.terminal,
             Capability.agent,
           },

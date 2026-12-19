@@ -12,7 +12,7 @@ import 'store_error.dart';
 typedef MigrationStep = void Function(Database db);
 
 /// Forward-only host schema. Version 8 stores one layout per surface
-/// (ADR 0021).
+/// (ADR 0021); version 9 adds preferences independent of layouts (ADR 0022).
 ///
 /// C2: `working_set` holds the layout from before version 8. Nothing reads
 /// or writes it after the version 8 step, which leaves it unchanged as the
@@ -146,6 +146,10 @@ CREATE TABLE agent_session(
     );
   },
   _v8Surfaces,
+  // v9: only folders with Sessions hidden have a row, even without tabs.
+  (db) {
+    db.execute('CREATE TABLE frame_preference(workspace_id TEXT PRIMARY KEY)');
+  },
 ];
 
 /// v8 (project-surfaces D1, D5, D6): one `surface` row per workspace or

@@ -53,7 +53,7 @@ Future<void> main() async {
             executable: hostPath,
             profileDir: profileDir,
             capabilities: {
-              Capability.workbench,
+              ...workbenchCapabilities,
               Capability.agent,
               Capability.codex,
               Capability.omp,

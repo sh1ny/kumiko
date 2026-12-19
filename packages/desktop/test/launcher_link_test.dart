@@ -3,8 +3,12 @@ import 'dart:typed_data';
 
 import 'package:desktop/src/agent/agent_controller.dart';
 import 'package:desktop/src/launcher_link.dart';
+import 'package:desktop/src/workbench_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
+
+import 'support/fake_host.dart';
+import 'support/workbench_support.dart';
 
 CleanupState stateOf(int revision, {bool reconciling = false}) => CleanupState(
   reconciling: reconciling,
@@ -580,6 +584,78 @@ void main() {
       await rig.proveRecovery();
     });
   });
+
+  test(
+    'P3 reloads a stale snapshot and preserves its matched preferences',
+    () async {
+      final toHost = _Pipe();
+      final toDesktop = _Pipe();
+      const capabilities = {Capability.workbench, Capability.projectFrame};
+      var revision = 4;
+      final reads = <Object?>[];
+      final saves = <Json>[];
+      final host = Connection(
+        input: toHost.controller.stream,
+        output: toDesktop,
+        capabilities: capabilities,
+        onHello: (_, _) => const HelloInfo.ready('host-1'),
+        onRequest: (method, params) {
+          switch (method) {
+            case Method.workbenchLoad:
+              return WorkbenchLoadResult(
+                revision: revision,
+                workbench: jsonOf(
+                  docOf([], selected: revision == 4 ? 'A' : 'B'),
+                ),
+                workspaces: [workspaceRecord('A'), workspaceRecord('B')],
+                cleanupRevision: 1,
+              ).toJson();
+            case Method.projectPreferences:
+              reads.add(params['revision']);
+              if (revision == 4) {
+                revision = 8;
+                throw staleRevision(revision);
+              }
+              return {
+                'hiddenPanels': ['B'],
+              };
+            case Method.workbenchSave:
+              saves.add(params);
+              return WorkbenchSaveResult(params['revision']! as int).toJson();
+            default:
+              throw RpcException(ErrorCode.methodNotAvailable, method);
+          }
+        },
+      );
+      final desktop = Connection(
+        input: toDesktop.controller.stream,
+        output: toHost,
+        capabilities: capabilities,
+      );
+      addTearDown(() async {
+        await desktop.close();
+        await host.close();
+      });
+      final link = SessionLink(
+        _MemorySession(desktop, await desktop.hello(), const Stream.empty()),
+      );
+      final controller = WorkbenchController(picker: NoPicker());
+      addTearDown(controller.dispose);
+      await controller.attach(link);
+
+      expect(controller.selectedWorkspace, 'B');
+      expect(reads, [4, 8]);
+      expect(saves, isEmpty);
+      controller.setSidebarCollapsed(true);
+      await controller.flush();
+
+      expect(saves.single['revision'], 9);
+      expect(saves.single['hiddenPanels'], ['B']);
+      final document = storedOf(saves.single['workbench']! as Json);
+      expect(document.selected, 'B');
+      expect(document.sidebarCollapsed, isTrue);
+    },
+  );
 
   test('previousExit and announceQuit cross the real wire', () async {
     final toHost = _Pipe();

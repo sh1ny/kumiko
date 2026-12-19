@@ -18,6 +18,7 @@ import 'support/workbench_support.dart';
 
 const _capabilities = {
   Capability.workbench,
+  Capability.projectFrame,
   Capability.terminal,
   Capability.agent,
   Capability.lifecycle,
@@ -519,7 +520,11 @@ void main() {
     ) async {
       final env = await _env(
         tester,
-        capabilities: {Capability.workbench, Capability.terminal},
+        capabilities: {
+          Capability.workbench,
+          Capability.projectFrame,
+          Capability.terminal,
+        },
       );
       await _terminal(env, tester);
 

@@ -29,6 +29,7 @@ Future<void> main(List<String> args) async {
       Capability.terminal,
       Capability.agent,
       Capability.workbench,
+      Capability.projectFrame,
     },
   );
   final session = await launcher.start();

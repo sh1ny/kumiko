@@ -159,7 +159,7 @@ void main() {
         tester,
         layout: docOf(const [], selected: 'ws-a'),
         records: [workspaceRecord('ws-a')],
-        capabilities: const {Capability.workbench},
+        capabilities: const {Capability.workbench, Capability.projectFrame},
       );
       expect(
         tester.widget<FilledButton>(key('new-terminal')).onPressed,
@@ -364,7 +364,7 @@ void main() {
         'shows the reason', (tester) async {
       final rig = await pumpTerminals(
         tester,
-        capabilities: const {Capability.workbench},
+        capabilities: const {Capability.workbench, Capability.projectFrame},
       );
 
       await sendShortcut(tester);

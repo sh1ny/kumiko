@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:host/src/store/store.dart' show currentSchemaVersion;
 import 'package:host_protocol/host_protocol.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 import 'package:test/test.dart';
@@ -40,7 +41,10 @@ void main() {
     expect(instance['desktop_pid'], pid);
     final db = sql.sqlite3.open(dbPath(profile), mode: sql.OpenMode.readOnly);
     addTearDown(db.close);
-    expect(db.select('PRAGMA user_version').single.values.first, 8);
+    expect(
+      db.select('PRAGMA user_version').single.values.first,
+      currentSchemaVersion,
+    );
   });
 
   test('hello reports store-migration-failed', () async {
@@ -79,7 +83,7 @@ void main() {
 
     expect(error.reason, ErrorCode.storeNewer);
     expect(error.data['storeVersion'], 99);
-    expect(error.data['supportedVersion'], 8);
+    expect(error.data['supportedVersion'], currentSchemaVersion);
     expect(error.data['path'], dbPath(profile));
     expect(File(dbPath(profile)).readAsBytesSync(), before);
   });

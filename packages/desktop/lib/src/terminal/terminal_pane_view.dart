@@ -167,7 +167,9 @@ class _EndedView extends StatelessWidget {
         if (p.id == profiles.defaultId) fallback = p;
       }
     }
-    final reason = controller.terminalsUnavailableReason;
+    final reason =
+        controller.terminalsUnavailableReason ??
+        controller.launchBlockedReason(pane.workspace);
     final label = gone && fallback != null
         ? 'Start shell with ${fallback.name}'
         : gone

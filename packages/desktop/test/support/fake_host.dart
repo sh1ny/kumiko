@@ -9,8 +9,8 @@ import 'package:host_protocol/host_protocol.dart';
 HelloResult helloResult({
   HostState state = HostState.ready,
   String hostVersion = '0.1.0',
-  int version = 1,
-  Set<String> capabilities = const {Capability.workbench},
+  int version = 3,
+  Set<String> capabilities = workbenchCapabilities,
 }) => HelloResult(
   version: version,
   capabilities: capabilities,
@@ -44,6 +44,8 @@ WorkspaceRecord workspaceRecord(
   String? reason,
   int seq = 1,
   int cleanupGroups = 0,
+  int generation = 1,
+  ProjectMembership? membership,
 }) => WorkspaceRecord(
   id: id,
   path: path ?? '/work/$id',
@@ -53,6 +55,14 @@ WorkspaceRecord workspaceRecord(
   reason: reason,
   seq: seq,
   cleanup: WorkspaceCleanup(groups: cleanupGroups),
+  generation: availability == Availability.checking ? null : generation,
+  membership: availability == Availability.checking
+      ? null
+      : membership ??
+            ProjectMembership(
+              group: 'group-$id',
+              kind: ProjectRowKind.standalone,
+            ),
 );
 
 /// A scripted [HostLink]: no process, no wire.
@@ -91,6 +101,7 @@ class FakeHostLink implements HostLink {
   /// The stored workbench (format 3 surfaces and the window state) and its
   /// revision, as `workbench/load` answers them; null is a fresh store.
   Json? storedLayout;
+  List<String> hiddenPanels = const [];
 
   /// Surfaces the host could not read, as `workbench/load` answers them. A
   /// save that holds a tab of one replaces it, as the host does (design D3).
@@ -113,8 +124,18 @@ class FakeHostLink implements HostLink {
   final Queue<Object> saveAnswers = Queue();
   final Queue<Object> openAnswers = Queue();
   final Queue<Object> checkAnswers = Queue();
+  final Queue<Object> projectListAnswers = Queue();
+  final Queue<Object> projectBranchAnswers = Queue();
+  final Queue<Object> projectPreviewAnswers = Queue();
+  final Queue<Object> projectCreateAnswers = Queue();
+  final List<ProjectPreviewParams> projectPreviews = [];
+  final List<ProjectCreateParams> projectCreates = [];
+  final Queue<Object> projectOpenAnswers = Queue();
+  final List<ProjectListParams> projectLists = [];
+  final List<ProjectOpenParams> projectOpens = [];
   final Queue<Object> listAnswers = Queue();
-  final Queue<Object> removeAnswers = Queue();
+  final Queue<Object> projectForgetAnswers = Queue();
+  final List<ProjectForgetParams> projectForgets = [];
 
   /// Held answers: the call is recorded at once but does not answer until
   /// the gate completes.
@@ -122,8 +143,12 @@ class FakeHostLink implements HostLink {
   Completer<void>? saveGate;
   Completer<void>? openGate;
   Completer<void>? checkGate;
+  Completer<void>? projectListGate;
+  Completer<void>? projectPreviewGate;
+  Completer<void>? projectCreateGate;
+  Completer<void>? projectOpenGate;
   Completer<void>? listGate;
-  Completer<void>? removeGate;
+  Completer<void>? projectForgetGate;
 
   final StreamController<WorkspaceChanged> _changes =
       StreamController.broadcast();
@@ -169,9 +194,17 @@ class FakeHostLink implements HostLink {
   }
 
   @override
+  Future<ProjectPreferencesResult> projectPreferences(int revision) async {
+    calls.add('project/preferences $revision');
+    if (revision != layoutRevision) throw staleRevision(layoutRevision);
+    return ProjectPreferencesResult(hiddenPanels);
+  }
+
+  @override
   Future<WorkbenchSaveResult> workbenchSave(
     Json layout,
     int revision, {
+    List<String> hiddenPanels = const [],
     bool dismissNotice = false,
   }) {
     calls.add('workbench/save $revision');
@@ -184,6 +217,7 @@ class FakeHostLink implements HostLink {
       // The host stores a save only above its stored revision (design D6).
       if (revision <= layoutRevision) throw staleRevision(layoutRevision);
       storedLayout = layout;
+      this.hiddenPanels = hiddenPanels;
       layoutRevision = revision;
       if (dismissNotice) upgradeNotice = null;
       final saved = {
@@ -221,15 +255,62 @@ class FakeHostLink implements HostLink {
   }
 
   @override
-  Future<WorkspaceCheckResult> workspaceCheck(String id) {
-    calls.add('workspace/check $id');
+  Future<ProjectCheckResult> projectCheck(String id) {
+    calls.add('project/check $id');
     return _answer(
       checkAnswers,
       checkGate,
-      () => WorkspaceCheckResult(
+      () => ProjectCheckResult(
         workspace: records.firstWhere((r) => r.id == id),
         cleanupRevision: cleanupRevision,
       ),
+    );
+  }
+
+  @override
+  Future<ProjectListResult> projectList(ProjectListParams params) {
+    calls.add('project/list ${params.repository} ${params.kind.name}');
+    projectLists.add(params);
+    return _answer(
+      params.kind == ProjectListKind.localBranches &&
+              projectBranchAnswers.isNotEmpty
+          ? projectBranchAnswers
+          : projectListAnswers,
+      projectListGate,
+      () => ProjectListResult(generation: params.generation, entries: const []),
+    );
+  }
+
+  @override
+  Future<ProjectOpenResult> projectOpen(ProjectOpenParams params) {
+    calls.add('project/open ${params.handle}');
+    projectOpens.add(params);
+    return _answer(
+      projectOpenAnswers,
+      projectOpenGate,
+      () => throw StateError('unscripted project/open ${params.handle}'),
+    );
+  }
+
+  @override
+  Future<ProjectPreviewResult> projectPreview(ProjectPreviewParams params) {
+    calls.add('project/preview ${params.branch}');
+    projectPreviews.add(params);
+    return _answer(
+      projectPreviewAnswers,
+      projectPreviewGate,
+      () => throw StateError('unscripted project/preview ${params.branch}'),
+    );
+  }
+
+  @override
+  Future<ProjectCreateResult> projectCreate(ProjectCreateParams params) {
+    calls.add('project/create ${params.branch}');
+    projectCreates.add(params);
+    return _answer(
+      projectCreateAnswers,
+      projectCreateGate,
+      () => throw StateError('unscripted project/create ${params.branch}'),
     );
   }
 
@@ -247,11 +328,32 @@ class FakeHostLink implements HostLink {
   }
 
   @override
-  Future<WorkspaceRemoveResult> workspaceRemove(String id) {
-    calls.add('workspace/remove $id');
-    return _answer(removeAnswers, removeGate, () {
-      records.removeWhere((r) => r.id == id);
-      return WorkspaceRemoveResult(++layoutRevision);
+  Future<ProjectForgetResult> projectForget(ProjectForgetParams params) {
+    calls.add('project/forget ${params.group}');
+    projectForgets.add(params);
+    return _answer(projectForgetAnswers, projectForgetGate, () {
+      if (params.revision != layoutRevision) {
+        throw staleRevision(layoutRevision);
+      }
+      final ids = params.ids.toSet();
+      records.removeWhere((r) => ids.contains(r.id));
+      hiddenPanels = hiddenPanels.where((id) => !ids.contains(id)).toList();
+      if (unreadable.isNotEmpty) {
+        unreadable = [
+          for (final u in unreadable)
+            if (!ids.contains(u.workspace)) u,
+        ];
+      }
+      final layout = storedLayout;
+      if (layout != null && ids.contains(layout['selected'])) {
+        storedLayout = {...layout, 'selected': null};
+      }
+      return ProjectForgetResult(
+        generation: params.generation,
+        revision: ++layoutRevision,
+        removed: params.ids,
+        selected: storedLayout?['selected'] as String?,
+      );
     });
   }
 

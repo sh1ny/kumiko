@@ -14,6 +14,7 @@ import 'support/workbench_support.dart';
 
 const _capabilities = {
   Capability.workbench,
+  Capability.projectFrame,
   Capability.terminal,
   Capability.agent,
 };
@@ -138,7 +139,7 @@ void main() {
       final link = _host(_twoSurfaces());
       final rig = await pumpRig(tester, link, picker: picker);
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await flush(tester);
       final opened = rig.controller.selectedWorkspace!;
       expect(opened, isNot('A'));
@@ -472,21 +473,21 @@ void main() {
       expect(rig.layout.tabs.single.id, 'b1');
     });
 
-    uiTest('removing A while its launch waits opens no pane, starts nothing '
-        'and reports the failure', (tester) async {
+    uiTest('resuming a profile choice after removal opens no pane, starts '
+        'nothing and reports the failure', (tester) async {
       final link = _host(docOf(const [], selected: 'A'));
-      link.removeAnswers.add(const WorkspaceRemoveResult(5));
       final rig = await pumpRig(tester, link);
-      link.profileListGate = Completer<void>();
-      final launched = rig.controller.launchTerminal();
+      final c = rig.controller;
+      final choice = await c.launchTerminal(choose: true);
+      expect(choice.kind, TerminalLaunchKind.chooseProfile);
+      expect(choice.target?.workspace, 'A');
+      await c.forgetProject(c.projectRemoval('A')!);
+      expect(c.workspace('A'), isNull);
+      final result = await c.launchTerminal(
+        profileId: choice.profiles.first.id,
+        target: choice.target,
+      );
       await tester.pump();
-
-      await tester.tap(key('remove-A'));
-      await flush(tester);
-      expect(rig.controller.workspace('A'), isNull);
-      link.profileListGate!.complete();
-      final result = await launched;
-      await flush(tester);
 
       expect(result.kind, TerminalLaunchKind.failed);
       expect(result.message, contains('workspace was removed'));
@@ -494,8 +495,8 @@ void main() {
       expect(link.opened, isEmpty);
       expect(find.textContaining('workspace was removed'), findsOneWidget);
     });
-    uiTest('removing A while a launch that needs a profile choice waits '
-        'reports the removal instead of offering a choice', (tester) async {
+    uiTest('a pending launch blocks removal until the profile choice is '
+        'offered; stale targets cannot start a second choice', (tester) async {
       for (final agent in [false, true]) {
         final link = _host(docOf(const [], selected: 'A'));
         link.profiles = ProfileListResult(
@@ -503,7 +504,6 @@ void main() {
           defaultId: 'builtin:gone',
           defaultAvailable: false,
         );
-        link.removeAnswers.add(const WorkspaceRemoveResult(5));
         final rig = await pumpRig(tester, link);
         final gate = Completer<void>();
         if (agent) {
@@ -520,12 +520,34 @@ void main() {
               );
         await tester.pump();
 
-        await tester.tap(key('remove-A'));
-        await flush(tester);
-        expect(rig.controller.workspace('A'), isNull);
+        await tester.tap(key('project-menu-A'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<PopupMenuItem<VoidCallback>>(key('remove-A')).enabled,
+          isFalse,
+        );
+        expect(
+          inside('blocker-A', find.text('1 pending launch')),
+          findsOneWidget,
+        );
+        expect(link.projectForgets, isEmpty);
+        expect(rig.controller.workspace('A'), isNotNull);
+        await tester.tap(key('blocker-A'));
+        await tester.pumpAndSettle();
         gate.complete();
-        final (kind, message) = await launched;
-        await flush(tester);
+        expect((await launched).$1, 'chooseProfile');
+
+        final c = rig.controller;
+        await c.forgetProject(c.projectRemoval('A')!);
+        expect(c.workspace('A'), isNull);
+        final (kind, message) = agent
+            ? await c
+                  .launchAgent(choose: true, workspaceId: 'A')
+                  .then((r) => (r.kind.name, r.message))
+            : await c
+                  .launchTerminal(target: (workspace: 'A'))
+                  .then((r) => (r.kind.name, r.message));
+        await tester.pump();
 
         expect(kind, 'failed', reason: agent ? 'agent' : 'terminal');
         expect(message, contains('workspace was removed'));
@@ -540,13 +562,17 @@ void main() {
     uiTest('removing the selected workspace selects Scratch with its own '
         'tabs, and the next save names no tab of it', (tester) async {
       final link = _host(docOf([tabOf('s1', paneOf('ps1'))], selected: 'B'));
-      link.removeAnswers.add(const WorkspaceRemoveResult(5));
       final rig = await pumpRig(tester, link);
 
+      await tester.tap(key('project-menu-B'));
+      await tester.pumpAndSettle();
       await tester.tap(key('remove-B'));
-      await flush(tester);
-      await tester.pump(const Duration(milliseconds: 500));
-      await flush(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(key('confirm-forget'));
+      await tester.pumpAndSettle();
+      rig.controller.setSidebarCollapsed(true);
+      await rig.controller.flush();
+      await tester.pump();
 
       expect(rig.controller.selectedWorkspace, isNull);
       expect(rig.layout.tabs.single.id, 's1');
@@ -564,14 +590,21 @@ void main() {
         rig.controller.selectWorkspace(selected);
         await tester.pump();
         for (final ws in ['A', 'B']) {
+          await tester.tap(key('project-menu-$ws'));
+          await tester.pumpAndSettle();
           expect(
-            tester.widget<IconButton>(key('remove-$ws')).onPressed,
-            isNull,
+            tester
+                .widget<PopupMenuItem<VoidCallback>>(key('remove-$ws'))
+                .enabled,
+            isFalse,
           );
+          expect(find.textContaining('Close the tabs'), findsOneWidget);
           expect(
-            find.textContaining("$ws's panes must be closed first"),
+            inside('blocker-$ws', find.text(ws == 'A' ? '2 tabs' : '1 tab')),
             findsOneWidget,
           );
+          await tester.tapAt(Offset.zero);
+          await tester.pumpAndSettle();
         }
       }
     });

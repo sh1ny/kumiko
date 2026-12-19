@@ -1185,6 +1185,7 @@ void main() {
       () async {
         final (workspace, report) = await seed();
         final d = await desktop(_codexCaps.difference({missing}));
+        await d.checkWorkspace(workspace);
         for (var i = 0; i <= maxChannels; i++) {
           final error = await rpcFailure(
             d.connection.request(Method.agentStart, {

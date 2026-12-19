@@ -168,9 +168,19 @@ class SessionLink implements HostLink {
       WorkbenchLoadResult.fromJson(await _request(Method.workbenchLoad, {}));
 
   @override
+  Future<ProjectPreferencesResult> projectPreferences(int revision) async =>
+      ProjectPreferencesResult.fromJson(
+        await _request(
+          Method.projectPreferences,
+          ProjectPreferencesParams(revision).toJson(),
+        ),
+      );
+
+  @override
   Future<WorkbenchSaveResult> workbenchSave(
     Json workbench,
     int revision, {
+    List<String> hiddenPanels = const [],
     bool dismissNotice = false,
   }) async => WorkbenchSaveResult.fromJson(
     await _request(
@@ -178,6 +188,7 @@ class SessionLink implements HostLink {
       WorkbenchSaveParams(
         workbench: workbench,
         revision: revision,
+        hiddenPanels: hiddenPanels,
         dismissNotice: dismissNotice,
       ).toJson(),
     ),
@@ -193,12 +204,34 @@ class SessionLink implements HostLink {
       );
 
   @override
-  Future<WorkspaceCheckResult> workspaceCheck(String id) async =>
-      WorkspaceCheckResult.fromJson(
-        await _request(
-          Method.workspaceCheck,
-          WorkspaceCheckParams(id).toJson(),
-        ),
+  Future<ProjectCheckResult> projectCheck(String id) async =>
+      ProjectCheckResult.fromJson(
+        await _request(Method.projectCheck, ProjectCheckParams(id).toJson()),
+      );
+
+  @override
+  Future<ProjectListResult> projectList(ProjectListParams params) async =>
+      ProjectListResult.fromJson(
+        await _request(Method.projectList, params.toJson()),
+      );
+
+  @override
+  Future<ProjectOpenResult> projectOpen(ProjectOpenParams params) async =>
+      ProjectOpenResult.fromJson(
+        await _request(Method.projectOpen, params.toJson()),
+      );
+
+  @override
+  Future<ProjectPreviewResult> projectPreview(
+    ProjectPreviewParams params,
+  ) async => ProjectPreviewResult.fromJson(
+    await _request(Method.projectPreview, params.toJson()),
+  );
+
+  @override
+  Future<ProjectCreateResult> projectCreate(ProjectCreateParams params) async =>
+      ProjectCreateResult.fromJson(
+        await _request(Method.projectCreate, params.toJson()),
       );
 
   @override
@@ -206,12 +239,9 @@ class SessionLink implements HostLink {
       WorkspaceListResult.fromJson(await _request(Method.workspaceList, {}));
 
   @override
-  Future<WorkspaceRemoveResult> workspaceRemove(String id) async =>
-      WorkspaceRemoveResult.fromJson(
-        await _request(
-          Method.workspaceRemove,
-          WorkspaceRemoveParams(id).toJson(),
-        ),
+  Future<ProjectForgetResult> projectForget(ProjectForgetParams params) async =>
+      ProjectForgetResult.fromJson(
+        await _request(Method.projectForget, params.toJson()),
       );
 
   @override

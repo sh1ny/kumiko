@@ -125,6 +125,9 @@ class _AgentPaneViewState extends State<AgentPaneView> {
       );
       final id = widget.paneId;
       final children = link.ompChildren;
+      final launchBlocked =
+          link.phase == AgentLinkPhase.ended &&
+          widget.controller.launchBlocked(link.workspaceId);
       final error = [
         if (link.requiresAuthentication) link.authGuidance,
         ?link.error,
@@ -298,28 +301,34 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                   if (link.canContinue)
                     FilledButton(
                       key: Key('agent-continue-$id'),
-                      onPressed: () => widget.controller.continueSession(
-                        id,
-                        chooseProfile: widget.chooseRuntimeProfile,
-                      ),
+                      onPressed: launchBlocked
+                          ? null
+                          : () => widget.controller.continueSession(
+                              id,
+                              chooseProfile: widget.chooseRuntimeProfile,
+                            ),
                       child: const Text('Continue'),
                     ),
                   if (link.canNewSession)
                     OutlinedButton(
                       key: Key('agent-new-$id'),
-                      onPressed: () => widget.controller.newSession(
-                        id,
-                        chooseProfile: widget.chooseRuntimeProfile,
-                        confirmDraftLoss: (paneId, reason) =>
-                            showCloseWarning(context, [
-                              (
-                                paneId: paneId,
-                                title: 'Agent chat',
-                                folder: widget.controller.folderOf(paneId),
-                                reason: reason,
-                              ),
-                            ]),
-                      ),
+                      onPressed: launchBlocked
+                          ? null
+                          : () => widget.controller.newSession(
+                              id,
+                              chooseProfile: widget.chooseRuntimeProfile,
+                              confirmDraftLoss: (paneId, reason) =>
+                                  showCloseWarning(context, [
+                                    (
+                                      paneId: paneId,
+                                      title: 'Agent chat',
+                                      folder: widget.controller.folderOf(
+                                        paneId,
+                                      ),
+                                      reason: reason,
+                                    ),
+                                  ]),
+                            ),
                       child: const Text('New session'),
                     ),
                 ],
@@ -332,10 +341,12 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 padding: EdgeInsets.symmetric(horizontal: space.sm),
                 child: FilledButton(
                   key: Key('agent-retry-$id'),
-                  onPressed: () => widget.controller.retry(
-                    id,
-                    chooseProfile: widget.chooseRuntimeProfile,
-                  ),
+                  onPressed: launchBlocked
+                      ? null
+                      : () => widget.controller.retry(
+                          id,
+                          chooseProfile: widget.chooseRuntimeProfile,
+                        ),
                   child: const Text('Retry'),
                 ),
               ),

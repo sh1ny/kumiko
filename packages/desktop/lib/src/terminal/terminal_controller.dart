@@ -130,12 +130,15 @@ class TerminalController extends ChangeNotifier implements ViewCloser {
   TerminalController({
     required this.surfaceFactory,
     required this.removePane,
+    this.launchBlockedReason,
     this.resizeInterval = const Duration(milliseconds: 50),
     this.pendingBound = 1024 * 1024,
     this.inputBound = 1024 * 1024,
   });
 
   final TerminalSurfaceFactory surfaceFactory;
+
+  final String? Function(String? workspaceId)? launchBlockedReason;
 
   /// Removes a pane from the layout (a confirmed close ended its terminal).
   final void Function(String paneId) removePane;
@@ -268,6 +271,12 @@ class TerminalController extends ChangeNotifier implements ViewCloser {
 
     final size = await firstSize.future;
     if (size == null || link._abandoned || _stale(generation)) return;
+    // A folder check may have started while the view was laying out.
+    if (launchBlockedReason?.call(workspaceId) case final reason?) {
+      _stopIo(link);
+      link._set(status: TerminalStatus.ended, error: () => reason);
+      return;
+    }
     final cols = min(size.$1, maxTerminalCols);
     final rows = min(size.$2, maxTerminalRows);
     TerminalChannels? channels;

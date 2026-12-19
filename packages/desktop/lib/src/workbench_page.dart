@@ -6,12 +6,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:host_protocol/host_protocol.dart';
 
-import 'agent/agent_controller.dart';
 import 'agent/agent_pane_view.dart';
 import 'agent/runtime_profiles_dialog.dart';
 import 'cleanup_controller.dart';
 import 'cleanup_list_view.dart';
 import 'layout_geometry.dart';
+import 'project_create_dialog.dart';
+import 'project_header.dart';
+import 'project_sessions.dart';
+import 'project_sidebar.dart';
 import 'terminal/profiles_dialog.dart';
 import 'terminal/terminal_pane_view.dart';
 import 'theme/focus_outline.dart';
@@ -27,8 +30,7 @@ const String _agentValue = '#agent';
 const String _agentProfileValue = '#agent-profile';
 const String _runtimeProfilesValue = '#runtime-profiles';
 
-/// The workbench: workspaces sidebar, a tab strip over the active tab's pane
-/// tree, notices.
+/// The project frame, including the surfaces kept alive behind the selection.
 class WorkbenchPage extends StatefulWidget {
   const WorkbenchPage({super.key, required this.controller, this.cleanup});
 
@@ -45,6 +47,7 @@ class WorkbenchPage extends StatefulWidget {
 class _WorkbenchPageState extends State<WorkbenchPage> {
   WorkbenchController get controller => widget.controller;
   CleanupController? get cleanup => widget.cleanup;
+  final _creation = GlobalKey<WorktreeDialogHostState>();
 
   @override
   void initState() {
@@ -77,10 +80,15 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               !keyboard.isMetaPressed;
     if (!matches || controller.layout == null) return KeyEventResult.ignored;
     // A dialog or other modal route above the workbench keeps the chord.
-    if (ModalRoute.of(context)?.isCurrent == false) {
+    if (ModalRoute.of(context)?.isCurrent == false ||
+        _creation.currentState?.modal == true) {
       return KeyEventResult.ignored;
     }
-    unawaited(launchTerminalFlow(context, controller));
+    // A worktree refused at capacity has no launch target. Do not send the
+    // chord to the previously active folder behind the capacity notice.
+    if (controller.notOpened == null) {
+      unawaited(launchTerminalFlow(context, controller));
+    }
     return KeyEventResult.handled;
   }
 
@@ -88,48 +96,62 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   Widget build(BuildContext context) {
     final tokens = KumikoTheme.of(context);
     return Scaffold(
-      body: ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) {
-          final document = controller.document;
-          if (document == null) {
-            final error = controller.loadError;
-            return Center(
-              child: error != null
-                  ? Text(error)
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
+      body: WorktreeDialogHost(
+        key: _creation,
+        controller: controller,
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            final document = controller.document;
+            if (document == null) {
+              final error = controller.loadError;
+              return Center(
+                child: error != null
+                    ? Text(error)
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox.square(
+                            dimension: tokens.spacing.xl,
+                            child: CircularProgressIndicator(
+                              strokeWidth: tokens.spacing.tight,
+                            ),
+                          ),
+                          SizedBox(width: tokens.spacing.md),
+                          const Flexible(
+                            child: Text('Loading the workbench...'),
+                          ),
+                        ],
+                      ),
+              );
+            }
+            return Column(
+              children: [
+                ..._notices(context),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, bounds) => Row(
                       children: [
-                        SizedBox.square(
-                          dimension: tokens.spacing.xl,
-                          child: CircularProgressIndicator(
-                            strokeWidth: tokens.spacing.tight,
+                        ProjectSidebar(
+                          controller: controller,
+                          windowWidth: bounds.maxWidth,
+                        ),
+                        Expanded(
+                          child: ProjectSessions(
+                            controller: controller,
+                            windowWidth: bounds.maxWidth,
+                            child: _CentralArea(controller: controller),
                           ),
                         ),
-                        SizedBox(width: tokens.spacing.md),
-                        const Flexible(child: Text('Loading the workbench...')),
                       ],
                     ),
-            );
-          }
-          return Column(
-            children: [
-              ..._notices(context),
-              Expanded(
-                child: Row(
-                  children: [
-                    if (document.sidebarCollapsed)
-                      _CollapsedStrip(controller: controller)
-                    else
-                      _Sidebar(controller: controller),
-                    Expanded(child: _CentralArea(controller: controller)),
-                  ],
+                  ),
                 ),
-              ),
-              _StatusBar(controller: controller, cleanup: cleanup),
-            ],
-          );
-        },
+                _StatusBar(controller: controller, cleanup: cleanup),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -285,27 +307,70 @@ class _StatusBar extends StatelessWidget {
     final hello = controller.hello;
     if (hello == null) return const SizedBox.shrink();
     final cleanup = this.cleanup;
-    final space = KumikoTheme.of(context).spacing;
-    return Padding(
+    final tokens = KumikoTheme.of(context);
+    final space = tokens.spacing;
+    final selected = controller.selectedWorkspace;
+    final path =
+        controller.notOpened?.entry.path ??
+        (selected == null
+            ? controller.scratchPath
+            : controller.workspace(selected)?.path);
+    final style = tokens.typography.material.labelSmall!.copyWith(
+      color: tokens.text.muted,
+    );
+    return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: space.md,
-        vertical: space.tight,
+        horizontal: space.inline,
+        vertical: space.xs,
+      ),
+      decoration: BoxDecoration(
+        color: tokens.surfaces.sunken,
+        border: Border(top: BorderSide(color: tokens.edges.subtle)),
       ),
       child: Row(
         children: [
-          const Flexible(
+          Icon(
+            Icons.circle,
+            size: space.sm,
+            color: tokens.status.ok.foreground,
+          ),
+          SizedBox(width: space.rowInset),
+          Flexible(
             child: Text(
               'Host connected',
+              style: style,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          SizedBox(width: space.md),
+          if (path != null) ...[
+            SizedBox(width: space.indent),
+            Icon(
+              Icons.folder_outlined,
+              size: space.indent,
+              color: tokens.text.muted,
+            ),
+            SizedBox(width: space.rowInset),
+            Expanded(
+              flex: 2,
+              child: Tooltip(
+                message: path,
+                child: Text(
+                  path,
+                  style: style,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
+          SizedBox(width: space.indent),
           Expanded(
             child: Text(
               'Protocol version ${hello.version}, host ${hello.hostVersion}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              style: style,
             ),
           ),
           // Always reachable, also with the sidebar collapsed and for
@@ -342,371 +407,6 @@ class _StatusBar extends StatelessWidget {
       ),
     );
   }
-}
-
-// --- sidebar -----------------------------------------------------------------
-
-class _CollapsedStrip extends StatelessWidget {
-  const _CollapsedStrip({required this.controller});
-
-  final WorkbenchController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KumikoTheme.of(context);
-    // Follows the chats themselves, so a chat in any folder that starts or
-    // stops waiting for approval marks the control at once (S3).
-    return SizedBox(
-      width: LayoutGeometry.sidebarCollapsed,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: _StatusOf<int>(
-          key: const Key('expand-approval-watch'),
-          listenable: Listenable.merge(controller.allChats),
-          select: () => controller.chatsWaitingForApproval,
-          builder: (context, waiting) {
-            return IconButton(
-              key: const Key('expand-sidebar'),
-              tooltip: switch (waiting) {
-                0 => 'Expand sidebar',
-                1 => 'Expand sidebar. A chat is waiting for approval.',
-                _ => 'Expand sidebar. $waiting chats are waiting for approval.',
-              },
-              icon: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.chevron_right),
-                  if (waiting > 0)
-                    Icon(
-                      Icons.front_hand_outlined,
-                      key: const Key('expand-approval'),
-                      size: tokens.spacing.icon,
-                      color: tokens.status.warning.foreground,
-                    ),
-                ],
-              ),
-              onPressed: () => controller.setSidebarCollapsed(false),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.controller});
-
-  final WorkbenchController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KumikoTheme.of(context);
-    final space = tokens.spacing;
-    final selected = controller.selectedWorkspace;
-    final scratchSelected = selected == null;
-    return SizedBox(
-      key: const Key('sidebar'),
-      width: LayoutGeometry.sidebar,
-      child: Material(
-        color: tokens.surfaces.sunken,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(left: space.md),
-                    child: Text(
-                      'Kumiko',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Collapse sidebar',
-                  icon: const Icon(Icons.chevron_left),
-                  onPressed: () => controller.setSidebarCollapsed(true),
-                ),
-              ],
-            ),
-            FocusOutline(
-              builder: (node) => ListTile(
-                focusNode: node,
-                key: const Key('scratch'),
-                dense: true,
-                selected: scratchSelected,
-                onTap: controller.selectScratch,
-                leading: const Icon(Icons.edit_note),
-                title: const Text('Scratch'),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                space.lg,
-                space.sm,
-                space.lg,
-                space.xs,
-              ),
-              child: Text(
-                'Workspaces',
-                style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(color: tokens.text.muted),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final w in controller.workspaces)
-                    _WorkspaceTile(
-                      key: ValueKey('ws-tile-${w.id}'),
-                      controller: controller,
-                      record: w,
-                      selected: selected == w.id,
-                    ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.all(space.sm),
-              child: FilledButton.tonal(
-                style: tonalControl(tokens),
-                onPressed: () => controller.openFolder(),
-                child: const Text('Open folder'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _WorkspaceTile extends StatelessWidget {
-  const _WorkspaceTile({
-    super.key,
-    required this.controller,
-    required this.record,
-    required this.selected,
-  });
-
-  final WorkbenchController controller;
-  final WorkspaceRecord record;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tokens = KumikoTheme.of(context);
-    final space = tokens.spacing;
-    final bound = controller.isBound(record.id);
-    final unavailable = record.availability == Availability.unavailable;
-    return Material(
-      key: Key('ws-${record.id}'),
-      color: selected ? tokens.surfaces.selected : tokens.surfaces.sunken,
-      child: FocusOutline(
-        builder: (node) => InkWell(
-          focusNode: node,
-          onTap: () => controller.selectWorkspace(record.id),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              space.lg,
-              space.rowInset,
-              space.xs,
-              space.rowInset,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(record.label, style: theme.textTheme.titleSmall),
-                          Text(
-                            record.path,
-                            style: theme.textTheme.bodySmall,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      key: Key('remove-${record.id}'),
-                      tooltip: bound ? 'Close its panes first' : 'Remove',
-                      iconSize: space.icon,
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: bound
-                          ? null
-                          : () => controller.removeWorkspace(record.id),
-                    ),
-                  ],
-                ),
-                _FolderStatus(controller: controller, workspaceId: record.id),
-                if (bound)
-                  Text(
-                    "${record.label}'s panes must be closed first.",
-                    style: theme.textTheme.bodySmall,
-                  ),
-                if (record.availability == Availability.checking)
-                  Text('Checking...', style: theme.textTheme.bodySmall),
-                if (unavailable) ...[
-                  Text(
-                    'Unavailable${record.reason == null ? '' : ': ${record.reason}'}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                  TextButton(
-                    key: Key('check-${record.id}'),
-                    onPressed: () => controller.checkAgain(record.id),
-                    child: const Text('Check again'),
-                  ),
-                ],
-                if (record.cleanup.groups > 0)
-                  FocusOutline(
-                    builder: (node) => InkWell(
-                      focusNode: node,
-                      key: Key('badge-${record.id}'),
-                      onTap: () =>
-                          showCleanupList(context, controller, record.id),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: space.tight),
-                        child: Text(
-                          'Cleanup unresolved',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.error,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The most urgent agent status of [workspaceId]'s chats, shown or not
-/// (S3). It follows the chats themselves, so streamed text rebuilds only
-/// this line.
-class _FolderStatus extends StatelessWidget {
-  const _FolderStatus({required this.controller, required this.workspaceId});
-
-  final WorkbenchController controller;
-  final String workspaceId;
-
-  @override
-  Widget build(BuildContext context) {
-    final chats = controller.chatsOf(workspaceId);
-    if (chats.isEmpty) return const SizedBox.shrink();
-    return _StatusOf<FolderAgentStatus?>(
-      key: Key('ws-status-watch-$workspaceId'),
-      listenable: Listenable.merge(chats),
-      select: () => controller.folderStatus(workspaceId),
-      builder: (context, status) {
-        if (status == null) return const SizedBox.shrink();
-        final tokens = KumikoTheme.of(context);
-        final space = tokens.spacing;
-        final (icon, color) = switch (status) {
-          FolderAgentStatus.approval => (
-            Icons.front_hand_outlined,
-            tokens.status.warning.foreground,
-          ),
-          FolderAgentStatus.failed => (
-            Icons.error_outline,
-            tokens.status.error.foreground,
-          ),
-          FolderAgentStatus.stoppedOrUnknown => (
-            Icons.help_outline,
-            tokens.text.secondary,
-          ),
-          FolderAgentStatus.working ||
-          FolderAgentStatus.delegated ||
-          FolderAgentStatus.ompMayBeWorking => (
-            Icons.play_arrow_outlined,
-            tokens.accent,
-          ),
-        };
-        return Padding(
-          key: Key('ws-status-$workspaceId'),
-          padding: EdgeInsets.only(top: space.tight),
-          child: Row(
-            children: [
-              Icon(icon, size: space.icon, color: color),
-              SizedBox(width: space.xs),
-              Flexible(
-                child: Text(
-                  status.label,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: color),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Builds from [select] over [listenable], again only when the selected value
-/// changes: a chat notifies on every streamed text batch, and the sidebar's
-/// status controls must not rebuild for those.
-class _StatusOf<T> extends StatefulWidget {
-  const _StatusOf({
-    super.key,
-    required this.listenable,
-    required this.select,
-    required this.builder,
-  });
-
-  final Listenable listenable;
-  final T Function() select;
-  final Widget Function(BuildContext context, T value) builder;
-
-  @override
-  State<_StatusOf<T>> createState() => _StatusOfState<T>();
-}
-
-class _StatusOfState<T> extends State<_StatusOf<T>> {
-  late T _value = widget.select();
-
-  @override
-  void initState() {
-    super.initState();
-    widget.listenable.addListener(_changed);
-  }
-
-  @override
-  void didUpdateWidget(_StatusOf<T> old) {
-    super.didUpdateWidget(old);
-    old.listenable.removeListener(_changed);
-    widget.listenable.addListener(_changed);
-    _value = widget.select();
-  }
-
-  @override
-  void dispose() {
-    widget.listenable.removeListener(_changed);
-    super.dispose();
-  }
-
-  void _changed() {
-    final value = widget.select();
-    if (value == _value) return;
-    setState(() => _value = value);
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(context, _value);
 }
 
 /// Opens the *cleanup unresolved* list filtered to one workspace.
@@ -866,12 +566,47 @@ class _CentralArea extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final document = controller.document!;
-    final active = document.selectedSurface.active;
+    final preview = controller.notOpened;
+    final active = preview == null ? document.selectedSurface.active : null;
+    final id = document.selected;
+    final row = id == null ? null : controller.workspace(id);
+    final tokens = KumikoTheme.of(context);
     return Column(
       key: const Key('central-area'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _TabStrip(controller: controller),
+        ProjectHeader(controller: controller),
+        if (preview != null)
+          _Banner(
+            color: tokens.surfaces.attention,
+            text: preview.reason,
+            actions: [
+              IconButton(
+                tooltip: 'Dismiss',
+                icon: const Icon(Icons.close),
+                onPressed: controller.dismissNotOpened,
+              ),
+            ],
+          )
+        else ...[
+          if (row != null &&
+              controller.effectiveAvailability(row) == Availability.unavailable)
+            _Banner(
+              color: tokens.status.error.background,
+              text: row.reason == ErrorCode.targetUnavailable
+                  ? "Kumiko can't find this folder. ${row.path}. Your tabs and chats are kept."
+                  : "Kumiko couldn't check this folder's repository. ${controller.launchBlockedReason(row.id)}",
+              actions: [
+                OutlinedButton.icon(
+                  key: Key('header-check-${row.id}'),
+                  onPressed: () => controller.checkAgain(row.id),
+                  icon: Icon(Icons.refresh, size: tokens.spacing.indent),
+                  label: const Text('Check again'),
+                ),
+              ],
+            ),
+          _TabStrip(controller: controller),
+        ],
         Expanded(
           // Every tab of every surface stays mounted, only the selected
           // surface's active one shown: a terminal or chat keeps its scroll,
@@ -896,11 +631,10 @@ class _CentralArea extends StatelessWidget {
                       ),
                     ),
                   ),
-              if (active == null)
-                KeyedSubtree(
-                  key: const ValueKey('empty-state-body'),
-                  child: _EmptyState(controller: controller),
-                ),
+              if (preview != null)
+                const _NotOpened()
+              else if (active == null)
+                _EmptyState(controller: controller),
             ],
           ),
         ),
@@ -919,185 +653,184 @@ class _TabStrip extends StatelessWidget {
     final tokens = KumikoTheme.of(context);
     final layout = controller.layout!;
     final selected = controller.selectedWorkspace;
-    final reason = controller.terminalsUnavailableReason;
+    final blocked = controller.launchBlockedReason(selected);
+    final reason = blocked ?? controller.terminalsUnavailableReason;
     final suffix = reason == null ? '' : ' ($reason)';
-    final ompUnavailable = controller.ompUnavailableReason;
+    final agents = blocked ?? controller.agentsUnavailableReason;
+    final codex = blocked ?? controller.codexUnavailableReason;
+    final omp = blocked ?? controller.ompUnavailableReason;
     return Material(
-      color: tokens.surfaces.raised,
+      color: tokens.surfaces.sunken,
       child: SizedBox(
         key: const Key('tab-strip'),
         height: LayoutGeometry.tabStrip,
-        child: Row(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                // Each surface keeps its own scroll position, so a short
-                // strip never clamps a long one's.
-                key: PageStorageKey<String?>(selected),
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final t in layout.tabs)
-                      _TabChip(
-                        controller: controller,
-                        tab: t,
-                        active: t.id == layout.activeTab,
+        child: LayoutBuilder(
+          builder: (context, bounds) => Row(
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  // Each surface keeps its own scroll position, so a short
+                  // strip never clamps a long one's.
+                  key: PageStorageKey<String?>(selected),
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final t in layout.tabs)
+                        _TabChip(
+                          controller: controller,
+                          tab: t,
+                          active: t.id == layout.activeTab,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: bounds.maxWidth),
+                child: PopupMenuButton<String>(
+                  key: const Key('add-tab'),
+                  tooltip: 'New tab',
+                  icon: Icon(Icons.add, size: tokens.spacing.icon),
+                  style: _compactButton,
+                  onSelected: (value) {
+                    switch (value) {
+                      case _openFolderValue:
+                        controller.openFolder();
+                      case _terminalValue:
+                        launchTerminalFlow(context, controller);
+                      case _terminalProfileValue:
+                        launchTerminalFlow(context, controller, choose: true);
+                      case _shellProfilesValue:
+                        showProfilesDialog(context, controller);
+                      case _agentValue:
+                        launchAgentFlow(context, controller);
+                      case _agentProfileValue:
+                        launchAgentFlow(context, controller, choose: true);
+                      case '#codex':
+                        launchAgentFlow(
+                          context,
+                          controller,
+                          runtimeKind: 'codex',
+                        );
+                      case '#codex-profile':
+                        launchAgentFlow(
+                          context,
+                          controller,
+                          runtimeKind: 'codex',
+                          choose: true,
+                        );
+                      case '#omp':
+                        launchAgentFlow(
+                          context,
+                          controller,
+                          runtimeKind: 'omp',
+                        );
+                      case '#omp-profile':
+                        launchAgentFlow(
+                          context,
+                          controller,
+                          runtimeKind: 'omp',
+                          choose: true,
+                        );
+                      case _runtimeProfilesValue:
+                        showRuntimeProfilesDialog(context, controller);
+                      default:
+                        controller.openView(value);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    for (final kind in launcherViews)
+                      ThemedPopupMenuItem<String>(
+                        key: Key('launch-${kind.id}'),
+                        value: kind.id,
+                        enabled: !kind.needsWorkspace || selected != null,
+                        child: Text(
+                          kind.needsWorkspace && selected == null
+                              ? '${kind.label} (needs a workspace)'
+                              : kind.label,
+                        ),
                       ),
+                    for (final (key, value, label, unavailable) in [
+                      ('agent-chat', _agentValue, 'Claude Code', agents),
+                      (
+                        'agent-profile',
+                        _agentProfileValue,
+                        'Claude Code with runtime profile...',
+                        agents,
+                      ),
+                      ('codex', '#codex', 'Codex', codex),
+                      (
+                        'codex-profile',
+                        '#codex-profile',
+                        'Codex with runtime profile...',
+                        codex,
+                      ),
+                      ('omp', '#omp', 'OMP', omp),
+                      (
+                        'omp-profile',
+                        '#omp-profile',
+                        'OMP with runtime profile...',
+                        omp,
+                      ),
+                    ])
+                      ThemedPopupMenuItem<String>(
+                        key: Key('launch-$key'),
+                        value: value,
+                        enabled: selected != null && unavailable == null,
+                        child: Text(
+                          unavailable != null
+                              ? '$label ($unavailable)'
+                              : selected == null
+                              ? '$label (needs a workspace)'
+                              : label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ThemedPopupMenuItem<String>(
+                      key: const Key('runtime-profiles'),
+                      value: _runtimeProfilesValue,
+                      enabled: controller.agentsUnavailableReason == null,
+                      child: const Text('Runtime profiles...'),
+                    ),
+                    const PopupMenuDivider(),
+                    ThemedPopupMenuItem<String>(
+                      key: const Key('launch-terminal'),
+                      value: _terminalValue,
+                      enabled: reason == null,
+                      child: Text(
+                        'Terminal$suffix',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    ThemedPopupMenuItem<String>(
+                      key: const Key('launch-terminal-profile'),
+                      value: _terminalProfileValue,
+                      enabled: reason == null,
+                      child: Text(
+                        'Terminal with profile...$suffix',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    ThemedPopupMenuItem<String>(
+                      key: const Key('shell-profiles'),
+                      value: _shellProfilesValue,
+                      enabled: controller.terminalsUnavailableReason == null,
+                      child: const Text('Shell profiles...'),
+                    ),
+                    const PopupMenuDivider(),
+                    const ThemedPopupMenuItem<String>(
+                      key: Key('open-folder'),
+                      value: _openFolderValue,
+                      child: Text('Open folder...'),
+                    ),
                   ],
                 ),
               ),
-            ),
-            PopupMenuButton<String>(
-              key: const Key('add-tab'),
-              tooltip: 'New tab',
-              icon: Icon(Icons.add, size: tokens.spacing.icon),
-              style: _compactButton,
-              onSelected: (value) {
-                switch (value) {
-                  case _openFolderValue:
-                    controller.openFolder();
-                  case _terminalValue:
-                    launchTerminalFlow(context, controller);
-                  case _terminalProfileValue:
-                    launchTerminalFlow(context, controller, choose: true);
-                  case _shellProfilesValue:
-                    showProfilesDialog(context, controller);
-                  case _agentValue:
-                    launchAgentFlow(context, controller);
-                  case _agentProfileValue:
-                    launchAgentFlow(context, controller, choose: true);
-                  case '#codex':
-                    launchAgentFlow(context, controller, runtimeKind: 'codex');
-                  case '#codex-profile':
-                    launchAgentFlow(
-                      context,
-                      controller,
-                      runtimeKind: 'codex',
-                      choose: true,
-                    );
-                  case '#omp':
-                    launchAgentFlow(context, controller, runtimeKind: 'omp');
-                  case '#omp-profile':
-                    launchAgentFlow(
-                      context,
-                      controller,
-                      runtimeKind: 'omp',
-                      choose: true,
-                    );
-                  case _runtimeProfilesValue:
-                    showRuntimeProfilesDialog(context, controller);
-                  default:
-                    controller.openView(value);
-                }
-              },
-              itemBuilder: (_) => [
-                for (final kind in launcherViews)
-                  ThemedPopupMenuItem<String>(
-                    key: Key('launch-${kind.id}'),
-                    value: kind.id,
-                    enabled: !kind.needsWorkspace || selected != null,
-                    child: Text(
-                      kind.needsWorkspace && selected == null
-                          ? '${kind.label} (needs a workspace)'
-                          : kind.label,
-                    ),
-                  ),
-                ThemedPopupMenuItem<String>(
-                  key: const Key('launch-agent-chat'),
-                  value: _agentValue,
-                  enabled:
-                      selected != null &&
-                      controller.agentsUnavailableReason == null,
-                  child: Text(
-                    controller.agentsUnavailableReason != null
-                        ? 'Claude Code (${controller.agentsUnavailableReason})'
-                        : selected == null
-                        ? 'Claude Code (needs a workspace)'
-                        : 'Claude Code',
-                  ),
-                ),
-                ThemedPopupMenuItem<String>(
-                  key: const Key('launch-agent-profile'),
-                  value: _agentProfileValue,
-                  enabled:
-                      selected != null &&
-                      controller.agentsUnavailableReason == null,
-                  child: const Text('Claude Code with runtime profile...'),
-                ),
-                ThemedPopupMenuItem<String>(
-                  key: const Key('launch-codex'),
-                  value: '#codex',
-                  enabled:
-                      selected != null &&
-                      controller.codexUnavailableReason == null,
-                  child: Text(
-                    controller.agentsUnavailableReason != null
-                        ? 'Codex unavailable'
-                        : controller.codexUnavailableReason != null
-                        ? 'Codex (${controller.codexUnavailableReason})'
-                        : selected == null
-                        ? 'Codex (needs a workspace)'
-                        : 'Codex',
-                  ),
-                ),
-                ThemedPopupMenuItem<String>(
-                  key: const Key('launch-codex-profile'),
-                  value: '#codex-profile',
-                  enabled:
-                      selected != null &&
-                      controller.codexUnavailableReason == null,
-                  child: const Text('Codex with runtime profile...'),
-                ),
-                for (final (value, label) in const [
-                  ('omp', 'OMP'),
-                  ('omp-profile', 'OMP with runtime profile...'),
-                ])
-                  ThemedPopupMenuItem<String>(
-                    key: Key('launch-$value'),
-                    value: '#$value',
-                    enabled: selected != null && ompUnavailable == null,
-                    child: Text(
-                      ompUnavailable != null
-                          ? '$label ($ompUnavailable)'
-                          : selected == null
-                          ? '$label (needs a workspace)'
-                          : label,
-                    ),
-                  ),
-                ThemedPopupMenuItem<String>(
-                  key: const Key('runtime-profiles'),
-                  value: _runtimeProfilesValue,
-                  enabled: controller.agentsUnavailableReason == null,
-                  child: const Text('Runtime profiles...'),
-                ),
-                const PopupMenuDivider(),
-                ThemedPopupMenuItem<String>(
-                  key: const Key('launch-terminal'),
-                  value: _terminalValue,
-                  enabled: reason == null,
-                  child: Text('Terminal$suffix'),
-                ),
-                ThemedPopupMenuItem<String>(
-                  key: const Key('launch-terminal-profile'),
-                  value: _terminalProfileValue,
-                  enabled: reason == null,
-                  child: const Text('Terminal with profile...'),
-                ),
-                ThemedPopupMenuItem<String>(
-                  key: const Key('shell-profiles'),
-                  value: _shellProfilesValue,
-                  enabled: reason == null,
-                  child: const Text('Shell profiles...'),
-                ),
-                const PopupMenuDivider(),
-                const ThemedPopupMenuItem<String>(
-                  key: Key('open-folder'),
-                  value: _openFolderValue,
-                  child: Text('Open folder...'),
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1155,6 +888,7 @@ class _TabChip extends StatelessWidget {
     final tokens = KumikoTheme.of(context);
     final space = tokens.spacing;
     final movable = controller.canMoveIntoSplit(tab.id);
+    final title = controller.tabTitle(tab);
     final agentStatus = _agentStatus(controller, tab);
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -1164,7 +898,7 @@ class _TabChip extends StatelessWidget {
       ),
       child: Material(
         key: Key('tab-${tab.id}'),
-        color: active ? tokens.surfaces.selected : tokens.surfaces.raised,
+        color: active ? tokens.surfaces.selected : tokens.surfaces.sunken,
         child: FocusOutline(
           builder: (node) => InkWell(
             key: ValueKey('select-tab-${tab.id}'),
@@ -1176,10 +910,13 @@ class _TabChip extends StatelessWidget {
                 Flexible(
                   child: Padding(
                     padding: EdgeInsets.only(left: space.sm),
-                    child: Text(
-                      controller.tabTitle(tab),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    child: Tooltip(
+                      message: title,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                 ),
@@ -1268,7 +1005,37 @@ class _TabChip extends StatelessWidget {
   }
 }
 
-/// No tab is open: a short message and a prominent New terminal.
+/// This discovery has no surface. Keep the saved tabs mounted offstage until
+/// the user dismisses the notice or chooses a saved folder.
+class _NotOpened extends StatelessWidget {
+  const _NotOpened();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KumikoTheme.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.all(tokens.spacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text("This worktree isn't open in Kumiko."),
+            SizedBox(height: tokens.spacing.md),
+            FilledButton.icon(
+              onPressed: null,
+              icon: Icon(Icons.folder_outlined, size: tokens.spacing.indent),
+              label: const Text('Open'),
+            ),
+            SizedBox(height: tokens.spacing.sm),
+            const Text('64 of 64 saved folders in use.'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Scratch can launch a terminal; saved folders also offer a new agent chat.
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.controller});
 
@@ -1278,7 +1045,13 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KumikoTheme.of(context);
     final space = tokens.spacing;
-    final reason = controller.terminalsUnavailableReason;
+    final selected = controller.selectedWorkspace;
+    final blocked = controller.launchBlockedReason(selected);
+    final reason = blocked ?? controller.terminalsUnavailableReason;
+    final chatReason = blocked ?? controller.agentsUnavailableReason;
+    final style = tokens.typography.material.bodySmall!.copyWith(
+      color: tokens.text.muted,
+    );
     return ThemeOrnament(
       child: LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
@@ -1292,39 +1065,68 @@ class _EmptyState extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'No tab is open.',
+                      'Nothing open here yet.',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: tokens.typography.material.bodyMedium!.copyWith(
+                        color: tokens.text.muted,
+                      ),
                     ),
                     SizedBox(height: space.md),
-                    FilledButton(
-                      key: const Key('new-terminal'),
-                      onPressed: reason == null
-                          ? () => launchTerminalFlow(context, controller)
-                          : null,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'New terminal',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: space.sm,
+                      runSpacing: space.sm,
+                      children: [
+                        FilledButton.icon(
+                          key: const Key('new-terminal'),
+                          onPressed: reason == null
+                              ? () => launchTerminalFlow(context, controller)
+                              : null,
+                          icon: Icon(Icons.terminal, size: space.indent),
+                          label: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('New terminal'),
+                              Text(
+                                newTerminalShortcutLabel(),
+                                style: tokens.typography.material.labelSmall,
+                              ),
+                            ],
                           ),
-                          Text(
-                            newTerminalShortcutLabel(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tokens.typography.material.bodySmall,
+                        ),
+                        if (selected != null)
+                          OutlinedButton.icon(
+                            key: const Key('new-agent-chat'),
+                            onPressed: chatReason == null
+                                ? () => launchAgentFlow(context, controller)
+                                : null,
+                            icon: Icon(
+                              Icons.chat_bubble_outline,
+                              size: space.indent,
+                            ),
+                            label: const Text('New agent chat'),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
                     if (reason != null)
                       Padding(
                         padding: EdgeInsets.only(top: space.sm),
                         child: Text(
-                          'A terminal cannot be started: $reason.',
+                          'A terminal cannot be started: $reason${reason.endsWith('.') ? '' : '.'}',
                           textAlign: TextAlign.center,
+                          style: style,
+                        ),
+                      ),
+                    if (selected != null &&
+                        chatReason != null &&
+                        chatReason != reason)
+                      Padding(
+                        padding: EdgeInsets.only(top: space.sm),
+                        child: Text(
+                          'An agent chat cannot be started: $chatReason.',
+                          textAlign: TextAlign.center,
+                          style: style,
                         ),
                       ),
                   ],
@@ -1470,8 +1272,12 @@ class _PaneHeader extends StatelessWidget {
     final workspace = pane.workspace == null
         ? null
         : controller.workspace(pane.workspace!);
-    final unavailable = workspace?.availability == Availability.unavailable;
-    final reason = controller.terminalsUnavailableReason;
+    final unavailable =
+        workspace != null &&
+        controller.effectiveAvailability(workspace) == Availability.unavailable;
+    final reason =
+        controller.launchBlockedReason(pane.workspace) ??
+        controller.terminalsUnavailableReason;
     final tab = controller.document!.tabOf(pane.id);
     final canMove = tab != null && tab.paneCount > 1;
     String splitTip(String label) =>
@@ -1484,6 +1290,7 @@ class _PaneHeader extends StatelessWidget {
     );
     void close() => _closePanes(context, controller, [pane.id]);
 
+    final name = controller.paneTitle(pane);
     final title = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => controller.focusPane(pane.id),
@@ -1492,11 +1299,14 @@ class _PaneHeader extends StatelessWidget {
           Flexible(
             child: Padding(
               padding: EdgeInsets.only(left: space.sm),
-              child: Text(
-                controller.paneTitle(pane),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium,
+              child: Tooltip(
+                message: name,
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium,
+                ),
               ),
             ),
           ),

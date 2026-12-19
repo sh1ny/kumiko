@@ -29,17 +29,16 @@ final class BarHost {
 
     setUp(() async {
       profileDir = Directory.systemTemp.createTempSync('kumiko_bar_');
-      link = await launcherConnector(
-        HostLauncher(
-          executable: resolveHostExecutable(
-            override: const String.fromEnvironment('KUMIKO_HOST'),
-            appExecutable: Platform.resolvedExecutable,
-            os: os,
-          ),
-          profileDir: profileDir.path,
-          capabilities: const {Capability.workbench, Capability.terminal},
+      final launcher = HostLauncher(
+        executable: resolveHostExecutable(
+          override: const String.fromEnvironment('KUMIKO_HOST'),
+          appExecutable: Platform.resolvedExecutable,
+          os: os,
         ),
-      )();
+        profileDir: profileDir.path,
+        capabilities: const {...workbenchCapabilities, Capability.terminal},
+      );
+      link = await connectWorkbench(launcherConnector(launcher));
     });
 
     tearDown(() async {

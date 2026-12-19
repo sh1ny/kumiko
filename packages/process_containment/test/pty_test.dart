@@ -156,20 +156,24 @@ void main() {
 
     send('echo ready-\$((20+1))\n');
     await reader.waitForText('ready-21');
-    // The quotes keep the typed (echoed) command line from matching the
-    // marker, so `started` proves the job is in the foreground group before
-    // Ctrl+Z, which bash itself would ignore.
-    send('sh -c \'echo star""ted; exec sleep 30\'\n');
+    // The child stays in the same process, blocked on input. Quoting keeps
+    // terminal echo from satisfying either acknowledgement.
+    send(
+      'PS1=stopped-\'\$((30+1))>\'; '
+      'sh -c \'echo star""ted; read answer; echo resu""med-\$answer\'\n',
+    );
     await reader.waitForText('started');
     send('\x1a'); // Ctrl+Z
-    await reader.waitForText('Stopped');
-    send('fg\n');
+    // Do not let the child's pending read consume the start of `jobs`.
+    await reader.waitForText('stopped-31>');
+    send('echo jobs-\$((10+1)); jobs -s -p; echo end-\$((10+2))\n');
     await reader.waitFor(
-      // typed line, the Stopped listing, and fg printing the job again
-      (t) => t.split('exec sleep 30').length > 3,
-      what: 'fg echoing the job',
+      (t) => RegExp(r'jobs-11\r?\n[0-9]+\r?\nend-12').hasMatch(t),
+      what: 'bash listing a stopped job',
     );
-    send('\x03'); // Ctrl+C ends the resumed sleep
+    send('fg\n');
+    send('answer\n');
+    await reader.waitForText('resumed-answer');
     send('echo after-\$((40+2))\n');
     await reader.waitForText('after-42');
     send('exit\n');

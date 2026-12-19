@@ -499,7 +499,8 @@ class AgentService {
     faults: workspaces.resolver.faults,
     timeout: options.resolveTimeout,
   );
-  final _continuing = <String>{};
+  final _starting = <WorkspaceAdmission>{};
+  final _continuing = <String, String?>{};
   final _agents = <String, _Agent>{};
   final _io = <_AgentIO>{};
   final _random = Random.secure();
@@ -777,6 +778,11 @@ class AgentService {
     if (_current(a)) connection.notify(method, params);
   }
 
+  bool usesWorkspace(String id) =>
+      _starting.any((a) => a.record.id == id) ||
+      _continuing.containsValue(id) ||
+      _agents.values.any((a) => !a.exited && a.record.target.workspaceId == id);
+
   Future<AgentStartResult> start(AgentStartParams params) async {
     _toolAuditRunStarted = true;
     _available();
@@ -787,14 +793,27 @@ class AgentService {
       );
     }
     final workspace = workspaces.row(params.workspaceId);
-    if (workspace == null ||
-        workspaces.record(workspace).availability == Availability.unavailable) {
+    if (workspace == null) {
       throw RpcException(
         ErrorCode.workspaceUnavailable,
         'the selected workspace is unavailable',
         {'workspaceId': params.workspaceId},
       );
     }
+    final admission = WorkspaceAdmission(workspaces, workspace);
+    _starting.add(admission);
+    try {
+      return await _start(params, admission);
+    } finally {
+      _starting.remove(admission);
+    }
+  }
+
+  Future<AgentStartResult> _start(
+    AgentStartParams params,
+    WorkspaceAdmission admission,
+  ) async {
+    final workspace = admission.record;
     final resolved = await workspaces.resolver.resolve(
       workspace.path,
       queue: false,
@@ -836,7 +855,11 @@ class AgentService {
         'Choose a compatible ${params.runtimeKind} runtime profile.',
       );
     }
-    final (a, adapter, claims) = await _open(target, profile);
+    final (a, adapter, claims) = await _open(
+      target,
+      profile,
+      admission: admission,
+    );
     return AgentStartResult(
       sessionId: a.record.id,
       eventChannel: a.channel,
@@ -1002,7 +1025,7 @@ class AgentService {
       _requireCodexPeer();
     }
     final previous = _agents[record.id];
-    if (_continuing.contains(record.id) ||
+    if (_continuing.containsKey(record.id) ||
         (previous != null && !previous.exited)) {
       throw RpcException(
         ErrorCode.turnRunning,
@@ -1012,8 +1035,15 @@ class AgentService {
     }
     // Reserve before target resolution's first await. A second request cannot
     // resolve or spawn while this record is being initialized.
-    _continuing.add(record.id);
+    _continuing[record.id] = record.target.workspaceId;
     try {
+      // Detached history keeps its original target. Only a still-saved
+      // workspace adds a project check; never look up a substitute by path.
+      final id = record.target.workspaceId;
+      final row = id == null ? null : workspaces.row(id);
+      final admission = row == null
+          ? null
+          : WorkspaceAdmission(workspaces, row);
       await _checkContinueTarget(record.target);
       _available();
       if (previous != null) _forget(previous);
@@ -1041,6 +1071,7 @@ class AgentService {
       final (a, adapter, claims) = await _open(
         record.target,
         profile,
+        admission: admission,
         saved: record,
       );
       return AgentContinueResult(
@@ -1050,6 +1081,9 @@ class AgentService {
         mode: a.mode!,
         tools: a.session.tools,
       );
+    } on RpcException catch (error) {
+      if (error.reason != ErrorCode.workspaceUnavailable) rethrow;
+      throw _resumeUnavailable(ErrorCode.workspaceUnavailable, error.message);
     } finally {
       _continuing.remove(record.id);
     }
@@ -1094,6 +1128,7 @@ class AgentService {
   Future<(_Agent, AgentAdapter, AdapterClaims)> _open(
     AgentTarget target,
     RuntimeProfile profile, {
+    required WorkspaceAdmission? admission,
     AgentSessionRecord? saved,
   }) async {
     if (profile.runtimeKind == 'codex') {
@@ -1235,6 +1270,7 @@ class AgentService {
       final launch = await units.launch(
         target: target.path,
         expectedIdentity: target.identity,
+        admission: admission,
         kind: 'agent',
         argv: [
           executable,

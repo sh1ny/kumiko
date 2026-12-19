@@ -90,7 +90,7 @@ void main() {
           HostLauncher(
             executable: hostPath,
             profileDir: profile.path,
-            capabilities: const {Capability.workbench, Capability.terminal},
+            capabilities: const {...workbenchCapabilities, Capability.terminal},
             // Scratch is created under the host's home: a test home keeps
             // it out of the real one.
             environment: {'USERPROFILE': home.path, 'HOME': home.path},

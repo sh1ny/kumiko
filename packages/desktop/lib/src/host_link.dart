@@ -46,6 +46,9 @@ abstract interface class HostLink {
   /// upgrade notice, the workspaces and the cleanup revision.
   Future<WorkbenchLoadResult> workbenchLoad();
 
+  /// `project/preferences` for the same revision as [workbenchLoad].
+  Future<ProjectPreferencesResult> projectPreferences(int revision);
+
   /// `workbench/save` of the whole [workbench]. The host stores it only when
   /// [revision] is above its stored one; otherwise it fails with
   /// `stale-revision` ([storedRevisionOf]). [dismissNotice] clears the
@@ -53,20 +56,31 @@ abstract interface class HostLink {
   Future<WorkbenchSaveResult> workbenchSave(
     Json workbench,
     int revision, {
+    List<String> hiddenPanels = const [],
     bool dismissNotice = false,
   });
 
   /// `workspace/open`: registers the folder at [path] (or finds it).
   Future<WorkspaceOpenResult> workspaceOpen(String path);
 
-  /// `workspace/check`: re-checks the availability of workspace [id].
-  Future<WorkspaceCheckResult> workspaceCheck(String id);
+  /// `project/check`: re-checks the directory and repository of [id].
+  Future<ProjectCheckResult> projectCheck(String id);
+
+  /// One read-only page of a checked repository's worktrees or local bases.
+  Future<ProjectListResult> projectList(ProjectListParams params);
+
+  /// Verify and save a listed checkout, or return its existing saved ID.
+  Future<ProjectOpenResult> projectOpen(ProjectOpenParams params);
+
+  Future<ProjectPreviewResult> projectPreview(ProjectPreviewParams params);
+
+  Future<ProjectCreateResult> projectCreate(ProjectCreateParams params);
 
   /// `workspace/list`.
   Future<WorkspaceListResult> workspaceList();
 
-  /// `workspace/remove`: forgets workspace [id].
-  Future<WorkspaceRemoveResult> workspaceRemove(String id);
+  /// `project/forget`: forgets exactly the confirmed, saved members.
+  Future<ProjectForgetResult> projectForget(ProjectForgetParams params);
 
   /// `profile/list` (capability `terminal`).
   Future<ProfileListResult> profileList();
@@ -194,3 +208,29 @@ class TerminalChannels {
 
 /// Starts a host. Throws [HostStartException]; Restart host calls it again.
 typedef HostConnector = Future<HostLink> Function();
+
+const workbenchCapabilities = {Capability.workbench, Capability.projectFrame};
+
+/// All desktop entry points require the same workbench, even the spike.
+Future<HostLink> connectWorkbench(HostConnector connector) async {
+  final link = await connector();
+  final hello = link.hello;
+  String? failure;
+  if (!protocolVersions.contains(hello.version)) {
+    failure = 'host protocol ${hello.version} is outside $protocolVersions';
+  } else {
+    for (final capability in workbenchCapabilities) {
+      if (!hello.capabilities.contains(capability)) {
+        failure = 'the host does not offer the $capability capability';
+        break;
+      }
+    }
+  }
+  if (failure == null) return link;
+  await link.quit();
+  throw HostStartException(
+    HostStartFailure.helloRejected,
+    failure,
+    reason: ErrorCode.incompatibleVersion,
+  );
+}

@@ -35,6 +35,7 @@ FakeHostLink nativeHost({bool workspace = true}) {
 
 const agentCapabilitiesForCodex = {
   Capability.workbench,
+  Capability.projectFrame,
   Capability.terminal,
   Capability.agent,
   Capability.codex,
@@ -1210,7 +1211,11 @@ void main() {
         await flush(tester);
         final oldPeer = FakeHostLink(
           hello: helloResult(
-            capabilities: {Capability.workbench, Capability.agent},
+            capabilities: {
+              Capability.workbench,
+              Capability.projectFrame,
+              Capability.agent,
+            },
           ),
         );
         oldPeer.runtimes = original.runtimes;
