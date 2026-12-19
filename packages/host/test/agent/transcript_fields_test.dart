@@ -54,10 +54,15 @@ void main() {
       'big': {'text': 'x' * 5000},
     });
     expect(input.entries.first.value, '{"k":1}');
-    final big = input.entries.last.value;
+    expect(input.entries.last.value, startsWith('{"text":"xxx'));
+    expect(input.clipped, isTrue);
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 't').withFields(input.fields),
+    );
+    final big = event.input!.last.value;
     expect(big, startsWith('{"text":"xxx'));
     expect(jsonStringContentBytes(big), lessThanOrEqualTo(1024));
-    expect(input.clipped, isTrue);
+    expect(event.inputClipped, isTrue);
   });
 
   test('OMP subject is read from the late path argument', () {
@@ -95,8 +100,6 @@ void main() {
 
   test('all entries dropped gives an empty clipped input', () {
     final input = convertToolInput({'a' * 65: '1', 'b' * 90: '2'});
-    expect(input.entries, isEmpty);
-    expect(input.clipped, isTrue);
     final event = _finish(
       AgentEvent.tool(toolCallId: 't').withFields(input.fields),
     );
@@ -156,7 +159,7 @@ void main() {
     expect(event.toJson()['locationsTruncated'], isTrue);
   });
 
-  test('cut diff keeps counts of the whole native diff', () {
+  test('diff counts cover every line of a 900-line text pair', () {
     final old = [for (var i = 0; i < 900; i++) 'old $i'].join('\n');
     final next = [for (var i = 0; i < 900; i++) 'new $i ${'w' * 80}']
         .join('\n');
@@ -225,6 +228,35 @@ void main() {
       );
     }
     expect(event.inputClipped, isTrue);
+  });
+
+  test('exactly 256 dropped entries still mark the input clipped', () {
+    final input = convertToolInput({
+      for (var i = 0; i < maxInspectedInputEntries; i++) '${'n' * 300}$i': 'v',
+    });
+    expect(input.entries, isEmpty);
+    expect(input.clipped, isTrue);
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 't').withFields(input.fields),
+    );
+    expect(event.toJson()['input'], isEmpty);
+    expect(event.inputClipped, isTrue);
+  });
+
+  test('bounds apply to redacted text, so a secret does not cost space', () {
+    final secret = 'kumiko-run-secret-${'s' * 200}';
+    String redact(String text) => redactToolSecrets(text, [secret]);
+    final value = '${'a' * 1000}$secret';
+    final name = 'p$secret';
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 't')
+          .withFields(ompToolFields('bash', {name: value, 'command': value})),
+      redact: redact,
+    );
+    expect(event.input!.first.name, 'p<redacted>');
+    expect(event.input!.first.value, '${'a' * 1000}<redacted>');
+    expect(event.inputClipped, isFalse);
+    expect(event.subject, '${'a' * 1000}<redacted>');
   });
 
   test('redaction covers names, values, serialized keys, subject and verb', () {

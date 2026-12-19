@@ -393,6 +393,102 @@ void main() {
     });
   });
 
+  group('header and fold details', () {
+    uiTest('a later recognized category replaces a provisional ACP verb', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        // An ACP call that starts without a kind: category other, title verb.
+        AgentEvent.tool(
+          toolCallId: 'late',
+          title: 'Reading file',
+          category: AgentToolCategory.other,
+          verb: 'Reading file',
+          state: AgentToolState.running,
+        ),
+        AgentEvent.tool(
+          toolCallId: 'late',
+          update: true,
+          category: AgentToolCategory.read,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+        ),
+      ]);
+      expect(c.headerText('late'), startsWith('Read lib/a.dart'));
+    });
+
+    uiTest('a tool without a subject does not repeat its name', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'mcp',
+          title: 'server.tool',
+          category: AgentToolCategory.mcp,
+          verb: 'server.tool',
+          state: AgentToolState.succeeded,
+          content: text('done'),
+        ),
+        AgentEvent.tool(
+          toolCallId: 'dyn',
+          title: 'lookup',
+          category: AgentToolCategory.other,
+          verb: 'lookup',
+          state: AgentToolState.succeeded,
+          content: text('found'),
+        ),
+      ]);
+      expect(c.headerText('mcp'), 'server.tool  1 line');
+      expect(c.headerText('dyn'), 'lookup  1 line');
+    });
+
+    uiTest('folded thinking says how many lines are hidden', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.text(AgentEventKind.thought, 'first idea\nsecond'),
+        AgentEvent.text(AgentEventKind.thought, '\nthird\nfourth\n'),
+      ]);
+      final thinking = find.byType(AgentThinkingBlock);
+      expect(
+        find.descendant(
+          of: thinking,
+          matching: find.text('3 more lines hidden'),
+        ),
+        findsOneWidget,
+      );
+      await c.ctrlO();
+      expect(
+        find.descendant(
+          of: thinking,
+          matching: find.textContaining('more lines hidden'),
+        ),
+        findsNothing,
+      );
+    });
+
+    uiTest('dropped locations alone do not say output was cut', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.fromJson({
+          'kind': 'tool',
+          'toolCallId': 'loc',
+          'title': 'Grep',
+          'category': 'search',
+          'subject': 'TODO',
+          'state': 'succeeded',
+          'content': text('complete'),
+          'locations': [
+            {'path': 'a.dart'},
+          ],
+          'truncated': true,
+          'locationsTruncated': true,
+        }),
+      ]);
+      expect(c.inBlock('loc', 'Output was cut'), findsNothing);
+      expect(c.inBlock('loc', 'Locations were cut'), findsOneWidget);
+    });
+  });
+
   group('turn ends', () {
     uiTest('end_turn from each runtime shows no end line', (tester) async {
       final c = await openChat(tester);

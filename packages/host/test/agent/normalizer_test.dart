@@ -300,6 +300,32 @@ void main() {
       expect(event.diffFormat, AgentDiffFormat.texts);
     });
 
+    test('cut ACP diff keeps counts of the whole native diff', () {
+      final old = [for (var i = 0; i < 900; i++) 'old $i'].join('\n');
+      final next = [for (var i = 0; i < 900; i++) 'new $i ${'w' * 80}']
+          .join('\n');
+      final native = {
+        'type': 'diff',
+        'path': 'lib/a.dart',
+        'oldText': old,
+        'newText': next,
+      };
+      final event = mapped({
+        'sessionUpdate': 'tool_call_update',
+        'toolCallId': 'call-cut',
+        'status': 'completed',
+        'content': [native],
+      }).single;
+      expect(
+        utf8.encode(jsonEncode(event.content)).length,
+        lessThan(utf8.encode(jsonEncode([native])).length),
+      );
+      expect(event.toJson()['contentTruncated'], isTrue);
+      expect(event.linesAdded, 900);
+      expect(event.linesRemoved, 900);
+      expect(event.diffFormat, AgentDiffFormat.texts);
+    });
+
     test('an oversized ACP identity is omitted with a notice', () {
       var notes = 0;
       final result = mapped({

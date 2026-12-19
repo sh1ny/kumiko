@@ -19,7 +19,19 @@ final ompElision = RegExp(r'…\[\d+ (?:chars|items) elided for RPC frame\]');
 /// At most this many top-level input entries are inspected per event.
 const maxInspectedInputEntries = 256;
 
-/// The named entries of a tool's display input, before redaction and bounds.
+/// Work bounds of the mapping, as a multiple of each display bound.
+///
+/// The mapping cuts native strings to these looser bounds only to keep its
+/// work bounded. The display bounds apply after redaction, in
+/// [boundAgentToolEvent] (C6), so a run secret replaced by its short marker
+/// does not cost display space.
+const _workFactor = 4;
+const _inputNameWorkBytes = maxAgentToolInputNameBytes * _workFactor;
+const _inputValueWorkBytes = maxAgentToolInputValueBytes * _workFactor;
+const _inputWorkBytes = maxAgentToolInputBytes * _workFactor;
+
+/// The named entries of a tool's display input, before redaction and display
+/// bounds.
 class ToolInputConversion {
   const ToolInputConversion(this.entries, {required this.clipped});
   final List<AgentToolInput> entries;
@@ -37,19 +49,20 @@ class ToolInputConversion {
 /// `input`. Strings are kept as text, other values as a bounded prefix of
 /// their JSON text, which is not promised to be complete JSON. At most
 /// [maxInspectedInputEntries] entries are inspected; a value is built only
-/// for an entry that can still fit the input bound, so no dropped value is
-/// ever built. An entry with a name over its bound is skipped. [elision]
-/// marks a value the runtime itself already cut. Any loss sets `clipped`.
+/// for an entry that can still fit the input work bound, so no dropped value
+/// is ever built. An entry with a name over its work bound is skipped.
+/// [elision] marks a value the runtime itself already cut. Any loss sets
+/// `clipped`. The display bounds are applied later, to the redacted entries.
 ToolInputConversion convertToolInput(Object? native, {RegExp? elision}) {
   final entries = <AgentToolInput>[];
   var clipped = false;
   var bytes = 2; // []
   void add(String name, Object? value) {
-    if (jsonStringContentBytes(name) > maxAgentToolInputNameBytes) {
+    if (jsonStringContentBytes(name) > _inputNameWorkBytes) {
       clipped = true;
       return;
     }
-    if (bytes >= maxAgentToolInputBytes) {
+    if (bytes >= _inputWorkBytes) {
       clipped = true;
       return;
     }
@@ -59,10 +72,10 @@ ToolInputConversion convertToolInput(Object? native, {RegExp? elision}) {
     final size =
         utf8.encode(jsonEncode(entry.toJson())).length +
         (entries.isEmpty ? 0 : 1);
-    if (bytes + size > maxAgentToolInputBytes) {
+    if (bytes + size > _inputWorkBytes) {
       // Dropped from the end; later values are not built.
       clipped = true;
-      bytes = maxAgentToolInputBytes;
+      bytes = _inputWorkBytes;
       return;
     }
     bytes += size;
@@ -73,8 +86,8 @@ ToolInputConversion convertToolInput(Object? native, {RegExp? elision}) {
     final iterator = native.entries.iterator;
     for (var inspected = 0; ; inspected++) {
       if (inspected == maxInspectedInputEntries) {
-        // Whether more entries exist is not inspected: assume loss.
-        clipped = native.length > inspected;
+        // Entries past the limit are not inspected: they are lost.
+        clipped |= native.length > inspected;
         break;
       }
       if (!iterator.moveNext()) break;
@@ -93,9 +106,9 @@ ToolInputConversion convertToolInput(Object? native, {RegExp? elision}) {
 }
 
 /// A display string for one value: a string as text, anything else as a
-/// prefix of its JSON text, both within the value bound.
+/// prefix of its JSON text, both within the value work bound.
 (String, bool) _displayValue(Object? value, RegExp? elision) {
-  const bound = maxAgentToolInputValueBytes;
+  const bound = _inputValueWorkBytes;
   if (value is String) {
     final text = clampJsonString(value, bound);
     return (
@@ -161,10 +174,11 @@ final class _JsonPrefix implements Sink<List<int>> {
 String? _subjectText(Object? value, {RegExp? elision}) {
   if (value is! String || value.isEmpty) return null;
   if (elision != null && elision.hasMatch(value)) return null;
-  return clampJsonString(value, maxAgentToolSubjectBytes);
+  return clampJsonString(value, maxAgentToolSubjectBytes * _workFactor);
 }
 
-String _verbText(String value) => clampJsonString(value, maxAgentToolVerbBytes);
+String _verbText(String value) =>
+    clampJsonString(value, maxAgentToolVerbBytes * _workFactor);
 
 const _acpCategories = {
   'read': AgentToolCategory.read,

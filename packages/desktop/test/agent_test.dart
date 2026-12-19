@@ -456,7 +456,8 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('Output was cut'), findsOneWidget);
+        expect(find.text('Locations were cut'), findsOneWidget);
+        expect(find.text('Output was cut'), findsNothing);
         emit(
           AgentEvent.tool(
             toolCallId: 'located',
@@ -471,7 +472,8 @@ void main() {
         );
         await tester.pump();
         expect(find.text('complete replacement'), findsOneWidget);
-        expect(find.text('Output was cut'), findsOneWidget);
+        expect(find.text('Locations were cut'), findsOneWidget);
+        expect(find.text('Output was cut'), findsNothing);
         emit(
           AgentEvent.tool(
             toolCallId: 'located',
@@ -480,7 +482,8 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('Output was cut'), findsOneWidget);
+        expect(find.text('Locations were cut'), findsOneWidget);
+        expect(find.text('Output was cut'), findsNothing);
         emit(
           AgentEvent.tool(
             toolCallId: 'located',
@@ -492,6 +495,7 @@ void main() {
         );
         await tester.pump();
         expect(find.text('Output was cut'), findsNothing);
+        expect(find.text('Locations were cut'), findsNothing);
         emit(
           AgentEvent.tool(
             toolCallId: 'located',

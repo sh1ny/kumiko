@@ -24,10 +24,14 @@ const _categoryVerbs = {
   'agent': 'Agent',
 };
 
-/// The verb of a tool line: the host's own verb (an MCP `server.tool` or a
-/// tool's own name), else the shared verb of its category, else none.
+/// The verb of a tool line: the shared verb of its category, else the host's
+/// own verb (an MCP `server.tool` or a tool's own name), else none.
+///
+/// The host sends its own verb only with category mcp or other. A call that
+/// starts as other and is later recognized keeps that first verb in its
+/// merged fields, so the shared verb takes precedence.
 String? agentToolVerb(Json fields) =>
-    fields['verb'] as String? ?? _categoryVerbs[fields['category']];
+    _categoryVerbs[fields['category']] ?? fields['verb'] as String?;
 
 /// A tool call from any runtime: one header line, then its preview when
 /// folded or all its received output and input when open.
@@ -45,8 +49,11 @@ class AgentToolBlock extends StatelessWidget {
     final open = folds.isOpen(entry);
     final declined = state == 'declined';
     final title = fields['title'] as String? ?? '';
-    final subject = fields['subject'] as String? ?? title;
     final verb = agentToolVerb(fields);
+    // Without a subject the title stands in, unless it only repeats the verb.
+    final subject =
+        fields['subject'] as String? ??
+        (title.toLowerCase() == verb?.toLowerCase() ? '' : title);
     final preview = entry.preview;
     final mono = theme.typography.mono;
     final failure = theme.status.error.foreground;
@@ -83,8 +90,9 @@ class AgentToolBlock extends StatelessWidget {
       TextSpan(
         children: [
           if (verb != null)
-            TextSpan(text: '$verb ', style: theme.typography.strong),
-          TextSpan(text: subject),
+            TextSpan(text: verb, style: theme.typography.strong),
+          if (subject.isNotEmpty)
+            TextSpan(text: verb == null ? subject : ' $subject'),
           if (summary.isNotEmpty)
             TextSpan(
               style: TextStyle(color: theme.text.muted),
@@ -119,7 +127,13 @@ class AgentToolBlock extends StatelessWidget {
           );
         }
       }
-      if (fields['truncated'] == true) {
+      // Content and locations are cut independently. An aggregate mark with
+      // neither reason is content loss.
+      final locationsCut = fields['locationsTruncated'] == true;
+      final contentCut =
+          fields['contentTruncated'] == true ||
+          (fields['truncated'] == true && !locationsCut);
+      if (contentCut) {
         body.add(
           Text(
             switch (fields['omittedItems']) {
@@ -127,6 +141,15 @@ class AgentToolBlock extends StatelessWidget {
               _ => 'Output was cut',
             },
             key: const Key('agent-tool-cut'),
+            style: TextStyle(color: theme.text.muted),
+          ),
+        );
+      }
+      if (locationsCut) {
+        body.add(
+          Text(
+            'Locations were cut',
+            key: const Key('agent-tool-locations-cut'),
             style: TextStyle(color: theme.text.muted),
           ),
         );
@@ -276,7 +299,8 @@ class AgentToolBlock extends StatelessWidget {
   }
 }
 
-/// Thinking from any runtime: its first line when folded, all of it when open.
+/// Thinking from any runtime: its first line and how many lines are hidden
+/// when folded, all of it when open.
 class AgentThinkingBlock extends StatelessWidget {
   const AgentThinkingBlock({
     super.key,
@@ -295,6 +319,9 @@ class AgentThinkingBlock extends StatelessWidget {
     final muted = TextStyle(color: theme.text.muted);
     final newline = text.indexOf('\n');
     final first = (newline < 0 ? text : text.substring(0, newline)).trimRight();
+    // Trailing newlines end the last line; they do not start a hidden one.
+    final body = text.trimRight();
+    final hidden = body.isEmpty ? 0 : '\n'.allMatches(body).length;
     return Padding(
       padding: EdgeInsets.only(bottom: theme.spacing.sm),
       child: Column(
@@ -329,6 +356,17 @@ class AgentThinkingBlock extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(left: theme.spacing.indent),
               child: SelectableText(text, style: muted),
+            )
+          else if (hidden > 0)
+            Padding(
+              padding: EdgeInsets.only(left: theme.spacing.indent),
+              child: Text(
+                hidden == 1
+                    ? '1 more line hidden'
+                    : '$hidden more lines hidden',
+                key: const Key('agent-thinking-hidden'),
+                style: muted,
+              ),
             ),
           if (entry.fields['truncated'] == true)
             Text('truncated', style: muted),
