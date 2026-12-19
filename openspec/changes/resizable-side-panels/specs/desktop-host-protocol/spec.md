@@ -9,6 +9,10 @@
 - **WHEN** the desktop saves with `panelWidths` `{"sidebar": 360, "sessions": 420}` and then reads preferences for the new revision
 - **THEN** the preference result carries the same two widths
 
+#### Scenario: Widths beside a full hidden-panel list
+- **WHEN** a `workbench/save` request carries a hidden-panel list of exactly 16 KiB and `panelWidths` with both widths at the largest finite value
+- **THEN** the request decodes, both widths are kept, and the hidden-panel list is not refused for its size
+
 #### Scenario: Malformed widths
 - **WHEN** a save carries `panelWidths` with a string, a negative number or an unknown key
 - **THEN** the host answers invalid parameters and stores nothing from that save

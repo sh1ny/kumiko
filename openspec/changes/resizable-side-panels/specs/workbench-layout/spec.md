@@ -137,6 +137,14 @@ A floating panel SHALL close on Escape, a click in the centre, its rail icon, a 
 - **WHEN** Sessions floats for a folder with no tabs and the window grows until Sessions fits
 - **THEN** the float closes and focus is in the folder's empty centre
 
+#### Scenario: Window grows while a collapsed sidebar floats
+- **WHEN** the user collapsed Projects, opened it floating in an 800 px window, and widens the window to 1920 px with the float still open, while dragging its edge or not
+- **THEN** the float closes, any drag on its edge ends as cancelled and saves nothing, Projects shows its rail and is still saved as collapsed, and focus goes to the Projects rail button
+
+#### Scenario: Escape during a drag on a floating edge
+- **WHEN** Sessions floats in a 1024 px window, the user drags its edge from 340 to 420 px and presses Escape before releasing, then presses Escape again
+- **THEN** the first Escape cancels the drag and Sessions stays floating at 340 px; the second closes it and focus returns to the Sessions rail button
+
 #### Scenario: Restart with a floating panel open
 - **WHEN** the user quits with Sessions floating over the centre and reopens the app in the same window size
 - **THEN** Sessions shows as its rail, closed
