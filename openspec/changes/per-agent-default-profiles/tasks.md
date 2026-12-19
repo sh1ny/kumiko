@@ -79,9 +79,9 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 
 ## 1. Rebase and settle assumptions
 
-- [ ] 1.1 After `project-frame` (and any other change that lands first) merges, rebase `feat/per-agent-default-profiles` onto `main`; take the next store version and the next protocol version (design Open Questions) and write both numbers into design.md D1 and D4. Verify `git log main..HEAD` shows only this change's commits and `mise run check` passes.
-- [ ] 1.2 Verify A1: read `AgentController.start` and the launcher and recovery callers on the rebased tree and confirm `runtimeKind` is still passed on every `agent/start`; record the result and the lines in design.md A1. If it is not, stop: design drift.
-- [ ] 1.3 Verify A2: read the merged + menu and empty state in `packages/desktop/lib/src/workbench_page.dart` and confirm the entry table and the "New agent chat" button match what D6 builds on; record the lines in design.md A2. If not, stop: design drift.
+- [x] 1.1 After `project-frame` (and any other change that lands first) merges, rebase `feat/per-agent-default-profiles` onto `main`; take the next store version and the next protocol version (design Open Questions) and write both numbers into design.md D1 and D4. Verify `git log main..HEAD` shows only this change's commits and `mise run check` passes.
+- [x] 1.2 Verify A1: read `AgentController.start` and the launcher and recovery callers on the rebased tree and confirm `runtimeKind` is still passed on every `agent/start`; record the result and the lines in design.md A1. If it is not, stop: design drift.
+- [x] 1.3 Verify A2: read the merged + menu and empty state in `packages/desktop/lib/src/workbench_page.dart` and confirm the entry table and the "New agent chat" button match what D6 builds on; record the lines in design.md A2. If not, stop: design drift.
 
 ## 2. Protocol: per-kind defaults
 

@@ -31,6 +31,8 @@ The proposal (`proposal.md`) states the problem and the approved mockup (`design
 
 ### D1: Store defaults in their own table, one row per runtime kind
 
+Store schema version: 10 (version 9 added `frame_preference`).
+
 - **Choice:** A new store version creates `runtime_default(runtime_kind TEXT PRIMARY KEY, profile_id TEXT NOT NULL, profile_name TEXT NOT NULL)`. No foreign key to `runtime_profile`, so built-in ids and removed profiles can stay named, as today (`store.dart:102-104`). `profile_name` is the name the profile had when it was last seen as the default: written when the default is set or chosen, updated when that profile is saved under a new name, and updated by a list that finds the default available under another name. It is what the launcher shows once the profile is gone; a legacy default whose name is no longer known stores its id there. A new kind (agy, pi) is a new row, with no schema change.
 - **Rejected:** One `setting` row per kind (`default_runtime:<kind>`), because the kind would be parsed back out of a key string in the shared settings bag, and nothing would stop a malformed key. A JSON map in the single `default_runtime` row, because every set would rewrite every kind's default and the old value would lose its meaning in place.
 - **Reversal cost:** medium (a later store step can move the rows)
@@ -54,6 +56,8 @@ The proposal (`proposal.md`) states the problem and the approved mockup (`design
 - **Chosen by:** agent
 
 ### D4: `runtime/list` reports a list of per-kind defaults; protocol version up by one
+
+Protocol range: `VersionRange(4, 4)` (rebased range: `VersionRange(3, 3)`).
 
 - **Choice:** `RuntimeListResult` drops `defaultId`, `defaultAvailable` and `defaultReason` and gains `defaults`: one `RuntimeDefault {runtimeKind, profileId?, profileName?, available, reason?}` per supported kind, in `supportedRuntimeKinds` order. `available` is true only when a listed profile has both that id and that kind (D11). Rows of unsupported kinds stay stored and are not reported. `runtime/setDefault` becomes `{id, runtimeKind}`: the kind the user chose it for. In one store transaction the host checks that a profile with that id has that kind and is supported, then writes the row; otherwise it refuses and writes nothing. This closes the race where an id is removed and reused by another kind while the picker is open. `reason` is fixed host text of at most 256 bytes that names the kind, never the id or name, which travel in their own fields. Size: an id and a name together are part of a profile whose JSON encoding is capped at 12 KiB (`maxProfileBytes`, checked on the encoded form, `profile.dart:28`, `:244-249`), so one entry, escaping included, is under 13 KiB, and a legacy name that is an id is at most 768 bytes encoded. Three entries add under 40 KiB. The existing answer is at most 64 user profiles of 12 KiB plus the built-ins, about 770 KiB, so the whole answer stays under the 1 MiB control limit (`maxControlMessage`, `packages/host_protocol/lib/src/frame_codec.dart:10`); a boundary test encodes 64 maximum-size profiles with control-character names and three maximum defaults. The protocol range moves up by one from whatever main has when this change is built (3 → 4 if `project-frame` merged first).
 - **Rejected:** Keeping the old single fields next to the new list, because there is no single default to report any more and two answers would drift. `setDefault {id}` with the kind taken from the profile, because a reused id would then set another agent's default (review round 2).
@@ -139,8 +143,8 @@ The proposal (`proposal.md`) states the problem and the approved mockup (`design
 
 ## Assumptions
 
-- **A1:** `project-frame` keeps passing `runtimeKind` on every `agent/start`, as main does today (`agent_controller.dart:1287-1293`). Not checked because that branch is not merged; checked again after the rebase. Depends on it: D5.
-- **A2:** `project-frame`'s empty-state "New agent chat" button and its rebuilt + menu keep the shape seen on its branch when it merges. Not checked because the PR is still open. Depends on it: D6, tasks 4.2-4.3.
+- **A1:** Confirmed after rebase. The launcher passes `runtimeKind` to `agents.start` (`workbench_controller.dart:1279-1286`), fresh recovery passes `link.runtimeKind` to `start` (`agent_controller.dart:1607-1613`), and `AgentController.start` forwards it in `AgentStartParams` (`agent_controller.dart:1336-1342`). D5 still applies.
+- **A2:** Confirmed after rebase. The + menu renders the six agent entries from a table (`workbench_page.dart:752-789`). The empty folder shows one "New agent chat" button that calls `launchAgentFlow` with the default kind (`workbench_page.dart:1098-1109`). D6 still applies.
 
 ## Carried constraints
 
@@ -284,6 +288,3 @@ sequenceDiagram
 - **In force, constraining this change:** ADR 0002 (versioned protocol and hello: the version bump of D4), ADR 0003 and 0008 (host-owned store, one transaction per migration step), ADR 0001 (one host per profile, so one writer of defaults), ADR 0017 (tests never gate on elapsed time).
 - **To record during apply:** none. The per-kind default is a store and protocol detail of the runtime profile service, carried by the `agent-runtimes` delta and the doc comments in C2-C4.
 
-## Open Questions
-
-- The exact store version and protocol version numbers are taken when the change is built, after `project-frame` (and any other change that lands first) is on main.
