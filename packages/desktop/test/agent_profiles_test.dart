@@ -721,8 +721,43 @@ void _sectionCases() {
     expect(key('runtime-start-old'), findsNothing);
     expect(key('runtime-edit-old'), findsNothing);
     expect(key('runtime-set-default-old'), findsNothing);
-    expect(key('runtime-copy-old'), findsNothing);
-    expect(key('runtime-remove-old'), findsNothing);
+    final copy = key('runtime-copy-old');
+    final remove = key('runtime-remove-old');
+    expect(copy, findsOneWidget);
+    expect(remove, findsOneWidget);
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await flush(tester);
+    final kind = tester.widget<DropdownButtonFormField<String>>(
+      key('runtime-kind'),
+    );
+    expect(kind.initialValue, 'claude-code');
+    kind.onChanged!('omp');
+    await flush(tester);
+    await tester.ensureVisible(key('runtime-profile-save'));
+    await tester.tap(key('runtime-profile-save'));
+    await flush(tester);
+    final copied = host.runtimes.profiles.singleWhere(
+      (p) => p.name == 'Old copy',
+    );
+    expect(copied.id, isNot('old'));
+    expect((copied.runtimeKind, copied.executable), ('omp', '/agy'));
+    expect(
+      host.runtimes.profiles.singleWhere((p) => p.id == 'old').runtimeKind,
+      'agy',
+    );
+
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await flush(tester);
+    expect(
+      host.runtimes.profiles.map((profile) => profile.id),
+      isNot(contains('old')),
+    );
+    expect(
+      host.runtimes.profiles.map((profile) => profile.id),
+      contains(copied.id),
+    );
   });
 
   uiTest('profile kind: Copy to change the kind', (tester) async {

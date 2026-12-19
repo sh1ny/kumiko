@@ -457,6 +457,7 @@ class RuntimeProfileService {
     final writes = <String, _DefaultRow>{};
     for (final profile in profiles) {
       final kind = profile.runtimeKind;
+      if (!supportedRuntimeKinds.contains(kind)) continue;
       final old = stored[kind];
       if (old == null) {
         writes.putIfAbsent(kind, () => (profile.id, profile.name));

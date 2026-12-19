@@ -395,8 +395,10 @@ class AgentsSettingsState extends State<AgentsSettings> {
           launchArgs(profile),
         ).map((m) => m.argument.flag).toList();
     final isDefault =
-        entry?.available == true && entry?.profileId == profile.id;
-    final startUnavailable = _controller.selectedWorkspace == null
+        supported && entry?.available == true && entry?.profileId == profile.id;
+    final startUnavailable = !supported
+        ? null
+        : _controller.selectedWorkspace == null
         ? 'Select a project folder to start a chat.'
         : _controller.launchBlockedReason(_controller.selectedWorkspace) ??
               _controller.runtimeUnavailableReason(profile.runtimeKind) ??
@@ -404,11 +406,13 @@ class AgentsSettingsState extends State<AgentsSettings> {
                   ? null
                   : 'Edit this profile to resolve managed arguments.');
     final actions = <_RowAction>[
-      if (!isDefault && flags.isEmpty) _RowAction.setDefault,
-      _RowAction.edit,
+      if (supported) ...[
+        if (!isDefault && flags.isEmpty) _RowAction.setDefault,
+        _RowAction.edit,
+      ],
       _RowAction.copy,
       if (profile.isBuiltin) ...[
-        if (status?.edited == true) _RowAction.reset,
+        if (supported && status?.edited == true) _RowAction.reset,
       ] else
         _RowAction.remove,
     ];
@@ -439,7 +443,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
               ],
             ),
           ),
-          if (supported) ...[
+          if (supported)
             Tooltip(
               message: startUnavailable ?? 'Start with ${profile.name}',
               child: TextButton(
@@ -450,43 +454,40 @@ class AgentsSettingsState extends State<AgentsSettings> {
                 child: const Text('Start'),
               ),
             ),
-            if (widget.narrow)
-              PopupMenuButton<_RowAction>(
-                key: Key('runtime-more-${profile.id}'),
-                tooltip: 'More',
-                enabled: !_busy,
-                onSelected: (action) => _action(profile, action),
-                itemBuilder: (_) => [
+          if (widget.narrow)
+            PopupMenuButton<_RowAction>(
+              key: Key('runtime-more-${profile.id}'),
+              tooltip: 'More',
+              enabled: !_busy,
+              onSelected: (action) => _action(profile, action),
+              itemBuilder: (_) => [
+                for (final action in actions)
+                  PopupMenuItem(
+                    key: _actionKey(action, profile.id),
+                    value: action,
+                    child: Text(_labels[action]!),
+                  ),
+              ],
+              child: Padding(
+                padding: EdgeInsets.all(space.sm),
+                child: const Text('More'),
+              ),
+            )
+          else
+            Flexible(
+              flex: 2,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                children: [
                   for (final action in actions)
-                    PopupMenuItem(
+                    TextButton(
                       key: _actionKey(action, profile.id),
-                      value: action,
+                      onPressed: _busy ? null : () => _action(profile, action),
                       child: Text(_labels[action]!),
                     ),
                 ],
-                child: Padding(
-                  padding: EdgeInsets.all(space.sm),
-                  child: const Text('More'),
-                ),
-              )
-            else
-              Flexible(
-                flex: 2,
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  children: [
-                    for (final action in actions)
-                      TextButton(
-                        key: _actionKey(action, profile.id),
-                        onPressed: _busy
-                            ? null
-                            : () => _action(profile, action),
-                        child: Text(_labels[action]!),
-                      ),
-                  ],
-                ),
               ),
-          ],
+            ),
         ],
       ),
     );
@@ -499,7 +500,12 @@ class AgentsSettingsState extends State<AgentsSettings> {
       case _RowAction.edit:
         _openDraft(profile.runtimeKind, profile: profile);
       case _RowAction.copy:
-        _openDraft(profile.runtimeKind, profile: profile, copy: true);
+        final kind = profile.runtimeKind;
+        _openDraft(
+          supportedRuntimeKinds.contains(kind) ? kind : 'claude-code',
+          profile: profile,
+          copy: true,
+        );
       case _RowAction.reset:
         unawaited(_mutate(() => _controller.resetRuntimeProfile(profile.id)));
       case _RowAction.remove:

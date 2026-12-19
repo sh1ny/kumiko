@@ -1162,25 +1162,39 @@ void main() {
     expect(rows('runtime_default'), before);
   });
 
-  test(
-    'per-kind default: Unsupported runtime kind keeps its default',
-    () async {
-      final d = await start();
-      await d.session.quit();
-      seedRuntimeRows([user('legacy', kind: 'future')]);
-      final db = sqlite3.open(joinPath(profile.path, 'kumiko.db'));
-      db.execute(
-        "INSERT INTO runtime_default VALUES ('future', 'legacy', 'Legacy')",
-      );
-      db.close();
-      await d.restart();
-      await d.waitState();
-      final result = await list(d);
-      expect(result.profiles.single.id, 'legacy');
-      expect(result.defaultFor('future'), isNull);
-      expect(rows('runtime_default').single['profile_id'], 'legacy');
-    },
-  );
+  for (final hasDefault in [false, true]) {
+    test(
+      'per-kind default: Unsupported runtime kind is not reconciled (stored: $hasDefault)',
+      () async {
+        final d = await start();
+        await d.session.quit();
+        seedRuntimeRows([user('legacy', kind: 'future')]);
+        if (hasDefault) {
+          final db = sqlite3.open(joinPath(profile.path, 'kumiko.db'));
+          try {
+            db.execute(
+              "INSERT INTO runtime_default VALUES ('future', 'legacy', 'Legacy')",
+            );
+          } finally {
+            db.close();
+          }
+        }
+        Iterable<Map<String, Object?>> futureDefaults() =>
+            rows('runtime_default')
+                .where((row) => row['runtime_kind'] == 'future');
+        final before = futureDefaults().toList();
+        await d.restart();
+        await d.waitState();
+        final result = await list(d);
+        expect(result.profiles.single.id, 'legacy');
+        expect(result.defaultFor('future'), isNull);
+        expect(futureDefaults(), before);
+        final afterSave = await save(d, user('new', kind: 'codex'));
+        expect(afterSave.defaultFor('codex')?.profileId, 'new');
+        expect(futureDefaults(), before);
+      },
+    );
+  }
 
   test('automatic default: First Codex profile saved', () async {
     final d = await start();

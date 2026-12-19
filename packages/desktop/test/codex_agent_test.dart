@@ -1425,8 +1425,8 @@ void main() {
     expect(key('runtime-edit-future'), findsNothing);
     expect(key('runtime-start-future'), findsNothing);
     expect(key('runtime-set-default-future'), findsNothing);
-    expect(key('runtime-copy-future'), findsNothing);
-    expect(key('runtime-remove-future'), findsNothing);
+    expect(key('runtime-copy-future'), findsOneWidget);
+    expect(key('runtime-remove-future'), findsOneWidget);
     expect(host.runtimes.profiles.single.runtimeKind, 'future-native');
     expect(host.calls.where((c) => c.startsWith('runtime/save')), isEmpty);
   });
