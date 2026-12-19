@@ -125,7 +125,7 @@ Protocol v4 removes fields and changes a required request parameter. Store, host
 - [x] 7.2 Confirm `openspec/roadmap.md` still has this change as the M2 insertion and the Settings panel under Later after the rebase; verify by reading both entries.
 - [x] 7.3 [evidence] Capture screenshots of the + menu with one entry per agent naming its default, the empty-folder buttons, the grouped picker and the grouped Runtime profiles section, from a real run of the built desktop and host → evidence/launcher-and-profiles.png
 - [x] 7.4 Post the screenshots from task 7.3 with one line on what changed. Ormy attached the evidence to Orca item 540 and confirmed the attachment.
-- [ ] 7.5 [user] The owner checks on the real app that a Claude Code, a Codex and an OMP chat each start with that agent's default in one click, and that setting the Codex default leaves the Claude Code default unchanged.
+- [x] 7.5 [user] The owner checks on the real app that a Claude Code, a Codex and an OMP chat each start with that agent's default in one click, and that setting the Codex default leaves the Claude Code default unchanged. Owner result: Passed (2026-12-19).
 
 ## 8. Integration
 
