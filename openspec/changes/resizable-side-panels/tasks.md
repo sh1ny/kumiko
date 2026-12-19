@@ -45,6 +45,8 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → A panel opened from its rail floats over the centre | Expand a collapsed sidebar that fits | project_frame_test.dart | F6 expand a collapsed sidebar that fits | green |
 | workbench-layout → A floating panel closes and hands focus back | Escape closes the floating panel | project_frame_test.dart | H1 Escape closes the floating panel | green |
 | workbench-layout → A centre click on a control also acts on it | Click a tab while a panel floats | project_frame_test.dart | H10 click a tab while a panel floats | green |
+| workbench-layout → A centre click on a control also acts on it | Click the focused terminal while a panel floats | project_frame_test.dart | H11 click the focused terminal while a panel floats | green |
+| workbench-layout → A centre click on a control also acts on it | Click empty centre space after moving into the float | project_frame_test.dart | H12 click empty centre space after moving into the float | green |
 | workbench-layout → A floating panel closes and hands focus back | Window grows while a panel floats | project_frame_test.dart | H2 window grows while a panel floats | green |
 | workbench-layout → A floating panel closes and hands focus back | Choose an empty folder from the floating sidebar | project_frame_test.dart | H3 choose an empty folder from the floating sidebar | green |
 | workbench-layout → A floating panel closes and hands focus back | Window grows while an empty folder's Sessions floats | project_frame_test.dart | H4 window grows while an empty folder's Sessions floats | green |
@@ -73,7 +75,7 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → Each folder remembers its Sessions panel | Width boundary | project_frame_test.dart | W20 Width boundary | green |
 | workbench-layout → Each folder remembers its Sessions panel | No rail beside an open panel | project_frame_test.dart | W21 No rail beside an open panel | green |
 
-**Centre click on a control.** Pre-ship review 13 found that a click on a centre control while a float is open closes the float and also acts on the control. The owner decided on 2026-12-19 to keep that: the new requirement "A centre click on a control also acts on it" says so, with the scenario "Click a tab while a panel floats", which H10 tests.
+**Centre click on a control.** Pre-ship review 13 found that a click on a centre control while a float is open closes the float and also acts on the control. The owner decided on 2026-12-19 to keep that: the new requirement "A centre click on a control also acts on it" says so, with the scenario "Click a tab while a panel floats", which H10 tests. After pre-ship review 14 the owner extended it that day: focus goes where any centre click puts it, a terminal included, and a click on empty centre space leaves focus where it was before the float opened; Escape, the rail icon and the other side opening return it to the rail button. H11 and H12 test the new scenarios.
 
 **PS7 scope.** The owner decided on 2026-12-19 that this change runs no check with a host built before it. The scenario was amended that day from "Store opened by an older host" to "Store keeps its version", which PS7 tests. The waivers of pre-ship reviews 3 to 6 on the old wording are superseded by that amendment.
 

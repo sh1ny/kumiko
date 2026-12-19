@@ -119,7 +119,7 @@ A panel on a rail because it does not fit SHALL open from its rail icon over the
 - **THEN** Projects expands beside the centre, the centre narrows, and the expanded state is saved
 
 ### Requirement: A floating panel closes and hands focus back
-A floating panel SHALL close on Escape when no drag is active, a centre click, its rail icon, a choice in it, a folder switch, or the window growing until it fits or a collapsed sidebar could expand. During a drag Escape SHALL cancel only the drag. After a dismissal, or when a collapsed sidebar could expand, focus SHALL return to the rail button. After a choice it SHALL go to what was chosen; when the rail goes away, to the centre's focused pane or the centre. Source: drawing of 2026-12-19.
+A floating panel SHALL close on Escape when no drag is active, a centre click, its rail icon, a choice in it, a folder switch, or the window growing until it fits or a collapsed sidebar could expand. During a drag Escape SHALL cancel only the drag. After Escape or its rail icon, or once a collapsed sidebar can expand, focus SHALL go to the rail button. After a choice it SHALL go to what was chosen; when the rail goes away, to the centre's focused pane or the centre. Source: drawing, 2026-12-19.
 
 #### Scenario: Escape closes the floating panel
 - **WHEN** Projects floats over the centre in an 800 px window and the user presses Escape
@@ -154,11 +154,19 @@ A floating panel SHALL close on Escape when no drag is active, a centre click, i
 - **THEN** Projects closes and Sessions floats
 
 ### Requirement: A centre click on a control also acts on it
-A click on a control in the centre while a panel floats SHALL close the float and act on that control in one click. Focus SHALL go where that control puts it, not to the rail button. Source: owner's decision of 2026-12-19.
+A click in the centre while a panel floats SHALL close the float and act on what it hits in one click. Focus SHALL go where the click puts it, a terminal included, not to the rail button. A click on empty centre space SHALL leave focus where it was before the float opened. Source: owner's decisions of 2026-12-19.
 
 #### Scenario: Click a tab while a panel floats
 - **WHEN** Sessions floats over the centre in a 1024 px window and the user clicks another tab of the centre
 - **THEN** the float closes, that tab is active, and focus is where the tab switch puts it, on its chat's prompt
+
+#### Scenario: Click the focused terminal while a panel floats
+- **WHEN** a terminal has focus, Sessions floats over the centre in a 1024 px window, and the user clicks the terminal
+- **THEN** the float closes, the terminal keeps focus, and typing reaches it
+
+#### Scenario: Click empty centre space after moving into the float
+- **WHEN** a chat prompt holding typed text has focus, the user opens Sessions floating, moves focus into it, and clicks empty centre space
+- **THEN** the float closes, focus is back on the chat prompt, and its text is unchanged
 
 ### Requirement: Panel edges work from the keyboard
 Each edge SHALL be reachable with Tab after the last control of its panel while the panel is shown beside or over the centre. Left and Right SHALL move it 16 px, Home and End SHALL set the minimum and the current maximum, and Enter SHALL reset the default. Screen readers SHALL get a slider named "Resize Projects" or "Resize Sessions" with its value in pixels and increase and decrease actions. Source: owner-approved drawing 2026-12-19.
