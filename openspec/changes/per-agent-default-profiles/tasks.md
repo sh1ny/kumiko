@@ -121,10 +121,10 @@ Protocol v4 removes fields and changes a required request parameter. Store, host
 
 ## 7. Documentation and evidence
 
-- [ ] 7.1 Update `openspec/architecture.md` (round-3 S2): the ownership row for runtime defaults names `runtime_default` as authoritative and `default_runtime` as historical; leave the read-only built-in description as it is (`profile-settings` changes it). Verify by reading the diff.
-- [ ] 7.2 Confirm `openspec/roadmap.md` still has this change as the M2 insertion and the Settings panel under Later after the rebase; verify by reading both entries.
-- [ ] 7.3 [evidence] Capture screenshots of the + menu with one entry per agent naming its default, the empty-folder buttons, the grouped picker and the grouped Runtime profiles section, from a real run of the built desktop and host → evidence/launcher-and-profiles.png
-- [ ] 7.4 Post the screenshots from task 7.3 to Itsaplan item 540 with one line on what changed; verify the comment and attachment show on the item.
+- [x] 7.1 Update `openspec/architecture.md` (round-3 S2): the ownership row for runtime defaults names `runtime_default` as authoritative and `default_runtime` as historical; leave the read-only built-in description as it is (`profile-settings` changes it). Verify by reading the diff.
+- [x] 7.2 Confirm `openspec/roadmap.md` still has this change as the M2 insertion and the Settings panel under Later after the rebase; verify by reading both entries.
+- [x] 7.3 [evidence] Capture screenshots of the + menu with one entry per agent naming its default, the empty-folder buttons, the grouped picker and the grouped Runtime profiles section, from a real run of the built desktop and host → evidence/launcher-and-profiles.png
+- [x] 7.4 Post the screenshots from task 7.3 with one line on what changed. Ormy attached the evidence to Orca item 540 and confirmed the attachment.
 - [ ] 7.5 [user] The owner checks on the real app that a Claude Code, a Codex and an OMP chat each start with that agent's default in one click, and that setting the Codex default leaves the Claude Code default unchanged.
 
 ## 8. Integration
