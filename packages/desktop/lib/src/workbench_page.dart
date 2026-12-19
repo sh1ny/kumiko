@@ -426,12 +426,15 @@ class _StatusBar extends StatelessWidget {
     final cleanup = this.cleanup;
     final tokens = KumikoTheme.of(context);
     final space = tokens.spacing;
+    final wide =
+        MediaQuery.sizeOf(context).width >= LayoutGeometry.statusBarWide;
     final selected = controller.selectedWorkspace;
-    final path =
-        controller.notOpened?.entry.path ??
-        (selected == null
-            ? controller.scratchPath
-            : controller.workspace(selected)?.path);
+    final path = wide
+        ? controller.notOpened?.entry.path ??
+              (selected == null
+                  ? controller.scratchPath
+                  : controller.workspace(selected)?.path)
+        : null;
     final style = tokens.typography.material.labelSmall!.copyWith(
       color: tokens.text.muted,
     );
@@ -483,10 +486,8 @@ class _StatusBar extends StatelessWidget {
               ),
             ),
           ],
-          SizedBox(width: space.indent),
-          if (hello == null)
-            const Spacer()
-          else
+          if (wide && hello != null) ...[
+            SizedBox(width: space.indent),
             Expanded(
               child: Text(
                 'Protocol version ${hello.version}, host ${hello.hostVersion}',
@@ -495,8 +496,17 @@ class _StatusBar extends StatelessWidget {
                 style: style,
               ),
             ),
+          ],
           if (restartHost case final restart?)
-            TextButton(onPressed: restart, child: const Text('Restart host')),
+            if (wide)
+              TextButton(onPressed: restart, child: const Text('Restart host'))
+            else
+              IconButton(
+                tooltip: 'Restart host',
+                onPressed: restart,
+                style: _compactButton,
+                icon: Icon(Icons.refresh, size: space.icon),
+              ),
           IconButton(
             key: const Key('open-settings'),
             tooltip: 'Settings',

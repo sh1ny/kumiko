@@ -34,7 +34,12 @@ abstract final class LayoutGeometry {
   static const double shellPickerWidth = 360;
   static const double shellProfilesWidth = 560;
   static const double runtimePickerWidth = 420;
-  static const double runtimeProfilesWidth = 680;
+  static const double statusBarWide = 360;
+  static const double settingsWide = 720;
+  static const double settingsSectionWidth = 176;
+  static const double settingsFormWidth = 780;
+  static const double settingsPermissionMinWidth = 260;
+  static const double settingsPermissionMaxWidth = 360;
   static const double terminalBannerLimit = 200;
   static const double agentChildrenHeight = 80;
   static const double agentQuestionHeight = 260;

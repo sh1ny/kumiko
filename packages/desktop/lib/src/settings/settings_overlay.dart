@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../layout_geometry.dart';
 import '../theme/kumiko_theme.dart';
 import '../workbench_controller.dart';
 import 'agents_settings.dart';
@@ -117,7 +118,7 @@ class SettingsOverlayState extends State<SettingsOverlay> {
           },
           child: LayoutBuilder(
             builder: (context, bounds) {
-              final narrow = bounds.maxWidth < 720;
+              final narrow = bounds.maxWidth < LayoutGeometry.settingsWide;
               final content = selected.build(narrow);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -186,7 +187,7 @@ class SettingsOverlayState extends State<SettingsOverlay> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               SizedBox(
-                                width: 176,
+                                width: LayoutGeometry.settingsSectionWidth,
                                 child: ListView(
                                   key: const Key('settings-section-list'),
                                   children: [

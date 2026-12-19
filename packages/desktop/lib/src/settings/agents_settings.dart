@@ -11,6 +11,7 @@ import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../agent/runtime_profiles_dialog.dart' show runtimeInstallGuidance;
+import '../layout_geometry.dart';
 import '../theme/kumiko_theme.dart';
 import '../workbench_controller.dart';
 
@@ -228,7 +229,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
       return ListView(
         padding: EdgeInsets.all(spacing.lg),
         children: [
-          _levelPicker(list.level),
+          _levelPicker(context, list.level),
           if ((_error ?? _controller.runtimeListError) case final error?)
             _ErrorText(error),
           for (final kind in kinds) _group(context, list, kind),
@@ -245,63 +246,71 @@ class AgentsSettingsState extends State<AgentsSettings> {
     },
   );
 
-  Widget _levelPicker(PermissionLevel active) => Row(
-    children: [
-      const Expanded(child: Text('Permissions for all agents')),
-      PopupMenuButton<PermissionLevel>(
-        key: const Key('agents-permissions'),
-        tooltip: 'Permissions for all agents',
-        initialValue: active,
-        enabled: !_busy,
-        onSelected: (level) {
-          if (level != active) {
-            unawaited(
-              _mutate(() => _controller.setAgentsPermissionLevel(level)),
-            );
-          }
-        },
-        constraints: const BoxConstraints(minWidth: 260, maxWidth: 360),
-        itemBuilder: (_) => [
-          for (final level in PermissionLevel.values)
-            PopupMenuItem(
-              key: Key('agents-permission-${level.name}'),
-              value: level,
-              child: Semantics(
-                selected: level == active,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 28,
-                        child: level == active ? const Icon(Icons.check) : null,
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(level.label),
-                            for (final kind in supportedRuntimeKinds)
-                              Text(_levelLabel(kind, level)),
-                          ],
+  Widget _levelPicker(BuildContext context, PermissionLevel active) {
+    final spacing = KumikoTheme.of(context).spacing;
+    return Row(
+      children: [
+        const Expanded(child: Text('Permissions for all agents')),
+        PopupMenuButton<PermissionLevel>(
+          key: const Key('agents-permissions'),
+          tooltip: 'Permissions for all agents',
+          initialValue: active,
+          enabled: !_busy,
+          onSelected: (level) {
+            if (level != active) {
+              unawaited(
+                _mutate(() => _controller.setAgentsPermissionLevel(level)),
+              );
+            }
+          },
+          constraints: const BoxConstraints(
+            minWidth: LayoutGeometry.settingsPermissionMinWidth,
+            maxWidth: LayoutGeometry.settingsPermissionMaxWidth,
+          ),
+          itemBuilder: (_) => [
+            for (final level in PermissionLevel.values)
+              PopupMenuItem(
+                key: Key('agents-permission-${level.name}'),
+                value: level,
+                child: Semantics(
+                  selected: level == active,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: spacing.sm),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: spacing.icon + spacing.sm,
+                          child: level == active
+                              ? const Icon(Icons.check)
+                              : null,
                         ),
-                      ),
-                    ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(level.label),
+                              for (final kind in supportedRuntimeKinds)
+                                Text(_levelLabel(kind, level)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
+          ],
+          child: Padding(
+            padding: EdgeInsets.all(spacing.sm),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [Text(active.label), const Icon(Icons.arrow_drop_down)],
             ),
-        ],
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [Text(active.label), const Icon(Icons.arrow_drop_down)],
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   static String _levelLabel(String kind, PermissionLevel requested) {
     final label = WorkbenchController.runtimeLabel(kind);
@@ -455,9 +464,9 @@ class AgentsSettingsState extends State<AgentsSettings> {
                       child: Text(_labels[action]!),
                     ),
                 ],
-                child: const Padding(
-                  padding: EdgeInsets.all(10),
-                  child: Text('More'),
+                child: Padding(
+                  padding: EdgeInsets.all(space.sm),
+                  child: const Text('More'),
                 ),
               )
             else
@@ -774,7 +783,9 @@ class _ProfileFormState extends State<_ProfileForm> {
       child: Align(
         alignment: AlignmentDirectional.topStart,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 780),
+          constraints: const BoxConstraints(
+            maxWidth: LayoutGeometry.settingsFormWidth,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
