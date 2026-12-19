@@ -1536,6 +1536,36 @@ void main() {
       },
     );
 
+    test('file change updating and deleting is texts', () async {
+      // The deleted file's own text looks like a patch; it is not one.
+      await live([
+        (
+          'item/completed',
+          {
+            'id': 'f2',
+            'type': 'fileChange',
+            'status': 'completed',
+            'changes': [
+              {
+                'path': 'lib/old.dart',
+                'kind': {'type': 'update', 'move_path': null},
+                'diff': '@@ -1 +1 @@\n-a\n+b\n',
+              },
+              {
+                'path': 'lib/gone.dart',
+                'kind': {'type': 'delete'},
+                'diff': '@@ -1 +1 @@\n-x\n+y\n',
+              },
+            ],
+          },
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.linesAdded, 1);
+      expect(event.linesRemoved, 1);
+      expect(event.diffFormat, AgentDiffFormat.texts);
+    });
+
     test('negotiated dynamic tool call updates one card from running to succeeded with text', () async {
       await live([
         ('item/started', dynamicCall('inProgress')),

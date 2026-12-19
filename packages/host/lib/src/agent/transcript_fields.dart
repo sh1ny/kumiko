@@ -348,7 +348,8 @@ Object? _changeKind(Json change) => switch (change['kind']) {
 
 /// Codex file changes (A7): `update` diffs are unified, `add` text is a new
 /// file, `delete` gets no counts. The format is unified only when every
-/// counted change is an update.
+/// change with diff text is an update, so a new or deleted file's own text
+/// is never read as a patch.
 Map<String, Object?> _codexDiffFields(List<Json> changes) {
   var added = 0, removed = 0;
   var counted = false, unified = true;
@@ -364,6 +365,8 @@ Map<String, Object?> _codexDiffFields(List<Json> changes) {
       case 'add':
         added += lineCount(diff);
         counted = true;
+        unified = false;
+      default:
         unified = false;
     }
   }
