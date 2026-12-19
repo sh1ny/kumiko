@@ -17,20 +17,20 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | local-store → Panel widths are stored with the workbench revision | Invalid width | it/project_protocol_test.dart | PS5 an invalid width stores nothing | green |
 | local-store → Panel widths are stored with the workbench revision | Workbench at its size limit | store/panel_widths_test.dart | PS6 widths add no holdback at the size limit | green |
 | local-store → Panel widths are stored with the workbench revision | Store opened by an older host | store/panel_widths_test.dart | PS7 an older host opens a store with width rows | green |
-| workbench-layout → Side panels resize from their inner edge | Drag the sidebar wider | project_frame_test.dart | R1 drag the sidebar wider | red |
-| workbench-layout → Side panels resize from their inner edge | Pointer over an edge | panel_edge_test.dart | R2 pointer over an edge | red |
-| workbench-layout → Side panels resize from their inner edge | Drag stopped by the centre minimum | panel_layout_test.dart; project_frame_test.dart | R3 drag stopped by the centre minimum | red |
-| workbench-layout → Side panels resize from their inner edge | Drag does not push the other panel | project_frame_test.dart | R4 drag does not push the other panel | red |
-| workbench-layout → Side panels resize from their inner edge | Squeezed panel grows back during a drag | project_frame_test.dart | R5 squeezed panel grows back during a drag | red |
-| workbench-layout → Side panels resize from their inner edge | Drag below the minimum | project_frame_test.dart | R6 drag below the minimum | red |
-| workbench-layout → Side panels resize from their inner edge | Reset by double-click | project_frame_test.dart | R7 reset by double-click | red |
-| workbench-layout → Releasing far below the minimum collapses a panel | Release to collapse Projects | project_frame_test.dart | C1 release to collapse Projects | red |
-| workbench-layout → Releasing far below the minimum collapses a panel | Release to hide Sessions | project_frame_test.dart | C2 release to hide Sessions | red |
-| workbench-layout → Releasing far below the minimum collapses a panel | Release to close a floating panel | project_frame_test.dart | C3 release to close a floating panel | red |
-| workbench-layout → Releasing far below the minimum collapses a panel | Release to close a preview's Sessions | project_frame_test.dart | C4 release to close a preview's Sessions | red |
-| workbench-layout → Releasing far below the minimum collapses a panel | Escape cancels a drag | project_frame_test.dart | C5 Escape cancels a drag | red |
-| workbench-layout → Releasing far below the minimum collapses a panel | Panel removed mid-drag | project_frame_test.dart | C6 panel removed mid-drag | red |
-| workbench-layout → Releasing far below the minimum collapses a panel | Floating edge replaced mid-drag | project_frame_test.dart | C7 floating edge replaced mid-drag | red |
+| workbench-layout → Side panels resize from their inner edge | Drag the sidebar wider | project_frame_test.dart | R1 drag the sidebar wider | green |
+| workbench-layout → Side panels resize from their inner edge | Pointer over an edge | panel_edge_test.dart | R2 pointer over an edge | green |
+| workbench-layout → Side panels resize from their inner edge | Drag stopped by the centre minimum | panel_layout_test.dart; project_frame_test.dart | R3 drag stopped by the centre minimum | green |
+| workbench-layout → Side panels resize from their inner edge | Drag does not push the other panel | project_frame_test.dart | R4 drag does not push the other panel | green |
+| workbench-layout → Side panels resize from their inner edge | Squeezed panel grows back during a drag | project_frame_test.dart | R5 squeezed panel grows back during a drag | green |
+| workbench-layout → Side panels resize from their inner edge | Drag below the minimum | project_frame_test.dart | R6 drag below the minimum | green |
+| workbench-layout → Side panels resize from their inner edge | Reset by double-click | project_frame_test.dart | R7 reset by double-click | green |
+| workbench-layout → Releasing far below the minimum collapses a panel | Release to collapse Projects | project_frame_test.dart | C1 release to collapse Projects | green |
+| workbench-layout → Releasing far below the minimum collapses a panel | Release to hide Sessions | project_frame_test.dart | C2 release to hide Sessions | green |
+| workbench-layout → Releasing far below the minimum collapses a panel | Release to close a floating panel | project_frame_test.dart | C3 release to close a floating panel | green |
+| workbench-layout → Releasing far below the minimum collapses a panel | Release to close a preview's Sessions | project_frame_test.dart | C4 release to close a preview's Sessions | green |
+| workbench-layout → Releasing far below the minimum collapses a panel | Escape cancels a drag | project_frame_test.dart | C5 Escape cancels a drag | green |
+| workbench-layout → Releasing far below the minimum collapses a panel | Panel removed mid-drag | project_frame_test.dart | C6 panel removed mid-drag | green |
+| workbench-layout → Releasing far below the minimum collapses a panel | Floating edge replaced mid-drag | project_frame_test.dart | C7 floating edge replaced mid-drag | green |
 | workbench-layout → Side panels give way in a small window | The owner's small window | panel_layout_test.dart; project_frame_test.dart | G1 the owner's small window | red |
 | workbench-layout → Side panels give way in a small window | Sessions on its rail | panel_layout_test.dart | G2 Sessions on its rail | green |
 | workbench-layout → Side panels give way in a small window | Both panels on rails | panel_layout_test.dart; project_frame_test.dart | G3 both panels on rails | red |
@@ -56,14 +56,14 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → Panel edges work from the keyboard | Sessions grows to the left | project_frame_test.dart | K3 Sessions grows to the left | red |
 | workbench-layout → Panel edges work from the keyboard | Step past a limit | project_frame_test.dart | K4 step past a limit | red |
 | workbench-layout → Panel edges work from the keyboard | Edge of a rail | project_frame_test.dart | K5 edge of a rail | red |
-| workbench-layout → Panel edges work from the keyboard | Screen reader value | panel_edge_test.dart | K6 screen reader value | red |
+| workbench-layout → Panel edges work from the keyboard | Screen reader value | panel_edge_test.dart | K6 screen reader value | green |
 | workbench-layout → Panel widths are saved with the workbench | Width restored on reopen | integration_test/project_frame_test.dart | S1 width restored on reopen | red |
-| workbench-layout → Panel widths are saved with the workbench | Switching folders keeps the widths | project_frame_test.dart | S2 switching folders keeps the widths | red |
-| workbench-layout → Panel widths are saved with the workbench | Layout from before this change | project_frame_test.dart | S3 layout from before this change | red |
+| workbench-layout → Panel widths are saved with the workbench | Switching folders keeps the widths | project_frame_test.dart | S2 switching folders keeps the widths | green |
+| workbench-layout → Panel widths are saved with the workbench | Layout from before this change | project_frame_test.dart | S3 layout from before this change | green |
 | workbench-layout → Panel widths are saved with the workbench | Drag in progress at a failed save | workbench_test.dart | S4 drag in progress at a failed save | green |
 | workbench-layout → Panel widths are saved with the workbench | Stale answer after a width change | workbench_test.dart | S5 stale answer after a width change | green |
 | workbench-layout → Panel widths are saved with the workbench | Width change in a workbench at its size limit | it/project_protocol_test.dart | S6 width change in a workbench at its size limit | green |
-| workbench-layout → Panel widths are saved with the workbench | Out-of-range saved width | project_frame_test.dart | S7 out-of-range saved width | red |
+| workbench-layout → Panel widths are saved with the workbench | Out-of-range saved width | project_frame_test.dart | S7 out-of-range saved width | green |
 | workbench-layout → Each folder remembers its Sessions panel | Focus a split chat | project_frame_test.dart | W15 Focus a split chat | red |
 | workbench-layout → Each folder remembers its Sessions panel | Small window with mixed chat states | project_frame_test.dart | W16 Small window with mixed chat states | red |
 | workbench-layout → Each folder remembers its Sessions panel | Closed chat | project_frame_test.dart | W17 Closed chat | red |
@@ -102,9 +102,9 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 
 ## 6. Panel edge and live drag
 
-- [ ] 6.1 Write failing R2 and K6 in `packages/desktop/test/panel_edge_test.dart` (cursor and hover line within 6 px inside the panel; slider semantics with label, value and actions), and R1, R4-R7, C1-C7 and S2, S3, S7 in `packages/desktop/test/project_frame_test.dart`. Each asserts that the centre's pane widgets keep their identity (the same `State` object) across the change (review S2). Verify they fail.
-- [ ] 6.2 Add the `PanelEdge` widget (D2) and wrap the body `Row` in the constant `Stack` (D3), with C1 as the doc comment on that `Stack` in `WorkbenchPage.build`. Verify R2 and K6 pass and flip them green.
-- [ ] 6.3 Implement the page's active drag (D4): clamp to the edge maximum of the presentation it started in, never narrow the other panel, release-collapse by presentation, drop on Escape or when the edge leaves that presentation, ignore late ends by drag id, write once at the end. Move the preview's Sessions toggle from `ProjectSessions` to the page; its test checks that hiding inline Sessions gives Projects the released width (review S2). Verify R1, R3-R7, C1-C7 and S2, S3, S7 pass and flip them green.
+- [x] 6.1 Write failing R2 and K6 in `packages/desktop/test/panel_edge_test.dart` (cursor and hover line within 6 px inside the panel; slider semantics with label, value and actions), and R1, R4-R7, C1-C7 and S2, S3, S7 in `packages/desktop/test/project_frame_test.dart`. Each asserts that the centre's pane widgets keep their identity (the same `State` object) across the change (review S2). Verify they fail.
+- [x] 6.2 Add the `PanelEdge` widget (D2) and wrap the body `Row` in the constant `Stack` (D3), with C1 as the doc comment on that `Stack` in `WorkbenchPage.build`. Verify R2 and K6 pass and flip them green.
+- [x] 6.3 Implement the page's active drag (D4): clamp to the edge maximum of the presentation it started in, never narrow the other panel, release-collapse by presentation, drop on Escape or when the edge leaves that presentation, ignore late ends by drag id, write once at the end. Move the preview's Sessions toggle from `ProjectSessions` to the page; its test checks that hiding inline Sessions gives Projects the released width (review S2). Verify R1, R3-R7, C1-C7 and S2, S3, S7 pass and flip them green.
 
 ## 7. Floating panels and focus
 

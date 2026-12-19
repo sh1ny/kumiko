@@ -1,0 +1,241 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/services.dart';
+
+import 'layout_geometry.dart';
+import 'theme/kumiko_theme.dart';
+
+/// The resize edge of a side panel: a 6 px target inside the panel, next to
+/// the centre (ADR 0023).
+///
+/// The edge owns no width. A drag reports the width the pointer asks for,
+/// and keys report the width they step to; the page clamps both and decides
+/// what is saved. Place it as the last child of the panel's `Stack`, so Tab
+/// reaches it after the panel's controls.
+class PanelEdge extends StatefulWidget {
+  const PanelEdge({
+    super.key,
+    required this.side,
+    required this.width,
+    required this.max,
+    required this.pastCollapse,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
+    required this.onDragCancel,
+    required this.onWidth,
+    required this.onReset,
+  });
+
+  final PanelSide side;
+
+  /// The width the panel shows.
+  final double width;
+
+  /// The widest this edge can go now.
+  final double max;
+
+  /// A release now would collapse the panel.
+  final bool pastCollapse;
+
+  /// Starts a drag; returns its id, which the other drag calls carry.
+  final int Function() onDragStart;
+  final void Function(int id, double asked) onDragUpdate;
+  final void Function(int id) onDragEnd;
+  final void Function(int id) onDragCancel;
+
+  /// A key asks for [width]; the page clamps and saves it.
+  final ValueChanged<double> onWidth;
+
+  /// Double-click or Enter: back to the window-size default.
+  final VoidCallback onReset;
+
+  @override
+  State<PanelEdge> createState() => _PanelEdgeState();
+}
+
+class _PanelEdgeState extends State<PanelEdge> {
+  final _focus = FocusNode(debugLabel: 'panel edge');
+  bool _hovered = false;
+  int? _drag;
+  double _startWidth = 0;
+  double _startX = 0;
+  FocusNode? _before;
+
+  /// The width the last key asked for, until the page shows a new width:
+  /// keys that arrive before the next frame step on from it.
+  double? _asked;
+
+  PanelSide get side => widget.side;
+  String get _name => side == PanelSide.sidebar ? 'Projects' : 'Sessions';
+
+  /// Sessions sits right of the centre, so it grows to the left.
+  double get _grow => side == PanelSide.sidebar ? 1 : -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_repaint);
+  }
+
+  @override
+  void dispose() {
+    _focus
+      ..removeListener(_repaint)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(PanelEdge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.width != oldWidget.width || widget.max != oldWidget.max) {
+      _asked = null;
+    }
+  }
+
+  void _repaint() => setState(() {});
+
+  void _ask(double width) {
+    final asked = width.clamp(PanelLimits.min(side), widget.max);
+    _asked = asked;
+    widget.onWidth(asked);
+  }
+
+  void _start(DragStartDetails details) {
+    _before = FocusManager.instance.primaryFocus;
+    _focus.requestFocus();
+    setState(() {
+      _drag = widget.onDragStart();
+      _startWidth = widget.width;
+      _startX = details.globalPosition.dx;
+    });
+  }
+
+  void _update(DragUpdateDetails details) {
+    final id = _drag;
+    if (id == null) return;
+    widget.onDragUpdate(
+      id,
+      _startWidth + _grow * (details.globalPosition.dx - _startX),
+    );
+  }
+
+  void _finish(void Function(int id) report) {
+    final id = _drag;
+    if (id == null) return;
+    setState(() => _drag = null);
+    report(id);
+    final before = _before;
+    _before = null;
+    if (before != null && before.context != null && before.canRequestFocus) {
+      before.requestFocus();
+    }
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      // During a drag Escape cancels only the drag (design D8).
+      if (_drag == null) return KeyEventResult.ignored;
+      _finish(widget.onDragCancel);
+      return KeyEventResult.handled;
+    }
+    if (_drag != null) return KeyEventResult.ignored;
+    final step = PanelLimits.step;
+    final from = _asked ?? widget.width;
+    final width = switch (key) {
+      LogicalKeyboardKey.arrowRight => from + _grow * step,
+      LogicalKeyboardKey.arrowLeft => from - _grow * step,
+      LogicalKeyboardKey.home => PanelLimits.min(side),
+      LogicalKeyboardKey.end => widget.max,
+      _ => null,
+    };
+    if (width != null) {
+      _ask(width);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      _asked = null;
+      widget.onReset();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final space = theme.spacing;
+    final active = _hovered || _drag != null || _focus.hasFocus;
+    final colour = widget.pastCollapse && _drag != null
+        ? theme.status.error.foreground
+        : theme.accent;
+    final step = PanelLimits.step;
+    final min = PanelLimits.min(side);
+    String px(double width) => '${width.round()} px';
+    return Semantics(
+      slider: true,
+      label: 'Resize $_name',
+      value: px(widget.width),
+      increasedValue: px((widget.width + step).clamp(min, widget.max)),
+      decreasedValue: px((widget.width - step).clamp(min, widget.max)),
+      onIncrease: () => _ask((_asked ?? widget.width) + step),
+      onDecrease: () => _ask((_asked ?? widget.width) - step),
+      child: Focus(
+        focusNode: _focus,
+        onKeyEvent: _key,
+        child: MouseRegion(
+          key: Key('${side.name}-edge'),
+          cursor: SystemMouseCursors.resizeColumn,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            dragStartBehavior: DragStartBehavior.down,
+            onHorizontalDragStart: _start,
+            onHorizontalDragUpdate: _update,
+            onHorizontalDragEnd: (_) => _finish(widget.onDragEnd),
+            onHorizontalDragCancel: () => _finish(widget.onDragCancel),
+            onDoubleTap: widget.onReset,
+            child: SizedBox(
+              width: LayoutGeometry.splitDragTarget,
+              child: active
+                  ? Align(
+                      alignment: side == PanelSide.sidebar
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: Stack(
+                        key: Key('${side.name}-edge-line'),
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.none,
+                        children: [
+                          SizedBox(
+                            width: space.tight,
+                            height: double.infinity,
+                            child: ColoredBox(color: colour),
+                          ),
+                          Container(
+                            width: space.xs,
+                            height: space.xxl,
+                            decoration: BoxDecoration(
+                              color: colour,
+                              borderRadius: BorderRadius.circular(space.tight),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

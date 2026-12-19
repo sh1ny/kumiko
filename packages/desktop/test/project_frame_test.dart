@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:domain/domain.dart';
+import 'package:desktop/src/layout_geometry.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,9 @@ import 'support/fake_host.dart';
 import 'support/workbench_support.dart';
 
 const _wide = Size(1440, 900);
+
+/// The owner's small window: Sessions fits beside the centre (ADR 0023).
+const _small = Size(1270, 710);
 const _branch = 'feat/inspect-workspaces';
 const _folder = 'packages/host';
 
@@ -130,6 +135,76 @@ void _count(String id, int value) {
       findsOneWidget,
     );
   }
+}
+
+// Side panels (ADR 0023).
+
+/// The tester of the running side panel test, set by [_panels].
+late WidgetTester _panelTester;
+
+double _width(String id) => _panelTester.getSize(key(id)).width;
+
+double get _sidebarW => _width('sidebar');
+double get _sessionsW => _width('sessions-panel');
+double get _centreW => _width('central-area');
+
+Future<Rig> _panels(
+  WidgetTester tester,
+  Size size, {
+  PanelWidths? widths,
+  String? selected = 'root',
+  bool terminal = true,
+  List<ProjectListEntry> discovery = const [],
+}) async {
+  _panelTester = tester;
+  final host = _host(selected: selected)..panelWidths = widths;
+  if (discovery.isNotEmpty) {
+    host.projectListAnswers.add(
+      ProjectListResult(generation: 1, entries: discovery),
+    );
+  }
+  final rig = await pumpRig(tester, host, size: size);
+  if (terminal) {
+    await rig.controller.launchTerminal();
+    await flush(tester);
+  }
+  await _settleSaves(tester);
+  rig.link.saves.clear();
+  return rig;
+}
+
+/// The centre's pane widget, to check it keeps its identity.
+Element _surface(WidgetTester tester) => tester.element(key('surface-box-1'));
+
+/// Grabs [side]'s edge with the mouse, at its centre.
+Future<TestGesture> _grab(WidgetTester tester, String side) async {
+  final finder = key('$side-edge');
+  expect(finder, findsOneWidget);
+  return tester.startGesture(
+    tester.getCenter(finder),
+    kind: PointerDeviceKind.mouse,
+  );
+}
+
+/// Drags [side]'s edge by [dx] and releases.
+Future<void> _drag(WidgetTester tester, String side, double dx) async {
+  final gesture = await _grab(tester, side);
+  await gesture.moveBy(Offset(dx, 0));
+  await tester.pump();
+  await gesture.up();
+  await tester.pump();
+}
+
+/// Lets the saver send what is pending.
+Future<void> _settleSaves(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 3));
+  await tester.pump();
+}
+
+Future<void> _resize(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  await tester.pump();
+  await tester.pump();
 }
 
 void main() {
@@ -531,7 +606,7 @@ void main() {
   });
 
   uiTest('W15 Focus a split chat', (tester) async {
-    final rig = await pumpRig(tester, _host(), size: _wide);
+    final rig = await pumpRig(tester, _host(), size: _small);
     final other = await _chat(tester, rig, 'child');
     final left = await _chat(tester, rig, 'root');
     final right = await _chat(tester, rig, 'root');
@@ -615,10 +690,13 @@ void main() {
     final live = await _chat(tester, rig, 'child');
     host.agentState(live.session, AgentState.running);
     await tester.pump();
+    // 1024 px: Sessions does not fit beside the centre and opens from its
+    // rail over it.
+    expect(key('sessions-panel'), findsNothing);
     await _tap(tester, 'sessions-toggle');
     expect(key('sessions-strip'), findsOneWidget);
     expect(key('sessions-heading'), findsNothing);
-    expect(key('sessions-panel'), findsOneWidget);
+    expect(inside('panel-float', key('sessions-panel')), findsOneWidget);
     expect(_header('1 waiting'), findsOneWidget);
     expect(_header('1 agent working'), findsOneWidget);
     // Text of different sizes can share a line; count overlapping bands,
@@ -696,7 +774,7 @@ void main() {
   });
 
   uiTest('W17 Closed chat', (tester) async {
-    final rig = await pumpRig(tester, _host(), size: _wide);
+    final rig = await pumpRig(tester, _host(), size: _small);
     final first = await _chat(tester, rig, 'root');
     final second = await _chat(tester, rig, 'root');
     for (final chat in [first, second]) {
@@ -725,7 +803,11 @@ void main() {
   });
 
   uiTest('W20 Width boundary', (tester) async {
-    final rig = await pumpRig(tester, _host(), size: _wide);
+    // With default widths Sessions fits beside the centre down to 1040 px:
+    // Projects 200, Sessions 240 and the 600 px centre.
+    const fits = Size(1040, 900);
+    const rail = Size(1039, 900);
+    final rig = await pumpRig(tester, _host(), size: fits);
     final chat = await _chat(tester, rig, 'child');
     await rig.controller.launchTerminal();
     await flush(tester);
@@ -736,13 +818,13 @@ void main() {
       if (hidden) await _tap(tester, 'sessions-toggle');
       expect(key('sessions-heading'), hidden ? findsNothing : findsOneWidget);
       expect(key('sessions-strip'), findsNothing);
-      tester.view.physicalSize = const Size(1439, 900);
+      tester.view.physicalSize = rail;
       await tester.pump();
       expect(key('sessions-strip'), findsOneWidget);
       expect(key('sessions-heading'), findsNothing);
       expect(key('sessions-panel'), findsNothing);
       await _tap(tester, 'sessions-toggle');
-      expect(key('sessions-panel'), findsOneWidget);
+      expect(inside('panel-float', key('sessions-panel')), findsOneWidget);
       expect(key('session-${chat.pane}'), findsOneWidget);
       expect(key('sessions-strip'), findsOneWidget);
       expect(key('sessions-heading'), findsNothing);
@@ -750,8 +832,9 @@ void main() {
         await _tap(tester, 'sessions-toggle');
         expect(key('sessions-panel'), findsNothing);
       }
-      tester.view.physicalSize = _wide;
+      tester.view.physicalSize = fits;
       await tester.pump();
+      expect(key('panel-float'), findsNothing);
       expect(key('sessions-strip'), findsNothing);
       expect(key('sessions-panel'), hidden ? findsNothing : findsOneWidget);
       expect(rig.controller.panelHidden('child'), hidden);
@@ -770,5 +853,320 @@ void main() {
     expect(shell.written.single, utf8.encode('key:A'));
     expect(rig.link.closed, isEmpty);
     expect(rig.link.agentCloses, isEmpty);
+  });
+
+  group('panel edges', () {
+    uiTest('R1 drag the sidebar wider', (tester) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      final surface = _surface(tester);
+      final pane = rig.layout.focusedPane;
+      expect(_sidebarW, 272);
+      final centre = _centreW;
+      await _drag(tester, 'sidebar', 88);
+      expect(_sidebarW, 360);
+      expect(_centreW, centre - 88);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), 360);
+      expect(rig.controller.selectedWorkspace, 'root');
+      expect(rig.layout.focusedPane, pane);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+      expect(rig.link.panelWidths?.sidebar, 360);
+      await _settleSaves(tester);
+    });
+
+    uiTest('R3 drag stopped by the centre minimum', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1440, 900),
+        widths: const PanelWidths(sidebar: 272),
+      );
+      final surface = _surface(tester);
+      await _drag(tester, 'sessions', -1000);
+      expect(_sessionsW, 560);
+      expect(rig.controller.panelWidth(PanelSide.sessions), 560);
+      await _resize(tester, const Size(1300, 900));
+      rig.controller.setPanelWidth(PanelSide.sessions, null);
+      await tester.pump();
+      await _drag(tester, 'sessions', -1000);
+      expect(_sessionsW, 428);
+      expect(_centreW, 600);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest('R4 drag does not push the other panel', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1300, 900),
+        widths: const PanelWidths(sidebar: 272, sessions: 340),
+      );
+      final surface = _surface(tester);
+      await _drag(tester, 'sidebar', 208);
+      expect((_sidebarW, _sessionsW, _centreW), (360, 340, 600));
+      rig.controller.setPanelWidth(PanelSide.sidebar, 272);
+      await tester.pump();
+      await _drag(tester, 'sessions', -400);
+      expect((_sidebarW, _sessionsW, _centreW), (272, 428, 600));
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest('R5 squeezed panel grows back during a drag', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1100, 900),
+        widths: const PanelWidths(sidebar: 400, sessions: 500),
+      );
+      final surface = _surface(tester);
+      expect((_sidebarW, _sessionsW), (260, 240));
+      final gesture = await _grab(tester, 'sidebar');
+      await gesture.moveBy(const Offset(-40, 0));
+      await tester.pump();
+      expect((_sidebarW, _sessionsW, _centreW), (220, 280, 600));
+      await gesture.up();
+      await tester.pump();
+      expect(rig.controller.panelWidth(PanelSide.sidebar), 220);
+      expect(rig.controller.panelWidth(PanelSide.sessions), 500);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest('R6 drag below the minimum', (tester) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      final surface = _surface(tester);
+      await _drag(tester, 'sidebar', -112);
+      expect(_sidebarW, 200);
+      expect(_surface(tester), same(surface));
+      expect(rig.controller.document!.sidebarCollapsed, isFalse);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), 200);
+      await _settleSaves(tester);
+    });
+
+    uiTest('R7 reset by double-click', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1920, 900),
+        widths: const PanelWidths(sessions: 500),
+      );
+      final surface = _surface(tester);
+      expect(_sessionsW, 500);
+      await tester.tap(key('sessions-edge'));
+      await tester.pump(kDoubleTapMinTime);
+      await tester.tap(key('sessions-edge'));
+      await tester.pump(kDoubleTapTimeout);
+      expect(_sessionsW, 340);
+      expect(rig.controller.panelWidth(PanelSide.sessions), isNull);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+  });
+
+  group('release to collapse', () {
+    uiTest('C1 release to collapse Projects', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1920, 900),
+        widths: const PanelWidths(sidebar: 272),
+      );
+      final surface = _surface(tester);
+      final gesture = await _grab(tester, 'sidebar');
+      await gesture.moveBy(const Offset(-152, 0));
+      await tester.pump();
+      expect(key('sidebar-edge-line'), findsOneWidget);
+      await gesture.up();
+      await tester.pump();
+      expect(rig.controller.document!.sidebarCollapsed, isTrue);
+      expect(key('sidebar'), findsNothing);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), 272);
+      await _tap(tester, 'expand-sidebar');
+      expect(_sidebarW, 272);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest('C2 release to hide Sessions', (tester) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      final surface = _surface(tester);
+      await _drag(tester, 'sessions', 190);
+      expect(rig.controller.panelHidden('root'), isTrue);
+      expect(rig.controller.panelHidden('child'), isFalse);
+      expect(key('sessions-panel'), findsNothing);
+      expect(find.text('Panel'), findsOneWidget);
+      expect(rig.controller.panelWidth(PanelSide.sessions), isNull);
+      await tester.tap(find.text('Panel'));
+      await tester.pump();
+      expect(_sessionsW, 340);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest('C3 release to close a floating panel', (tester) async {
+      final rig = await _panels(tester, const Size(1024, 640));
+      final surface = _surface(tester);
+      await _tap(tester, 'sessions-toggle');
+      expect(key('panel-float'), findsOneWidget);
+      expect(_sessionsW, 292);
+      await _drag(tester, 'sessions', 142);
+      expect(key('panel-float'), findsNothing);
+      expect(rig.controller.panelHidden('root'), isFalse);
+      expect(rig.controller.panelWidth(PanelSide.sessions), isNull);
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest('hiding inline Sessions gives Projects its width back', (
+      tester,
+    ) async {
+      final rig = await _panels(
+        tester,
+        const Size(1100, 900),
+        widths: const PanelWidths(sidebar: 400, sessions: 500),
+      );
+      final surface = _surface(tester);
+      expect((_sidebarW, _sessionsW), (260, 240));
+      await _tap(tester, 'sessions-toggle');
+      expect(rig.controller.panelHidden('root'), isTrue);
+      expect(_sidebarW, 400);
+      expect(_centreW, 1100 - 400);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest("C4 release to close a preview's Sessions", (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1920, 900),
+        discovery: const [
+          ProjectListEntry(handle: 'checkout-linked', path: '/work/linked'),
+        ],
+      );
+      final surface = _surface(tester);
+      final pages = rig.controller.projectPages('root')!;
+      await pages.load(0);
+      rig.link.projectOpenAnswers.add(
+        RpcException(ErrorCode.workspaceCap, 'At capacity'),
+      );
+      await rig.controller.openDiscovery(pages, pages.entryAt(0)!);
+      await tester.pump();
+      expect(rig.controller.notOpened, isNotNull);
+      expect(key('sessions-panel'), findsOneWidget);
+      await _drag(tester, 'sessions', 190);
+      expect(key('sessions-panel'), findsNothing);
+      expect(rig.controller.panelHidden('root'), isFalse);
+      await _tap(tester, 'ws-root');
+      expect(rig.controller.notOpened, isNull);
+      expect(key('sessions-panel'), findsOneWidget);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest('C5 Escape cancels a drag', (tester) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      final surface = _surface(tester);
+      for (final dx in [128.0, -200.0]) {
+        final gesture = await _grab(tester, 'sidebar');
+        await gesture.moveBy(Offset(dx, 0));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(_sidebarW, 272);
+        await gesture.up();
+        await tester.pump();
+        expect(_sidebarW, 272);
+      }
+      expect(rig.controller.document!.sidebarCollapsed, isFalse);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), isNull);
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest('C6 panel removed mid-drag', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1920, 900),
+        widths: const PanelWidths(sessions: 400),
+      );
+      final surface = _surface(tester);
+      final gesture = await _grab(tester, 'sessions');
+      await gesture.moveBy(const Offset(-60, 0));
+      await tester.pump();
+      expect(_sessionsW, 460);
+      await _resize(tester, const Size(1000, 900));
+      expect(key('sessions-strip'), findsOneWidget);
+      await gesture.moveBy(const Offset(-20, 0));
+      await gesture.up();
+      await tester.pump();
+      await _resize(tester, const Size(1920, 900));
+      expect(_sessionsW, 400);
+      expect(rig.controller.panelWidth(PanelSide.sessions), 400);
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest('C7 floating edge replaced mid-drag', (tester) async {
+      final rig = await _panels(tester, const Size(1024, 640));
+      final surface = _surface(tester);
+      await _tap(tester, 'sessions-toggle');
+      final gesture = await _grab(tester, 'sessions');
+      await gesture.moveBy(const Offset(-40, 0));
+      await tester.pump();
+      await _resize(tester, const Size(1040, 640));
+      expect(key('panel-float'), findsNothing);
+      expect((_sidebarW, _sessionsW), (200, 240));
+      await gesture.moveBy(const Offset(-20, 0));
+      await gesture.up();
+      await tester.pump();
+      expect(rig.controller.panelWidth(PanelSide.sessions), isNull);
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+  });
+
+  group('saved widths in the page', () {
+    uiTest('S2 switching folders keeps the widths', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1920, 900),
+        widths: const PanelWidths(sidebar: 360, sessions: 300),
+      );
+      final centre = _centreW;
+      final surface = _surface(tester);
+      await _tap(tester, 'ws-child');
+      expect(rig.controller.selectedWorkspace, 'child');
+      expect((_sidebarW, _sessionsW, _centreW), (360, 300, centre));
+      await _tap(tester, 'ws-root');
+      expect((_sidebarW, _sessionsW, _centreW), (360, 300, centre));
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+    });
+
+    uiTest('S3 layout from before this change', (tester) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      expect((_sidebarW, _sessionsW), (272, 340));
+      expect(rig.controller.panelWidth(PanelSide.sidebar), isNull);
+      expect(rig.controller.panelWidth(PanelSide.sessions), isNull);
+      await _settleSaves(tester);
+    });
+
+    uiTest('S7 out-of-range saved width', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1920, 900),
+        widths: const PanelWidths(sidebar: 900),
+      );
+      expect(_sidebarW, 480);
+      await _settleSaves(tester);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), 900);
+      expect(rig.link.saves, isEmpty);
+      await _settleSaves(tester);
+    });
   });
 }

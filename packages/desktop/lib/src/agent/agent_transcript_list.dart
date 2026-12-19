@@ -259,7 +259,16 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
         children: [
           Icon(Icons.keyboard_arrow_down, size: theme.spacing.lg),
           SizedBox(width: theme.spacing.xs),
-          const Text('Jump to latest'),
+          // A split pane in a 600 px centre is under 300 px wide: the
+          // label shortens rather than overflowing the button.
+          const Flexible(
+            child: Text(
+              'Jump to latest',
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
           if (unread > 0) ...[
             SizedBox(width: theme.spacing.sm),
             Text('$unread new', style: TextStyle(color: theme.accent)),

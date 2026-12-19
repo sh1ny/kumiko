@@ -227,7 +227,11 @@ void main() {
       expect(agents(rig).linkOf(pane), same(original));
       expect(original.errorCode, ErrorCode.noRuntimeProfile);
       expect(
-        find.textContaining('selected runtime profile is unavailable'),
+        // The Sessions row repeats the error; this checks the chat's own.
+        inside(
+          'pane-$pane',
+          find.textContaining('selected runtime profile is unavailable'),
+        ),
         findsOneWidget,
       );
       expect(original.prompt.text, 'do not discard this draft');

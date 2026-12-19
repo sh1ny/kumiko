@@ -4,7 +4,6 @@ import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'agent/agent_controller.dart';
-import 'layout_geometry.dart';
 import 'project_create_dialog.dart';
 import 'project_forget_dialog.dart';
 import 'project_header.dart';
@@ -18,11 +17,33 @@ class ProjectSidebar extends StatefulWidget {
   const ProjectSidebar({
     super.key,
     required this.controller,
-    required this.windowWidth,
+    required this.rail,
+    required this.width,
+    this.onRail,
+    this.railFocus,
+    this.railSelected = false,
+    this.onCollapse,
+    this.edge,
   });
 
   final WorkbenchController controller;
-  final double windowWidth;
+
+  /// Shows only the rail: collapsed, or not fitting beside the centre.
+  final bool rail;
+  final double width;
+
+  /// The rail button: expands the sidebar or opens it over the centre.
+  final VoidCallback? onRail;
+  final FocusNode? railFocus;
+
+  /// The sidebar floats over the centre from this rail.
+  final bool railSelected;
+
+  /// The Collapse sidebar button; null saves the collapsed state.
+  final VoidCallback? onCollapse;
+
+  /// The resize edge, drawn over the panel's inner side.
+  final Widget? edge;
 
   @override
   State<ProjectSidebar> createState() => _ProjectSidebarState();
@@ -95,12 +116,10 @@ class _ProjectSidebarState extends State<ProjectSidebar> {
   Widget build(BuildContext context) {
     final theme = KumikoTheme.of(context);
     final space = theme.spacing;
-    final collapsed = controller.document!.sidebarCollapsed;
+    final collapsed = widget.rail;
     return SizedBox(
       key: collapsed ? null : const Key('sidebar'),
-      width: collapsed
-          ? LayoutGeometry.sidebarCollapsed
-          : LayoutGeometry.sidebarWidth(widget.windowWidth),
+      width: widget.width,
       child: Material(
         color: collapsed ? theme.surfaces.sunken : theme.surfaces.base,
         child: DecoratedBox(
@@ -120,7 +139,14 @@ class _ProjectSidebarState extends State<ProjectSidebar> {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
             ),
-            child: collapsed ? _collapsed(theme) : _expanded(theme),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                collapsed ? _collapsed(theme) : _expanded(theme),
+                if (widget.edge case final edge?)
+                  Positioned(top: 0, bottom: 0, right: 0, child: edge),
+              ],
+            ),
           ),
         ),
       ),
@@ -146,7 +172,15 @@ class _ProjectSidebarState extends State<ProjectSidebar> {
                   : count > 1
                   ? 'Expand sidebar. $count requests are waiting for approval.'
                   : 'Expand sidebar. A chat is waiting for approval.',
-              onPressed: () => controller.setSidebarCollapsed(false),
+              focusNode: widget.railFocus,
+              isSelected: widget.railSelected,
+              style: widget.railSelected
+                  ? IconButton.styleFrom(
+                      backgroundColor: theme.surfaces.selected,
+                    )
+                  : null,
+              onPressed:
+                  widget.onRail ?? () => controller.setSidebarCollapsed(false),
               icon: Column(
                 mainAxisSize: MainAxisSize.min,
                 spacing: theme.spacing.xs,
@@ -215,7 +249,9 @@ class _ProjectSidebarState extends State<ProjectSidebar> {
                 key: const Key('collapse'),
                 tooltip: 'Collapse sidebar',
                 icon: Icon(Icons.vertical_split_outlined, size: space.icon),
-                onPressed: () => controller.setSidebarCollapsed(true),
+                onPressed:
+                    widget.onCollapse ??
+                    () => controller.setSidebarCollapsed(true),
               ),
             ],
           ),
