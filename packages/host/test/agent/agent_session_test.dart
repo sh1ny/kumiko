@@ -980,8 +980,11 @@ void main() {
   group('ACP tool calls under agent-transcript-v1', () {
     const secret = 'KUMIKO-RUN-SECRET-1234567890';
     var redactions = 0;
+    // Every line as the desktop receives it.
+    late List<String> raw;
     setUp(() {
       redactions = 0;
+      raw = [];
       s.dispose();
       s = AgentSession(
         sessionId: 'host',
@@ -1000,6 +1003,7 @@ void main() {
         enqueueEvents: (lines) {
           final decoder = AgentEventDecoder();
           for (final line in lines) {
+            raw.add(utf8.decode(line.encode()));
             events.addAll(decoder.add(line.encode()));
           }
           decoder.close();
@@ -1009,22 +1013,50 @@ void main() {
       s.acceptPrompt('go');
     });
 
-    test(
-      'a call id holding a run secret reaches the transcript unchanged',
-      () async {
-        p.update({
-          'sessionUpdate': 'tool_call',
-          'toolCallId': 'call-$secret',
-          'title': 'Run $secret',
-          'kind': 'execute',
-          'status': 'pending',
-        });
-        await finish('end_turn');
-        final tool = events.singleWhere((e) => e.kind == AgentEventKind.tool);
-        expect(tool.toolCallId, 'call-$secret');
-        expect(tool.title, 'Run <redacted>');
-      },
-    );
+    test('a run secret in a call id reaches no desktop message', () async {
+      Json call(String id, {bool update = false, String? status}) => {
+        'sessionUpdate': update ? 'tool_call_update' : 'tool_call',
+        'toolCallId': id,
+        if (!update) 'title': 'Run $secret',
+        if (!update) 'kind': 'execute',
+        'status': status ?? 'pending',
+      };
+      p.update(call('call-$secret'));
+      p.update(call('other-$secret'));
+      p.update(call('call-$secret', update: true, status: 'completed'));
+      await finish('end_turn');
+      expect(raw, isNotEmpty);
+      for (final line in raw) {
+        expect(line, isNot(contains(secret)));
+      }
+      final tools = events.where(
+        (e) =>
+            e.kind == AgentEventKind.tool ||
+            e.kind == AgentEventKind.toolUpdate,
+      );
+      final ids = [for (final e in tools) e.toolCallId];
+      expect(ids, hasLength(3));
+      expect(ids.every((id) => id!.startsWith('redacted-')), isTrue);
+      // The update attaches to its call; two calls keep two stand-ins.
+      expect(ids[2], ids[0]);
+      expect(ids[1], isNot(ids[0]));
+      expect(tools.first.title, 'Run <redacted>');
+    });
+
+    test('a call id without a run secret is sent as it is', () async {
+      p.update({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'call-1',
+        'title': 'Run',
+        'kind': 'execute',
+        'status': 'pending',
+      });
+      await finish('end_turn');
+      expect(
+        events.singleWhere((e) => e.kind == AgentEventKind.tool).toolCallId,
+        'call-1',
+      );
+    });
 
     test('raw input is read only within the converter bounds', () async {
       p.update({

@@ -1248,16 +1248,19 @@ void main() {
 
   group('normalized fields under agent-transcript-v1', () {
     late List<AgentEvent> seen;
+    // Every line as the desktop receives it.
+    late List<String> raw;
     void collect(Iterable<TranscriptRecord> records) {
       for (final line in records) {
-        seen.add(
-          AgentEvent.fromJson(jsonDecode(utf8.decode(line.encode())) as Json),
-        );
+        final text = utf8.decode(line.encode());
+        raw.add(text);
+        seen.add(AgentEvent.fromJson(jsonDecode(text) as Json));
       }
     }
 
     setUp(() {
       seen = [];
+      raw = [];
       driver.transcriptFields = true;
       driver.normalizeUpdate = (u) => TranscriptRecord.project(
         u.event ??
@@ -1732,15 +1735,67 @@ void main() {
       }
 
       test(
-        'a call identity holding a run secret reaches the transcript unchanged',
+        'a run secret in thread and item ids reaches no desktop message',
         () async {
           final thread = 'child-$secret';
-          await turn(thread, 'c1');
-          final event = tools().single;
-          expect(event.threadId, thread);
-          expect(event.toolCallId, '${thread.length}:${thread}2:c1');
+          session.acceptPrompt('fixture');
+          await pumpCodex();
+          peer.event('thread/started', {
+            'thread': {'id': thread, 'parentThreadId': 'root'},
+          });
+          for (final id in ['a-$secret', 'b-$secret']) {
+            peer.event('item/started', {
+              'threadId': thread,
+              'turnId': 'child-turn',
+              'item': command('inProgress', id: id),
+            });
+            peer.event('item/commandExecution/outputDelta', {
+              'threadId': thread,
+              'turnId': 'child-turn',
+              'itemId': id,
+              'delta': 'line\n',
+            });
+            peer.event('item/completed', {
+              'threadId': thread,
+              'turnId': 'child-turn',
+              'item': command('completed', id: id, exitCode: 0),
+            });
+          }
+          peer.event('item/agentMessage/delta', {
+            'threadId': thread,
+            'turnId': 'child-turn',
+            'itemId': 'message',
+            'delta': 'child text',
+          });
+          await pumpCodex();
+          await pumpCodex();
+          expect(raw, isNotEmpty);
+          for (final line in raw) {
+            expect(line, isNot(contains('KUMIKO-CODEX-SECRET')));
+          }
+          // Each call's start, output and completion share one stand-in.
+          final ids = [for (final e in tools()) e.toolCallId];
+          expect(ids, hasLength(6));
+          expect(ids.toSet(), hasLength(2));
+          expect(ids.sublist(0, 3).toSet(), hasLength(1));
+          expect(ids.every((id) => id!.startsWith('redacted-')), isTrue);
+          // The thread maps to one stand-in on tool and text events alike.
+          final text = seen.where((e) => e.kind == AgentEventKind.agentText);
+          expect(text, isNotEmpty);
+          final threads = {
+            for (final e in [...tools(), ...text]) e.threadId,
+          };
+          expect(threads, hasLength(1));
+          expect(threads.single, startsWith('redacted-'));
         },
       );
+
+      test('an id without a run secret is sent as it is', () async {
+        await turn('child', 'c1');
+        final event = tools().single;
+        expect(event.threadId, 'child');
+        expect(event.toolCallId, '5:child2:c1');
+      });
 
       test(
         'an oversized identity is omitted even when redaction would shrink it',

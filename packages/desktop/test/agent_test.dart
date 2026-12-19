@@ -2677,6 +2677,74 @@ void main() {
       );
     });
 
+    test('a replacement previews only its changed lines', () {
+      final context = [for (var i = 0; i < 20; i++) 'same $i'].join('\n');
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.succeeded,
+            content: [
+              {
+                'type': 'diff',
+                'path': 'a',
+                'oldText': '$context\nold line\nend 1\nend 2\n',
+                'newText': '$context\nnew line\nadded line\nend 1\nend 2\n',
+              },
+            ],
+            diffFormat: AgentDiffFormat.texts,
+          ),
+        );
+      final entry = only(model);
+      final shown = agentPreviewLines(entry);
+      expect(
+        [for (final line in shown) (entry.lineText(line), line.old)],
+        [('old line', true), ('new line', false), ('added line', false)],
+      );
+      expect(entry.preview.lines, 3);
+    });
+
+    test('unified hunk counts tell changed lines from file headers', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.succeeded,
+            content: [
+              {
+                'type': 'diff',
+                'path': 'a',
+                'newText':
+                    '--- a/a.c\n+++ b/a.c\n@@ -1,2 +1,2 @@\n---counter;\n'
+                    '+++counter;\n same\n--- a/b.c\n+++ b/b.c\n',
+              },
+            ],
+            diffFormat: AgentDiffFormat.unified,
+          ),
+        );
+      final entry = only(model);
+      expect(
+        [
+          for (final line in agentPreviewLines(entry))
+            (entry.lineText(line), line.hunk),
+        ],
+        [
+          ('--- a/a.c', false),
+          ('+++ b/a.c', false),
+          ('@@ -1,2 +1,2 @@', false),
+          ('---counter;', true),
+          ('+++counter;', true),
+          (' same', true),
+          ('--- a/b.c', false),
+          ('+++ b/b.c', false),
+        ],
+      );
+    });
+
     test('empty and CRLF output count lines once', () {
       AgentToolPreview scan(String text) => AgentToolPreview.scan([
         {'type': 'text', 'text': text},

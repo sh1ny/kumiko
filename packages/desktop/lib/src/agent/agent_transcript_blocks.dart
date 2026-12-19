@@ -267,13 +267,18 @@ class AgentToolBlock extends StatelessWidget {
           yield Text('After', style: TextStyle(color: theme.text.muted));
         }
         final text = agentToolItemText(item) ?? '';
+        final hunks = UnifiedHunks();
         yield unified
             ? SelectableText.rich(
                 TextSpan(
                   children: [
                     for (final (i, line) in text.split('\n').indexed) ...[
                       if (i > 0) const TextSpan(text: '\n'),
-                      _diffSpan(theme, line),
+                      _diffSpan(
+                        theme,
+                        line,
+                        hunk: hunks.step(line, 0, line.length),
+                      ),
                     ],
                   ],
                 ),
@@ -299,31 +304,45 @@ class AgentToolBlock extends StatelessWidget {
   ) {
     final text = entry.lineText(line);
     final item = (entry.fields['content'] as List)[line.item];
-    final diff = unified && item is Map && item['type'] == 'diff';
-    // A removed line of a texts diff shows in the removal colour: folded,
-    // there is no Before heading to tell it from the new text.
-    final removal = theme.diff.removal;
+    final diff = item is Map && item['type'] == 'diff';
+    // A texts diff's changed region shows its removed lines, then its added
+    // lines, in the diff colours: folded, no Before heading sets them apart.
+    // A new file (no old text) stays plain.
+    final paired = diff && item['oldText'] is String;
+    final pair = paired
+        ? (line.old ? theme.diff.removal : theme.diff.addition)
+        : null;
     return Text.rich(
-      line.old
+      pair != null
           ? TextSpan(
               text: text,
               style: TextStyle(
-                color: removal.foreground,
-                backgroundColor: removal.background,
+                color: pair.foreground,
+                backgroundColor: pair.background,
               ),
             )
-          : diff
-          ? _diffSpan(theme, text)
+          : unified && diff
+          ? _diffSpan(theme, text, hunk: line.hunk)
           : TextSpan(text: text),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
   }
 
-  static TextSpan _diffSpan(KumikoTheme theme, String line) {
-    final pair = line.startsWith('+') && !line.startsWith('+++')
+  /// [line] of a unified diff in the diff colours. Inside a counted hunk
+  /// ([hunk]) its first character decides, so `+++counter;` is an addition.
+  /// Elsewhere a `+++` or `---` line is taken for a file header.
+  static TextSpan _diffSpan(
+    KumikoTheme theme,
+    String line, {
+    required bool hunk,
+  }) {
+    final header = !hunk && (line.startsWith('+++') || line.startsWith('---'));
+    final pair = header
+        ? null
+        : line.startsWith('+')
         ? theme.diff.addition
-        : line.startsWith('-') && !line.startsWith('---')
+        : line.startsWith('-')
         ? theme.diff.removal
         : null;
     return TextSpan(

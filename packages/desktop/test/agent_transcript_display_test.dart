@@ -145,6 +145,34 @@ AgentEvent run(
   content: output == null ? null : text(output),
 );
 
+/// The background of the span that holds exactly [text] in the one
+/// widget [finder] finds, or null when that span has none.
+Color? background(WidgetTester tester, Finder finder, [String? text]) {
+  final widget = tester.widget(finder);
+  final InlineSpan root = widget is RichText
+      ? widget.text
+      : tester
+            .widget<SelectableText>(
+              find.ancestor(of: finder, matching: find.byType(SelectableText)),
+            )
+            .textSpan!;
+  Color? found;
+  var seen = false;
+  root.visitChildren((span) {
+    if (span is TextSpan &&
+        (text == null
+            ? span.text != null && span.text!.isNotEmpty
+            : span.text == text)) {
+      if (!seen) {
+        seen = true;
+        found = span.style?.backgroundColor;
+      }
+    }
+    return true;
+  });
+  return found;
+}
+
 void main() {
   group('shared structure', () {
     uiTest(
@@ -230,6 +258,86 @@ void main() {
           KumikoTheme.of(tester.element(shown)).diff.removal.background,
         );
       }
+    });
+
+    uiTest('a folded replacement shows removed then added lines only', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'edit',
+          title: 'Edit',
+          category: AgentToolCategory.edit,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+          content: [
+            {
+              'type': 'diff',
+              'path': 'lib/a.dart',
+              'oldText': 'keep one\nkeep two\ngone\n',
+              'newText': 'keep one\nkeep two\ncame\n',
+            },
+          ],
+          linesAdded: 1,
+          linesRemoved: 1,
+          diffFormat: AgentDiffFormat.texts,
+        ),
+      ]);
+      final diff = KumikoTheme.of(tester.element(c.block('edit'))).diff;
+      expect(c.inBlock('edit', 'keep one'), findsNothing);
+      expect(
+        background(tester, c.inBlock('edit', 'gone')),
+        diff.removal.background,
+      );
+      expect(
+        background(tester, c.inBlock('edit', 'came')),
+        diff.addition.background,
+      );
+      expect(
+        tester.getTopLeft(c.inBlock('edit', 'gone')).dy,
+        lessThan(tester.getTopLeft(c.inBlock('edit', 'came')).dy),
+      );
+    });
+
+    uiTest('unified hunk lines starting with +++ or --- are coloured', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'edit',
+          title: 'Edit',
+          category: AgentToolCategory.edit,
+          subject: 'a.c',
+          state: AgentToolState.succeeded,
+          content: [
+            {
+              'type': 'diff',
+              'path': 'a.c',
+              'newText':
+                  '--- a/a.c\n+++ b/a.c\n@@ -1,2 +1,2 @@\n---counter;\n'
+                  '+++counter;\n same',
+            },
+          ],
+          linesAdded: 1,
+          linesRemoved: 1,
+          diffFormat: AgentDiffFormat.unified,
+        ),
+      ]);
+      final diff = KumikoTheme.of(tester.element(c.block('edit'))).diff;
+      void check(Finder Function(String) find) {
+        Color? of(String text) => background(tester, find(text), text);
+        expect(of('---counter;'), diff.removal.background);
+        expect(of('+++counter;'), diff.addition.background);
+        expect(of('--- a/a.c'), isNull);
+        expect(of('+++ b/a.c'), isNull);
+      }
+
+      check((text) => c.inBlock('edit', text));
+      await tester.tap(c.header(c.tool('edit')));
+      await tester.pump();
+      check((text) => c.openText('edit', text));
     });
 
     uiTest(

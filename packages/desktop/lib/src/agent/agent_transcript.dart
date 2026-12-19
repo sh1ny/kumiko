@@ -49,9 +49,95 @@ class AgentPermission {
 }
 
 /// One line of a tool entry's retained content: the content item's index,
-/// whether the line is in a diff item's old text rather than its text, and the
-/// code-unit range of the line in that text, without its break.
-typedef AgentToolLine = ({int item, bool old, int start, int end});
+/// whether the line is in a diff item's old text rather than its text, whether
+/// it is inside a counted hunk of a unified diff, and the code-unit range of
+/// the line in that text, without its break.
+typedef AgentToolLine = ({int item, bool old, bool hunk, int start, int end});
+
+/// Follows a unified diff one line at a time, in order, and tells the lines
+/// inside a hunk from file headers and other lines, by the line counts of each
+/// hunk's `@@ -a,b +c,d @@` header. A changed line that starts with `+++` or
+/// `---` is then still a hunk line. A hunk header without counts starts no
+/// counted hunk.
+final class UnifiedHunks {
+  int _old = 0;
+  int _new = 0;
+
+  static final _header = RegExp(r'^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@');
+
+  /// Whether the line at [start]..[end] of [text] is inside a counted hunk.
+  bool step(String text, int start, int end) {
+    if (_old > 0 || _new > 0) {
+      final unit = end > start ? text.codeUnitAt(start) : 32;
+      switch (unit) {
+        case 43: // +
+          _new--;
+        case 45: // -
+          _old--;
+        case 92: // \ No newline at end of file
+          return false;
+        default:
+          _old--;
+          _new--;
+      }
+      return true;
+    }
+    if (text.startsWith('@@', start)) {
+      final match = _header.firstMatch(text.substring(start, end));
+      if (match != null) {
+        _old = int.parse(match[1] ?? '1');
+        _new = int.parse(match[2] ?? '1');
+      }
+    }
+    return false;
+  }
+}
+
+/// The changed region of [old] and [next] as code-unit ranges: each text
+/// without the whole lines the two share at their start and at their end.
+({int oldStart, int oldEnd, int newStart, int newEnd}) changedTextRegion(
+  String old,
+  String next,
+) {
+  bool same(int a, int b, int length) {
+    for (var k = 0; k < length; k++) {
+      if (old.codeUnitAt(a + k) != next.codeUnitAt(b + k)) return false;
+    }
+    return true;
+  }
+
+  int lineEnd(String text, int from) {
+    final at = text.indexOf('\n', from);
+    return at < 0 ? text.length : at;
+  }
+
+  var i = 0;
+  var j = 0;
+  while (i < old.length && j < next.length) {
+    final a = lineEnd(old, i);
+    final b = lineEnd(next, j);
+    if (a - i != b - j || !same(i, j, a - i)) break;
+    i = a < old.length ? a + 1 : a;
+    j = b < next.length ? b + 1 : b;
+  }
+  // A final newline ends the last line; it starts no line of its own.
+  var p = old.endsWith('\n') ? old.length - 1 : old.length;
+  var q = next.endsWith('\n') ? next.length - 1 : next.length;
+  while (p > i && q > j) {
+    final a = old.lastIndexOf('\n', p - 1) + 1;
+    final b = next.lastIndexOf('\n', q - 1) + 1;
+    if (a < i || b < j) break;
+    if (p - a != q - b || !same(a, b, p - a)) break;
+    p = a - 1;
+    q = b - 1;
+  }
+  return (
+    oldStart: i,
+    oldEnd: p < i ? i : p,
+    newStart: j,
+    newEnd: q < j ? j : q,
+  );
+}
 
 /// Most diff lines a folded edit or write shows.
 const maxPreviewHeadLines = 12;
@@ -69,10 +155,11 @@ final class AgentToolPreview {
 
   static final empty = AgentToolPreview._(0, const [], const []);
 
-  /// Scans [content] once. A diff item's old text is scanned before its new
-  /// text, so a deletion counts and previews the lines it removes. CRLF counts
-  /// as one break and a final line without a newline counts once; an empty
-  /// text has no lines.
+  /// Scans [content] once. A diff item with old text, which only texts diffs
+  /// carry, counts and previews its changed region: the lines it removes,
+  /// then the lines it adds, without the lines both texts share at their start
+  /// and end. CRLF counts as one break and a final line without a newline
+  /// counts once; an empty text has no lines.
   factory AgentToolPreview.scan(List<Object?> content) {
     var lines = 0;
     final head = <AgentToolLine>[];
@@ -87,16 +174,32 @@ final class AgentToolPreview {
       next = (next + 1) % maxPreviewTailLines;
     }
 
-    void scanText(int i, String? text, {required bool diff, bool old = false}) {
-      if (text == null || text.isEmpty) return;
-      var start = 0;
-      for (var at = 0; at <= text.length; at++) {
-        final end = at == text.length;
+    void scanText(
+      int i,
+      String text, {
+      required bool diff,
+      bool old = false,
+      int from = 0,
+      int? to,
+    }) {
+      final stopAt = to ?? text.length;
+      if (stopAt <= from) return;
+      // Only a diff without old text can be unified.
+      final hunks = diff && !old ? UnifiedHunks() : null;
+      var start = from;
+      for (var at = from; at <= stopAt; at++) {
+        final end = at == stopAt;
         final unit = end ? 0 : text.codeUnitAt(at);
         if (!end && unit != 10) continue;
-        if (end && start == text.length) break;
+        if (end && start == stopAt) break;
         final stop = at > start && text.codeUnitAt(at - 1) == 13 ? at - 1 : at;
-        final line = (item: i, old: old, start: start, end: stop);
+        final line = (
+          item: i,
+          old: old,
+          hunk: hunks?.step(text, start, stop) ?? false,
+          start: start,
+          end: stop,
+        );
         lines++;
         keep(line);
         if (diff && head.length < maxPreviewHeadLines) head.add(line);
@@ -107,11 +210,30 @@ final class AgentToolPreview {
     for (var i = 0; i < content.length; i++) {
       final item = content[i];
       final diff = item is Map && item['type'] == 'diff';
-      if (diff) {
-        final old = item['oldText'];
-        if (old is String) scanText(i, old, diff: true, old: true);
+      final text = agentToolItemText(item);
+      final old = diff ? item['oldText'] : null;
+      if (old is String) {
+        final region = changedTextRegion(old, text ?? '');
+        scanText(
+          i,
+          old,
+          diff: true,
+          old: true,
+          from: region.oldStart,
+          to: region.oldEnd,
+        );
+        if (text != null) {
+          scanText(
+            i,
+            text,
+            diff: true,
+            from: region.newStart,
+            to: region.newEnd,
+          );
+        }
+      } else if (text != null) {
+        scanText(i, text, diff: diff);
       }
-      scanText(i, agentToolItemText(item), diff: diff);
     }
     final ordered = tail.length < maxPreviewTailLines
         ? tail
