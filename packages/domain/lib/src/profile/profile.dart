@@ -139,8 +139,8 @@ class ManagedArgument {
     this.flag,
     this.field, {
     this.takesValue = true,
-    String? Function(String? value)? conversion,
-  }) : _conversion = conversion;
+    this._conversion,
+  });
 
   final String flag;
   final ManagedProfileField field;
