@@ -57,6 +57,7 @@ class AgentSession {
     this.claims,
     this.runId,
     this.onQuestionRequested,
+    this.desktopView = _sameView,
     this.onQuestionResolved,
     this.reserveEarly,
     this.releaseEarly,
@@ -114,6 +115,11 @@ class AgentSession {
   final Future<void> Function(RuntimeDelivery)? enqueueReserved;
   final void Function(AgentQuestionRequestedParams)? onQuestionRequested;
   final void Function(AgentQuestionResolvedParams)? onQuestionResolved;
+
+  /// A notification's params as the desktop receives them, after the run's
+  /// id mapping (D10): a stand-in can be longer than the id it replaces.
+  final Json Function(Json) desktopView;
+  static Json _sameView(Json params) => params;
   final _questions = <String, _Question>{};
 
   /// Removes Kumiko tool secrets from adapter text before it leaves the host
@@ -1076,6 +1082,7 @@ class AgentSession {
     // Normalization adds identities and envelope fields, so a question that
     // fit its native bound can exceed the control bound. Check the final
     // envelope before any state changes and refuse only this question.
+    // The desktop reads it after the id mapping, so check that envelope too.
     final AgentQuestionRequestedParams checked;
     try {
       checked = AgentQuestionRequestedParams.fromJson(
@@ -1091,6 +1098,7 @@ class AgentSession {
           questions: display,
         ).toJson(),
       );
+      AgentQuestionRequestedParams.fromJson(desktopView(checked.toJson()));
     } on RpcException {
       if (!request.asyncItem) {
         _observeWrite(client.reply(request.id, {'answers': {}}));

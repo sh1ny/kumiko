@@ -525,6 +525,117 @@ void main() {
       timeout: const Timeout(Duration(minutes: 4)),
     );
   }
+  group('a question near the control bound', () {
+    // A stand-in-prefixed native turn id becomes a 41-byte stand-in.
+    const turn = 'redacted-x';
+    String padding() {
+      // The host's envelope for the question, as the session builds it,
+      // 15 bytes under the bound: the stand-in adds 31.
+      int size(String text) => utf8
+          .encode(
+            jsonEncode(
+              AgentQuestionRequestedParams(
+                sessionId: 'session',
+                seq: 1,
+                runId: 'run',
+                requestId: 'run:question-1',
+                turnId: turn,
+                rootThreadId: 'root',
+                threadId: 'root',
+                questions: [
+                  AgentQuestion(
+                    id: 'question-0',
+                    header: 'H',
+                    text: text,
+                    secret: false,
+                    allowOther: false,
+                    options: const [
+                      AgentQuestionOption(id: 'option-0', label: 'One'),
+                    ],
+                  ),
+                ],
+              ).toJson(),
+            ),
+          )
+          .length;
+      return 'q' * (64 * 1024 - 15 - size(''));
+    }
+
+    Future<(bool, Object?)> ask(Json Function(Json)? view) async {
+      await driver.newSession('/fixture');
+      final asked = Completer<bool>();
+      final reply = Completer<Object?>();
+      final session = AgentSession(
+        sessionId: 'session',
+        driver: driver,
+        runId: 'run',
+        onState: (_) {},
+        onPermissionRequested: (_) {},
+        onPermissionResolved: (_) {},
+        onStopResult: (_) {},
+        onTurnEnded: (_) {
+          if (!asked.isCompleted) asked.complete(false);
+        },
+        onQuestionRequested: (_) => asked.complete(true),
+        desktopView: view ?? (params) => params,
+        enqueueEvents: (_) {},
+      )..ready(nativeSessionId: 'root');
+      addTearDown(session.dispose);
+      peer.onWrite = (m) {
+        if (m['method'] == 'turn/start') {
+          peer.result(m['id']!, {
+            'turn': {'id': turn, 'status': 'inProgress', 'items': <Object?>[]},
+          });
+          peer.send({
+            'id': 'question',
+            'method': 'item/tool/requestUserInput',
+            'params': {
+              'threadId': 'root',
+              'turnId': turn,
+              'itemId': 'q',
+              'isBlocking': true,
+              'questions': [
+                {
+                  'id': 'choice',
+                  'header': 'H',
+                  'question': padding(),
+                  'options': [
+                    {'label': 'One'},
+                  ],
+                },
+              ],
+            },
+          });
+        } else if (m['id'] == 'question') {
+          reply.complete(m['result']);
+          peer.event('turn/completed', {
+            'threadId': 'root',
+            'turn': {'id': turn, 'status': 'completed', 'items': <Object?>[]},
+          });
+        }
+      };
+      session.acceptPrompt('run');
+      final offered = await asked.future;
+      return (offered, offered ? null : await reply.future);
+    }
+
+    test('fits before the id mapping', () async {
+      final (offered, _) = await ask(null);
+      expect(offered, true);
+    }, timeout: const Timeout(Duration(minutes: 4)));
+
+    test('is refused when the mapped envelope exceeds it', () async {
+      final ids = DesktopIds(() => const [], remember: true);
+      final (offered, reply) = await ask(
+        (params) => ids.preview(params)! as Json,
+      );
+      expect(offered, false);
+      expect(reply, {'answers': <String, Object?>{}});
+      // A preview keeps no stand-in for a desktop reply.
+      expect(ids.fromDesktopId(ids.toDesktop(turn)), ids.toDesktop(turn));
+    }, timeout: const Timeout(Duration(minutes: 4)));
+  });
+
   test(
     'Codex publishes an early approval between its reserved text records',
     () async {

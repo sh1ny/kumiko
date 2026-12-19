@@ -24,6 +24,47 @@ List<AgentEvent> mapped(Json update, {void Function()? omitted}) => [
     AgentEvent.fromJson(jsonDecode(utf8.decode(bytes.encode())) as Json),
 ];
 void main() {
+  test('a title-only update of an other call replaces its verb', () {
+    final route = TranscriptFieldsRoute(
+      redact: (text) => text,
+      firstOmission: () => true,
+    );
+    AgentEvent run(Json update) => AgentEvent.fromJson(
+      jsonDecode(
+        utf8.decode(normalizeAcpUpdate(update, fields: route).single.encode()),
+      ) as Json,
+    );
+    final start = run({
+      'sessionUpdate': 'tool_call',
+      'toolCallId': 'o',
+      'title': 'Preparing',
+      'status': 'pending',
+    });
+    expect(start.category, AgentToolCategory.other);
+    expect(start.verb, 'Preparing');
+    final refined = run({
+      'sessionUpdate': 'tool_call_update',
+      'toolCallId': 'o',
+      'title': 'Lookup',
+    });
+    expect(refined.category, isNull);
+    expect(refined.verb, 'Lookup');
+    // A recognized category keeps its own verb: a title-only update of a
+    // read call sends none.
+    run({
+      'sessionUpdate': 'tool_call',
+      'toolCallId': 'r',
+      'title': 'Read a',
+      'kind': 'read',
+    });
+    final read = run({
+      'sessionUpdate': 'tool_call_update',
+      'toolCallId': 'r',
+      'title': 'Read b',
+    });
+    expect(read.verb, isNull);
+  });
+
   test('a cut diff item is marked only for an agent-transcript-v1 desktop', () {
     final update = {
       'sessionUpdate': 'tool_call',

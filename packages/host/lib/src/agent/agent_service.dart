@@ -1793,6 +1793,7 @@ class AgentService {
       },
       onQuestionRequested: (p) =>
           _notify(a, Method.agentQuestionRequested, p.toJson()),
+      desktopView: (params) => a.ids.preview(params)! as Json,
       onQuestionResolved: (p) =>
           _notify(a, Method.agentQuestionResolved, p.toJson()),
       onPermissionBoundary: () {

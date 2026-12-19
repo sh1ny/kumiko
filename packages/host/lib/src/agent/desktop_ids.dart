@@ -78,6 +78,10 @@ final class DesktopIds {
   /// are.
   Object? json(Object? value) => _map(value, (id) => toDesktop(id, keep: true));
 
+  /// [value] as [json] would send it, its stand-ins not kept: for checking
+  /// a message's bounds before it is sent.
+  Object? preview(Object? value) => _map(value, toDesktop);
+
   /// [params] of a desktop request with every id field mapped back by
   /// [fromDesktopId].
   Json fromDesktop(Json params) => _map(params, fromDesktopId)! as Json;

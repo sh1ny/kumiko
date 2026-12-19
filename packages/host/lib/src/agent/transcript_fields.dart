@@ -216,12 +216,16 @@ const _acpStates = {
 
 /// Normalized fields of an ACP `tool_call` or `tool_call_update`. [first] is
 /// whether this is the call's first event, where category other is the
-/// default. The subject is the first location's path; input comes from
+/// default. [other] is whether an earlier event of the call set category
+/// other: its title is then the verb's source, so an update with a title and
+/// no kind sends the verb again. The subject is the first location's path;
+/// input comes from
 /// `rawInput` when the update carries one. [redact] is the route's run-secret
 /// redaction, which the input conversion applies before its bounds.
 Map<String, Object?> acpToolFields(
   Json update, {
   required bool first,
+  bool other = false,
   String Function(String) redact = _unchanged,
 }) {
   final kind = update['kind'];
@@ -241,7 +245,9 @@ Map<String, Object?> acpToolFields(
   final content = update['content'];
   return {
     'category': ?category?.name,
-    if (category == AgentToolCategory.other && title is String)
+    if ((category ?? (other ? AgentToolCategory.other : null)) ==
+            AgentToolCategory.other &&
+        title is String)
       'verb': _verbText(title),
     'subject': ?_subjectText(firstPath),
     'state': ?_acpStates[update['status']]?.name,
@@ -554,10 +560,27 @@ const omittedToolNotice =
 
 /// How one projection route finishes tool events under agent-transcript-v1.
 class TranscriptFieldsRoute {
-  const TranscriptFieldsRoute({
-    required this.redact,
-    required this.firstOmission,
-  });
+  TranscriptFieldsRoute({required this.redact, required this.firstOmission});
+
+  /// The most recent ACP calls whose category is other, oldest first, so a
+  /// title-only update can send the verb its title gives (at most
+  /// [_otherCallsKept]).
+  final _otherCalls = <String>{};
+  static const _otherCallsKept = 256;
+
+  /// Whether an earlier event of call [id] set category other.
+  bool isOther(String id) => _otherCalls.contains(id);
+
+  /// Notes the [category] an event of call [id] sent, if any.
+  void noteCategory(String id, Object? category) {
+    if (category == null) return;
+    _otherCalls.remove(id);
+    if (category != AgentToolCategory.other.name) return;
+    _otherCalls.add(id);
+    if (_otherCalls.length > _otherCallsKept) {
+      _otherCalls.remove(_otherCalls.first);
+    }
+  }
 
   /// The run-secret redaction of this route.
   final String Function(String) redact;
