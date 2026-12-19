@@ -37,6 +37,6 @@ Each test is a case in the group "a press on a panel target and a typing compose
 | Sessions hide button | composer (unchanged) | the Sessions panel's hide button |
 | Panel button that shows Sessions | composer (unchanged) | the Panel button that shows Sessions again |
 
-C8 also drags the Projects edge from a typing composer, with a release and with Escape.
+C8 also drags the Projects edge from a typing composer, with a release and with Escape. C9 drags the Projects edge while Sessions floats and widens the window until the float closes: focus stays on the edge, so Escape still cancels the drag and nothing is saved.
 
 Against the round 9 code, 13 of the 15 cases failed. The two edge drags passed because of round 9's pointer-down fix, which this wrapper replaces.

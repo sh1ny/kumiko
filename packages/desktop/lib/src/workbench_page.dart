@@ -105,6 +105,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     if (side == null) return;
     _floating = null;
     if (_drag?.floating ?? false) _drag = null;
+    // A drag on another edge holds focus, so Escape still cancels it, and
+    // its end restores the focus it found (D8).
+    if (_drag != null) return;
     final rail = side == PanelSide.sidebar ? _sidebarRail : _sessionsRail;
     _later(switch (then) {
       _Then.rail => () {

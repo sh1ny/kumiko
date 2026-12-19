@@ -383,9 +383,15 @@ final List<_Press> _presses = [
       await _click(tester, key('expand-sidebar'));
     },
     press: (tester, rig) async {
+      final composer = FocusManager.instance.primaryFocus;
       await _click(tester, key('ws-child'));
       expect(key('panel-float'), findsNothing);
       expect(rig.controller.selectedWorkspace, 'child');
+      // child has no chat, so the choice puts focus on the centre (D7's
+      // fallback), not the old composer or the rail.
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'centre');
+      expect(FocusManager.instance.primaryFocus, isNot(composer));
+      expect(_buttonFocus('expand-sidebar')!.hasFocus, isFalse);
       // The draft stays with root's chat.
       rig.controller.selectWorkspace('root');
       await tester.pump();
@@ -1582,6 +1588,31 @@ void main() {
       await tester.pump();
       expect(shell.written.last, utf8.encode('key:A'));
       await _settleSaves(tester);
+    });
+
+    uiTest('C9 a float that closes mid-drag leaves Escape with the drag', (
+      tester,
+    ) async {
+      final rig = await _panels(tester, const Size(1024, 640));
+      await _tap(tester, 'sessions-toggle');
+      expect(key('panel-float'), findsOneWidget);
+      final gesture = await _grab(tester, 'sidebar');
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+      final edge = Focus.of(tester.element(key('sidebar-edge')));
+      expect(FocusManager.instance.primaryFocus, edge);
+      // Sessions now fits beside the centre, so its float closes.
+      await _resize(tester, const Size(1040, 640));
+      await tester.pump();
+      expect(key('panel-float'), findsNothing);
+      expect(FocusManager.instance.primaryFocus, edge);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(rig.controller.panelWidth(PanelSide.sidebar), isNull);
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
     });
 
     uiTest('C7 floating edge replaced mid-drag', (tester) async {
