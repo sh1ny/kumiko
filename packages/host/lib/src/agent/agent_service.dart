@@ -1176,6 +1176,8 @@ class AgentService {
     if (profile.runtimeKind == 'codex') {
       _requireCodexPeer();
     }
+    // Capture one launch plan for Start or Continue (C17). Every later step
+    // uses this plan; profile or level edits only affect a future run.
     final plan = profiles.capture(profile);
     final omp = profile.runtimeKind == 'omp';
     for (final match in matchManagedArguments(profile.runtimeKind, plan.args)) {

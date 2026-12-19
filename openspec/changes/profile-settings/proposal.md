@@ -37,7 +37,7 @@ The Specwright branch gate was checked by hand, following the owner's rule for K
 
 ### Modified Capabilities
 
-- `agent-runtimes`: built-in profiles become editable through stored overrides. Profiles gain Model, Reasoning effort and Permissions. The all-agents level and the nearest-stricter rule are added. Managed arguments are refused. Claude Code applies and confirms its settings, with the Start anyway path. OMP appends its settings arguments. The OMP argv scenario changes because Kumiko now appends arguments.
+- `agent-runtimes`: built-in profiles become editable through stored overrides. Profiles gain Model, Reasoning effort and Permissions. The all-agents level and the nearest-stricter rule are added. Managed arguments are refused. Claude Code applies and confirms its settings, with the Start anyway path. OMP puts its settings arguments before the profile's launch arguments.
 - `agent-sessions`: the chat reports the settings it started with, or that Kumiko's were not applied, accepts a prompt only after showing them, and running chats keep their settings.
 - `omp-sessions`: OMP starts each session with the approval mode for its Permissions level instead of leaving the native policy alone. One-shot approvals, declined dialogs, no synthetic prompts and the not-a-sandbox notice are unchanged.
 - `desktop-host-protocol`: protocol 5. Mutations answer with the list and a generation, and the list reports effective settings and a fingerprint.

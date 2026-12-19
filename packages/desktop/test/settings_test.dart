@@ -554,6 +554,47 @@ void main() {
     },
   );
 
+  for (final edited in [false, true]) {
+    uiTest(
+      edited
+          ? 'runtimes: Copy keeps an edited Command'
+          : 'runtimes: Copy of an unedited built-in',
+      (tester) async {
+        const builtin = RuntimeProfile(
+          id: 'builtin:omp',
+          name: 'OMP (built-in)',
+          runtimeKind: 'omp',
+          executable: '/omp',
+          baseArgs: ['--mode', 'rpc'],
+        );
+        final host = _host(profiles: [builtin]);
+        await pumpRig(tester, host);
+        await _settings(tester);
+        if (edited) {
+          await _edit(tester, builtin.id);
+          final command = key('runtime-profile-executable');
+          await tester.ensureVisible(command);
+          await tester.enterText(command, '/omp-override');
+          await _tap(tester, _save);
+        }
+
+        await _tap(tester, key('runtime-copy-${builtin.id}'));
+        await _tap(tester, _save);
+        if (edited) {
+          await _tap(tester, key('runtime-reset-${builtin.id}'));
+          expect(
+            host.runtimes.profiles.singleWhere((p) => p.isBuiltin).executable,
+            '/omp',
+          );
+        }
+        final copy = host.runtimes.profiles.singleWhere((p) => !p.isBuiltin);
+        expect(copy.runtimeKind, 'omp');
+        expect(copy.executable, edited ? '/omp-override' : '/omp');
+        expect(copy.args, ['--mode', 'rpc']);
+      },
+    );
+  }
+
   uiTest(
     'choosing a level uses the mutation snapshot and a refused level is not shown',
     (tester) async {
