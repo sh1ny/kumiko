@@ -368,14 +368,14 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
 
 ## 6. Documentation and evidence
 
-- [ ] 6.1 Update `openspec/architecture.md`: built-ins are editable through stored edits, the settings path per runtime, and the ownership rows for `runtime_builtin_edit`, `agents.permissions` and the list generation. Update `docs/qualification/omp-rpc.md` so the full desktop walk uses the profile's Model field and Permissions set to Ask. Keep `--config` and `--session-dir` in Arguments. Update the Differences table to match, separately from the settings-probe record. Verify by reading the diff.
+- [x] 6.1 Update `openspec/architecture.md`: built-ins are editable through stored edits, the settings path per runtime, and the ownership rows for `runtime_builtin_edit`, `agents.permissions` and the list generation. Update `docs/qualification/omp-rpc.md` so the full desktop walk uses the profile's Model field and Permissions set to Ask. Keep `--config` and `--session-dir` in Arguments. Update the Differences table to match, separately from the settings-probe record. Verify by reading the diff.
 - [ ] 6.2 [evidence] Capture screenshots from a real run of the built desktop and host → evidence/settings-window.png. They show:
   - the Settings window at Agents;
   - the level picker;
   - a profile form with a managed-argument mark;
   - a failed pane with **Start anyway**;
   - a chat's *Started with* line after **Start anyway**.
-- [ ] 6.3 Post the screenshots from task 6.2 to the change's Itsaplan item with one line on what changed. Verify the attachment is listed on the item.
+- [ ] 6.3 Send the coordinator the paths to the five screenshots from task 6.2 with one line on what changed. There is no Itsaplan issue for this change; the coordinator posts the evidence for the owner.
 - [ ] 6.4 [user] The owner checks on the real app. This check is neither settings-probe evidence nor the full OMP qualification walk:
   - Settings opens with **Ctrl+,** and closes back to the same pane;
   - a Claude Code chat started at Ask shows Ask, confirmed by Claude Code;
