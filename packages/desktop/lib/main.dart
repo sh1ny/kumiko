@@ -59,6 +59,7 @@ Future<void> main() async {
               Capability.omp,
               Capability.ompHistory,
               Capability.agentExtensionsV1,
+              Capability.agentTranscriptV1,
               Capability.agentStreamOrder,
               Capability.lifecycle,
               if (surfaceFactory != null) Capability.terminal,

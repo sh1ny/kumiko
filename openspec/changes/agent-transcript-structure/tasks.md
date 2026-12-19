@@ -30,9 +30,9 @@ Paths are under `packages/`. New files are marked *(new)*.
 | agent-sessions → A tool's first event may be terminal | First seen declined | host/test/agent/codex_driver_test.dart | history command first seen declined maps to declined | green |
 | agent-sessions → A tool's first event may be terminal | Claude update without status | host/test/agent/normalizer_test.dart | ACP call first seen through a statusless update carries no state | green |
 | agent-sessions → A tool's first event may be terminal | Malformed Codex item | host/test/agent/codex_driver_test.dart | command without status is still rejected under the capability | green |
-| agent-sessions → Sparse tool updates keep earlier normalized fields | Status-only update | desktop/test/agent_test.dart | status-only update keeps category and subject | red |
-| agent-sessions → Sparse tool updates keep earlier normalized fields | Diff replaced by text | desktop/test/agent_test.dart | content update clears diff counts that a status-only update kept | red |
-| agent-sessions → Sparse tool updates keep earlier normalized fields | Input replaced | desktop/test/agent_test.dart | complete input replaces clipped input and its mark | red |
+| agent-sessions → Sparse tool updates keep earlier normalized fields | Status-only update | desktop/test/agent_test.dart | status-only update keeps category and subject | green |
+| agent-sessions → Sparse tool updates keep earlier normalized fields | Diff replaced by text | desktop/test/agent_test.dart | content update clears diff counts that a status-only update kept | green |
+| agent-sessions → Sparse tool updates keep earlier normalized fields | Input replaced | desktop/test/agent_test.dart | complete input replaces clipped input and its mark | green |
 | agent-transcript-display → Every runtime's transcript uses one structure | Same turn from two runtimes | desktop/test/agent_transcript_display_test.dart *(new)* | Claude and OMP turns render the same item kinds in order | red |
 | agent-transcript-display → Every runtime's transcript uses one structure | Event without normalized fields | desktop/test/agent_transcript_display_test.dart *(new)* | tool event without normalized fields renders the fallback line | red |
 | agent-transcript-display → Every runtime's transcript uses one structure | Event with some normalized fields | desktop/test/agent_transcript_display_test.dart *(new)* | run without subject shows its title as subject | red |
@@ -46,11 +46,11 @@ Paths are under `packages/`. New files are marked *(new)*.
 | agent-transcript-display → Long output starts folded with a preview | Failed read | desktop/test/agent_transcript_display_test.dart *(new)* | failed read shows its error lines | red |
 | agent-transcript-display → Long output starts folded with a preview | Running command | desktop/test/agent_transcript_display_test.dart *(new)* | running run preview follows its last received lines | red |
 | agent-transcript-display → Long output starts folded with a preview | Output cut by the host | desktop/test/agent_transcript_display_test.dart *(new)* | cut output counts received lines and shows a cut mark | red |
-| agent-transcript-display → Long output starts folded with a preview | Edit finishes with unchanged content | desktop/test/agent_test.dart | status-only success switches the edit preview from tail to diff head without a rescan | red |
+| agent-transcript-display → Long output starts folded with a preview | Edit finishes with unchanged content | desktop/test/agent_test.dart | status-only success switches the edit preview from tail to diff head without a rescan | green |
 | agent-transcript-display → Long output starts folded with a preview | Edit without a diff | desktop/test/agent_transcript_display_test.dart *(new)* | edit with text only shows its text lines and no counts | red |
 | agent-transcript-display → Long output starts folded with a preview | Multi-file diff | desktop/test/agent_transcript_display_test.dart *(new)* | two-file diff shows summed counts and one more file | red |
-| agent-transcript-display → Long output starts folded with a preview | Empty or ragged output | desktop/test/agent_test.dart | empty and CRLF output count lines once | red |
-| agent-transcript-display → Diff counts come from the host | Newline-heavy output | desktop/test/agent_test.dart | 20000-line output keeps a count and at most 16 offsets | red |
+| agent-transcript-display → Long output starts folded with a preview | Empty or ragged output | desktop/test/agent_test.dart | empty and CRLF output count lines once | green |
+| agent-transcript-display → Diff counts come from the host | Newline-heavy output | desktop/test/agent_test.dart | 20000-line output keeps a count and at most 16 offsets | green |
 | agent-transcript-display → Diff counts come from the host | Output past the content bound | desktop/test/agent_transcript_display_test.dart *(new)* | output past the bound counts received lines with a cut mark | red |
 | agent-transcript-display → Diff counts come from the host | Diff cut by the host | host/test/agent/transcript_fields_test.dart *(new)* | cut diff keeps counts of the whole native diff | green |
 | agent-transcript-display → Diff counts come from the host | New file with plus and minus lines | host/test/agent/transcript_fields_test.dart *(new)* | new file lines starting with plus or minus count as added texts | green |
@@ -58,17 +58,17 @@ Paths are under `packages/`. New files are marked *(new)*.
 | agent-transcript-display → Items open and fold one at a time | Open one item | desktop/test/agent_transcript_display_test.dart *(new)* | clicking a header opens the item and keeps the header in place | red |
 | agent-transcript-display → Items open and fold one at a time | Keyboard toggle | desktop/test/agent_transcript_display_test.dart *(new)* | Enter opens and Space folds a focused header | red |
 | agent-transcript-display → Items open and fold one at a time | Fold the last tall item | desktop/test/agent_transcript_display_test.dart *(new)* | folding the last tall item keeps the view at the end | red |
-| agent-transcript-display → Items open and fold one at a time | Item removed while open | desktop/test/agent_fold_state_test.dart *(new)* | eviction drops an open item's state only | red |
+| agent-transcript-display → Items open and fold one at a time | Item removed while open | desktop/test/agent_fold_state_test.dart *(new)* | eviction drops an open item's state only | green |
 | agent-transcript-display → Ctrl+O opens or folds the whole chat | Open all | desktop/test/agent_transcript_display_test.dart *(new)* | Ctrl+O in the composer opens every item and inserts no text | red |
-| agent-transcript-display → Ctrl+O opens or folds the whole chat | Offscreen folded item | desktop/test/agent_fold_state_test.dart *(new)* | toggle-all counts offscreen folded items | red |
-| agent-transcript-display → Ctrl+O opens or folds the whole chat | New items follow the chat state | desktop/test/agent_fold_state_test.dart *(new)* | new items take the last toggle-all state | red |
+| agent-transcript-display → Ctrl+O opens or folds the whole chat | Offscreen folded item | desktop/test/agent_fold_state_test.dart *(new)* | toggle-all counts offscreen folded items | green |
+| agent-transcript-display → Ctrl+O opens or folds the whole chat | New items follow the chat state | desktop/test/agent_fold_state_test.dart *(new)* | new items take the last toggle-all state | green |
 | agent-transcript-display → Ctrl+O keeps the reading position | Following the latest output | desktop/test/agent_transcript_display_test.dart *(new)* | Ctrl+O at the tail stays at the new end | red |
 | agent-transcript-display → Ctrl+O keeps the reading position | Reading earlier output | desktop/test/agent_transcript_display_test.dart *(new)* | Ctrl+O keeps the topmost visible item in place | red |
 | agent-transcript-display → Ctrl+O keeps the reading position | Inside one tall item | desktop/test/agent_transcript_display_test.dart *(new)* | Ctrl+O inside one tall item keeps its header offset clamped | red |
 | agent-transcript-display → Ctrl+O keeps the reading position | Pane moved | desktop/test/agent_transcript_display_test.dart *(new)* | moving the pane keeps opened items open | red |
 | agent-transcript-display → Ctrl+O keeps the reading position | Child view separate | desktop/test/agent_transcript_display_test.dart *(new)* | Ctrl+O in the root chat leaves the child view unchanged | red |
-| agent-transcript-display → Fold state lives only while the chat is open | Restart | desktop/test/agent_fold_state_test.dart *(new)* | saved layout holds no fold state and reloaded items start folded | red |
-| agent-transcript-display → Fold state lives only while the chat is open | Load history | desktop/test/agent_fold_state_test.dart *(new)* | history load resets toggle-all to folded | red |
+| agent-transcript-display → Fold state lives only while the chat is open | Restart | desktop/test/agent_fold_state_test.dart *(new)* | saved layout holds no fold state and reloaded items start folded | green |
+| agent-transcript-display → Fold state lives only while the chat is open | Load history | desktop/test/agent_fold_state_test.dart *(new)* | history load resets toggle-all to folded | green |
 | agent-transcript-display → The transcript clips at its own top edge | Scrolled transcript in a small window | desktop/test/agent_transcript_display_test.dart *(new)* | at 1266x713 a half-scrolled row paints nothing above the transcript edge | red |
 | agent-transcript-display → The transcript clips at its own top edge | Header lines change height | desktop/test/agent_transcript_display_test.dart *(new)* | the transcript edge follows the header lines when Delegated activity appears | red |
 | desktop-host-protocol → Normalized transcript fields require a compatible peer | Both peers support the capability | host/test/it/omp_test.dart | negotiated OMP tool start carries normalized fields and no Input text | green |
@@ -145,9 +145,9 @@ Paths are under `packages/`. New files are marked *(new)*.
 
 ## 5. Desktop transcript model and fold state
 
-- [ ] 5.1 Write failing tests in `desktop/test/agent_test.dart` and `desktop/test/agent_fold_state_test.dart` *(new)* for sparse merges, content replacement of diff fields, preview offsets (at most 16, no rescan on a status-only update), line counting, and fold state (toggle-all, offscreen items, new items, eviction, history load, restart); verify they fail.
-- [ ] 5.2 Extend `agent_transcript.dart` with the normalized fields, their merge rules and the preview offsets of D6; add `agent_fold_state.dart` with `AgentFoldState` held on the chat's link (D4); verify the 5.1 tests pass and flip their rows green.
-- [ ] 5.3 C3: write in the doc comment of `AgentFoldState` that fold state is view state held per chat and never stored; verify it is there.
+- [x] 5.1 Write failing tests in `desktop/test/agent_test.dart` and `desktop/test/agent_fold_state_test.dart` *(new)* for sparse merges, content replacement of diff fields, preview offsets (at most 16, no rescan on a status-only update), line counting, and fold state (toggle-all, offscreen items, new items, eviction, history load, restart); verify they fail.
+- [x] 5.2 Extend `agent_transcript.dart` with the normalized fields, their merge rules and the preview offsets of D6; add `agent_fold_state.dart` with `AgentFoldState` held on the chat's link (D4); verify the 5.1 tests pass and flip their rows green.
+- [x] 5.3 C3: write in the doc comment of `AgentFoldState` that fold state is view state held per chat and never stored; verify it is there.
 
 ## 6. Desktop rendering
 

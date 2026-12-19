@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:host_protocol/host_protocol.dart';
 
 const maxTranscriptEntries = 2000;
@@ -47,6 +48,106 @@ class AgentPermission {
   }
 }
 
+/// One line of a tool entry's retained content: the content item's index and
+/// the code-unit range of the line in that item's text, without its break.
+typedef AgentToolLine = ({int item, int start, int end});
+
+/// Most diff lines a folded edit or write shows.
+const maxPreviewHeadLines = 12;
+
+/// Most received lines a folded running, failed or other call shows.
+const maxPreviewTailLines = 4;
+
+/// What one scan of a tool entry's content keeps (D6): the line count over
+/// every text and diff item, the first [maxPreviewHeadLines] diff lines and
+/// the last [maxPreviewTailLines] received lines, as offsets into the retained
+/// content. No text is copied, so a newline-heavy item costs a count and at
+/// most 16 offsets.
+final class AgentToolPreview {
+  AgentToolPreview._(this.lines, this.head, this.tail);
+
+  static final empty = AgentToolPreview._(0, const [], const []);
+
+  /// Scans [content] once. CRLF counts as one break and a final line without
+  /// a newline counts once; an empty item has no lines.
+  factory AgentToolPreview.scan(List<Object?> content) {
+    var lines = 0;
+    final head = <AgentToolLine>[];
+    final tail = <AgentToolLine>[];
+    var next = 0;
+    void keep(AgentToolLine line) {
+      if (tail.length < maxPreviewTailLines) {
+        tail.add(line);
+      } else {
+        tail[next] = line;
+      }
+      next = (next + 1) % maxPreviewTailLines;
+    }
+
+    for (var i = 0; i < content.length; i++) {
+      final item = content[i];
+      final text = agentToolItemText(item);
+      if (text == null || text.isEmpty) continue;
+      final diff = item is Map && item['type'] == 'diff';
+      var start = 0;
+      for (var at = 0; at <= text.length; at++) {
+        final end = at == text.length;
+        final unit = end ? 0 : text.codeUnitAt(at);
+        if (!end && unit != 10) continue;
+        if (end && start == text.length) break;
+        final stop = at > start && text.codeUnitAt(at - 1) == 13 ? at - 1 : at;
+        final line = (item: i, start: start, end: stop);
+        lines++;
+        keep(line);
+        if (diff && head.length < maxPreviewHeadLines) head.add(line);
+        start = at + 1;
+      }
+    }
+    final ordered = tail.length < maxPreviewTailLines
+        ? tail
+        : [...tail.sublist(next), ...tail.sublist(0, next)];
+    return AgentToolPreview._(lines, head, ordered);
+  }
+
+  /// Received lines over every text and diff item.
+  final int lines;
+
+  /// The first diff lines, in order.
+  final List<AgentToolLine> head;
+
+  /// The last received lines, in order.
+  final List<AgentToolLine> tail;
+
+  int get offsets => head.length + tail.length;
+}
+
+/// The lines a folded tool item shows, in this order (D6): a failed or
+/// running call shows its last received lines; a declined call none; Read
+/// and Search none; Edit and Write their first diff lines, or their last text
+/// lines without a diff; any other call its last lines.
+List<AgentToolLine> agentPreviewLines(AgentTranscriptEntry entry) {
+  final preview = entry.preview;
+  return switch ((entry.fields['state'], entry.fields['category'])) {
+    ('failed' || 'running', _) => preview.tail,
+    ('declined', _) => const [],
+    (_, 'read' || 'search') => const [],
+    (_, 'edit' || 'write') when preview.head.isNotEmpty => preview.head,
+    _ => preview.tail,
+  };
+}
+
+/// The text a tool content item contributes to the line count: a text item's
+/// text and a diff item's new text. Terminal items have none.
+String? agentToolItemText(Object? item) {
+  if (item is! Map) return null;
+  final text = switch (item['type']) {
+    'diff' => item['newText'],
+    'content' => (item['content'] as Map?)?['text'],
+    _ => item['text'],
+  };
+  return text is String ? text : null;
+}
+
 /// Mutable display entry. Text is accumulated without copying the preceding
 /// stream on every chunk; materialization happens only when the UI reads it.
 /// A text entry is capped at 64 KiB so continuous output can evict old text too.
@@ -56,6 +157,37 @@ class AgentTranscriptEntry {
   final Json fields;
   final AgentPermission? permission;
   final List<String> statuses = [];
+  AgentToolPreview? _preview;
+
+  /// How many times this entry's content was scanned for its preview.
+  @visibleForTesting
+  int previewScans = 0;
+
+  /// The tool content's line count and preview offsets, scanned when the
+  /// content changes and kept across status-only updates.
+  AgentToolPreview get preview => _preview ??= () {
+    previewScans++;
+    return AgentToolPreview.scan(fields['content'] as List? ?? const []);
+  }();
+
+  /// The text of one preview line.
+  String lineText(AgentToolLine line) {
+    final text = agentToolItemText(
+      (fields['content'] as List? ?? const [])[line.item],
+    );
+    return text == null ? '' : text.substring(line.start, line.end);
+  }
+
+  /// How many diff items the retained content holds.
+  int get diffFiles => (fields['content'] as List? ?? const [])
+      .where((item) => item is Map && item['type'] == 'diff')
+      .length;
+
+  bool get foldable =>
+      kind == AgentEventKind.tool ||
+      kind == AgentEventKind.toolUpdate ||
+      kind == AgentEventKind.thought;
+
   final StringBuffer _text = StringBuffer();
   int bytes = 0;
   int textBytes = 0;
@@ -85,6 +217,13 @@ class AgentTranscript {
   final Queue<AgentTranscriptEntry> _entries = Queue();
   final Map<String, AgentTranscriptEntry> _tools = {};
   Iterable<AgentTranscriptEntry> get entries => _entries;
+
+  /// Told about every entry evicted from the front, so per-chat view state
+  /// held elsewhere (fold state) can drop it.
+  void Function(AgentTranscriptEntry entry)? onDrop;
+
+  /// Told when the transcript is cleared or a history replay starts.
+  VoidCallback? onReset;
   int get length => _entries.length;
   int bytes = 0;
   int hiddenEntries = 0;
@@ -129,10 +268,17 @@ class AgentTranscript {
       bytes -= prior.bytes;
       // Sparse tool updates replace only supplied fields, not absent content.
       if (fields.containsKey('content')) {
+        // New content replaces its diff counts together; absent ones clear.
         prior.fields
           ..remove('contentTruncated')
-          ..remove('omittedItems');
+          ..remove('omittedItems')
+          ..remove('linesAdded')
+          ..remove('linesRemoved')
+          ..remove('diffFormat');
+        prior._preview = null;
       }
+      // New input replaces its clipped mark too: absent means complete.
+      if (fields.containsKey('input')) prior.fields.remove('inputClipped');
       if (fields.containsKey('locations')) {
         prior.fields.remove('locationsTruncated');
       }
@@ -155,6 +301,10 @@ class AgentTranscript {
       bytes += prior.bytes;
       _evict();
       return;
+    }
+    if (event.kind == AgentEventKind.replay &&
+        event.phase == AgentReplayPhase.start) {
+      onReset?.call();
     }
     final entry = AgentTranscriptEntry(event.kind, fields);
     if (text != null) {
@@ -201,9 +351,11 @@ class AgentTranscript {
     final id = entry.fields['toolCallId'];
     if (id is String && identical(_tools[id], entry)) _tools.remove(id);
     hiddenEntries++;
+    onDrop?.call(entry);
   }
 
   void clear() {
+    onReset?.call();
     _entries.clear();
     _tools.clear();
     bytes = 0;
