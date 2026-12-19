@@ -630,10 +630,10 @@ class _BlankLineMarks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var style = DefaultTextStyle.of(context).style;
-    if (MediaQuery.boldTextOf(context)) {
-      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
-    }
+    final style = platformTextStyle(
+      context,
+      DefaultTextStyle.of(context).style,
+    );
     return CustomPaint(
       key: const Key('agent-blank-line-marks'),
       painter: _BlankLineMarksPainter(

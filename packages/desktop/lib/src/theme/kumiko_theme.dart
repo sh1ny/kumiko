@@ -5,6 +5,14 @@ part 'material_theme.dart';
 part 'theme_contrast.dart';
 
 typedef ColorPair = ({Color foreground, Color background});
+
+/// [style] with the weight Flutter's text widgets add when the platform asks
+/// for bold text, for laying out text again exactly as such a widget shows
+/// it.
+TextStyle platformTextStyle(BuildContext context, TextStyle style) =>
+    MediaQuery.boldTextOf(context)
+    ? style.merge(const TextStyle(fontWeight: FontWeight.bold))
+    : style;
 typedef SurfaceTokens = ({
   Color base,
   Color sunken,
