@@ -1669,6 +1669,9 @@ enum TestFault {
   pendingWriteFails,
   profileWriteFails,
 
+  /// When a runtime mutation sizes its answer, refuse it before commit.
+  runtimeListTooLarge,
+
   /// A terminal's output never reaches end of file after its shell exits.
   ptyNoEof,
 

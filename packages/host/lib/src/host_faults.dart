@@ -92,6 +92,9 @@ class HostFaults {
   /// Writing a profile or the default profile fails.
   bool get profileWriteFails => _active.contains(TestFault.profileWriteFails);
 
+  bool get runtimeListTooLarge =>
+      _active.contains(TestFault.runtimeListTooLarge);
+
   /// `terminal/activity` reads every leader image as unreadable.
   bool get activityImageUnreadable =>
       _active.contains(TestFault.activityImageUnreadable);

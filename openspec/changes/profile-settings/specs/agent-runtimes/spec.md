@@ -409,7 +409,7 @@ For a built-in, the host SHALL store only the fields the user changed, keyed by 
 
 ### Requirement: Edits of a built-in that is not detected are kept but never launched
 
-Edits of a built-in not detected in this host run SHALL be kept and reported apart from the profiles. They SHALL NOT be launchable, offered by a picker or chosen as a default, and a default naming that built-in SHALL stay unavailable. When the built-in is detected again it SHALL be listed with those edits.
+Edits of a built-in not detected in this host run SHALL be kept and reported apart from the profiles. They SHALL NOT be launchable, offered by a picker or chosen as an automatic or explicit default. An existing default naming that built-in SHALL stay unavailable. When the built-in is detected again it SHALL be listed with those edits.
 
 #### Scenario: Built-in not detected
 

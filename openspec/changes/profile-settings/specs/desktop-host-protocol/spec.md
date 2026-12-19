@@ -17,7 +17,7 @@ The desktop and host SHALL negotiate protocol 5 only and require `projectFrame` 
 
 ### Requirement: Runtime profile changes answer with the current list
 
-Saving, removing, resetting a profile, setting a default and setting the all-agents level SHALL each run as one store transaction that makes the change, builds the full runtime list from that transaction's own reads and checks that it fits one control message, and only then commits. The answer SHALL be that list. A change that fails at any step SHALL be refused with nothing written.
+Saving, removing, resetting a profile, setting a default and setting the all-agents level SHALL each run as one store transaction. It SHALL make the change, build the full runtime list from its own reads, check that it fits one control message, and only then commit. The answer SHALL be that list. A refusal SHALL mean that nothing was committed. A retried save SHALL keep the form's profile id.
 
 #### Scenario: Save answers with the list
 

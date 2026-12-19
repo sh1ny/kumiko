@@ -168,6 +168,31 @@ class AcpClient implements RuntimeTransport {
   FutureOr<void> Function(Object normalized)? consumeNotification;
   Object? Function(Object id, Json params)? onPermissionRequest;
   void Function(Object error)? onFailure;
+  void Function(Iterable<String> models)? onModels;
+
+  void reportModels(Json answer) {
+    final owner = onModels;
+    final options = answer['configOptions'];
+    if (owner == null || options is! List) return;
+    for (final option in options) {
+      if (option case {'id': 'model', 'options': final List<Object?> choices}) {
+        owner(_modelIds(choices));
+        return;
+      }
+    }
+  }
+
+  static Iterable<String> _modelIds(List<Object?> choices) sync* {
+    for (final choice in choices) {
+      if (choice case {'value': final String id}) {
+        yield id;
+      } else if (choice case {'options': final List<Object?> group}) {
+        for (final item in group) {
+          if (item case {'value': final String id}) yield id;
+        }
+      }
+    }
+  }
 
   Future<Json> request(
     String method,
@@ -274,20 +299,22 @@ class AcpClient implements RuntimeTransport {
     String id,
     String cwd, {
     List<Json> mcpServers = const [],
-  }) => request('session/load', {
-    'sessionId': id,
-    'cwd': cwd,
-    'mcpServers': mcpServers,
-  }, timeout: const Duration(seconds: 60));
+  }) => request(
+    'session/load',
+    {'sessionId': id, 'cwd': cwd, 'mcpServers': mcpServers},
+    timeout: const Duration(seconds: 60),
+    onResult: reportModels,
+  );
   Future<Json> resumeSession(
     String id,
     String cwd, {
     List<Json> mcpServers = const [],
-  }) => request('session/resume', {
-    'sessionId': id,
-    'cwd': cwd,
-    'mcpServers': mcpServers,
-  }, timeout: const Duration(seconds: 60));
+  }) => request(
+    'session/resume',
+    {'sessionId': id, 'cwd': cwd, 'mcpServers': mcpServers},
+    timeout: const Duration(seconds: 60),
+    onResult: reportModels,
+  );
 
   /// Throws local queue-admission refusals before accepting the prompt.
   Future<AcpPromptResult> prompt(String id, String text) =>
@@ -469,6 +496,7 @@ class AcpClient implements RuntimeTransport {
           'native session id exceeds $_maxSessionIdBytes encoded bytes',
         );
       }
+      reportModels(result);
       // No arbitrary native result metadata crosses the binding/Future seam.
       creationResult = {'sessionId': native};
     }

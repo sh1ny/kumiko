@@ -1094,17 +1094,18 @@ class AgentService {
     if (profile.runtimeKind == 'codex') {
       return nativeCodexLaunchEnvironment(profile, executable);
     }
-    if (profile.runtimeKind != 'claude-code') return profile.env;
+    final overrides = launchEnv(profile);
+    if (profile.runtimeKind != 'claude-code') return overrides;
     final windows = Platform.isWindows;
     final name = executable.substring(
       max(executable.lastIndexOf('/'), executable.lastIndexOf('\\')) + 1,
     );
     if (windows ? name.toLowerCase() != 'node.exe' : name != 'node') {
-      return profile.env;
+      return overrides;
     }
-    for (final key in profile.env.keys) {
+    for (final key in overrides.keys) {
       if (windows ? key.toUpperCase() == 'PATH' : key == 'PATH') {
-        return profile.env;
+        return overrides;
       }
     }
     final inherited =
@@ -1113,7 +1114,7 @@ class AgentService {
     final separator = windows ? ';' : ':';
     return {
       'PATH': '$nodeDir${inherited.isEmpty ? '' : '$separator$inherited'}',
-      ...profile.env,
+      ...overrides,
     };
   }
 
@@ -1129,8 +1130,9 @@ class AgentService {
       _requireCodexPeer();
     }
     final omp = profile.runtimeKind == 'omp';
+    final args = launchArgs(profile);
     final resumeFile = omp ? saved?.ompSessionFile : null;
-    if (resumeFile != null && !supportsOmpContinue(profile.args)) {
+    if (resumeFile != null && !supportsOmpContinue(args)) {
       throw RpcException(
         ErrorCode.noRuntimeProfile,
         'Choose an OMP RPC profile with compatible Continue options.',
@@ -1268,7 +1270,7 @@ class AgentService {
         kind: 'agent',
         argv: [
           executable,
-          ...profile.args,
+          ...args,
           if (resumeFile != null) ...['--resume', resumeFile],
         ],
         workingDirectory: target.path,
@@ -1285,6 +1287,9 @@ class AgentService {
         qualified: qualifiedAdaptersOverride ?? qualifiedAdapters,
         authSignals: options.codexAuthSignatures,
       );
+      if (io.client.acp case final acp?) {
+        acp.onModels = profiles.reportClaudeModels;
+      }
       _io.add(io);
       final mcpServers = <Json>[
         if (grant != null)
