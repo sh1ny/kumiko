@@ -121,6 +121,7 @@ void main() {
       'Check again restored the folder',
     );
     expect(c.workspace(id)!.membership?.branch, 'frame');
+    await h.endShell(shell);
     await h.quit(tester);
   }, timeout: guard);
 
@@ -188,6 +189,8 @@ void main() {
     expect(c.terminals.linkOf(shell.paneId), same(shell));
     expect(c.terminals.linkOf(custom.paneId), same(custom));
     await h.writeFrom(shell, folder, 'returned');
+    await h.endShell(custom);
+    await h.endShell(shell);
     await h.quit(tester);
   }, timeout: guard);
 
@@ -234,6 +237,7 @@ void main() {
     expect(c.layout!.focusedPane, chat);
     expect(c.agents.linkOf(chat)!.sessionId, session);
     expect(c.agents.linkOf(chat)!.canSend, isTrue);
+    await h.endShell(shell);
     await h.quit(tester);
 
     final reopened = await h.startWorkbench();
@@ -308,6 +312,7 @@ void main() {
     expect(bothHidden, greaterThan(leftHidden));
     expect(bothHidden, greaterThan(rightHidden));
     await h.writeFrom(shell, h.workspace, 'both-hidden');
+    await h.endShell(shell);
     await h.quit(tester);
 
     await h.startWorkbench();
@@ -344,12 +349,7 @@ void main() {
     await tester.pump();
     final shell = await h.shell();
     final scratchTab = c.layout!.tabs.single.id;
-    await h.link!.closeTerminal(shell.terminalId!);
-    await h.until(
-      tester,
-      () => shell.status == TerminalStatus.ended,
-      'Scratch shell exited',
-    );
+    await h.endShell(shell);
 
     h.picked = linked;
     await tester.tap(find.byTooltip('Open folder'));
@@ -601,6 +601,18 @@ class _Projects extends AgentHarness implements FolderPicker {
     expect(terminal.status, TerminalStatus.live, reason: terminal.error);
     expect(terminal.workspaceId, c.selectedWorkspace);
     return terminal;
+  }
+
+  // A write acknowledgement does not mean the host has observed an idle
+  // prompt. End the shell before requesting an exit without a confirmation.
+  Future<void> endShell(TerminalLink shell) async {
+    await link!.closeTerminal(shell.terminalId!);
+    await until(
+      tester,
+      () => shell.status == TerminalStatus.ended,
+      'shell exited',
+    );
+    await tester.pump();
   }
 
   // A relative write proves the actual shell cwd. The absolute acknowledgement
