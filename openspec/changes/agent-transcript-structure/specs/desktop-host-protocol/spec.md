@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Normalized transcript fields require a compatible peer
-The host SHALL add normalized tool fields to agent events, and send tool events for the newly mapped Codex `dynamicToolCall` items, only when both peers negotiated capability `agent-transcript-v1` in `hello`. The fields SHALL be optional and additive on the existing tool events and channel, on live, history-load and OMP child-history routes alike. Without the capability each side SHALL send and expect the tool events it did before. The protocol version SHALL not change.
+The host SHALL add normalized tool fields to agent events, and send tool events for the newly mapped Codex `dynamicToolCall` items, only when both peers negotiated capability `agent-transcript-v1` in `hello`. The fields SHALL be optional and additive on the existing tool events and channel, on live, history-load and OMP child-history routes alike. The desktop SHALL render a tool event that carries any subset of the fields. Without the capability each side SHALL send and expect the tool events it did before. The protocol version SHALL not change.
 
 #### Scenario: Both peers support the capability
 - **WHEN** the desktop and host both offer `agent-transcript-v1` and an OMP tool starts
