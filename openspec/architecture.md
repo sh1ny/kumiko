@@ -60,8 +60,10 @@ flowchart LR
 | Workspace cleanup state (*cleanup unresolved* flag and reasons) | Host holding the profile lock | Until a retried reconciliation cleans it or the user confirms | Checked before every launch against the workspace | Local store |
 | Session record (`agent_session`: immutable target, runtime kind/profile, creating adapter identity, native id and timestamps) | Host `AgentService` | Inserted after verified creation; retained through close and profile deletion | Continue rechecks the original target and compatible runtime; it never substitutes a native id | Local store (store v5) |
 | Private OMP locator and unconfirmed-save reason | Host `AgentService` | Locator persists with the saved record; warning lasts until a later proven outcome | No inferred locator or redirect rewrite; failed Continue preserves both | Local store (store v7, ADR 0019) |
-| User runtime profiles (argv, environment, runtime kind; no `cwd`) and per-kind defaults | Host `RuntimeProfileService` | Profiles until removed; defaults until changed | Never rebuilt; a missing default keeps its last known name and stays unavailable | Local store (`runtime_profile`, `runtime_default`); `default_runtime` in `setting` is historical |
-| Built-in runtime profile | Host `RuntimeProfileService` | One host run | Detected at host start with a 2 s overall off-isolate deadline; read-only and memory-only | Host memory |
+| User runtime profiles (argv, environment, runtime kind, optional model, effort and Permissions; no `cwd`) and per-kind defaults | Host `RuntimeProfileService` | Profiles until removed; defaults until changed | Never rebuilt; a missing default keeps its last known name and stays unavailable | Local store (`runtime_profile`, `runtime_default`); `default_runtime` in `setting` is historical |
+| Detected runtime profiles and their per-field edits | Host `RuntimeProfileService` | Detection lasts one host run; edits persist until Reset | Detection uses the 2 s overall off-isolate deadline. Composed launch keeps detected base arguments; edits without a usable detection are retained but not launchable | Host memory for detection; `runtime_builtin_edit` for overrides |
+| All-agents Permissions level | Host `RuntimeProfileService` | Until changed | Defaults to Full access on upgrade; a profile can override it for subsequent runs | `setting['agents.permissions']` |
+| Runtime list generation and reported models | Host `RuntimeProfileService` | One host run | Committed list changes and model reports advance the generation; an older answer never replaces a newer desktop snapshot | Host memory; mutations return their committed snapshot |
 | Live agent state, sequence and pending permissions | Host `AgentSession` | Live session lifetime | Lost with the host; desktop mirrors sequenced control states and shows *Stopped or unknown* on host loss | Host memory |
 | Displayed agent transcript and pane-to-session link | Desktop `AgentController` | While the pane and desktop live; pane moves preserve them | Not persisted; explicit Continue may rebuild through load replay, or resume with earlier messages not shown | Desktop memory |
 | OMP child roster and read-only display | Host OMP driver owns run attribution; desktop owns the open view | Roster ends with its root run; displayed contents remain until the view closes | Layout retains only root id, opaque child key and ordinal; restored child view is inert | Native registry and history, plus in-memory display (ADR 0019) |
@@ -126,11 +128,23 @@ tool activity, approval, Stop, close/descendants, Kumiko call and auth-required;
 optional recovery/steering/questions/child observations remain separate. Missing
 evidence does not disable compatible versions. Claude qualification stays unchanged.
 
+### Agent profile settings (ADR 0023)
+
+The host captures one effective launch plan per start or Continue. A qualified
+Claude ACP adapter confirms mode, model and effort after attach and, on
+Continue, after native restoration. An unqualified new Claude start needs
+explicit one-run approval to use the adapter's own settings. OMP receives the
+resolved approval mode and any model or effort before the profile's arguments.
+Codex uses its own config. Kumiko does not edit any runtime's native config.
+The desktop waits for both ready state and the run's settings event before
+admitting a prompt.
+
 ### Native OMP contract (ADR 0016, ADR 0018, ADR 0019)
 
 One contained process serves one root `omp` session over private v1 NDJSON.
-Both peers require `agent` and `omp`. OMP 18.20.1 or newer enters through a
-contained version probe and executable recheck. Its ready frame must offer v1;
+Both peers require `agent` and `omp`. A contained version probe and executable
+recheck enforce the OMP 19.8.4 settings minimum (above the 18.20.1 transport
+minimum). The ready frame must offer v1;
 delta events and `get_state` precede saving the `omp-rpc` identity. This is the
 reviewed transport contract, not evidence of real-runtime qualification.
 
@@ -234,7 +248,7 @@ Each change that introduces a flow sets its number, tests it and records it here
 | Live agent text batch (desktop) | *(session-streaming)* One pending 64 KiB text batch per ingested channel; 16 ms from the first accepted delta | Flush at ordered boundaries or drain release; decode, count and grant credit even offstage | Only the owning visible chat receives text invalidation; a malformed approval position does not disable control, and retained deferred cards share the transcript budget | Session owner |
 | Assistant Markdown (desktop) | *(session-streaming)* Reconcile blocks within one retained reply, independent of 64 KiB accounting slices. Above 64 KiB parse off the UI isolate; one running job and one replaceable request per visible pane (at most 16 panes) | Materialize displayed blocks lazily and budget offscreen render caches by source bytes plus projected nodes; evict memoized renders before changing transcript retention | Oversized replies initially show selectable source; parser failure keeps that source. Reject results from discarded reply prefixes and hidden or replaced views | Session owner |
 | Session records | *(claude-acp-chat-session)* Unbounded in M1; design estimate about 300 B per record (10,000 ≈ 3 MiB), not stored transcripts; `agent/records` ≤ 128 ids per request; deletion belongs to the M2 Sessions surface | Requests above 128 ids refused `invalid-params` | Store errors surfaced; no incomplete session record on failed start | Session owner |
-| Runtime profiles | *(claude-acp-chat-session)* 64 user profiles; ≤ 256 args of ≤ 4 KiB each, ≤ 128 environment overrides, ≤ 12 KiB encoded total per profile (shared shell-profile bounds); built-in detection ≤ 2 s overall | Save refused `invalid-profile`; built-ins refused `read-only-profile`; detection timeout leaves no built-in and a reason | Unavailable profile/default or executable shown; no silent launch substitution | Launching user |
+| Runtime profiles | 64 user profiles; ≤ 256 args of ≤ 4 KiB each, ≤ 128 environment overrides, ≤ 12 KiB encoded per profile; ≤ 8 KiB per built-in edit; detection ≤ 2 s overall | Invalid saves are refused without changing the list; detected base arguments cannot be edited; undetected built-in edits are retained separately | Unavailable profile/default or executable shown; no silent launch substitution | Launching user |
 | Adapter stderr ring | *(claude-acp-chat-session)* 64 KiB per live session (4 MiB at 64 sessions), memory-only; start-error diagnostic tail ≤ 4 KiB | Oldest bytes overwritten; never written to host diagnostics | Relevant tail included in start failure | Session owner; no durable stderr log |
 | Concurrent sessions and terminals | Configurable host cap: *(scaffold)* 64 units per host, excess refused `unit-cap` | New launch refused with a visible reason | n/a | Launching user |
 | Tool calls per session | Bounded concurrency and argument/result size | Call rejected with error to the agent | Error result; never a fake success | Agent and session activity |
