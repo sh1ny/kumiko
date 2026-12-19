@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Panel widths are stored with the workbench revision
-The host SHALL store the widths sent with a workbench save as two `setting` rows, in the same transaction and revision as the snapshot, and return them from the revision-matched preference read. Widths in a save SHALL replace both rows, deleting a side without a width; a save without widths SHALL leave them. They MUST NOT count against the snapshot bound. The store version MUST NOT change; older hosts ignore the rows. Stale or refused saves MUST NOT change them. Source: ADR 0022, ADR 0023.
+The host SHALL store the widths sent with a workbench save as two `setting` rows, in the same transaction and revision as the snapshot, and return them from the revision-matched preference read. Widths in a save SHALL replace both rows, deleting a side without a width; a save without widths SHALL leave them. They MUST NOT count against the snapshot bound. The store version MUST NOT change. Stale or refused saves MUST NOT change them. Source: ADR 0022, ADR 0023.
 
 #### Scenario: Widths saved and loaded
 - **WHEN** the desktop saves revision 12 with Projects 360 and Sessions 420 and the host restarts
@@ -29,6 +29,6 @@ The host SHALL store the widths sent with a workbench save as two `setting` rows
 - **WHEN** a save carries a workbench snapshot of exactly the 384 KiB limit, hidden panels for 64 saved folders, and both widths at the largest finite value
 - **THEN** the save is stored, and the next load holds back exactly the surfaces it holds back for the same store without widths
 
-#### Scenario: Store opened by an older host
-- **WHEN** a store holding widths is opened by a host built before this change
-- **THEN** that host opens it at the same store version, loads the layouts and ignores the width rows
+#### Scenario: Store keeps its version
+- **WHEN** a store holding widths is reopened
+- **THEN** the store stays at version 9 and the version-9 migrations open it
