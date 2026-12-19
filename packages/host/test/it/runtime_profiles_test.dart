@@ -380,8 +380,17 @@ void main() {
     try {
       for (final p in profiles) {
         db.execute(
-          "INSERT INTO runtime_profile VALUES (?, ?, ?, ?, '[]', '{}', 'same', 'same')",
-          [p.id, p.name, p.runtimeKind, p.executable],
+          'INSERT INTO runtime_profile('
+          'id, name, runtime_kind, executable, args_json, env_json, created_at, updated_at'
+          ") VALUES (?, ?, ?, ?, ?, ?, 'same', 'same')",
+          [
+            p.id,
+            p.name,
+            p.runtimeKind,
+            p.executable,
+            jsonEncode(p.args),
+            jsonEncode(p.env),
+          ],
         );
       }
     } finally {

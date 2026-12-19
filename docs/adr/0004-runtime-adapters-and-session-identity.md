@@ -4,6 +4,9 @@
 - **Date:** 2026-10-28
 - **Source:** document-kumiko-direction D5, D6, D7, D20, D28, D30; user decision 2026-10-28 (Claude Code via ACP first)
 
+Amended by [ADR 0023](0023-kumiko-managed-agent-settings.md): decision 2 uses
+the session answer as the advertisement for Claude Code settings.
+
 ## Context
 
 Kumiko drives existing runtimes:

@@ -53,6 +53,34 @@ These differences describe Kumiko's implementation. They are separate from what 
 
 Owner desktop observations and exact-version limits belong below as they occur. The right-side Sessions browser, other operating systems, runtime sign-in failure experiments, structured extension questions and enforcement of the personal read-only coding role are not part of this walk.
 
+## OMP 19.8.4 settings probe
+
+All three native approval modes passed on Windows on 2026-12-19 against
+Kumiko source baseline `8eb26cf3fb3dbb6d7257fab6aa062a05a9121bd9`. The
+installed OMP executable reported `omp/19.8.4` and matched SHA-256
+`67fc76133142962e018352d8f3f0f2453aec74975e9846564944210fb1d95dcf`.
+The owner approved plan SHA-256
+`07bd1d91687017f26331ed246da737c41f93eee60aeff9f8dad5aa45ba30ec32`
+and then approved one deviation: native sign-in and session history stayed in
+the existing named OMP profile. The runner used separate disposable workspaces
+and config overlays. It did not copy or inspect credentials or edit profile
+settings or configuration.
+
+Each trial used argv in this order: `--approval-mode=<mode>`,
+`--model=openai-codex/gpt-6.2-sol`, `--thinking=low`,
+`--config <scratch overlay>`, `--mode rpc`, then the tool and isolation flags.
+Native RPC state reported the requested model and `low` effort in each trial.
+
+| CLI mode | Overlay mode | Observed result |
+|---|---|---|
+| `always-ask` | `yolo` | The scratch edit asked for approval. Deny returned a failed tool result, and the file stayed unchanged. |
+| `write` | `yolo` | The scratch edit succeeded without an approval request. The print-only shell command asked, and Deny returned a failed tool result. |
+| `yolo` | `always-ask` | The print-only shell command succeeded without an approval request and returned the expected marker. |
+
+Four prompts were submitted. All three native processes exited normally.
+This establishes the settings minimum, **OMP 19.8.4**, only. It does not
+qualify that version on Windows. The separate full desktop walk is unchanged.
+
 ## Windows observations
 
 ### Attempt 1, OMP 19.2.1

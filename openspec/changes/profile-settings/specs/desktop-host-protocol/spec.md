@@ -60,7 +60,7 @@ Every runtime list SHALL carry a generation that the host raises with every comm
 
 ### Requirement: The runtime list reports what each profile will run with
 
-For each profile the list SHALL report either its applied settings (effective level, the level it is used in place of, model, effort and how they are applied) or that Kumiko does not apply its settings and why, with no level. It SHALL also report the managed arguments it holds, once per flag with field and count, and whether it is an edited built-in. Edits kept for a built-in that is not detected SHALL be reported apart from the profiles. The whole list SHALL fit one control message.
+The list SHALL report each profile's effective level, any level it replaces, model, effort and how they are applied. If Kumiko does not apply settings, it SHALL report why, with no level. It SHALL report managed arguments once per flag with field and count, tell whether each built-in is edited, and report edits kept for undetected built-ins separately. The whole list SHALL fit one control message, including every per-entry field.
 
 #### Scenario: Largest list
 
@@ -74,7 +74,7 @@ For each profile the list SHALL report either its applied settings (effective le
 
 ### Requirement: Each profile carries a fingerprint of its launch
 
-Each listed profile SHALL carry a fingerprint of its resolved launch inputs: executable, complete arguments, environment and, when Kumiko applies settings, the native settings it passes. Inputs that do not reach the launch SHALL NOT change it.
+Each listed profile SHALL carry a fingerprint of its resolved launch inputs: executable, complete arguments, environment and, when Kumiko applies settings, the native settings it passes. Unapplied settings, the requested level when it resolves to an equivalent native mode, and the stored profile revision SHALL NOT change the fingerprint. A **Start anyway** run SHALL fingerprint the launch without Kumiko's settings.
 
 #### Scenario: Inherited level changes the fingerprint
 

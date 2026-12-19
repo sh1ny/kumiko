@@ -107,7 +107,198 @@ class ProfileDefinition {
   }
 }
 
-/// An ACP adapter launch description. Arguments are never command text; the
+/// Reasoning effort a profile can ask the runtime to apply.
+enum ReasoningEffort { low, medium, high, xhigh }
+
+/// Permissions levels in order from strictest to least strict.
+enum PermissionLevel {
+  ask('Ask'),
+  acceptEdits('Accept edits'),
+  approveForMe('Approve for me'),
+  fullAccess('Full access');
+
+  const PermissionLevel(this.label);
+
+  final String label;
+}
+
+/// Fields whose values Kumiko applies independently of the profile arguments.
+enum ManagedProfileField {
+  model('Model'),
+  reasoningEffort('Reasoning effort'),
+  permissions('Permissions');
+
+  const ManagedProfileField(this.label);
+
+  final String label;
+}
+
+/// A runtime flag that controls a managed profile field.
+class ManagedArgument {
+  const ManagedArgument._(
+    this.flag,
+    this.field, {
+    this.takesValue = true,
+    String? Function(String? value)? conversion,
+  }) : _conversion = conversion;
+
+  final String flag;
+  final ManagedProfileField field;
+  final bool takesValue;
+  final String? Function(String? value)? _conversion;
+}
+
+/// A managed argument and its half-open span in the original argv.
+class ManagedArgumentMatch {
+  const ManagedArgumentMatch._(
+    this.argument,
+    this.start,
+    this.end,
+    this.conversion,
+  );
+
+  final ManagedArgument argument;
+  final int start;
+  final int end;
+
+  /// The equivalent field value, or `null` when conversion would lose meaning.
+  final String? conversion;
+}
+
+/// A profile argument would set a field that Kumiko already manages.
+class ManagedArgumentConflict extends ProfileIssue {
+  ManagedArgumentConflict(ManagedArgument argument)
+    : flag = argument.flag,
+      super(
+        argument.field.name,
+        '${argument.flag} sets ${argument.field.label}. Set it in the profile field instead.',
+      );
+
+  static const code = 'runtime-argument-conflict';
+
+  final String flag;
+
+  Map<String, Object?> get data => {'flag': flag, 'field': field};
+}
+
+const _ompManagedArguments = [
+  ManagedArgument._(
+    '--approval-mode',
+    ManagedProfileField.permissions,
+    // These are the only native approval modes with an equivalent level.
+    conversion: _ompPermissions,
+  ),
+  ManagedArgument._(
+    '--auto-approve',
+    ManagedProfileField.permissions,
+    takesValue: false,
+    conversion: _fullAccess,
+  ),
+  ManagedArgument._(
+    '--plan-yolo',
+    ManagedProfileField.permissions,
+    takesValue: false,
+  ),
+  ManagedArgument._(
+    '--model',
+    ManagedProfileField.model,
+    conversion: _modelConversion,
+  ),
+  ManagedArgument._('--provider', ManagedProfileField.model),
+  ManagedArgument._('--preset', ManagedProfileField.model),
+  ManagedArgument._(
+    '--thinking',
+    ManagedProfileField.reasoningEffort,
+    conversion: _effortConversion,
+  ),
+];
+
+/// Lists the flags that own a managed field for the given runtime kind.
+///
+/// This is the single list of managed flags, their argument spans and lossless
+/// conversions. Update it for new runtime kinds, versions or aliases before
+/// applying settings for them (C2).
+List<ManagedArgument> managedArguments(String kind) =>
+    kind == 'omp' ? _ompManagedArguments : const [];
+
+/// Finds managed flags in argv without consuming unrelated tokens.
+///
+/// Only the bare spelling of a flag that takes a value consumes the following
+/// token, and only if the token does not begin with `-`.
+Iterable<ManagedArgumentMatch> matchManagedArguments(
+  String kind,
+  List<String> args,
+) sync* {
+  final managed = managedArguments(kind);
+  if (managed.isEmpty) return;
+  for (var i = 0; i < args.length; i++) {
+    final token = args[i];
+    for (final argument in managed) {
+      final length = argument.flag.length;
+      if (!token.startsWith(argument.flag)) continue;
+      final bare = token.length == length;
+      if (!bare && token.codeUnitAt(length) != 0x3d) continue;
+      var end = i + 1;
+      String? value;
+      if (argument.takesValue) {
+        if (!bare) {
+          value = token.substring(length + 1);
+        } else if (end < args.length && !args[end].startsWith('-')) {
+          value = args[end++];
+        }
+      }
+      final conversion = (argument.takesValue || bare)
+          ? argument._conversion?.call(value)
+          : null;
+      yield ManagedArgumentMatch._(argument, i, end, conversion);
+      i = end - 1;
+      break;
+    }
+  }
+}
+
+String? _ompPermissions(String? value) => switch (value) {
+  'always-ask' => PermissionLevel.ask.name,
+  'write' => PermissionLevel.acceptEdits.name,
+  'yolo' => PermissionLevel.fullAccess.name,
+  _ => null,
+};
+
+String _fullAccess(String? _) => PermissionLevel.fullAccess.name;
+
+String? _modelConversion(String? value) =>
+    value != null && isValidRuntimeModel(value) ? value : null;
+
+String? _effortConversion(String? value) {
+  for (final effort in ReasoningEffort.values) {
+    if (effort.name == value) return value;
+  }
+  return null;
+}
+
+T? _optionalEnum<T extends Enum>(List<T> values, Object? value, String field) {
+  if (value == null) return null;
+  for (final entry in values) {
+    if (entry.name == value) return entry;
+  }
+  throw ArgumentError.value(value, field, 'Unknown value');
+}
+
+/// Maximum UTF-8 byte length of a model selector.
+const int maxRuntimeModelBytes = 256;
+
+final _modelControls = RegExp(r'[\x00-\x1f\x7f-\x9f]');
+
+/// Whether a model selector fits the field and can be passed as an argv value.
+bool isValidRuntimeModel(String model) =>
+    model.length <= maxRuntimeModelBytes &&
+    !model.startsWith('-') &&
+    !model.startsWith('@') &&
+    !_modelControls.hasMatch(model) &&
+    model.trim().isNotEmpty &&
+    utf8.encode(model).length <= maxRuntimeModelBytes;
+
+/// An adapter launch description. Arguments are never command text; the
 /// working directory belongs to the session target, not the runtime profile.
 class RuntimeProfileDefinition {
   const RuntimeProfileDefinition({
@@ -117,6 +308,9 @@ class RuntimeProfileDefinition {
     required this.executable,
     this.args = const [],
     this.env = const {},
+    this.model,
+    this.reasoningEffort,
+    this.permissions,
   });
 
   factory RuntimeProfileDefinition.fromJson(Map<String, Object?> json) =>
@@ -132,6 +326,17 @@ class RuntimeProfileDefinition {
           for (final entry in (json['env'] as Map? ?? const {}).entries)
             entry.key as String: entry.value as String,
         },
+        model: json['model'] as String?,
+        reasoningEffort: _optionalEnum(
+          ReasoningEffort.values,
+          json['reasoningEffort'],
+          'reasoningEffort',
+        ),
+        permissions: _optionalEnum(
+          PermissionLevel.values,
+          json['permissions'],
+          'permissions',
+        ),
       );
 
   final String id;
@@ -140,6 +345,9 @@ class RuntimeProfileDefinition {
   final String executable;
   final List<String> args;
   final Map<String, String> env;
+  final String? model;
+  final ReasoningEffort? reasoningEffort;
+  final PermissionLevel? permissions;
   bool get isBuiltin => isBuiltinProfileId(id);
 
   Map<String, Object?> toJson() => {
@@ -149,6 +357,9 @@ class RuntimeProfileDefinition {
     'executable': executable,
     'args': args,
     'env': env,
+    if (model != null) 'model': model,
+    if (reasoningEffort != null) 'reasoningEffort': reasoningEffort!.name,
+    if (permissions != null) 'permissions': permissions!.name,
   };
 
   List<ProfileIssue> validate() {
@@ -163,6 +374,20 @@ class RuntimeProfileDefinition {
       issues.add(
         const ProfileIssue('runtimeKind', 'The runtime kind is required.'),
       );
+    }
+    final value = model;
+    if (value != null && !isValidRuntimeModel(value)) {
+      issues.add(
+        const ProfileIssue(
+          'model',
+          'Model must be nonblank, at most $maxRuntimeModelBytes bytes, and must '
+              'not contain control characters or start with "-" or "@".',
+        ),
+      );
+    }
+    for (final match in matchManagedArguments(runtimeKind, args)) {
+      issues.add(ManagedArgumentConflict(match.argument));
+      break;
     }
     if (issues.isEmpty) _validateProfileSize(issues, toJson());
     return issues;

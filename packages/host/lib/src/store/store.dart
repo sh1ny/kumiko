@@ -151,7 +151,23 @@ CREATE TABLE agent_session(
     db.execute('CREATE TABLE frame_preference(workspace_id TEXT PRIMARY KEY)');
   },
   _v10RuntimeDefaults,
+  _v11ProfileSettings,
 ];
+
+/// Keep the existing profiles unset; missing agents.permissions reads as
+/// fullAccess and does not need a row (profile-settings D2–D4).
+void _v11ProfileSettings(Database db) {
+  db.execute('ALTER TABLE runtime_profile ADD COLUMN model TEXT');
+  db.execute('ALTER TABLE runtime_profile ADD COLUMN reasoning_effort TEXT');
+  db.execute('ALTER TABLE runtime_profile ADD COLUMN permissions TEXT');
+  db.execute('''
+CREATE TABLE runtime_builtin_edit(
+  id TEXT PRIMARY KEY,
+  runtime_kind TEXT NOT NULL,
+  edits_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)''');
+}
 
 /// Retains the old setting as historical data. There is no profile foreign
 /// key: a removed profile stays named and is reported as missing.
