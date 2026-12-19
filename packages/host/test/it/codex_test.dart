@@ -1569,7 +1569,6 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
                   runtimeKind: 'codex',
                   executable: native.executable,
                   args: native.args,
-                  env: native.env,
                 ),
               ),
             );
@@ -1606,6 +1605,13 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         expect(
           (resume['params'] as Json)['threadId'],
           row['native_session_id'],
+        );
+        // Only the original profile sets the canary, not `fallback`.
+        expect(
+          f.reports
+              .where((report) => report['launch'] == 'root')
+              .map((report) => report['profileCanary']),
+          [true, false],
         );
         expect(agentRows(profile()).single, row);
         await peer.close();

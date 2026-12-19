@@ -656,7 +656,14 @@ void main() {
           'workspaceId': f.workspace,
           'runtimeKind': kind,
         });
-        expect(AgentStartResult.fromJson(result as Json).sessionId, isNotEmpty);
+        final session = AgentStartResult.fromJson(result as Json);
+        final started = agentRows(profile).single;
+        expect(started['id'], session.sessionId);
+        expect(started['runtime_kind'], kind);
+        expect(
+          started['runtime_profile_id'],
+          kind == 'codex' ? 'native' : 'claude',
+        );
       },
     );
   }
