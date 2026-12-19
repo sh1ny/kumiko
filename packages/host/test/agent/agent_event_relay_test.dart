@@ -364,26 +364,31 @@ void main() {
       mapped.add(record);
       return [record];
     };
+    // A record before the hold passes, such as the prompt echo.
+    await relay.enqueue(TranscriptRecord.project(AgentEvent.notice('echo')));
+    expect(mapped, hasLength(1));
     relay.holdForTesting();
-    var queued = false;
+    var queued = 0;
     final records = TranscriptRecord.project(AgentEvent.notice('held'))
         .toList();
-    final enqueued = relay
+    final reserved = relay
         .enqueueReserved(
           RuntimeDelivery(records, records.first.bytes, null, null),
         )
-        .then((_) => queued = true);
-    // A record the host makes itself, such as the prompt echo, passes.
-    await relay.enqueue(TranscriptRecord.project(AgentEvent.notice('echo')));
+        .then((_) => queued++);
+    final plain = relay
+        .enqueue(TranscriptRecord.project(AgentEvent.notice('plain')))
+        .then((_) => queued++);
+    await Future<void>.delayed(Duration.zero);
     expect(mapped, hasLength(1));
-    expect(queued, false);
+    expect(queued, 0);
     relay.releaseForTesting();
-    await enqueued;
-    expect(mapped, hasLength(2));
+    await Future.wait([reserved, plain]);
+    expect(mapped, hasLength(3));
     relay.close();
   });
 
-  test('a held relay reports a runtime delivery it holds', () async {
+  test('a held relay reports records it holds', () async {
     final relay = AgentEventRelay()..holdForTesting();
     var held = false;
     final waiting = relay.waitDeliveryHeldForTesting().then((_) => held = true);
@@ -402,6 +407,20 @@ void main() {
     expect(relay.eventCount, 0, reason: 'still held, not mapped or queued');
     relay.releaseForTesting();
     await Future.wait([empty, full]);
+    expect(relay.eventCount, 1);
+    relay.close();
+  });
+
+  test('a held relay reports a plain enqueue it holds', () async {
+    final relay = AgentEventRelay()..holdForTesting();
+    final waiting = relay.waitDeliveryHeldForTesting();
+    final enqueued = relay.enqueue(
+      TranscriptRecord.project(AgentEvent.notice('held')),
+    );
+    await waiting;
+    expect(relay.eventCount, 0, reason: 'still held, not mapped or queued');
+    relay.releaseForTesting();
+    await enqueued;
     expect(relay.eventCount, 1);
     relay.close();
   });

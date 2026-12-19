@@ -51,7 +51,6 @@ class HostOptions {
     this.revokedSecretsKept = defaultRevokedSecretsKept,
     this.draftDeadline = defaultDraftDeadline,
     this.draftOpenHeld = false,
-    this.relayHeld = false,
     this.advertiseLifecycle = true,
     this.advertiseAgentStreamOrder = true,
     this.agentStopDeadline,
@@ -139,11 +138,6 @@ class HostOptions {
 
   /// Gates the first draft worker's open until it is released (tests only).
   final bool draftOpenHeld;
-
-  /// Holds every run's runtime deliveries before their records are mapped
-  /// and queued, until `test/agent.releaseRelay` (tests only). Records the
-  /// host makes itself, such as the prompt echo, pass.
-  final bool relayHeld;
 
   /// Whether `hello` offers the `lifecycle` capability; a test build turns it
   /// off to play a host that predates it.

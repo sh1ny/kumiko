@@ -284,6 +284,7 @@ void main() {
           'secretScanRoots': [cwd.path],
         },
         'test/agent.waitRelayPause': {'sessionId': 'unavailable'},
+        'test/agent.holdRelay': {'sessionId': 'unavailable'},
         'test/agent.releaseRelay': {'sessionId': 'unavailable'},
         'test/agent.waitRelayHeld': {'sessionId': 'unavailable'},
         'test/draft.stats': <String, Object?>{},

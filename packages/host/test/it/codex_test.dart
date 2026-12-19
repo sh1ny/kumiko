@@ -3916,13 +3916,15 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
       // The relay holds the run's records until the test releases it.
       final f = await fixture(const {}, const {
         'KUMIKO_TEST_REVOKED_SECRETS_KEPT': '0',
-        'KUMIKO_TEST_HOLD_RELAY': '1',
       });
+      final armed = File('${f.scriptFile.parent.path}/relay-held');
       final admitted = File('${f.scriptFile.parent.path}/record-admitted');
       final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
       script['turns'] = [
         {
           'actions': [
+            // The runtime sends the item only once the relay is held.
+            {'waitFile': armed.path},
             nativeEvent('item/completed', {
               'threadId': r'$thread',
               'turnId': r'$turn',
@@ -3947,8 +3949,10 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
       f.scriptFile.writeAsStringSync(jsonEncode(script));
       final a = await f.start();
       await a.prompt();
-      // The item is the turn's first native message, so the first delivery
-      // that reaches the held relay carries its record.
+      // The hold starts after the prompt, so the item is the first record
+      // that reaches it.
+      await a.call('test/agent.holdRelay');
+      armed.writeAsStringSync('');
       await a.call('test/agent.waitRelayHeld');
       admitted.writeAsStringSync('');
       // The native exit revokes the grant while the record is still held.

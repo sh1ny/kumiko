@@ -202,12 +202,7 @@ class AgentEventRelay {
   }
 
   Future<void> enqueueReserved(RuntimeDelivery delivery) async {
-    if (_testHold case final hold?
-        when !hold.isCompleted && delivery.bytes > 0) {
-      _heldDelivery?.complete();
-      _heldDelivery = null;
-      _deliveryHeld = true;
-    }
+    if (delivery.bytes > 0) _noteHeld();
     await _held();
     if (_closed || _sealed) {
       delivery.release();
@@ -268,19 +263,27 @@ class AgentEventRelay {
     }
   }
 
-  /// Holds runtime deliveries ([enqueueReserved]) before their records are
-  /// mapped and queued, until
-  /// [releaseForTesting]; null unless a test host holds the relay.
+  /// Holds every record that arrives after [holdForTesting] ([enqueue] and
+  /// [enqueueReserved]) before it is mapped and queued, until
+  /// [releaseForTesting]; null unless a test holds the relay.
   Completer<void>? _testHold;
 
   void holdForTesting() => _testHold ??= Completer<void>();
 
-  /// Whether a runtime delivery with records reached the held relay.
+  /// Whether records reached the held relay.
   bool _deliveryHeld = false;
   Completer<void>? _heldDelivery;
 
-  /// Completes once a runtime delivery that carries records waits in the
-  /// test hold: the host has read and admitted it, before mapping.
+  void _noteHeld() {
+    if (_testHold case final hold? when !hold.isCompleted) {
+      _heldDelivery?.complete();
+      _heldDelivery = null;
+      _deliveryHeld = true;
+    }
+  }
+
+  /// Completes once records wait in the test hold: the host has read and
+  /// admitted them, before mapping.
   Future<void> waitDeliveryHeldForTesting() {
     if (_deliveryHeld) return Future.value();
     if (_closed || _sealed) {
@@ -311,6 +314,9 @@ class AgentEventRelay {
   }
 
   Future<void> enqueue(Iterable<TranscriptRecord> records) async {
+    if (_closed || _sealed) return;
+    _noteHeld();
+    await _held();
     if (_closed || _sealed) return;
     for (final record in records) {
       await _admit();
@@ -634,6 +640,14 @@ class AgentService {
   };
 
   /// The test entry point can observe backpressure without polling or sleeping.
+  /// Holds the run's records from now on, before they are mapped and queued,
+  /// until [releaseRelayForTesting] (tests only).
+  void holdRelayForTesting(String sessionId) {
+    final a = _agents[sessionId];
+    if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
+    a.relay.holdForTesting();
+  }
+
   /// Lets a held relay map and queue its records (tests only).
   void releaseRelayForTesting(String sessionId) {
     final a = _agents[sessionId];
@@ -641,8 +655,7 @@ class AgentService {
     a.relay.releaseForTesting();
   }
 
-  /// Completes once a runtime delivery with records waits in the run's held
-  /// relay (tests only).
+  /// Completes once records wait in the run's held relay (tests only).
   Future<void> waitForRelayHeldForTesting(String sessionId) {
     final a = _agents[sessionId];
     if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
@@ -1746,7 +1759,6 @@ class AgentService {
     if (record.runtimeKind != 'codex' || mode == null) grant?.bind(record.id);
     a.relay.onFailure = (error) => _fail(a, error);
     a.relay.toDesktop = a.ids.record;
-    if (options.relayHeld) a.relay.holdForTesting();
     final nativeTools = switch (io.client) {
       final OmpRuntimeDriver driver when driver.hostToolsRegistered => driver,
       _ => null,
