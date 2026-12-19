@@ -126,6 +126,53 @@ void main() {
     expect(_round(AgentEvent.notice('later')).single.text, 'later');
   });
 
+  test(
+    'without the item mark a cut item is encoded as older desktops know it',
+    () {
+      final event = AgentEvent.tool(
+        toolCallId: 't',
+        title: 'Edit',
+        content: [
+          {
+            'type': 'diff',
+            'path': 'b',
+            'oldText': 'x' * (64 * 1024),
+            'newText': 'y',
+          },
+        ],
+      );
+      final legacy = encodeAgentEvent(event).single;
+      final cut =
+          ((jsonDecode(utf8.decode(legacy)) as Json)['content']! as List)[0]
+              as Json;
+      // The old text fills the whole item bound, in order, and no byte is
+      // reserved for a mark.
+      final skeleton = jsonEncode({
+        'type': 'diff',
+        'path': 'b',
+        'oldText': '',
+        'newText': '',
+      });
+      expect(cut, {
+        'type': 'diff',
+        'path': 'b',
+        'oldText': 'x' * (64 * 1024 - skeleton.length),
+        'newText': '',
+      });
+      expect(jsonEncode(cut).length, 64 * 1024);
+      final marked = encodeAgentEvent(event, markCutItems: true).single;
+      final markedItem =
+          ((jsonDecode(utf8.decode(marked)) as Json)['content']! as List)[0]
+              as Json;
+      expect(markedItem['truncated'], isTrue);
+      expect(
+        (markedItem['oldText'] as String).length,
+        lessThan((cut['oldText'] as String).length),
+      );
+      expect(utf8.decode(legacy), contains('"contentTruncated":true'));
+    },
+  );
+
   test('only the cut item of a tool event is marked truncated', () {
     final event = AgentEvent.tool(
       toolCallId: 't',
@@ -140,7 +187,9 @@ void main() {
         },
       ],
     );
-    final back = _round(event).single;
+    final back = AgentEventDecoder()
+        .add(encodeAgentEvent(event, markCutItems: true).single)
+        .single;
     expect(back.toJson()['contentTruncated'], isTrue);
     expect(back.content.first, {
       'type': 'diff',

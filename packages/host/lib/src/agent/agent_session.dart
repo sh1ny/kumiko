@@ -157,7 +157,11 @@ class AgentSession {
   bool _replaying = false;
 
   Iterable<TranscriptRecord> _project(AgentEvent event) =>
-      TranscriptRecord.project(event, live: !_replaying);
+      TranscriptRecord.project(
+        event,
+        live: !_replaying,
+        markCutItems: transcriptFields,
+      );
   final AgentDeadlineFactory _deadlineFactory;
   AgentState _state = AgentState.starting;
   AgentState get state => _state;
@@ -1239,21 +1243,25 @@ class AgentSession {
           'Permission requested',
       preview: _permissionPreview(tool),
       afterEventCount: onPermissionBoundary?.call(),
+      // Option ids stay native: they are ids, which the run's desktop id
+      // mapping replaces with distinct stand-ins on the way out and restores
+      // on the reply (D10). Redacting them here would make two options that
+      // redact alike one option. Their names are text and are redacted.
       options: [
         for (final option in options)
           if (option is Json)
-            AgentPermissionOption.fromJson(_redactJson(option)! as Json),
+            AgentPermissionOption.fromJson({
+              ...?_redactJson(option) as Json?,
+              'optionId': ?option['optionId'],
+            }),
       ],
     );
-    // The desktop sees redacted option ids; the adapter gets its own back.
-    // If two native ids redact alike, the first one offered is kept.
-    final native = <String, Object?>{};
-    for (final option in options) {
-      if (option is Json && option['optionId'] is String) {
-        final nativeId = option['optionId']! as String;
-        native.putIfAbsent(_redact(nativeId), () => nativeId);
-      }
-    }
+    // The reply names a native option id, restored by the id mapping.
+    final native = <String, Object?>{
+      for (final option in options)
+        if (option is Json && option['optionId'] is String)
+          option['optionId']! as String: option['optionId'],
+    };
     _permissions[id] = _Permission(rpcId, native);
     _set(AgentState.waitingApproval);
     onPermissionRequested(dto);
@@ -1562,7 +1570,8 @@ class _Permission {
   final Json? cancellation;
   final Object rpcId;
 
-  /// Desktop (redacted) option id to the adapter's own id.
+  /// The option id a reply names to the result the runtime gets: a native
+  /// id to itself for an adapter, a generated token to its native result.
   final Map<String, Object?> options;
 }
 

@@ -29,7 +29,17 @@ import 'transcript_record.dart';
 /// native id; it is dropped with the run. Transcript records are never
 /// answered, so their stand-ins are not kept.
 final class DesktopIds {
-  DesktopIds(this._secrets, {this.remember = false});
+  DesktopIds(
+    this._secrets, {
+    this.remember = false,
+    bool Function()? markCutItems,
+  }) : _markCutItems = markCutItems ?? _never;
+
+  static bool _never() => false;
+
+  /// Whether the desktop negotiated agent-transcript-v1, so a record encoded
+  /// again marks each tool content item its bound cuts.
+  final bool Function() _markCutItems;
 
   /// Starts every stand-in.
   static const prefix = 'redacted-';
@@ -131,6 +141,7 @@ final class DesktopIds {
     return TranscriptRecord.project(
       _decode(after! as Json),
       live: record is TranscriptText,
+      markCutItems: _markCutItems(),
     );
   }
 

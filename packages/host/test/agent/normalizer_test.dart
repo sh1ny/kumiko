@@ -24,6 +24,34 @@ List<AgentEvent> mapped(Json update, {void Function()? omitted}) => [
     AgentEvent.fromJson(jsonDecode(utf8.decode(bytes.encode())) as Json),
 ];
 void main() {
+  test('a cut diff item is marked only for an agent-transcript-v1 desktop', () {
+    final update = {
+      'sessionUpdate': 'tool_call',
+      'toolCallId': 't',
+      'title': 'Edit',
+      'kind': 'edit',
+      'status': 'completed',
+      'content': [
+        {'type': 'diff', 'path': 'a', 'oldText': 'one\n', 'newText': 'two\n'},
+        {
+          'type': 'diff',
+          'path': 'b',
+          'oldText': 'x' * (64 * 1024),
+          'newText': 'y',
+        },
+      ],
+    };
+    final newer = mapped(update).single;
+    expect(newer.content.first['truncated'], isNull);
+    expect(newer.content.last['truncated'], isTrue);
+    final older = events(update).single;
+    expect(older.toJson()['contentTruncated'], isTrue);
+    expect(
+      older.content.map((item) => item['truncated']),
+      everyElement(isNull),
+    );
+  });
+
   for (final entry in {
     'user_message_chunk': AgentEventKind.user,
     'agent_message_chunk': AgentEventKind.agentText,

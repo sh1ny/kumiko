@@ -526,7 +526,15 @@ final Json _tooLarge = {
 /// becomes a notice, never a session failure. Work is linear in source size:
 /// items are bounded/encoded once and totals are accumulated before one final
 /// event serialization.
-Iterable<Uint8List> encodeAgentEvent(AgentEvent event) sync* {
+///
+/// With [markCutItems], each tool content item the bound cuts also carries
+/// `truncated: true`. Only a desktop that negotiated
+/// [Capability.agentTranscriptV1] reads it; without it the encoding is the
+/// one older desktops know, byte for byte.
+Iterable<Uint8List> encodeAgentEvent(
+  AgentEvent event, {
+  bool markCutItems = false,
+}) sync* {
   if (_textKind(event.kind)) {
     final metadata = event.toJson()..remove('text');
     final source = event.text!;
@@ -588,6 +596,7 @@ Iterable<Uint8List> encodeAgentEvent(AgentEvent event) sync* {
       final bounded = _boundItem(
         input[i],
         plan ? maxAgentPlanEntryBytes : maxAgentToolItemBytes,
+        mark: markCutItems && !plan,
       );
       if (bounded == null) break;
       final itemBytes = utf8.encode(jsonEncode(bounded)).length;
@@ -644,15 +653,15 @@ Iterable<Uint8List> encodeAgentEvent(AgentEvent event) sync* {
   yield line.length - 1 <= maxAgentEventBytes ? line : _line(_tooLarge);
 }
 
-/// Truncate string values without changing keys, arrays or scalar metadata,
-/// and mark the cut item `truncated: true`, so a reader can tell it from the
-/// event's intact items. Structural metadata that alone exceeds the budget
+/// Truncate string values without changing keys, arrays or scalar metadata.
+/// With [mark], the cut item also says `truncated: true`, so a reader can tell
+/// it from the event's intact items. Structural metadata that alone exceeds the budget
 /// cannot be represented; the caller omits this item and everything after it.
 /// A full event's metadata is handled separately by the notice fallback.
-Json? _boundItem(Json whole, int limit) {
+Json? _boundItem(Json whole, int limit, {bool mark = false}) {
   final original = utf8.encode(jsonEncode(whole));
   if (original.length <= limit) return whole;
-  final item = {...whole, 'truncated': true};
+  final item = mark ? {...whole, 'truncated': true} : whole;
   // Retain discriminators and statuses even when earlier text is enormous;
   // otherwise a plan/tool item's meaning would depend on JSON key order.
   bool metadata(String? key) =>

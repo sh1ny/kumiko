@@ -2728,7 +2728,7 @@ void main() {
         diffFormat: AgentDiffFormat.texts,
       );
       final received = AgentEventDecoder()
-          .add(encodeAgentEvent(event).single)
+          .add(encodeAgentEvent(event, markCutItems: true).single)
           .single;
       expect(received.toJson()['contentTruncated'], true);
       expect((received.content.single as Map)['truncated'], true);
@@ -2768,7 +2768,7 @@ void main() {
         diffFormat: AgentDiffFormat.texts,
       );
       final received = AgentEventDecoder()
-          .add(encodeAgentEvent(event).single)
+          .add(encodeAgentEvent(event, markCutItems: true).single)
           .single;
       expect(received.toJson()['contentTruncated'], true);
       final entry = only(AgentTranscript()..add(received));

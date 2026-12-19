@@ -1016,6 +1016,49 @@ void main() {
       s.acceptPrompt('go');
     });
 
+    test('two option ids that redact alike stay two options', () async {
+      // Both native ids read `allow-<redacted>` after redaction.
+      const withSecret = 'allow-$secret';
+      const alike = 'allow-<redacted>';
+      final mapper = DesktopIds(() => const [secret], remember: true);
+      Future<Object?> choose(int index, Object rpcId) async {
+        requests.clear();
+        p.permission(
+          rpcId,
+          options: [
+            {
+              'optionId': withSecret,
+              'name': 'Allow $secret',
+              'kind': 'allow_once',
+            },
+            {'optionId': alike, 'name': 'Allow always', 'kind': 'allow_always'},
+          ],
+        );
+        await pumpAcp();
+        // As the desktop receives it, then as the host reads the reply.
+        final sent = AgentPermissionRequestedParams.fromJson(
+          mapper.json(requests.single.toJson())! as Json,
+        );
+        expect(jsonEncode(sent.toJson()), isNot(contains(secret)));
+        expect(sent.options.map((o) => o.optionId).toSet(), hasLength(2));
+        final reply = mapper.fromDesktop({
+          'sessionId': 'host',
+          'requestId': sent.requestId,
+          'optionId': sent.options[index].optionId,
+        });
+        s.permissionReply(
+          reply['requestId']! as String,
+          reply['optionId']! as String,
+        );
+        await pumpAcp();
+        final answer = p.writes.lastWhere((w) => w['id'] == rpcId);
+        return ((answer['result'] as Json)['outcome'] as Json)['optionId'];
+      }
+
+      expect(await choose(1, 'second'), alike);
+      expect(await choose(0, 'first'), withSecret);
+    });
+
     test('a run secret in a call id reaches no desktop message', () async {
       Json call(String id, {bool update = false, String? status}) => {
         'sessionUpdate': update ? 'tool_call_update' : 'tool_call',

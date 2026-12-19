@@ -6,6 +6,7 @@ import 'package:host/src/agent/acp/acp_client.dart';
 import 'package:host/src/agent/agent_service.dart';
 import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/normalizer.dart';
+import 'package:host/src/agent/runtime_driver.dart';
 import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
@@ -374,6 +375,29 @@ void main() {
     relay.releaseForTesting();
     await enqueued;
     expect(mapped, hasLength(1));
+    relay.close();
+  });
+
+  test('a held relay reports a runtime delivery it holds', () async {
+    final relay = AgentEventRelay()..holdForTesting();
+    var held = false;
+    final waiting = relay.waitDeliveryHeldForTesting().then((_) => held = true);
+    // A delivery with no records is not the one a test waits for.
+    final empty = relay.enqueueReserved(
+      RuntimeDelivery(const [], 0, null, null),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(held, false);
+    final records = TranscriptRecord.project(AgentEvent.notice('held'))
+        .toList();
+    final full = relay.enqueueReserved(
+      RuntimeDelivery(records, records.first.bytes, null, null),
+    );
+    await waiting;
+    expect(relay.eventCount, 0, reason: 'still held, not mapped or queued');
+    relay.releaseForTesting();
+    await Future.wait([empty, full]);
+    expect(relay.eventCount, 1);
     relay.close();
   });
 

@@ -90,7 +90,9 @@ Iterable<TranscriptRecord> normalizeAcpUpdate(
       ]);
     }
   }
-  return event == null ? const [] : TranscriptRecord.project(event).toList();
+  return event == null
+      ? const []
+      : TranscriptRecord.project(event, markCutItems: fields != null).toList();
 }
 
 Iterable<Json> _toolContent(Json item) sync* {

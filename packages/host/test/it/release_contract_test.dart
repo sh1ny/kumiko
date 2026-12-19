@@ -285,6 +285,7 @@ void main() {
         },
         'test/agent.waitRelayPause': {'sessionId': 'unavailable'},
         'test/agent.releaseRelay': {'sessionId': 'unavailable'},
+        'test/agent.waitRelayHeld': {'sessionId': 'unavailable'},
         'test/draft.stats': <String, Object?>{},
         'test/draft.expire': <String, Object?>{},
         'test/draft.releaseOpen': <String, Object?>{},

@@ -202,6 +202,12 @@ class AgentEventRelay {
   }
 
   Future<void> enqueueReserved(RuntimeDelivery delivery) async {
+    if (_testHold case final hold?
+        when !hold.isCompleted && delivery.bytes > 0) {
+      _heldDelivery?.complete();
+      _heldDelivery = null;
+      _deliveryHeld = true;
+    }
     await _held();
     if (_closed || _sealed) {
       delivery.release();
@@ -267,6 +273,23 @@ class AgentEventRelay {
   Completer<void>? _testHold;
 
   void holdForTesting() => _testHold ??= Completer<void>();
+
+  /// Whether a runtime delivery with records reached the held relay.
+  bool _deliveryHeld = false;
+  Completer<void>? _heldDelivery;
+
+  /// Completes once a runtime delivery that carries records waits in the
+  /// test hold: the host has read and admitted it, before mapping.
+  Future<void> waitDeliveryHeldForTesting() {
+    if (_deliveryHeld) return Future.value();
+    if (_closed || _sealed) {
+      throw RpcException(ErrorCode.unknownSession, 'agent relay has ended');
+    }
+    if (_testHold == null) {
+      throw RpcException(ErrorCode.invalidParams, 'agent relay is not held');
+    }
+    return (_heldDelivery ??= Completer<void>()).future;
+  }
 
   void releaseForTesting() {
     if (_testHold case final hold? when !hold.isCompleted) hold.complete();
@@ -522,7 +545,10 @@ class AgentService {
 
   /// Maps runtime ids in agent messages that belong to no run. Each run
   /// has its own mapper, [idsFor], for everything that belongs to it.
-  late final _serviceIds = DesktopIds(() => _secretsFor(null));
+  late final _serviceIds = DesktopIds(
+    () => _secretsFor(null),
+    markCutItems: () => _transcriptFields,
+  );
 
   /// The desktop id mapping of the run [sessionId], or the service's own when
   /// no run has that id. Every agent RPC request and result passes it.
@@ -613,6 +639,14 @@ class AgentService {
     final a = _agents[sessionId];
     if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
     a.relay.releaseForTesting();
+  }
+
+  /// Completes once a runtime delivery with records waits in the run's held
+  /// relay (tests only).
+  Future<void> waitForRelayHeldForTesting(String sessionId) {
+    final a = _agents[sessionId];
+    if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
+    return a.relay.waitDeliveryHeldForTesting();
   }
 
   Future<void> waitForRelayPauseForTesting(String sessionId) {
@@ -1701,7 +1735,11 @@ class AgentService {
     );
     // The run's own secret stays mapped after its grant is revoked: records
     // can still drain after native exit (D10).
-    a.ids = DesktopIds(() => _secretsFor(grant), remember: true);
+    a.ids = DesktopIds(
+      () => _secretsFor(grant),
+      remember: true,
+      markCutItems: () => _transcriptFields,
+    );
     _agents[record.id] = a;
     // A saved Codex record is not a native binding until thread/resume and
     // bounded history restoration succeed. Early bridge calls keep waiting.

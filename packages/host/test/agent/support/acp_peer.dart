@@ -36,16 +36,22 @@ class AcpPeer {
     'method': 'session/update',
     'params': {'sessionId': 'native', 'update': update},
   });
-  void permission(Object id, {String optionId = 'opaque/allow'}) => send({
+  void permission(
+    Object id, {
+    String optionId = 'opaque/allow',
+    List<Json>? options,
+  }) => send({
     'jsonrpc': '2.0',
     'id': id,
     'method': 'session/request_permission',
     'params': {
       'sessionId': 'native',
       'toolCall': {'toolCallId': 'tool', 'title': 'Execute'},
-      'options': [
-        {'optionId': optionId, 'name': 'Allow', 'kind': 'allow_once'},
-      ],
+      'options':
+          options ??
+          [
+            {'optionId': optionId, 'name': 'Allow', 'kind': 'allow_once'},
+          ],
     },
   });
   Future<void> dispose() async {

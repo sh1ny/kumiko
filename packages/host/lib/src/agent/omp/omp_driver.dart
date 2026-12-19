@@ -833,7 +833,12 @@ class OmpRuntimeDriver extends RuntimeDriver {
       if (result != null) onNativeTurnEnded?.call(key, ticket, result);
     })) {
       if (!draining) {
-        lines.addAll(TranscriptRecord.project(_visibleEvent(event)));
+        lines.addAll(
+          TranscriptRecord.project(
+            _visibleEvent(event),
+            markCutItems: transcriptFields,
+          ),
+        );
       }
     }
     if (children.active != count || children.incomplete != wasIncomplete) {
@@ -844,7 +849,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
   }
 
   Iterable<Uint8List> _encodeVisibleEvent(AgentEvent event) =>
-      encodeAgentEvent(_visibleEvent(event));
+      encodeAgentEvent(_visibleEvent(event), markCutItems: transcriptFields);
 
   AgentEvent _visibleEvent(AgentEvent event) {
     if (event.kind == AgentEventKind.replay ||

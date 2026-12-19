@@ -3913,6 +3913,7 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         'KUMIKO_TEST_REVOKED_SECRETS_KEPT': '0',
         'KUMIKO_TEST_HOLD_RELAY': '1',
       });
+      final admitted = File('${f.scriptFile.parent.path}/record-admitted');
       final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
       script['turns'] = [
         {
@@ -3932,6 +3933,8 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
               },
             }),
             terminalEvent('completed'),
+            // The runtime exits only once the host holds the item's record.
+            {'waitFile': admitted.path},
             {'exit': 0},
           ],
         },
@@ -3939,6 +3942,10 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
       f.scriptFile.writeAsStringSync(jsonEncode(script));
       final a = await f.start();
       await a.prompt();
+      // The item is the turn's first native message, so the first delivery
+      // that reaches the held relay carries its record.
+      await a.call('test/agent.waitRelayHeld');
+      admitted.writeAsStringSync('');
       // The native exit revokes the grant while the record is still held.
       await a.wait(
         Method.agentState,
