@@ -45,6 +45,12 @@ class OmpRuntimeDriver extends RuntimeDriver {
 
   final String runId;
   final Iterable<String> Function()? _toolSecrets;
+
+  /// The run-secret redaction the tool mapping applies to input before its
+  /// bounds (D10); [_visibleEvent] redacts again with the secrets current at
+  /// send time.
+  String _mappingRedact(String text) =>
+      redactToolSecrets(text, _toolSecrets?.call() ?? const <String>[]);
   static const rootCapabilities = ['prompt', 'streaming', 'cancel'];
   final OmpClient client;
   late final _hostTools = OmpHostTools(client);
@@ -55,6 +61,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
   late final _activity = OmpToolActivity(
     cardPrefix: runId,
     transcriptFields: transcriptFields,
+    redact: _mappingRedact,
   );
   List<Uint8List>? _replay;
   int _historyEpoch = 0;
@@ -158,6 +165,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
       runId,
       views: views,
       transcriptFields: transcriptFields,
+      redact: _mappingRedact,
     );
     final level = views ? 'events' : 'progress';
     const timeout = Duration(seconds: 10);
@@ -275,6 +283,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
           token: params.viewToken,
           encode: _encodeVisibleEvent,
           transcriptFields: transcriptFields,
+          redact: _mappingRedact,
         ),
       );
       if (response is! List<Uint8List> || !sameChild()) {
@@ -432,6 +441,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
       runId,
       encode: _encodeVisibleEvent,
       transcriptFields: transcriptFields,
+      redact: _mappingRedact,
     );
     final clock = Stopwatch()..start();
     const budget = Duration(seconds: 60);

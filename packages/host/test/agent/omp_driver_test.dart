@@ -1355,8 +1355,10 @@ void main() {
     });
 
     test('run secret in OMP input and subject is redacted on root, child and history', () async {
-      const secret = 'KUMIKO-OMP-SECRET-0123456789';
-      final args = {
+      // Longer than the input-name work bound, so the name containing it
+      // fits only when the mapping redacts before its bounds.
+      final secret = 'KUMIKO-OMP-SECRET-${'0123456789' * 30}';
+      final args = <String, Object?>{
         'path': 'lib/$secret.dart',
         secret: 'key',
         'nested': {secret: secret},
@@ -1366,6 +1368,9 @@ void main() {
         for (final event in tools) {
           expect(event.subject, isNot(contains(secret)));
           expect(event.input, isNotEmpty);
+          expect([
+            for (final e in event.input!) e.name,
+          ], contains('<redacted>'));
           expect(jsonEncode(event.toJson()), isNot(contains(secret)));
         }
       }
@@ -1375,7 +1380,7 @@ void main() {
         peer.client,
         '18.20.1',
         runId: 'run',
-        toolSecrets: () => const [secret],
+        toolSecrets: () => [secret],
       )..transcriptFields = true;
       await readySession();
       events = [];
@@ -1421,7 +1426,7 @@ void main() {
         history.client,
         '18.20.1',
         runId: 'run',
-        toolSecrets: () => const [secret],
+        toolSecrets: () => [secret],
       )..transcriptFields = true;
       final replayed = <AgentEvent>[];
       reopened.consumeNotification = (value) {

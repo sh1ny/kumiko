@@ -243,14 +243,32 @@ void main() {
     expect(event.inputClipped, isTrue);
   });
 
+  test('rejected long names leave room for a later short entry', () {
+    final input = convertToolInput({
+      for (var i = 0; i < 4; i++) '${'n' * 70}$i': 'v' * 4096,
+      'path': 'lib/kept.dart',
+    });
+    expect(
+      [for (final e in input.entries) (e.name, e.value)],
+      [('path', 'lib/kept.dart')],
+    );
+    expect(input.clipped, isTrue);
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 't').withFields(input.fields),
+    );
+    expect(event.input!.single.name, 'path');
+    expect(event.inputClipped, isTrue);
+  });
+
   test('bounds apply to redacted text, so a secret does not cost space', () {
     final secret = 'kumiko-run-secret-${'s' * 200}';
     String redact(String text) => redactToolSecrets(text, [secret]);
     final value = '${'a' * 1000}$secret';
     final name = 'p$secret';
     final event = _finish(
-      AgentEvent.tool(toolCallId: 't')
-          .withFields(ompToolFields('bash', {name: value, 'command': value})),
+      AgentEvent.tool(toolCallId: 't').withFields(
+        ompToolFields('bash', {name: value, 'command': value}, redact: redact),
+      ),
       redact: redact,
     );
     expect(event.input!.first.name, 'p<redacted>');

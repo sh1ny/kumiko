@@ -9,7 +9,13 @@ import '../transcript_fields.dart';
 /// objects. Reset at each terminal result or refused admission; card IDs never
 /// repeat during the run.
 final class OmpToolActivity {
-  OmpToolActivity({this.cardPrefix = 'omp', this.transcriptFields = false});
+  OmpToolActivity({
+    this.cardPrefix = 'omp',
+    this.transcriptFields = false,
+    this.redact = _unchanged,
+  });
+
+  static String _unchanged(String text) => text;
 
   final String cardPrefix;
 
@@ -17,6 +23,10 @@ final class OmpToolActivity {
   /// the normalized fields of the OMP tool table, with the arguments as
   /// structured input instead of an "Input:" text block.
   final bool transcriptFields;
+
+  /// The route's run-secret redaction, applied to mapped input before its
+  /// bounds (D10).
+  final String Function(String) redact;
   static const _maxOpen = 16;
   static const _maxClosed = 256;
   static const _identityBytes = 256;
@@ -82,7 +92,7 @@ final class OmpToolActivity {
       Map<String, Object?>? fields;
       var (arguments, clipped) = (null as Json?, false);
       if (transcriptFields) {
-        fields = ompToolFields(toolName, frame['args']);
+        fields = ompToolFields(toolName, frame['args'], redact: redact);
         if (!frame.containsKey('args')) {
           fields
             ..remove('input')

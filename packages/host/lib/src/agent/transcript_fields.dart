@@ -21,14 +21,14 @@ const maxInspectedInputEntries = 256;
 
 /// Work bounds of the mapping, as a multiple of each display bound.
 ///
-/// The mapping cuts native strings to these looser bounds only to keep its
-/// work bounded. The display bounds apply after redaction, in
-/// [boundAgentToolEvent] (C6), so a run secret replaced by its short marker
-/// does not cost display space.
+/// The mapping cuts a native value, subject or verb to these looser bounds
+/// only to keep its work bounded. Display bounds apply to redacted text
+/// (C6), so a run secret replaced by its short marker does not cost display
+/// space.
 const _workFactor = 4;
-const _inputNameWorkBytes = maxAgentToolInputNameBytes * _workFactor;
 const _inputValueWorkBytes = maxAgentToolInputValueBytes * _workFactor;
-const _inputWorkBytes = maxAgentToolInputBytes * _workFactor;
+
+String _unchanged(String text) => text;
 
 /// The named entries of a tool's display input, before redaction and display
 /// bounds.
@@ -48,34 +48,49 @@ class ToolInputConversion {
 /// per top-level key in native order, any other value one entry named
 /// `input`. Strings are kept as text, other values as a bounded prefix of
 /// their JSON text, which is not promised to be complete JSON. At most
-/// [maxInspectedInputEntries] entries are inspected; a value is built only
-/// for an entry that can still fit the input work bound, so no dropped value
-/// is ever built. An entry with a name over its work bound is skipped.
-/// [elision] marks a value the runtime itself already cut. Any loss sets
-/// `clipped`. The display bounds are applied later, to the redacted entries.
-ToolInputConversion convertToolInput(Object? native, {RegExp? elision}) {
+/// [maxInspectedInputEntries] entries are inspected.
+///
+/// Each entry's name is [redact]ed first, and an entry whose redacted name is
+/// over its bound is dropped before its value is built. A kept name's value
+/// is built to its work bound, redacted, then clamped to the value bound.
+/// Only then is the entry charged against the input bound; once one does not
+/// fit, it and every later entry are dropped unbuilt. So the cut order is the
+/// protocol's (long values, long names, then from the end), it applies to
+/// redacted text (C6), and no dropped value is built. [elision] marks a
+/// value the runtime itself already cut. Any loss sets `clipped`.
+/// [redactMappedFields] still redacts the result with the secrets current at
+/// send time.
+ToolInputConversion convertToolInput(
+  Object? native, {
+  RegExp? elision,
+  String Function(String) redact = _unchanged,
+}) {
   final entries = <AgentToolInput>[];
   var clipped = false;
+  var full = false;
   var bytes = 2; // []
-  void add(String name, Object? value) {
-    if (jsonStringContentBytes(name) > _inputNameWorkBytes) {
+  void add(String rawName, Object? value) {
+    if (full) {
       clipped = true;
       return;
     }
-    if (bytes >= _inputWorkBytes) {
+    final name = redact(rawName);
+    if (jsonStringContentBytes(name) > maxAgentToolInputNameBytes) {
       clipped = true;
       return;
     }
-    final (text, cut) = _displayValue(value, elision);
-    clipped |= cut;
+    final (built, cut) = _displayValue(value, elision);
+    final redacted = redact(built);
+    final text = clampJsonString(redacted, maxAgentToolInputValueBytes);
+    clipped |= cut || text.length != redacted.length;
     final entry = AgentToolInput(name, text);
     final size =
         utf8.encode(jsonEncode(entry.toJson())).length +
         (entries.isEmpty ? 0 : 1);
-    if (bytes + size > _inputWorkBytes) {
+    if (bytes + size > maxAgentToolInputBytes) {
       // Dropped from the end; later values are not built.
       clipped = true;
-      bytes = _inputWorkBytes;
+      full = true;
       return;
     }
     bytes += size;
@@ -200,8 +215,13 @@ const _acpStates = {
 /// Normalized fields of an ACP `tool_call` or `tool_call_update`. [first] is
 /// whether this is the call's first event, where category other is the
 /// default. The subject is the first location's path; input comes from
-/// `rawInput` when the update carries one.
-Map<String, Object?> acpToolFields(Json update, {required bool first}) {
+/// `rawInput` when the update carries one. [redact] is the route's run-secret
+/// redaction, which the input conversion applies before its bounds.
+Map<String, Object?> acpToolFields(
+  Json update, {
+  required bool first,
+  String Function(String) redact = _unchanged,
+}) {
   final kind = update['kind'];
   final title = update['title'];
   final category = kind is String
@@ -224,7 +244,7 @@ Map<String, Object?> acpToolFields(Json update, {required bool first}) {
     'subject': ?_subjectText(firstPath),
     'state': ?_acpStates[update['status']]?.name,
     if (update.containsKey('rawInput'))
-      ...convertToolInput(update['rawInput']).fields,
+      ...convertToolInput(update['rawInput'], redact: redact).fields,
     if (content is List) ...diffFields(content.whereType<Json>()),
   };
 }
@@ -249,8 +269,13 @@ AgentToolState? codexState(Object? status) => _codexStates[status];
 /// says it is a call: `commandExecution`, `fileChange`, `mcpToolCall` and
 /// `dynamicToolCall`. An unknown type is never treated as a call because it
 /// is unknown (C5); it stays hidden until it is added here. Returns null for
-/// any other type.
-Map<String, Object?>? codexItemFields(String type, Json item) {
+/// any other type. [redact] is the route's run-secret redaction, which the
+/// input conversion applies before its bounds.
+Map<String, Object?>? codexItemFields(
+  String type,
+  Json item, {
+  String Function(String) redact = _unchanged,
+}) {
   var state = codexState(item['status']);
   switch (type) {
     case 'commandExecution':
@@ -286,7 +311,7 @@ Map<String, Object?>? codexItemFields(String type, Json item) {
           'verb': _verbText('$server.$tool'),
         'state': ?state?.name,
         if (item.containsKey('arguments'))
-          ...convertToolInput(item['arguments']).fields,
+          ...convertToolInput(item['arguments'], redact: redact).fields,
       };
     case 'dynamicToolCall':
       final tool = item['tool'];
@@ -295,7 +320,7 @@ Map<String, Object?>? codexItemFields(String type, Json item) {
         if (tool is String && tool.isNotEmpty) 'verb': _verbText(tool),
         'state': ?state?.name,
         if (item.containsKey('arguments'))
-          ...convertToolInput(item['arguments']).fields,
+          ...convertToolInput(item['arguments'], redact: redact).fields,
       };
   }
   return null;
@@ -439,16 +464,20 @@ AgentToolState? ompState(String status) => _ompStates[status];
 /// non-empty string without OMP's elision marker. The subject never comes
 /// from another argument, even one that looks like a path (C2). Any other
 /// tool gets category other with its native name as the verb. Input is the
-/// bounded conversion of [args]; the subject is read from the native
-/// argument, not from the bounded input.
-Map<String, Object?> ompToolFields(String name, Object? args) {
+/// bounded conversion of [args] under the route's [redact]; the subject is
+/// read from the native argument, not from the bounded input.
+Map<String, Object?> ompToolFields(
+  String name,
+  Object? args, {
+  String Function(String) redact = _unchanged,
+}) {
   final known = _ompTools[name];
   return {
     'category': (known?.$1 ?? AgentToolCategory.other).name,
     if (known == null) 'verb': _verbText(name),
     if (known != null && args is Map)
       'subject': ?_subjectText(args[known.$2], elision: ompElision),
-    ...convertToolInput(args, elision: ompElision).fields,
+    ...convertToolInput(args, elision: ompElision, redact: redact).fields,
   };
 }
 

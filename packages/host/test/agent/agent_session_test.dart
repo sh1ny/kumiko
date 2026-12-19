@@ -887,6 +887,23 @@ void main() {
     expect(s.state, AgentState.idle);
   });
 
+  test('the session gives its driver the redaction the tool mapping uses', () {
+    s.dispose();
+    s = AgentSession(
+      sessionId: 'host',
+      client: p.client,
+      transcriptFields: true,
+      onState: states.add,
+      onPermissionRequested: requests.add,
+      onPermissionResolved: resolved.add,
+      onStopResult: stops.add,
+      onTurnEnded: ends.add,
+      redact: (text) => text.replaceAll('SECRET', '<redacted>'),
+      enqueueEvents: (_) {},
+    );
+    expect(s.client.mappingRedact('echo SECRET'), 'echo <redacted>');
+  });
+
   test('run secret in ACP top-level and nested keys is redacted live and in history', () async {
     const secret = 'KUMIKO-RUN-SECRET-1234567890';
     s.dispose();

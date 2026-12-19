@@ -1449,6 +1449,27 @@ void main() {
       expect(outputText(events.last), 'found it');
     });
 
+    test(
+      'dynamic tool input is redacted by the mapping before its bounds',
+      () async {
+        final secret = 'KUMIKO-CODEX-SECRET-${'0123456789' * 30}';
+        driver.mappingRedact = (text) => text.replaceAll(secret, '<redacted>');
+        await live([
+          (
+            'item/started',
+            {
+              ...dynamicCall('inProgress'),
+              'arguments': {'q$secret': 'find $secret'},
+            },
+          ),
+        ]);
+        expect(
+          [for (final e in tools().single.input!) (e.name, e.value)],
+          [('q<redacted>', 'find <redacted>')],
+        );
+      },
+    );
+
     test('failed dynamic tool call shows its error text', () async {
       await live([
         (
@@ -1480,7 +1501,30 @@ void main() {
       final event = tools().single;
       expect(event.state, AgentToolState.succeeded);
       expect(jsonEncode(event.toJson()), isNot(contains('example.invalid')));
-      expect(outputText(event), codexImageOutputNote);
+      expect(event.content, [
+        {'type': 'note', 'text': codexImageOutputNote},
+      ]);
+      expect(outputText(event), isEmpty);
+    });
+
+    test('an image note survives text output cut at its bound', () async {
+      await history([
+        dynamicCall(
+          'completed',
+          success: true,
+          items: [
+            {'type': 'inputText', 'text': 'x' * (maxAgentToolItemBytes + 10)},
+            {'type': 'inputImage', 'imageUrl': 'https://example.invalid/i.png'},
+          ],
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.toJson()['contentTruncated'], isTrue);
+      expect(event.content.last, {
+        'type': 'note',
+        'text': codexImageOutputNote,
+      });
+      expect(outputText(event), isNot(contains(codexImageOutputNote)));
     });
 
     test('history command first seen completed maps to succeeded', () async {
@@ -1560,6 +1604,15 @@ void main() {
             'turnId': 'child-turn',
             'item': command('inProgress', id: id),
           });
+          // Streamed output takes its own path to a sparse tool update.
+          for (var n = 0; n < 3; n++) {
+            peer.event('item/commandExecution/outputDelta', {
+              'threadId': thread,
+              'turnId': 'child-turn',
+              'itemId': id,
+              'delta': 'line $n\n',
+            });
+          }
           peer.event('item/completed', {
             'threadId': thread,
             'turnId': 'child-turn',
@@ -1582,10 +1635,13 @@ void main() {
 
       test('updates of omitted calls in one turn send one notice', () async {
         await turn(['a' * (3 * 1024), 'b' * (3 * 1024), 'short']);
-        expect(tools().map((e) => e.state), [
-          AgentToolState.running,
-          AgentToolState.succeeded,
-        ]);
+        // Only the valid call reaches the transcript: its start, its three
+        // output updates and its completion.
+        expect(tools().map((e) => e.toolCallId).toSet(), hasLength(1));
+        expect(tools().first.toolCallId, endsWith('short'));
+        expect(tools(), hasLength(5));
+        expect(tools().first.state, AgentToolState.running);
+        expect(tools().last.state, AgentToolState.succeeded);
         expect(notices(), hasLength(1));
       });
     });

@@ -394,6 +394,26 @@ void main() {
       expect(events.last.text, 'later');
     });
 
+    test('input over 4 KiB in total is ignored and the event is kept', () {
+      final decoder = AgentEventDecoder();
+      final events = decoder.add(
+        utf8.encode(
+          '${jsonEncode({
+            'kind': 'toolUpdate',
+            'toolCallId': 't',
+            'subject': 'lib/a.dart',
+            'input': [
+              for (var i = 0; i < 5; i++) {'name': 'arg$i', 'value': 'v' * 1024},
+            ],
+          })}\n',
+        ),
+      );
+      final event = events.single;
+      expect(event.input, isNull);
+      expect(event.toJson().containsKey('input'), isFalse);
+      expect(event.subject, 'lib/a.dart');
+    });
+
     test('input bound counts escapes and round-trips', () {
       final escaped = '"\\\u0001' * 400; // 2 + 2 + 6 encoded bytes per triple
       final bounded = boundAgentToolEvent(

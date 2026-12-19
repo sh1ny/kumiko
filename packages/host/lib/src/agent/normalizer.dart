@@ -67,7 +67,13 @@ Iterable<TranscriptRecord> normalizeAcpUpdate(
     );
     if (fields != null) {
       event = fields.finish(
-        event.withFields(acpToolFields(update, first: kind == 'tool_call')),
+        event.withFields(
+          acpToolFields(
+            update,
+            first: kind == 'tool_call',
+            redact: fields.redact,
+          ),
+        ),
       );
     }
   } else if (kind == 'plan') {

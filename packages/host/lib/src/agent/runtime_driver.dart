@@ -135,6 +135,11 @@ abstract class RuntimeDriver implements RuntimeTransport {
   /// Whether the desktop negotiated agent-transcript-v1: native tool events
   /// then carry normalized fields, and Codex dynamic tool calls are shown.
   bool transcriptFields = false;
+
+  /// The run-secret redaction the tool mapping applies to input before its
+  /// bounds (D10). The session sets it; the route redacts again at send time.
+  String Function(String) mappingRedact = _unchanged;
+  static String _unchanged(String text) => text;
   AcpClient? get acp => null;
   String? get turnId => null;
   void observeExit() {}
@@ -2123,14 +2128,15 @@ class CodexRuntimeDriver extends RuntimeDriver {
   /// [event] with the normalized fields of its Codex [item], when negotiated.
   AgentEvent _withFields(String type, Json item, AgentEvent event) {
     if (!transcriptFields) return event;
-    final fields = codexItemFields(type, item);
+    final fields = codexItemFields(type, item, redact: mappingRedact);
     return fields == null ? event : event.withFields(fields);
   }
 
   /// A negotiated dynamic tool call is one card: its `inputText` items are
   /// its output, in order, and an `inputImage` item is noted, never fetched
-  /// or shown (D11). A shape this version does not match is ignored like an
-  /// unknown item.
+  /// or shown (D11). The note is a separate `note` content item, which the
+  /// desktop shows apart from the output and does not count as a line. A
+  /// shape this version does not match is ignored like an unknown item.
   RuntimeUpdate? _dynamicToolCall(
     Json raw,
     Json item,
@@ -2151,9 +2157,18 @@ class CodexRuntimeDriver extends RuntimeDriver {
         }
       }
     }
-    if (image) parts.add(codexImageOutputNote);
     final text = parts.join('\n');
     final bounded = clampUtf8(text, maxAgentToolItemBytes);
+    // The image note is its own item, after the bounded text: it is not
+    // output, and cutting the text never removes it.
+    final content = [
+      if (text.isNotEmpty)
+        {
+          'type': 'content',
+          'content': {'type': 'text', 'text': bounded},
+        },
+      if (image) {'type': 'note', 'text': codexImageOutputNote},
+    ];
     return RuntimeUpdate(
       completed ? AgentEventKind.toolUpdate : AgentEventKind.tool,
       '',
@@ -2167,14 +2182,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
             title: clampUtf8(tool, 4096),
             status: status,
             toolKind: 'dynamicToolCall',
-            content: text.isEmpty
-                ? null
-                : [
-                    {
-                      'type': 'content',
-                      'content': {'type': 'text', 'text': bounded},
-                    },
-                  ],
+            content: content.isEmpty ? null : content,
           ),
           truncated: bounded != text,
         ),

@@ -2,6 +2,7 @@ import 'package:desktop/src/agent/agent_controller.dart';
 import 'package:desktop/src/agent/agent_transcript_blocks.dart';
 import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
@@ -40,14 +41,15 @@ final class Chat {
       find.byKey(AgentFoldHeaderKey(entry));
 
   /// The header line's text: verb, subject and summary.
-  String headerText(String toolCallId) {
-    final text = tester.widget<Text>(
-      find
-          .descendant(of: header(tool(toolCallId)), matching: find.byType(Text))
-          .first,
-    );
-    return text.data ?? text.textSpan!.toPlainText();
-  }
+  String headerText(String toolCallId) => [
+    for (final text in tester.widgetList<Text>(
+      find.descendant(
+        of: header(tool(toolCallId)),
+        matching: find.byType(Text),
+      ),
+    ))
+      text.data ?? text.textSpan!.toPlainText(),
+  ].join();
 
   Finder inBlock(String toolCallId, String text) => find.descendant(
     of: block(toolCallId),
@@ -418,6 +420,27 @@ void main() {
       expect(c.headerText('late'), startsWith('Read lib/a.dart'));
     });
 
+    uiTest('a long subject leaves the summary whole', (tester) async {
+      final c = await openChat(tester, size: const Size(900, 700));
+      await c.emit([
+        run(
+          'long',
+          subject: 'dart test ${'--name some-long-test-name ' * 20}',
+          state: AgentToolState.failed,
+          exitCode: 1,
+          output: 'failed',
+        ),
+      ]);
+      final summary = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: c.header(c.tool('long')),
+          matching: find.textContaining('exit 1', findRichText: true),
+        ),
+      );
+      expect(summary.didExceedMaxLines, isFalse);
+      expect(c.headerText('long'), endsWith('1 line · exit 1'));
+    });
+
     uiTest('a tool without a subject does not repeat its name', (tester) async {
       final c = await openChat(tester);
       await c.emit([
@@ -561,16 +584,15 @@ void main() {
         run('r', state: AgentToolState.failed, output: 'boom', exitCode: 1),
       ]);
       expect(c.mark('r', 'failed'), findsOneWidget);
-      final header = tester.widget<Text>(
-        find
-            .descendant(of: c.header(c.tool('r')), matching: find.byType(Text))
-            .first,
-      );
       TextSpan? exit;
-      header.textSpan!.visitChildren((span) {
-        if (span is TextSpan && span.text == 'exit 1') exit = span;
-        return true;
-      });
+      for (final text in tester.widgetList<Text>(
+        find.descendant(of: c.header(c.tool('r')), matching: find.byType(Text)),
+      )) {
+        text.textSpan?.visitChildren((span) {
+          if (span is TextSpan && span.text == 'exit 1') exit = span;
+          return true;
+        });
+      }
       final theme = KumikoTheme.of(tester.element(c.block('r')));
       expect(exit?.style?.color, theme.status.error.foreground);
     });
@@ -586,6 +608,70 @@ void main() {
       await tester.tap(c.header(c.tool('r')));
       await tester.pump();
       expect(c.inBlock('r', 'never shown'), findsNothing);
+    });
+  });
+
+  group('notes', () {
+    uiTest('a note item shows apart from the output and is not a line', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'img',
+          title: 'lookup',
+          category: AgentToolCategory.other,
+          verb: 'lookup',
+          state: AgentToolState.succeeded,
+          content: const [
+            {'type': 'note', 'text': 'Image output is not shown.'},
+          ],
+        ),
+        AgentEvent.tool(
+          toolCallId: 'mixed',
+          title: 'lookup',
+          category: AgentToolCategory.other,
+          verb: 'lookup',
+          state: AgentToolState.succeeded,
+          content: [
+            ...text(lines(6)),
+            const {'type': 'note', 'text': 'Image output is not shown.'},
+          ],
+        ),
+      ]);
+      expect(c.headerText('img'), 'lookup  0 lines');
+      expect(c.inBlock('img', 'Image output is not shown.'), findsOneWidget);
+      expect(c.headerText('mixed'), 'lookup  6 lines');
+      expect(c.inBlock('mixed', 'line 5'), findsOneWidget);
+      expect(c.inBlock('mixed', '2 more lines hidden'), findsOneWidget);
+      expect(c.inBlock('mixed', 'Image output is not shown.'), findsOneWidget);
+      await c.ctrlO();
+      expect(c.inBlock('img', 'Image output is not shown.'), findsOneWidget);
+      expect(c.inBlock('mixed', 'Image output is not shown.'), findsOneWidget);
+    });
+  });
+
+  group('declined input', () {
+    uiTest('an open declined call shows its input and no output', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'd',
+          title: 'Bash',
+          category: AgentToolCategory.run,
+          subject: 'rm -rf build',
+          state: AgentToolState.declined,
+          input: const [AgentToolInput('command', 'rm -rf build')],
+          content: text('never shown'),
+        ),
+      ]);
+      expect(c.inBlock('d', 'command: rm -rf build'), findsNothing);
+      await tester.tap(c.header(c.tool('d')));
+      await tester.pump();
+      expect(c.inBlock('d', 'command: rm -rf build'), findsOneWidget);
+      expect(c.inBlock('d', 'never shown'), findsNothing);
     });
   });
 
@@ -805,7 +891,9 @@ void main() {
       final entry = c.tool('r');
       Focus.of(
         tester.element(
-          find.descendant(of: c.header(entry), matching: find.byType(Row)),
+          find
+              .descendant(of: c.header(entry), matching: find.byType(Row))
+              .first,
         ),
       ).requestFocus();
       await tester.pump();

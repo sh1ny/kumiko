@@ -362,11 +362,29 @@ void _dropMalformedNormalized(
               e is Json &&
               string(e['name'], maxAgentToolInputNameBytes) &&
               string(e['value'], maxAgentToolInputValueBytes),
-        ),
+        ) &&
+        (!bounded || _inputListBytes(v) <= maxAgentToolInputBytes),
   };
   valid.forEach((key, ok) {
     if (fields.containsKey(key) && !ok(fields[key])) fields.remove(key);
   });
+}
+
+/// The encoded size of an input list as [boundAgentToolEvent] measures it:
+/// each entry's name and value, with brackets and commas.
+int _inputListBytes(List<Object?> input) {
+  var bytes = 2; // []
+  for (final (i, e) in input.indexed) {
+    final entry = e! as Json;
+    bytes +=
+        utf8
+            .encode(
+              jsonEncode({'name': entry['name'], 'value': entry['value']}),
+            )
+            .length +
+        (i == 0 ? 0 : 1);
+  }
+  return bytes;
 }
 
 /// Applies the bounds of a tool event's fixed part (D3) to an event whose

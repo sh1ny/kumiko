@@ -86,32 +86,54 @@ class AgentToolBlock extends StatelessWidget {
         part('exit $code', color: code == 0 ? null : failure);
       }
     }
-    final header = Text.rich(
+    // The verb and subject ellipsize on their own, so a long command or path
+    // never hides the summary: it keeps its width, up to the whole line.
+    final name = Text.rich(
       TextSpan(
         children: [
           if (verb != null)
             TextSpan(text: verb, style: theme.typography.strong),
           if (subject.isNotEmpty)
             TextSpan(text: verb == null ? subject : ' $subject'),
-          if (summary.isNotEmpty)
-            TextSpan(
-              style: TextStyle(color: theme.text.muted),
-              children: [
-                const TextSpan(text: '  '),
-                ...summary,
-              ],
-            ),
         ],
       ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
+    final header = summary.isEmpty
+        ? name
+        : LayoutBuilder(
+            builder: (context, box) => Row(
+              children: [
+                Flexible(child: name),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth),
+                  child: Text.rich(
+                    TextSpan(
+                      style: TextStyle(color: theme.text.muted),
+                      children: [
+                        const TextSpan(text: '  '),
+                        ...summary,
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          );
     final unified = fields['diffFormat'] == 'unified';
     final body = <Widget>[];
+    // A declined call has no output to show, but opening it still shows
+    // what was asked for: its input and locations.
+    if (open) {
+      body.addAll(
+        _open(theme, fields, title, subject, verb, unified, output: !declined),
+      );
+    }
     if (!declined) {
-      if (open) {
-        body.addAll(_open(theme, fields, title, subject, verb, unified));
-      } else {
+      if (!open) {
         final lines = agentPreviewLines(entry);
         for (final line in lines) {
           body.add(_line(theme, entry, line, unified));
@@ -125,6 +147,12 @@ class AgentToolBlock extends StatelessWidget {
               style: TextStyle(color: theme.text.muted),
             ),
           );
+        }
+        // Notes are not output: they show whole, apart from the preview.
+        for (final item in (fields['content'] as List? ?? const [])) {
+          if (item case {'type': 'note', 'text': final String note}) {
+            body.add(Text(note, style: TextStyle(color: theme.text.muted)));
+          }
         }
       }
       // Content and locations are cut independently. An aggregate mark with
@@ -145,15 +173,15 @@ class AgentToolBlock extends StatelessWidget {
           ),
         );
       }
-      if (locationsCut) {
-        body.add(
-          Text(
-            'Locations were cut',
-            key: const Key('agent-tool-locations-cut'),
-            style: TextStyle(color: theme.text.muted),
-          ),
-        );
-      }
+    }
+    if (fields['locationsTruncated'] == true && (open || !declined)) {
+      body.add(
+        Text(
+          'Locations were cut',
+          key: const Key('agent-tool-locations-cut'),
+          style: TextStyle(color: theme.text.muted),
+        ),
+      );
     }
     return Padding(
       padding: EdgeInsets.only(bottom: theme.spacing.sm),
@@ -188,8 +216,9 @@ class AgentToolBlock extends StatelessWidget {
     String title,
     String subject,
     String? verb,
-    bool unified,
-  ) {
+    bool unified, {
+    required bool output,
+  }) {
     final muted = TextStyle(color: theme.text.muted);
     // The runtime's own tool name, when the line shows another one. A title
     // that only repeats the verb, the subject or the whole line is left out.
@@ -202,8 +231,10 @@ class AgentToolBlock extends StatelessWidget {
     return [
       if (shown)
         Text(title, key: const Key('agent-tool-native-name'), style: muted),
-      for (final item in (fields['content'] as List? ?? const []))
-        if (item is Map) ..._item(theme, item.cast<String, Object?>(), unified),
+      if (output)
+        for (final item in (fields['content'] as List? ?? const []))
+          if (item is Map)
+            ..._item(theme, item.cast<String, Object?>(), unified),
       if (fields['input'] case final List<Object?> input) ...[
         Text('Input', style: muted),
         for (final value in input)
@@ -244,6 +275,10 @@ class AgentToolBlock extends StatelessWidget {
             : SelectableText(text);
       case 'terminal':
         yield Text('Terminal · ${item['terminalId'] ?? ''}');
+      case 'note':
+        if (item['text'] case final String note) {
+          yield Text(note, style: TextStyle(color: theme.text.muted));
+        }
       default:
         final text = agentToolItemText(item);
         if (text != null && text.isNotEmpty) yield SelectableText(text);

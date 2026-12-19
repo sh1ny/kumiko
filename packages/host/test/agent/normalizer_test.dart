@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:host/src/agent/normalizer.dart';
+import 'package:host/src/agent/tool_secret_redaction.dart';
 import 'package:host/src/agent/transcript_fields.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
@@ -298,6 +299,32 @@ void main() {
       expect(event.linesAdded, 2);
       expect(event.linesRemoved, 1);
       expect(event.diffFormat, AgentDiffFormat.texts);
+    });
+
+    test('ACP input is redacted before its bounds', () {
+      final secret = 'kumiko-run-secret-${'s' * 300}';
+      final event = AgentEvent.fromJson(
+        jsonDecode(
+          utf8.decode(
+            normalizeAcpUpdate(
+              {
+                'sessionUpdate': 'tool_call',
+                'toolCallId': 'call-secret',
+                'title': 'Run',
+                'kind': 'execute',
+                'rawInput': {'p$secret': 'echo $secret'},
+              },
+              fields: TranscriptFieldsRoute(
+                redact: (text) => redactToolSecrets(text, [secret]),
+                firstOmission: () => true,
+              ),
+            ).single.encode(),
+          ),
+        ) as Json,
+      );
+      expect(event.input!.single.name, 'p<redacted>');
+      expect(event.input!.single.value, 'echo <redacted>');
+      expect(event.inputClipped, isFalse);
     });
 
     test('cut ACP diff keeps counts of the whole native diff', () {

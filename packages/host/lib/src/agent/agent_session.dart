@@ -89,6 +89,7 @@ class AgentSession {
     }
     this.client.reserveEarly = reserveEarly;
     this.client.releaseEarly = releaseEarly;
+    this.client.mappingRedact = _redact;
     _publish();
   }
   final String sessionId;

@@ -137,10 +137,11 @@ List<AgentToolLine> agentPreviewLines(AgentTranscriptEntry entry) {
 }
 
 /// The text a tool content item contributes to the line count: a text item's
-/// text and a diff item's new text. Terminal items have none.
+/// text and a diff item's new text. Terminal and note items have none.
 String? agentToolItemText(Object? item) {
   if (item is! Map) return null;
   final text = switch (item['type']) {
+    'note' => null,
     'diff' => item['newText'],
     'content' => (item['content'] as Map?)?['text'],
     _ => item['text'],
