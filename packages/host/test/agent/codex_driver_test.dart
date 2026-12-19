@@ -1618,6 +1618,38 @@ void main() {
       expect(outputText(events.last), 'found it');
     });
 
+    for (final negotiated in [false, true]) {
+      test('MCP text items join as the ${negotiated ? 'negotiated' : 'older'} '
+          'desktop expects', () async {
+        driver.transcriptFields = negotiated;
+        await live([
+          (
+            'item/completed',
+            {
+              'id': 'm2',
+              'type': 'mcpToolCall',
+              'server': 'docs',
+              'tool': 'search',
+              'arguments': <String, Object?>{},
+              'status': 'completed',
+              'result': {
+                'content': [
+                  {'type': 'text', 'text': 'first\n'},
+                  {'type': 'text', 'text': ''},
+                  {'type': 'text', 'text': 'second'},
+                ],
+              },
+              'error': null,
+            },
+          ),
+        ]);
+        expect(
+          outputText(tools().single),
+          negotiated ? 'first\nsecond' : 'first\n\n\nsecond',
+        );
+      });
+    }
+
     test('negotiated MCP call maps category, verb, input and state', () async {
       Json mcpCall(String status, {Json? result}) => {
         'id': 'm1',

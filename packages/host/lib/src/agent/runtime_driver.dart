@@ -2236,7 +2236,8 @@ class CodexRuntimeDriver extends RuntimeDriver {
     if (item['error'] case {'message': final String message}) {
       parts.add(message);
     }
-    final text = joinTextItems(parts);
+    // An older desktop keeps the LF between every item (D2).
+    final text = transcriptFields ? joinTextItems(parts) : parts.join('\n');
     final bounded = clampUtf8(text, maxAgentToolItemBytes);
     final key = _nativeKey([raw['threadId'] as String? ?? root, id]);
     return RuntimeUpdate(
