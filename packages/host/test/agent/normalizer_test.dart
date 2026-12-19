@@ -128,6 +128,27 @@ void main() {
     expect(route.isSeen('o1'), true);
   });
 
+  test('a late tool_call of a known call keeps its category', () {
+    final route = TranscriptFieldsRoute(
+      redact: (text) => text,
+      firstOmission: () => true,
+    );
+    final first = mapped({
+      'sessionUpdate': 'tool_call_update',
+      'toolCallId': 'r',
+      'title': 'Read a',
+      'kind': 'read',
+    }, route: route).single;
+    expect(first.category, AgentToolCategory.read);
+    final late = mapped({
+      'sessionUpdate': 'tool_call',
+      'toolCallId': 'r',
+      'title': 'Read b',
+    }, route: route).single;
+    expect(late.category, isNull);
+    expect(late.verb, isNull);
+  });
+
   test('a first-seen update without a kind gets the defaults', () {
     final route = TranscriptFieldsRoute(
       redact: (text) => text,

@@ -2906,6 +2906,38 @@ void main() {
       expect(only(model).previewScans, scans);
     });
 
+    test('a bare CR is text, as the host counts lines', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.succeeded,
+            content: [
+              {
+                'type': 'diff',
+                'path': 'a',
+                'oldText': 'keep\rold\rend',
+                'newText': 'keep\rnew\rend',
+              },
+            ],
+            linesAdded: 1,
+            linesRemoved: 1,
+            diffFormat: AgentDiffFormat.texts,
+          ),
+        );
+      final entry = only(model);
+      // One changed line on each side, matching the host's 1 and 1.
+      expect(
+        [
+          for (final line in agentPreviewLines(entry))
+            (entry.lineText(line), line.old),
+        ],
+        [('keep\rold\rend', true), ('keep\rnew\rend', false)],
+      );
+    });
+
     test('CRLF and LF lines with the same text are shared context', () {
       final model = AgentTranscript()
         ..add(

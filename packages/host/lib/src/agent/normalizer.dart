@@ -68,7 +68,7 @@ Iterable<TranscriptRecord> normalizeAcpUpdate(
     if (fields != null) {
       final normalized = acpToolFields(
         update,
-        first: kind == 'tool_call' || !fields.isSeen(id),
+        first: !fields.isSeen(id),
         other: fields.isOther(id),
         redact: fields.redact,
       );

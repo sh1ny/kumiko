@@ -215,8 +215,8 @@ const _acpStates = {
 };
 
 /// Normalized fields of an ACP `tool_call` or `tool_call_update`. [first] is
-/// whether this is the call's first event (a `tool_call`, or an update of a
-/// call not seen before), where category other is the default. [other] is whether an earlier event of the call set category
+/// whether this is the call's first event (whichever update kind, the first
+/// one sent for its id), where category other is the default. [other] is whether an earlier event of the call set category
 /// other: its title is then the verb's source, so an update with a title and
 /// no kind sends the verb again. The subject is the first location's path;
 /// input comes from
@@ -406,9 +406,19 @@ Map<String, Object?> diffFields(Iterable<Json> content) {
   };
 }
 
-/// Lines of [text]: CRLF counts as one break, and a final line without a
-/// newline counts once.
-List<String> _lines(String text) => const LineSplitter().convert(text);
+/// Lines of [text], as the desktop splits them for previews and colouring:
+/// only LF breaks a line, a CR before it is part of the break (CRLF counts
+/// as one break), a bare CR is text, and a final line without a newline
+/// counts once.
+List<String> _lines(String text) {
+  if (text.isEmpty) return const [];
+  final lines = text.split('\n');
+  if (text.endsWith('\n')) lines.removeLast();
+  return [
+    for (final line in lines)
+      line.endsWith('\r') ? line.substring(0, line.length - 1) : line,
+  ];
+}
 
 /// The number of lines in [text], as [_lines] counts them.
 int lineCount(String text) => _lines(text).length;

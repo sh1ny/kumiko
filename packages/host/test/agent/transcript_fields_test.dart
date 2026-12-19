@@ -193,6 +193,19 @@ void main() {
     expect(counts['linesRemoved'], 1);
   });
 
+  test('only LF breaks a line, as on the desktop', () {
+    // A bare CR is text: each side is one line, and the line changed.
+    expect(textDiffCounts('keep\rold\rend', 'keep\rnew\rend'), (
+      added: 1,
+      removed: 1,
+    ));
+    // CRLF is one break, and a final newline starts no line.
+    expect(textDiffCounts('a\r\nb\r\n', 'a\nc\n'), (added: 1, removed: 1));
+    expect(lineCount('a\r\nb'), 2);
+    expect(lineCount(''), 0);
+    expect(lineCount('\n'), 1);
+  });
+
   test('a diff without new text gets no counts', () {
     expect(
       diffFields([
