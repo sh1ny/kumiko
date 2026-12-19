@@ -251,6 +251,7 @@ void main() {
     }
     await desktop.restart();
     await desktop.waitState();
+    await desktop.checkWorkspace(fixture.workspace);
     final listed = await list(desktop);
     final match = listed.statuses['scripted-omp']!.managedArguments.single;
     expect(match.flag, '--approval-mode');

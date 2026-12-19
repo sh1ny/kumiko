@@ -76,7 +76,7 @@ void main() {
     );
     live = AgentPeer(desktop);
     await live.start(controlWorkspace.workspace.id, runtime: 'control');
-    await live.attach();
+    await live.attach(waitReady: true);
     await live.prompt();
     await live.wait(Method.agentPermissionRequested);
   });

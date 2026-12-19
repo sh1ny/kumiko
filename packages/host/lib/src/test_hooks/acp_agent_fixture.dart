@@ -12,7 +12,7 @@ import 'fixture_kumiko_tool.dart';
 /// Actual stdio ACP fixture. The JSON environment script is test data, never
 /// provider qualification. Only explicitly named environment values are
 /// reported; neither inherited credentials nor full environment are dumped.
-/// `closeStdinAfterNew` selects an adversarial native fixture that stops all
+/// `closeStdinAfterSettings` selects an adversarial fixture that stops all
 /// synchronous input reads before closing stdin, while keeping stdout alive.
 Future<int> runAcpAgentFixture(List<String> args) async {
   final scriptIndex = args.indexOf('--script');
@@ -32,7 +32,9 @@ Future<int> runAcpAgentFixture(List<String> args) async {
     }
   }
 
-  if (script['closeStdinAfterNew'] == true) return _closedInputAgent(report);
+  if (script['closeStdinAfterSettings'] == true) {
+    return _closedInputAgent(report);
+  }
   final sink = stdout.nonBlocking;
   return runAcpAgentScript(
     script: script,
@@ -82,7 +84,17 @@ Future<int> _closedInputAgent(void Function(Json) report) async {
         'agentCapabilities': {'loadSession': true},
       };
     } else if (method == 'session/new') {
-      result = {'sessionId': 'native-stdin-closed'};
+      result = {
+        'sessionId': 'native-stdin-closed',
+        'configOptions': [_fixtureMode],
+      };
+    } else if (method == 'session/set_config_option') {
+      final params = request['params'] as Json;
+      result = {
+        'configOptions': [
+          {..._fixtureMode, 'currentValue': params['value']},
+        ],
+      };
     } else {
       throw StateError('unexpected request before stdin close: $method');
     }
@@ -90,7 +102,7 @@ Future<int> _closedInputAgent(void Function(Json) report) async {
       jsonEncode({'jsonrpc': '2.0', 'id': request['id'], 'result': result}),
     );
     await stdout.flush();
-    if (method != 'session/new') continue;
+    if (method != 'session/set_config_option') continue;
     if (Platform.isWindows) {
       final kernel = DynamicLibrary.open('kernel32.dll');
       final getStd = kernel
@@ -197,7 +209,10 @@ Future<int> runAcpAgentScript({
     nativeOptions = defaults is List
         ? defaults.whereType<Json>().toList()
         : const [];
-    return {'configOptions': defaults};
+    return {
+      if (key == 'newConfigOptions' || script.containsKey(key))
+        'configOptions': defaults,
+    };
   }
 
   Completer<void>? cancelled;

@@ -59,7 +59,7 @@ void main() {
         'KUMIKO_TEST_SHELL_PATH': '',
         if (fixtureOverride)
           'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-              '[["scripted-acp","test-only",["load"]]]',
+              '[["scripted-acp","test-only",["load","settings"]]]',
         'PATH': inheritedPath,
         _canary: 'inherited',
       },
@@ -162,7 +162,12 @@ void main() {
         (value) => value.containsKey('env'),
       );
       expect(launch['env'], {'CLAUDE_CODE_EXECUTABLE': program.path});
-      expect(launch['argv'], ['--script', driver.path]);
+      expect(launch['argv'], [
+        '--test-fixture',
+        'acp-agent',
+        '--script',
+        driver.path,
+      ]);
       final settings = await settingsEvent(a);
       expect(
         (settings.settings as RuntimeSettingsApplied).level,

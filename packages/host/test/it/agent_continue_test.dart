@@ -304,7 +304,7 @@ void main() {
       final report = await saveAgentFixture(
         d,
         work,
-        script: {'closeStdinAfterNew': true},
+        script: {'closeStdinAfterSettings': true},
       );
       final a = AgentPeer(d);
       await a.start(workspace.workspace.id);

@@ -763,7 +763,7 @@ void main() {
               accepted(),
               approval('settings-approval', [
                 'Approve',
-                'Always Approve',
+                'Approve bash for this session',
                 'Deny',
               ]),
             ],
@@ -1060,7 +1060,7 @@ void main() {
         fixture.reports
             .where((record) => record['launch'] == 'root')
             .single['argv'],
-        fixture.argv,
+        ['--approval-mode=yolo', ...fixture.argv],
       );
     },
     timeout: const Timeout(Duration(minutes: 4)),
@@ -2558,19 +2558,20 @@ void main() {
         script: {
           'commands': {
             'get_state': [
-              [
-                {
-                  'type': 'response',
-                  'id': r'$id',
-                  'success': true,
-                  'data': {
-                    'sessionId': 'native',
-                    'sessionFile': file.path,
-                    'isSettled': true,
-                    'hasPendingAsyncWork': false,
+              for (var i = 0; i < 2; i++)
+                [
+                  {
+                    'type': 'response',
+                    'id': r'$id',
+                    'success': true,
+                    'data': {
+                      'sessionId': 'native',
+                      'sessionFile': file.path,
+                      'isSettled': true,
+                      'hasPendingAsyncWork': false,
+                    },
                   },
-                },
-              ],
+                ],
             ],
             'get_messages_page': [
               [
@@ -2628,6 +2629,7 @@ void main() {
         }
         await fixture.desktop.restart();
         await fixture.desktop.waitState();
+        await fixture.desktop.checkWorkspace(fixture.workspace);
         await expectLater(
           root.call(Method.agentContinue),
           throwsA(

@@ -872,6 +872,7 @@ void main() {
       bin,
       script: {
         'newConfigOptions': [
+          fixtureConfigOption('mode', claudeFixtureModes),
           {
             'id': 'model',
             'name': 'Model',
@@ -887,7 +888,8 @@ void main() {
       },
     );
     final before = await list(d);
-    final peer = await startUnqualifiedFixture(d, work.workspace.id);
+    final peer = AgentPeer(d);
+    await peer.start(work.workspace.id);
     await peer.attach();
     await peer.wait(
       Method.agentState,
@@ -906,7 +908,16 @@ void main() {
     () async {
       final d = await start();
       final work = await d.openWorkspace(bin.path);
-      await saveAgentFixture(d, bin);
+      await saveAgentFixture(
+        d,
+        bin,
+        script: {
+          'agentInfo': {
+            'name': 'scripted-acp',
+            'version': 'unqualified-for-settings',
+          },
+        },
+      );
       final before = await list(d);
 
       Future<AgentRunSettings> run() async {
