@@ -1536,6 +1536,30 @@ void main() {
       },
     );
 
+    test('file change only deleting is texts without counts', () async {
+      await live([
+        (
+          'item/completed',
+          {
+            'id': 'f3',
+            'type': 'fileChange',
+            'status': 'completed',
+            'changes': [
+              {
+                'path': 'lib/gone.dart',
+                'kind': {'type': 'delete'},
+                'diff': '@@ -1 +1 @@\n-x\n+y\n',
+              },
+            ],
+          },
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.linesAdded, isNull);
+      expect(event.linesRemoved, isNull);
+      expect(event.diffFormat, AgentDiffFormat.texts);
+    });
+
     test('file change updating and deleting is texts', () async {
       // The deleted file's own text looks like a patch; it is not one.
       await live([

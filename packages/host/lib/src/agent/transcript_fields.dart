@@ -370,7 +370,10 @@ Map<String, Object?> _codexDiffFields(List<Json> changes) {
         unified = false;
     }
   }
-  if (!counted) return const {};
+  // Deletions alone get no counts, yet are still texts.
+  if (!counted) {
+    return unified ? const {} : {'diffFormat': AgentDiffFormat.texts.name};
+  }
   return {
     'linesAdded': added,
     'linesRemoved': removed,
