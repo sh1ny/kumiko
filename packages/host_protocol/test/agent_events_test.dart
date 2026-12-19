@@ -126,6 +126,36 @@ void main() {
     expect(_round(AgentEvent.notice('later')).single.text, 'later');
   });
 
+  test('only the cut item of a tool event is marked truncated', () {
+    final event = AgentEvent.tool(
+      toolCallId: 't',
+      title: 'Edit',
+      content: [
+        {'type': 'diff', 'path': 'a', 'oldText': 'one\n', 'newText': 'two\n'},
+        {
+          'type': 'diff',
+          'path': 'b',
+          'oldText': 'x' * (64 * 1024),
+          'newText': 'y',
+        },
+      ],
+    );
+    final back = _round(event).single;
+    expect(back.toJson()['contentTruncated'], isTrue);
+    expect(back.content.first, {
+      'type': 'diff',
+      'path': 'a',
+      'oldText': 'one\n',
+      'newText': 'two\n',
+    });
+    final cut = back.content.last;
+    expect(cut['truncated'], isTrue);
+    expect(cut['path'], 'b');
+    expect(utf8.encode(jsonEncode(cut)).length, lessThanOrEqualTo(64 * 1024));
+    // Encoding the received event again keeps both items as they are.
+    expect(_round(back).single.content, back.content);
+  });
+
   test('locations-only truncation stays distinct from complete content through re-encoding', () {
     final back = _round(
       AgentEvent.tool(

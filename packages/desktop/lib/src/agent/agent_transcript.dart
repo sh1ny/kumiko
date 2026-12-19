@@ -216,15 +216,11 @@ final class AgentToolPreview {
   /// Scans [content] once. A diff item with old text, which only texts diffs
   /// carry, counts and previews its changed region: the lines it removes,
   /// then the lines it adds, without the lines both texts share at their start
-  /// and end. When the content was [cut], the kept texts no longer tell
-  /// what changed, so such an item counts and previews its new text as
-  /// received lines instead. CRLF counts as one break and a final line
+  /// and end. A pair the host cut, or one without new text, no longer tells
+  /// what changed ([agentTextsPair]), so it counts and previews its new text
+  /// as received lines instead. CRLF counts as one break and a final line
   /// without a newline counts once; an empty text has no lines.
-  factory AgentToolPreview.scan(
-    List<Object?> content, {
-    bool unified = false,
-    bool cut = false,
-  }) {
+  factory AgentToolPreview.scan(List<Object?> content, {bool unified = false}) {
     var lines = 0;
     final head = <AgentToolLine>[];
     final tail = <AgentToolLine>[];
@@ -278,10 +274,8 @@ final class AgentToolPreview {
       final diff = item is Map && item['type'] == 'diff';
       final text = agentToolItemText(item);
       final old = diff ? item['oldText'] : null;
-      if (old is String && cut) {
-        if (text != null) scanText(i, text, diff: false);
-      } else if (old is String) {
-        final region = changedTextRegion(old, text ?? '');
+      if (old is String && text != null && agentTextsPair(item)) {
+        final region = changedTextRegion(old, text);
         scanText(
           i,
           old,
@@ -290,15 +284,15 @@ final class AgentToolPreview {
           from: region.oldStart,
           count: region.oldLines,
         );
-        if (text != null) {
-          scanText(
-            i,
-            text,
-            diff: true,
-            from: region.newStart,
-            count: region.newLines,
-          );
-        }
+        scanText(
+          i,
+          text,
+          diff: true,
+          from: region.newStart,
+          count: region.newLines,
+        );
+      } else if (old is String) {
+        if (text != null) scanText(i, text, diff: false);
       } else if (text != null) {
         // Hunk headers are read only in a unified diff, which has no old
         // text; any other text is file text.
@@ -338,6 +332,16 @@ List<AgentToolLine> agentPreviewLines(AgentTranscriptEntry entry) {
   };
 }
 
+/// Whether a diff [item] is a whole old and new text pair, whose changed
+/// region can be read from its texts: both texts are present and the host did
+/// not cut the item. Absent new text is not an empty file.
+bool agentTextsPair(Object? item) =>
+    item is Map &&
+    item['type'] == 'diff' &&
+    item['oldText'] is String &&
+    item['newText'] is String &&
+    item['truncated'] != true;
+
 /// The text a tool content item contributes to the line count: a text item's
 /// text and a diff item's new text. Terminal and note items have none.
 String? agentToolItemText(Object? item) {
@@ -373,13 +377,8 @@ class AgentTranscriptEntry {
     return AgentToolPreview.scan(
       fields['content'] as List? ?? const [],
       unified: fields['diffFormat'] == 'unified',
-      cut: textsDiffCut,
     );
   }();
-
-  /// Whether a texts diff of this entry may have lost part of a text, so its
-  /// changed region cannot be read from the kept old and new texts.
-  bool get textsDiffCut => fields['contentTruncated'] == true;
 
   /// The text of one preview line.
   String lineText(AgentToolLine line) {
@@ -516,13 +515,9 @@ class AgentTranscript {
         prior.fields.remove('locationsTruncated');
       }
       final format = prior.fields['diffFormat'];
-      final cut = prior.fields['contentTruncated'];
       prior.fields.addAll(fields);
-      // The preview reads both; a sparse update may change them alone.
-      if (prior.fields['diffFormat'] != format ||
-          prior.fields['contentTruncated'] != cut) {
-        prior._preview = null;
-      }
+      // The preview reads the format; a sparse update may change it alone.
+      if (prior.fields['diffFormat'] != format) prior._preview = null;
       if (prior.fields['contentTruncated'] == true ||
           prior.fields['locationsTruncated'] == true) {
         prior.fields['truncated'] = true;

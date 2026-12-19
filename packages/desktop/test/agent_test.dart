@@ -2731,6 +2731,7 @@ void main() {
           .add(encodeAgentEvent(event).single)
           .single;
       expect(received.toJson()['contentTruncated'], true);
+      expect((received.content.single as Map)['truncated'], true);
       final model = AgentTranscript()..add(received);
       final entry = only(model);
       expect(agentPreviewLines(entry).where((line) => line.old), isEmpty);
@@ -2741,6 +2742,72 @@ void main() {
         kept.isEmpty
             ? 0
             : '\n'.allMatches(kept).length + (kept.endsWith('\n') ? 0 : 1),
+      );
+    });
+
+    test('a whole pair keeps its changed region beside a cut item', () {
+      final event = AgentEvent.tool(
+        toolCallId: 'edit',
+        title: 'Edit',
+        category: AgentToolCategory.edit,
+        state: AgentToolState.succeeded,
+        content: [
+          {
+            'type': 'diff',
+            'path': 'a',
+            'oldText': 'keep\nold\nend\n',
+            'newText': 'keep\nnew\nend\n',
+          },
+          {
+            'type': 'diff',
+            'path': 'b',
+            'oldText': 'x\n' * 40000,
+            'newText': 'y\n',
+          },
+        ],
+        diffFormat: AgentDiffFormat.texts,
+      );
+      final received = AgentEventDecoder()
+          .add(encodeAgentEvent(event).single)
+          .single;
+      expect(received.toJson()['contentTruncated'], true);
+      final entry = only(AgentTranscript()..add(received));
+      final whole = [
+        for (final line in agentPreviewLines(entry))
+          if (line.item == 0) (entry.lineText(line), line.old),
+      ];
+      expect(whole, [('old', true), ('new', false)]);
+      expect(
+        agentPreviewLines(entry).where((l) => l.item == 1 && l.old),
+        isEmpty,
+      );
+    });
+
+    test('a diff without new text is not read as a deletion', () {
+      AgentTranscriptEntry edit(Map<String, Object?> item) => only(
+        AgentTranscript()..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.succeeded,
+            content: [item],
+            diffFormat: AgentDiffFormat.texts,
+          ),
+        ),
+      );
+      final absent = edit({'type': 'diff', 'path': 'a', 'oldText': 'a\nb\n'});
+      expect(absent.preview.lines, 0);
+      expect(agentPreviewLines(absent), isEmpty);
+      final empty = edit({
+        'type': 'diff',
+        'path': 'a',
+        'oldText': 'a\nb\n',
+        'newText': '',
+      });
+      expect(
+        [for (final l in agentPreviewLines(empty)) (empty.lineText(l), l.old)],
+        [('a', true), ('b', true)],
       );
     });
 

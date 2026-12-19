@@ -240,12 +240,7 @@ class AgentToolBlock extends StatelessWidget {
       if (output)
         for (final item in (fields['content'] as List? ?? const []))
           if (item is Map)
-            ..._item(
-              theme,
-              item.cast<String, Object?>(),
-              unified,
-              cut: fields['contentTruncated'] == true,
-            ),
+            ..._item(theme, item.cast<String, Object?>(), unified),
       if (fields['input'] case final List<Object?> input) ...[
         Text('Input', style: muted),
         for (final value in input)
@@ -262,20 +257,18 @@ class AgentToolBlock extends StatelessWidget {
     ];
   }
 
-  Iterable<Widget> _item(
-    KumikoTheme theme,
-    Json item,
-    bool unified, {
-    required bool cut,
-  }) sync* {
+  Iterable<Widget> _item(KumikoTheme theme, Json item, bool unified) sync* {
     switch (item['type']) {
       case 'diff':
         yield Text('${item['path'] ?? ''}', style: theme.typography.strong);
         final text = agentToolItemText(item) ?? '';
         if (item['oldText'] case final String old) {
           // The changed region in the diff colours, the shared lines plain;
-          // a cut pair no longer tells what changed, so it stays plain.
-          final region = cut ? null : changedTextRegion(old, text);
+          // a cut pair, or one without new text, no longer tells what
+          // changed, so it stays plain.
+          final region = agentTextsPair(item)
+              ? changedTextRegion(old, text)
+              : null;
           if (old.isNotEmpty) {
             yield Text('Before', style: TextStyle(color: theme.text.muted));
             yield _paired(
@@ -285,6 +278,10 @@ class AgentToolBlock extends StatelessWidget {
               region?.oldLines,
               theme.diff.removal,
             );
+          }
+          // Absent new text is not an empty file: no After at all.
+          if (item['newText'] is! String) return;
+          if (old.isNotEmpty) {
             yield Text('After', style: TextStyle(color: theme.text.muted));
           }
           yield _paired(
@@ -371,8 +368,9 @@ class AgentToolBlock extends StatelessWidget {
     final diff = item is Map && item['type'] == 'diff';
     // A texts diff's changed region shows its removed lines, then its added
     // lines, in the diff colours: folded, no Before heading sets them apart.
-    // A new file (no old text) stays plain.
-    final paired = diff && item['oldText'] is String && !entry.textsDiffCut;
+    // A new file (no old text), a cut pair and a pair without new text stay
+    // plain.
+    final paired = agentTextsPair(item);
     final pair = paired
         ? (line.old ? theme.diff.removal : theme.diff.addition)
         : null;

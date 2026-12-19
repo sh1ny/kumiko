@@ -298,6 +298,38 @@ void main() {
       expect(open('keep one\n'), isNull);
     });
 
+    uiTest('an open diff without new text shows its old text plain', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'edit',
+          title: 'Edit',
+          category: AgentToolCategory.edit,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+          content: [
+            {'type': 'diff', 'path': 'lib/a.dart', 'oldText': 'kept line\n'},
+          ],
+          diffFormat: AgentDiffFormat.texts,
+        ),
+      ]);
+      expect(c.inBlock('edit', 'kept line'), findsNothing);
+      await tester.tap(c.header(c.tool('edit')));
+      await tester.pump();
+      // Plain text: a SelectableText with no coloured spans.
+      final shown = tester.widget<SelectableText>(
+        find.ancestor(
+          of: c.openText('edit', 'kept line').first,
+          matching: find.byType(SelectableText),
+        ),
+      );
+      expect(shown.textSpan, isNull);
+      expect(shown.data, 'kept line\n');
+      expect(c.openText('edit', 'After'), findsNothing);
+    });
+
     uiTest('an empty changed line is marked, folded and open', (tester) async {
       final c = await openChat(tester);
       await c.emit([
@@ -1444,6 +1476,35 @@ void main() {
         everyElement(isTrue),
       );
       expect(tester.getTopLeft(anchor).dy, moreOrLessEquals(before));
+    });
+
+    uiTest('Ctrl+O keeps the topmost item in place below a very long item', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        for (var i = 0; i < 10; i++) run('before$i', output: lines(6)),
+        run('big', output: lines(3000)),
+        for (var i = 0; i < 30; i++) run('after$i', output: lines(6)),
+      ]);
+      // Scroll up until the item right after the long one is in view.
+      final after = c.block('after0');
+      for (var drags = 0; after.evaluate().isEmpty; drags++) {
+        if (drags == 100) fail('after0 never came into view');
+        await c.scrollUp(300);
+      }
+      final top = c.viewportTop;
+      // Bring its top just inside the view's top edge, so it is the topmost
+      // visible item and the long item sits right above it.
+      await c.scrollUp(top + 2 - tester.getTopLeft(after).dy);
+      final before = tester.getTopLeft(after).dy;
+      expect(before - top, inInclusiveRange(0, 8));
+      await tester.enterText(find.byKey(Key('agent-prompt-${c.pane}')), '');
+      await c.ctrlO();
+      await tester.pumpAndSettle();
+      expect(c.link.folds.isOpen(c.tool('big')), isTrue);
+      expect(after, findsOneWidget);
+      expect(tester.getTopLeft(after).dy, moreOrLessEquals(before));
     });
 
     uiTest('Ctrl+O inside one tall item keeps its header offset clamped', (

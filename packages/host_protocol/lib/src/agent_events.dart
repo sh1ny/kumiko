@@ -644,13 +644,15 @@ Iterable<Uint8List> encodeAgentEvent(AgentEvent event) sync* {
   yield line.length - 1 <= maxAgentEventBytes ? line : _line(_tooLarge);
 }
 
-/// Truncate string values without changing keys, arrays or scalar metadata.
-/// Structural metadata that alone exceeds the budget cannot be represented;
-/// the caller omits this item and everything after it. A full event's metadata
-/// is handled separately by the notice fallback.
-Json? _boundItem(Json item, int limit) {
-  final original = utf8.encode(jsonEncode(item));
-  if (original.length <= limit) return item;
+/// Truncate string values without changing keys, arrays or scalar metadata,
+/// and mark the cut item `truncated: true`, so a reader can tell it from the
+/// event's intact items. Structural metadata that alone exceeds the budget
+/// cannot be represented; the caller omits this item and everything after it.
+/// A full event's metadata is handled separately by the notice fallback.
+Json? _boundItem(Json whole, int limit) {
+  final original = utf8.encode(jsonEncode(whole));
+  if (original.length <= limit) return whole;
+  final item = {...whole, 'truncated': true};
   // Retain discriminators and statuses even when earlier text is enormous;
   // otherwise a plan/tool item's meaning would depend on JSON key order.
   bool metadata(String? key) =>

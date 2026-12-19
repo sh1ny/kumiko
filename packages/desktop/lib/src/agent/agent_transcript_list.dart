@@ -204,24 +204,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     padding: EdgeInsets.only(left: space.md, right: space.md, bottom: space.md),
     clipBehavior: Clip.hardEdge,
     itemCount: count,
-    findChildIndexCallback: (key) => switch (key) {
-      _BlockKey(:final value) =>
-        _replies[value.reply.first] == value.reply && value.index != null
-            ? positions[value.reply.first]! + value.index!
-            : null,
-      _SourceKey(:final value) =>
-        _replies[value.$1.first] == value.$1 &&
-                value.$1.blocks == null &&
-                value.$2 < value.$1.length
-            ? positions[value.$1.first]! + value.$2
-            : null,
-      _ReplyStatusKey(:final value) =>
-        _replies[value.first] == value && value.hasStatusRow
-            ? positions[value.first]! + value.rowCount - 1
-            : null,
-      _EntryKey(:final value) => positions[value],
-      _ => null,
-    },
+    findChildIndexCallback: _indexOf,
     itemBuilder: (_, index) {
       var lo = 0;
       var hi = groups.length;
@@ -433,6 +416,8 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
           if ((target - position.pixels).abs() > _bottomTolerance) {
             position.jumpTo(target);
           }
+        } else if (_indexOf(key) case final index?) {
+          _seekAnchor(position, index);
         } else if (!_anchorRetained(key)) {
           position.jumpTo(position.minScrollExtent);
           _captureAnchor(position);
@@ -474,6 +459,54 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     _ReplyStatusKey(:final value) => _replies.containsKey(value.first),
     _ => false,
   };
+
+  /// The list index of a row [key] in the last build, or null when the row
+  /// is no longer in the transcript.
+  int? _indexOf(Key key) => switch (key) {
+    _BlockKey(:final value) =>
+      _replies[value.reply.first] == value.reply && value.index != null
+          ? _positions[value.reply.first]! + value.index!
+          : null,
+    _SourceKey(:final value) =>
+      _replies[value.$1.first] == value.$1 &&
+              value.$1.blocks == null &&
+              value.$2 < value.$1.length
+          ? _positions[value.$1.first]! + value.$2
+          : null,
+    _ReplyStatusKey(:final value) =>
+      _replies[value.first] == value && value.hasStatusRow
+          ? _positions[value.first]! + value.rowCount - 1
+          : null,
+    _EntryKey(:final value) => _positions[value],
+    _ => null,
+  };
+
+  /// Moves the view toward the anchor row at [index], whose row a layout
+  /// change disposed: past every mounted row on the anchor's side, so the
+  /// next layout mounts rows nearer to it. Each step runs after a layout
+  /// until the anchor is mounted and the offset correction applies.
+  void _seekAnchor(ScrollPosition position, int index) {
+    double? below, above;
+    for (final entry in _activeRows.entries) {
+      final at = _indexOf(entry.key);
+      final top = _topOf(entry.value);
+      final box = entry.value.findRenderObject();
+      if (at == null || top == null || box is! RenderBox) continue;
+      if (at < index) {
+        final bottom = top + box.size.height;
+        if (below == null || bottom > below) below = bottom;
+      } else if (above == null || top < above) {
+        above = top;
+      }
+    }
+    final target =
+        (below ?? (above ?? position.pixels) - position.viewportDimension)
+            .clamp(position.minScrollExtent, position.maxScrollExtent);
+    // At an end of the range the anchor is as near as the view can get.
+    if ((target - position.pixels).abs() <= _bottomTolerance) return;
+    position.jumpTo(target);
+    _afterTranscriptLayout();
+  }
 
   void _schedule() {
     if (_scheduled || !mounted || !widget.visible) return;
