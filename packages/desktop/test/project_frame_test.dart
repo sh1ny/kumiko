@@ -426,7 +426,7 @@ final List<_Press> _presses = [
       await _clickAt(tester, Offset(float.left - 8, centre.top + 8));
       expect(key('panel-float'), findsNothing);
     },
-    after: _After.sessionsRail,
+    after: _After.composer,
   ),
   (
     name: "the Sessions panel's hide button",
@@ -2009,6 +2009,53 @@ void main() {
         await _settleSaves(tester);
       });
     }
+
+    uiTest('H11 click the focused terminal while a panel floats', (
+      tester,
+    ) async {
+      final rig = await _panels(tester, const Size(1024, 640));
+      final shell = rig.link.lastTerminal;
+      final terminal = FocusManager.instance.primaryFocus;
+      await _click(tester, key('sessions-toggle'));
+      expect(key('panel-float'), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus, terminal);
+      final box = tester.getRect(find.byKey(const ValueKey('surface-box-1')));
+      await _clickAt(tester, Offset(box.left + 40, box.center.dy));
+      expect(key('panel-float'), findsNothing);
+      expect(FocusManager.instance.primaryFocus, terminal);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.pump();
+      expect(shell.written.last, utf8.encode('key:A'));
+      await _settleSaves(tester);
+    });
+
+    uiTest('H12 click empty centre space after moving into the float', (
+      tester,
+    ) async {
+      final rig = await _panels(tester, const Size(1024, 640), terminal: false);
+      final typing = await _typing(tester, rig);
+      await _click(tester, key('sessions-toggle'));
+      expect(FocusManager.instance.primaryFocus, typing.prompt);
+      // Focus moves into the float, as Tab would take it.
+      final row = find.descendant(
+        of: key('session-${typing.pane}'),
+        matching: find.byType(Focus),
+      );
+      tester.widget<Focus>(row.first).focusNode!.requestFocus();
+      await tester.pump();
+      expect(_focusInside('panel-float'), isTrue);
+      final centre = tester.getRect(key('central-area'));
+      final float = tester.getRect(key('panel-float'));
+      await _clickAt(tester, Offset(float.left - 8, centre.top + 8));
+      expect(key('panel-float'), findsNothing);
+      // Back where it was before the float opened, with the draft.
+      expect(FocusManager.instance.primaryFocus, typing.prompt);
+      expect(_draft(tester, typing.pane), 'draft');
+      tester.testTextInput.enterText('draft more');
+      await tester.pump();
+      expect(_draft(tester, typing.pane), 'draft more');
+      await _settleSaves(tester);
+    });
 
     uiTest('H9 choose the current folder or Scratch again', (tester) async {
       for (final (selected, tile, wide) in [

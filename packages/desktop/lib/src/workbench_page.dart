@@ -63,6 +63,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   /// The body's width at the last layout; a release uses it.
   double _bodyWidth = 0;
   final _floatGroup = Object();
+
+  /// Where focus was when the current float opened.
+  FocusNode? _beforeFloat;
   final _sidebarRail = FocusNode(debugLabel: 'Projects rail');
   final _sessionsRail = FocusNode(debugLabel: 'Sessions rail');
 
@@ -114,6 +117,27 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         if (rail.context != null) rail.requestFocus();
       },
       _Then.centre => _focusCentre,
+      _Then.outside => () {
+        final focused = FocusManager.instance.primaryFocus;
+        // A control the click reached (a tab, a terminal) holds focus, or it
+        // never left the centre. It was lost only if it sat in the float or
+        // on a rail button.
+        final lost =
+            focused == null ||
+            focused is FocusScopeNode ||
+            focused.context == null ||
+            focused == _sidebarRail ||
+            focused == _sessionsRail;
+        if (!lost) return;
+        final before = _beforeFloat;
+        if (before != null &&
+            before.context != null &&
+            before.canRequestFocus) {
+          before.requestFocus();
+        } else {
+          _focusCentre();
+        }
+      },
       _Then.choice => () {
         // A hidden tab's pane can still hold focus it can no longer take.
         final focused = FocusManager.instance.primaryFocus;
@@ -125,6 +149,8 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 
   void _open(PanelSide side) {
+    // Opening the other side keeps the focus the first float found.
+    if (_floating == null) _beforeFloat = FocusManager.instance.primaryFocus;
     _close(_Then.rail);
     _floating = side;
   }
@@ -530,7 +556,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       width: width,
       child: TapRegion(
         groupId: _floatGroup,
-        onTapOutside: (_) => setState(() => _close(_Then.rail)),
+        onTapOutside: (_) => setState(() => _close(_Then.outside)),
         child: keepsTextFocus(
           child: Material(
             elevation: KumikoTheme.of(context).spacing.sm,
@@ -1978,6 +2004,10 @@ enum _Then {
 
   /// A choice in it: where the selection put focus, else the centre.
   choice,
+
+  /// A click outside it: where the click put focus. When the click put it
+  /// nowhere, where focus was before the float opened.
+  outside,
 }
 
 /// The page's one live drag (design D4). Nothing is saved until it ends.
