@@ -65,6 +65,22 @@ void main() {
     expect(read.verb, isNull);
   });
 
+  test('an omitted other call leaves no identity in the route', () {
+    final route = TranscriptFieldsRoute(
+      redact: (text) => text,
+      firstOmission: () => true,
+    );
+    final id = 'o' * (64 * 1024);
+    final out = normalizeAcpUpdate({
+      'sessionUpdate': 'tool_call',
+      'toolCallId': id,
+      'title': 'Preparing',
+      'status': 'pending',
+    }, fields: route).single;
+    expect(utf8.decode(out.encode()), contains('notice'));
+    expect(route.isOther(id), false);
+  });
+
   test('a cut diff item is marked only for an agent-transcript-v1 desktop', () {
     final update = {
       'sessionUpdate': 'tool_call',

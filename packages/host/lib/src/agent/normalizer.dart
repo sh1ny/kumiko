@@ -72,8 +72,11 @@ Iterable<TranscriptRecord> normalizeAcpUpdate(
         other: fields.isOther(id),
         redact: fields.redact,
       );
-      fields.noteCategory(id, normalized['category']);
       event = fields.finish(event.withFields(normalized));
+      // An omitted call keeps no identity: only a sent call is noted.
+      if (event != null && event.kind != AgentEventKind.notice) {
+        fields.noteCategory(id, normalized['category']);
+      }
     }
   } else if (kind == 'plan') {
     final entries = update['entries'];
