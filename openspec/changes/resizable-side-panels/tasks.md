@@ -32,14 +32,14 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → Releasing far below the minimum collapses a panel | Panel removed mid-drag | project_frame_test.dart | C6 panel removed mid-drag | red |
 | workbench-layout → Releasing far below the minimum collapses a panel | Floating edge replaced mid-drag | project_frame_test.dart | C7 floating edge replaced mid-drag | red |
 | workbench-layout → Side panels give way in a small window | The owner's small window | panel_layout_test.dart; project_frame_test.dart | G1 the owner's small window | red |
-| workbench-layout → Side panels give way in a small window | Sessions on its rail | panel_layout_test.dart | G2 Sessions on its rail | red |
+| workbench-layout → Side panels give way in a small window | Sessions on its rail | panel_layout_test.dart | G2 Sessions on its rail | green |
 | workbench-layout → Side panels give way in a small window | Both panels on rails | panel_layout_test.dart; project_frame_test.dart | G3 both panels on rails | red |
 | workbench-layout → Side panels give way in a small window | Saved widths survive a small window | project_frame_test.dart | G4 saved widths survive a small window | red |
 | workbench-layout → Side panels give way in a small window | Scratch in a small window | panel_layout_test.dart; project_frame_test.dart | G5 Scratch in a small window | red |
-| workbench-layout → Side panels give way in a small window | Window narrower than both rails and the centre minimum | panel_layout_test.dart | G6 window narrower than both rails and the centre minimum | red |
+| workbench-layout → Side panels give way in a small window | Window narrower than both rails and the centre minimum | panel_layout_test.dart | G6 window narrower than both rails and the centre minimum | green |
 | workbench-layout → A panel opened from its rail floats over the centre | Open Sessions over the chat | project_frame_test.dart | F1 open Sessions over the chat | red |
 | workbench-layout → A panel opened from its rail floats over the centre | Choose a chat from the floating panel | project_frame_test.dart | F2 choose a chat from the floating panel | red |
-| workbench-layout → A panel opened from its rail floats over the centre | Floating width in a very small window | panel_layout_test.dart | F3 floating width in a very small window | red |
+| workbench-layout → A panel opened from its rail floats over the centre | Floating width in a very small window | panel_layout_test.dart | F3 floating width in a very small window | green |
 | workbench-layout → A panel opened from its rail floats over the centre | Resize a floating panel | panel_layout_test.dart; project_frame_test.dart | F4 resize a floating panel | red |
 | workbench-layout → A panel opened from its rail floats over the centre | Open a collapsed sidebar that cannot expand | project_frame_test.dart | F5 open a collapsed sidebar that cannot expand | red |
 | workbench-layout → A panel opened from its rail floats over the centre | Expand a collapsed sidebar that fits | project_frame_test.dart | F6 expand a collapsed sidebar that fits | red |
@@ -92,8 +92,8 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 
 ## 4. Panel layout rule
 
-- [ ] 4.1 Write failing R3, G1, G2, G3, G5, G6, F3 and F4 (resolver part) in `packages/desktop/test/panel_layout_test.dart` against a pure `resolvePanels`: the window widths 1440, 1300, 1270, 1100, 1024, 820, 800, 640 and 400 from the scenarios, Sessions unavailable/shown/hidden, the inline edge maximum, the floating maximum and `canExpand`. Include the 1100 px recovery case (R5's numbers) and the 1040/1039 boundary. Verify they fail because the function does not exist.
-- [ ] 4.2 Implement `resolvePanels` (D1) and the limit constants (D6) in `packages/desktop/lib/src/layout_geometry.dart`; verify 4.1's tests pass and flip their resolver rows green.
+- [x] 4.1 Write failing R3, G1, G2, G3, G5, G6, F3 and F4 (resolver part) in `packages/desktop/test/panel_layout_test.dart` against a pure `resolvePanels`: the window widths 1440, 1300, 1270, 1100, 1024, 820, 800, 640 and 400 from the scenarios, Sessions unavailable/shown/hidden, the inline edge maximum, the floating maximum and `canExpand`. Include the 1100 px recovery case (R5's numbers) and the 1040/1039 boundary. Verify they fail because the function does not exist.
+- [x] 4.2 Implement `resolvePanels` (D1) and the limit constants (D6) in `packages/desktop/lib/src/layout_geometry.dart`; verify 4.1's tests pass and flip their resolver rows green.
 
 ## 5. Saved widths in the controller
 
