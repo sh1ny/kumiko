@@ -96,8 +96,11 @@ class _PanelEdgeState extends State<PanelEdge> {
 
   void _repaint() => setState(() {});
 
+  /// Asks for [width] within the limits. A step that cannot move the edge
+  /// saves nothing, so a width the window squeezed stays saved.
   void _ask(double width) {
     final asked = width.clamp(PanelLimits.min(side), widget.max);
+    if (asked == (_asked ?? widget.width)) return;
     _asked = asked;
     widget.onWidth(asked);
   }
@@ -239,3 +242,33 @@ class _PanelEdgeState extends State<PanelEdge> {
     );
   }
 }
+
+/// Draws [edge] over the inner side of [panel] (its right side when
+/// [right]) and puts it after every control of the panel in Tab order,
+/// wherever reading order would place it.
+Widget panelWithEdge({
+  required Widget panel,
+  required Widget edge,
+  required bool right,
+}) => FocusTraversalGroup(
+  policy: OrderedTraversalPolicy(),
+  child: Stack(
+    fit: StackFit.expand,
+    children: [
+      FocusTraversalOrder(
+        order: const NumericFocusOrder(0),
+        child: FocusTraversalGroup(child: panel),
+      ),
+      Positioned(
+        top: 0,
+        bottom: 0,
+        left: right ? null : 0,
+        right: right ? 0 : null,
+        child: FocusTraversalOrder(
+          order: const NumericFocusOrder(1),
+          child: edge,
+        ),
+      ),
+    ],
+  ),
+);

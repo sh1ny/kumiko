@@ -4,6 +4,7 @@ import 'package:domain/domain.dart';
 import 'package:desktop/src/layout_geometry.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
@@ -223,6 +224,16 @@ bool _focusInside(String id) {
 
 FocusNode? _buttonFocus(String id) =>
     _panelTester.widget<IconButton>(key(id)).focusNode;
+
+/// The focus node of the row or tile [finder] names: the node its
+/// InkWell holds.
+FocusNode _rowFocus(WidgetTester tester, Finder finder) {
+  final ink = find.descendant(of: finder, matching: find.byType(InkWell)).first;
+  final child = tester.widget<InkWell>(ink).child!;
+  return Focus.of(
+    tester.element(find.descendant(of: ink, matching: find.byWidget(child))),
+  );
+}
 
 /// Gives [side]'s edge keyboard focus.
 Future<void> _focusEdge(WidgetTester tester, String side) async {
@@ -1505,6 +1516,30 @@ void main() {
       expect(inside('panel-float', key('sessions-panel')), findsOneWidget);
       await _settleSaves(tester);
     });
+
+    uiTest('H9 choose the current folder or Scratch again', (tester) async {
+      for (final (selected, tile, wide) in [
+        ('root', 'ws-root', 800.0),
+        // Scratch has no Sessions, so Projects fits at 800.
+        (null, 'scratch', 700.0),
+      ]) {
+        final rig = await _panels(
+          tester,
+          Size(wide, 600),
+          selected: selected,
+          terminal: false,
+        );
+        await _tap(tester, 'expand-sidebar');
+        expect(key('panel-float'), findsOneWidget);
+        await _tap(tester, tile);
+        await tester.pump();
+        expect(key('panel-float'), findsNothing);
+        expect(rig.controller.selectedWorkspace, selected);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'centre');
+        await _settleSaves(tester);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
   });
 
   group('edge keys', () {
@@ -1524,29 +1559,57 @@ void main() {
     });
 
     uiTest('K2 Tab reaches the edge', (tester) async {
-      await _panels(tester, const Size(1920, 900));
+      final rig = await _panels(tester, const Size(1920, 900));
+      await _chat(tester, rig, 'root');
+      final row = find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('session-'),
+      );
+      Future<void> tab({bool back = false}) async {
+        if (back) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        if (back) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+      }
+
       for (final floating in [false, true]) {
-        if (floating) {
-          await _resize(tester, const Size(800, 600));
-          await _tap(tester, 'expand-sidebar');
+        if (floating) await _resize(tester, const Size(800, 600));
+        for (final (side, panel, last, rail) in [
+          ('sidebar', 'sidebar', key('scratch'), 'expand-sidebar'),
+          ('sessions', 'sessions-panel', row, 'sessions-toggle'),
+        ]) {
+          if (floating) await _tap(tester, rail);
+          final area = floating ? 'panel-float' : panel;
+          final edge = Focus.of(tester.element(key('$side-edge')));
+          // From the panel's bottom row, Tab visits every control left in
+          // the panel and reaches the edge before it leaves the panel.
+          _rowFocus(tester, inside(area, last).last).requestFocus();
+          await tester.pump();
+          var presses = 0;
+          while (FocusManager.instance.primaryFocus != edge) {
+            expect(_focusInside(area), isTrue, reason: '$side left early');
+            expect(presses++, lessThan(40), reason: 'Tab never reached $side');
+            await tab();
+          }
+          expect(key('$side-edge-line'), findsOneWidget);
+          // The edge is the panel's last stop: Shift+Tab goes back into
+          // the panel and Tab goes out of it.
+          await tab(back: true);
+          expect(_focusInside(area), isTrue);
+          expect(FocusManager.instance.primaryFocus, isNot(edge));
+          await tab();
+          expect(FocusManager.instance.primaryFocus, edge);
+          await tab();
+          expect(_focusInside(area), isFalse);
+          if (floating) {
+            edge.requestFocus();
+            await tester.pump();
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            await tester.pump();
+            expect(key('panel-float'), findsNothing);
+          }
         }
-        final panel = floating ? 'panel-float' : 'sidebar';
-        await _focusEdge(tester, 'sidebar');
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-        await tester.pump();
-        // The panel's last control comes right before its edge.
-        expect(_focusInside(panel), isTrue);
-        expect(_focusInside('sidebar-edge'), isFalse);
-        expect(key('sidebar-edge-line'), findsNothing);
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-        expect(
-          FocusManager.instance.primaryFocus,
-          Focus.of(tester.element(key('sidebar-edge'))),
-        );
-        expect(key('sidebar-edge-line'), findsOneWidget);
       }
       await _settleSaves(tester);
     });
@@ -1584,6 +1647,33 @@ void main() {
       expect(key('sessions-edge'), findsNothing);
       expect(find.bySemanticsLabel('Resize Sessions'), findsNothing);
       expect(find.bySemanticsLabel('Resize Projects'), findsOneWidget);
+      await _settleSaves(tester);
+      semantics.dispose();
+    });
+    uiTest('K7 a step that cannot move the edge saves nothing', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final rig = await _panels(
+        tester,
+        const Size(1100, 900),
+        widths: const PanelWidths(sidebar: 400, sessions: 500),
+      );
+      expect(_sidebarW, 260);
+      await _focusEdge(tester, 'sidebar');
+      for (final k in [LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.end]) {
+        await tester.sendKeyEvent(k);
+        await tester.pump();
+      }
+      tester.semantics.performAction(
+        find.semantics.byLabel('Resize Projects'),
+        SemanticsAction.increase,
+      );
+      await tester.pump();
+      expect(_sidebarW, 260);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), 400);
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+      await _tap(tester, 'sessions-toggle');
+      expect(_sidebarW, 400);
       await _settleSaves(tester);
       semantics.dispose();
     });

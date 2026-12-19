@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'agent/agent_controller.dart';
 import 'layout_geometry.dart';
+import 'panel_edge.dart' show panelWithEdge;
 import 'theme/focus_outline.dart';
 import 'theme/kumiko_theme.dart';
 import 'workbench_controller.dart';
@@ -294,13 +295,7 @@ class SessionsPanel extends StatelessWidget {
     if (edge == null) return list;
     return SizedBox(
       width: width,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          list,
-          Positioned(top: 0, bottom: 0, left: 0, child: edge),
-        ],
-      ),
+      child: panelWithEdge(panel: list, edge: edge, right: false),
     );
   }
 }

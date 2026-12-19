@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'agent/agent_controller.dart';
 import 'project_create_dialog.dart';
 import 'project_forget_dialog.dart';
+import 'panel_edge.dart' show panelWithEdge;
 import 'project_header.dart';
 import 'project_status.dart';
 import 'theme/focus_outline.dart';
@@ -23,6 +24,7 @@ class ProjectSidebar extends StatefulWidget {
     this.railFocus,
     this.railSelected = false,
     this.onCollapse,
+    this.onChosen,
     this.edge,
   });
 
@@ -41,6 +43,10 @@ class ProjectSidebar extends StatefulWidget {
 
   /// The Collapse sidebar button; null saves the collapsed state.
   final VoidCallback? onCollapse;
+
+  /// Called after the user chooses a folder or Scratch, even the one
+  /// already shown, so a floating sidebar can close.
+  final VoidCallback? onChosen;
 
   /// The resize edge, drawn over the panel's inner side.
   final Widget? edge;
@@ -84,6 +90,12 @@ typedef _Fold = (String repository, String? checkout);
 class _ProjectSidebarState extends State<ProjectSidebar> {
   final _folded = <_Fold>{};
   final _target = GlobalKey();
+
+  void _chose(void Function() choose) {
+    choose();
+    widget.onChosen?.call();
+  }
+
   String? _revealing;
   WorkbenchController get controller => widget.controller;
 
@@ -139,14 +151,14 @@ class _ProjectSidebarState extends State<ProjectSidebar> {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
             ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                collapsed ? _collapsed(theme) : _expanded(theme),
-                if (widget.edge case final edge?)
-                  Positioned(top: 0, bottom: 0, right: 0, child: edge),
-              ],
-            ),
+            child: switch (widget.edge) {
+              final edge? => panelWithEdge(
+                panel: collapsed ? _collapsed(theme) : _expanded(theme),
+                edge: edge,
+                right: true,
+              ),
+              null => collapsed ? _collapsed(theme) : _expanded(theme),
+            },
           ),
         ),
       ),
@@ -306,7 +318,7 @@ class _ProjectSidebarState extends State<ProjectSidebar> {
                       controller.notOpened == null &&
                       controller.selectedWorkspace == null,
                   icon: Icons.description_outlined,
-                  onTap: controller.selectScratch,
+                  onTap: () => _chose(controller.selectScratch),
                 ),
               ),
             ],
@@ -555,10 +567,12 @@ class _ProjectSidebarState extends State<ProjectSidebar> {
           folded: folded,
           onFold: fold == null ? null : () => _toggle(fold),
           onTap: row != null
-              ? () => controller.selectWorkspace(row.id)
+              ? () => _chose(() => controller.selectWorkspace(row.id))
               : blocked
               ? null
-              : () => controller.openDiscovery(project.pages!, entry),
+              : () => _chose(
+                  () => controller.openDiscovery(project.pages!, entry),
+                ),
           id: id,
           own: own,
           hidden: children,

@@ -482,6 +482,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                   rail: false,
                   width: width,
                   onCollapse: () => setState(() => _close(_Then.rail)),
+                  onChosen: () => setState(() => _close(_Then.choice)),
                   edge: edge,
                 )
               : SessionsPanel(

@@ -19,8 +19,8 @@ void main() {
   late WorkbenchStore surfaces;
   late Set<String> known;
 
-  void open() {
-    store = Store.open(profile, lock);
+  void open({List<MigrationStep>? migrations}) {
+    store = Store.open(profile, lock, migrations: migrations);
     ledger = Ledger(store);
     surfaces = WorkbenchStore(store, ledger);
   }
@@ -181,18 +181,21 @@ void main() {
   });
 
   test('PS7 an older host opens a store with width rows', () {
-    final version = store.userVersion;
+    // The host before this change reads store version 9 and refuses a
+    // newer one: open the store as that reader.
+    const older = 9;
+    expect(store.userVersion, older);
     save(1, snapshot(), widths: const PanelWidths(sidebar: 360, sessions: 420));
     // The widths are plain rows of the existing setting table: no new table,
     // column or store version for an older host to refuse.
-    expect(store.userVersion, version);
+    expect(store.userVersion, older);
     expect(settings(), {
       'workbench.sidebarWidth': '360.0',
       'workbench.sessionsWidth': '420.0',
     });
     store.close();
-    open();
-    expect(store.userVersion, version);
+    open(migrations: schemaMigrations.sublist(0, older));
+    expect(store.userVersion, older);
     expect(load().workbench, snapshot());
   });
 }
