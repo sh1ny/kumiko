@@ -322,8 +322,11 @@ class SessionLink implements HostLink {
       _request(Method.runtimeRemove, RuntimeRemoveParams(id).toJson());
 
   @override
-  Future<void> setDefaultRuntimeProfile(String id) =>
-      _request(Method.runtimeSetDefault, RuntimeSetDefaultParams(id).toJson());
+  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) =>
+      _request(
+        Method.runtimeSetDefault,
+        RuntimeSetDefaultParams(id, runtimeKind).toJson(),
+      );
 
   @override
   Future<AgentStartResult> startAgent(AgentStartParams params) async {

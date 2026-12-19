@@ -174,7 +174,7 @@ class AgentHarness {
         env: {'KUMIKO_TEST_ACP_SCRIPT': jsonEncode(script)},
       ),
     );
-    await workbench.setDefaultRuntimeProfile('fixture-profile');
+    await workbench.setDefaultRuntimeProfile('fixture-profile', 'claude-code');
     await workbench.openFolder();
   }
 

@@ -201,16 +201,26 @@ void main() {
     addTearDown(desktop.dispose);
     await desktop.waitState();
     final a = await desktop.launch(target, TestFixture.sleeper);
-    await desktop.launch(target, TestFixture.sleeper);
-
+    final b = await desktop.launch(target, TestFixture.sleeper);
+    final reports = await waitReports(target, 2);
+    final ledger = LedgerView(profile);
     expect(
       await desktop.launchRefusal(target, TestFixture.sleeper),
       ErrorCode.unitCap,
     );
-    expect(LedgerView(profile).units(), hasLength(2));
+    expect(ledger.units(), hasLength(2));
 
-    final ended = await desktop.end(a);
-    expect(ended.cleaned, isTrue, reason: ended.reason);
-    await desktop.launch(target, TestFixture.sleeper); // room again
+    // Exercise capacity after a confirmed exit, not the live-kill deadline.
+    // The host's exit watcher settles the row before the next launch.
+    final first = reports.singleWhere((report) => report.marker == a);
+    expect(Process.killPid(first.pid, ProcessSignal.sigkill), isTrue);
+    await eventually(
+      () => ledger.unit(a) == null,
+      within: const Duration(minutes: 2),
+      reason: 'host did not settle unit $a after fixture exit',
+    );
+    final replacement = await desktop.launch(target, TestFixture.sleeper);
+    expect(ledger.unit(b)?['state'], 'running');
+    expect(ledger.unit(replacement)?['state'], 'running');
   });
 }

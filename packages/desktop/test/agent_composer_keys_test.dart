@@ -52,8 +52,14 @@ FakeHostLink _runtimeHost(String kind) {
     )
     ..runtimes = RuntimeListResult(
       profiles: [profile],
-      defaultId: profile.id,
-      defaultAvailable: true,
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: profile.runtimeKind,
+          available: true,
+          profileId: profile.id,
+          profileName: profile.name,
+        ),
+      ],
     );
 }
 

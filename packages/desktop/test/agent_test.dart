@@ -162,6 +162,86 @@ class _PendingPromptHost extends FakeHostLink {
 }
 
 void main() {
+  for (final (label, action) in [
+    ('Default Codex executable is gone', 'none'),
+    ('Another profile in the same pane', 'pick'),
+    ('The user cancels', 'cancel'),
+  ]) {
+    uiTest('failed start: $label', (tester) async {
+      final host =
+          linkWith(
+              docOf([], selected: 'A'),
+              records: [workspaceRecord('A')],
+              hello: helloResult(
+                capabilities: {
+                  ...agentCapabilities,
+                  Capability.codex,
+                  Capability.agentExtensionsV1,
+                },
+              ),
+            )
+            ..runtimes = const RuntimeListResult(
+              profiles: [
+                RuntimeProfile(
+                  id: 'old',
+                  name: 'Old Codex',
+                  runtimeKind: 'codex',
+                  executable: r'C:\tools\codex-old\codex.exe',
+                ),
+                RuntimeProfile(
+                  id: 'builtin:codex',
+                  name: 'Codex',
+                  runtimeKind: 'codex',
+                  executable: '/codex',
+                ),
+              ],
+              defaults: [
+                RuntimeDefault(
+                  runtimeKind: 'codex',
+                  available: true,
+                  profileId: 'old',
+                  profileName: 'Old Codex',
+                ),
+              ],
+            );
+      host.agentStartAnswers.add(
+        RpcException(
+          ErrorCode.executableNotFound,
+          r'executable not found: C:\tools\codex-old\codex.exe',
+        ),
+      );
+      final rig = await pumpRig(tester, host);
+      await launch(tester, entry: 'launch-codex');
+      final pane = chat(rig).id;
+      expect(
+        find.textContaining(r'C:\tools\codex-old\codex.exe'),
+        findsOneWidget,
+      );
+      expect(key('agent-another-profile-$pane'), findsOneWidget);
+      expect(key('agent-edit-profile-$pane'), findsOneWidget);
+      if (action == 'none') return;
+      await tester.tap(key('agent-another-profile-$pane'));
+      await flush(tester);
+      if (action == 'pick') {
+        await tester.tap(key('pick-runtime-builtin:codex'));
+        await flush(tester);
+        expect(host.agentStarts.last.runtimeProfileId, 'builtin:codex');
+        expect(host.agentStarts, hasLength(2));
+        expect(host.runtimes.defaultFor('codex')?.profileId, 'old');
+      } else {
+        await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+        await flush(tester);
+        expect(
+          find.textContaining(r'C:\tools\codex-old\codex.exe'),
+          findsWidgets,
+        );
+        expect(host.agentStarts, hasLength(1));
+      }
+      expect(chat(rig).id, pane);
+      expect(rig.layout.tabs, hasLength(1));
+    });
+  }
+
   group('agent controller', () {
     uiTest(
       'launcher Claude Code opens a new tab with a chat pane bound to the selected workspace',
@@ -2303,8 +2383,13 @@ void main() {
         final host = agentHost()
           ..runtimes = const RuntimeListResult(
             profiles: [],
-            defaultAvailable: false,
-            defaultReason: 'adapter not installed',
+            defaults: [
+              RuntimeDefault(
+                runtimeKind: 'claude-code',
+                available: false,
+                reason: 'adapter not installed',
+              ),
+            ],
           );
         final rig = await pumpRig(tester, host);
         await launch(tester, entry: 'launch-agent-chat');
@@ -2314,7 +2399,7 @@ void main() {
           findsWidgets,
         );
         expect(find.textContaining('22'), findsWidgets);
-        expect(find.text('Add profile'), findsOneWidget);
+        expect(find.text('Add Claude Code profile'), findsOneWidget);
         expect(host.agentStarts, isEmpty);
       },
     );
@@ -2325,13 +2410,21 @@ void main() {
         final host = agentHost();
         host.runtimes = RuntimeListResult(
           profiles: host.runtimes.profiles,
-          defaultAvailable: false,
-          defaultId: 'missing',
-          defaultReason: 'adapter removed from PATH',
+          defaults: const [
+            RuntimeDefault(
+              runtimeKind: 'claude-code',
+              available: false,
+              profileId: 'missing',
+              reason: 'adapter removed from PATH',
+            ),
+          ],
         );
         final rig = await pumpRig(tester, host);
         await launch(tester, entry: 'launch-agent-chat');
-        expect(find.textContaining('adapter removed from PATH'), findsWidgets);
+        expect(
+          find.textContaining('The default profile missing is missing.'),
+          findsOneWidget,
+        );
         expect(find.text('Add profile'), findsOneWidget);
         expect(rig.layout.tabs, isEmpty);
         expect(host.agentStarts, isEmpty);
@@ -2382,7 +2475,7 @@ void main() {
           key('launch-agent-chat'),
         );
         expect(entry.enabled, isFalse);
-        expect((entry.child as Text).data, contains('does not support agents'));
+        expect(find.textContaining('does not support agents'), findsWidgets);
         await tester.tap(key('launch-terminal'));
         await flush(tester);
         expect(rig.terminalPanes, hasLength(1));

@@ -61,7 +61,7 @@ void main() {
           ),
         );
         await c.removeRuntimeProfile('fixture-profile');
-        await c.setDefaultRuntimeProfile('replacement-profile');
+        await c.setDefaultRuntimeProfile('replacement-profile', 'claude-code');
       });
       await tester.pump();
       await tester.tap(find.byKey(Key('agent-continue-$pane')));

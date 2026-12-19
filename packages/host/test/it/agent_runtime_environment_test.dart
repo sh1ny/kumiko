@@ -127,8 +127,8 @@ void main() {
     // This is the real consumer boundary, not an unchecked host-side DTO.
     final result = await list(d);
     expect(result.profiles.map((p) => p.id), ['builtin:claude-code', 'custom']);
-    expect(result.defaultAvailable, isTrue);
-    expect(result.defaultReason, isNull);
+    expect(result.defaultFor('claude-code')?.available, isTrue);
+    expect(result.defaultFor('claude-code')?.reason, isNull);
     expect(result.profiles.last.toJson(), custom.toJson());
     expect(
       utf8.encode(jsonEncode(result.profiles.first.toJson())).length,

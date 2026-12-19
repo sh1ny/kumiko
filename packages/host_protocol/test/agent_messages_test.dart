@@ -173,6 +173,95 @@ void main() {
     });
   });
 
+  group('per-kind runtime defaults', () {
+    test('wire names the kind and preserves the last known profile name', () {
+      final result = RuntimeListResult.fromJson({
+        'profiles': <Json>[],
+        'defaults': [
+          {
+            'runtimeKind': 'claude-code',
+            'profileId': 'stored-id',
+            'profileName': 'Last known name',
+            'available': false,
+            'reason': 'Claude Code profile is missing',
+          },
+          {'runtimeKind': 'codex', 'available': false},
+        ],
+      });
+      expect(result.defaults.first.profileName, 'Last known name');
+      expect(result.defaults.last.profileId, isNull);
+      expect(result.toJson(), {
+        'profiles': <Json>[],
+        'defaults': [
+          {
+            'runtimeKind': 'claude-code',
+            'profileId': 'stored-id',
+            'profileName': 'Last known name',
+            'available': false,
+            'reason': 'Claude Code profile is missing',
+          },
+          {'runtimeKind': 'codex', 'available': false},
+        ],
+      });
+    });
+
+    test('setting a default requires a runtime kind on the wire', () {
+      expect(() => RuntimeSetDefaultParams.fromJson({'id': 'p'}), _invalid());
+      expect(
+        RuntimeSetDefaultParams.fromJson({'id': 'p', 'runtimeKind': 'codex'})
+            .toJson(),
+        {'id': 'p', 'runtimeKind': 'codex'},
+      );
+    });
+
+    test('old peers cannot negotiate the per-kind wire format', () {
+      expect(protocolVersions.min, 4);
+      expect(protocolVersions.max, 4);
+    });
+
+    test('maximum-size runtime list fits a control frame', () {
+      RuntimeProfile profileAtLimit(int index) {
+        final args = <String>[];
+        RuntimeProfile make() => RuntimeProfile(
+          id: '${index.toString().padLeft(2, '0')}${'\u0001' * 126}',
+          name: '\u0001' * 256,
+          runtimeKind:
+              supportedRuntimeKinds[index % supportedRuntimeKinds.length],
+          executable: 'node',
+          args: args,
+          env: const {},
+        );
+        int size() => utf8.encode(jsonEncode(make().toJson())).length;
+        while (size() + maxProfileArgBytes + 3 <= maxProfileBytes) {
+          args.add('a' * maxProfileArgBytes);
+        }
+        args.add('a' * (maxProfileBytes - size() - 3));
+        final profile = make();
+        expect(size(), maxProfileBytes);
+        return RuntimeProfile.fromJson(profile.toJson());
+      }
+
+      final profiles = List.generate(64, profileAtLimit);
+      final result = RuntimeListResult(
+        profiles: profiles,
+        defaults: [
+          for (final (index, kind) in supportedRuntimeKinds.indexed)
+            RuntimeDefault(
+              runtimeKind: kind,
+              profileId: profiles[index].id,
+              profileName: profiles[index].name,
+              available: true,
+            ),
+        ],
+      );
+      final reply = {'jsonrpc': '2.0', 'id': 42, 'result': result.toJson()};
+      expect(
+        utf8.encode(jsonEncode(reply)).length,
+        lessThan(maxControlMessage),
+      );
+    });
+  });
+
   test('typed round-trip of every runtime and agent method result and notification', () {
     void round(Json wire, Json Function(Json) parse) =>
         expect(parse(jsonDecode(jsonEncode(wire)) as Json), wire);
@@ -180,9 +269,14 @@ void main() {
     round(
       const RuntimeListResult(
         profiles: [_profile],
-        defaultId: 'p',
-        defaultAvailable: false,
-        defaultReason: 'missing',
+        defaults: [
+          RuntimeDefault(
+            runtimeKind: 'claude',
+            profileId: 'p',
+            available: false,
+            reason: 'missing',
+          ),
+        ],
       ).toJson(),
       (j) => RuntimeListResult.fromJson(j).toJson(),
     );
@@ -195,7 +289,7 @@ void main() {
       (j) => RuntimeRemoveParams.fromJson(j).toJson(),
     );
     round(
-      const RuntimeSetDefaultParams('p').toJson(),
+      const RuntimeSetDefaultParams('p', 'claude').toJson(),
       (j) => RuntimeSetDefaultParams.fromJson(j).toJson(),
     );
     round(

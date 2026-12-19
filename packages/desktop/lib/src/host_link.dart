@@ -123,7 +123,7 @@ abstract interface class HostLink {
   Future<RuntimeListResult> runtimeList();
   Future<RuntimeProfile> saveRuntimeProfile(RuntimeProfile profile);
   Future<void> removeRuntimeProfile(String id);
-  Future<void> setDefaultRuntimeProfile(String id);
+  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind);
 
   Future<AgentStartResult> startAgent(AgentStartParams params);
   Future<AgentContinueResult> continueAgent(

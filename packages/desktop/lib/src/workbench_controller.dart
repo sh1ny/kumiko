@@ -143,8 +143,12 @@ class AgentLaunch {
     this.profiles = const [],
     this.message,
     this.workspaceId,
+    this.runtimeList,
+    this.missingDefault = false,
   });
   final AgentLaunchKind kind;
+  final RuntimeListResult? runtimeList;
+  final bool missingDefault;
   final List<RuntimeProfile> profiles;
   final String? message;
   final String? workspaceId;
@@ -253,6 +257,7 @@ class WorkbenchController extends ChangeNotifier {
   late final TerminalController terminals;
   late final AgentController agents;
   RuntimeListResult? _runtimes;
+  int _runtimeListRequest = 0;
   RuntimeListResult? get runtimes => _runtimes;
 
   final FolderPicker _picker;
@@ -431,6 +436,7 @@ class WorkbenchController extends ChangeNotifier {
       ..add(link.workspaceChanges.listen(_onWorkspaceChanged));
     notifyListeners();
     if (terminalsUnavailableReason == null) unawaited(refreshProfiles());
+    if (agentsUnavailableReason == null) unawaited(refreshRuntimes());
     final firstHost = !_previousExitAsked;
     _previousExitAsked = true;
     // A replacement host (Restart host) never shows the first host's notice,
@@ -1098,18 +1104,32 @@ class WorkbenchController extends ChangeNotifier {
     return null;
   }
 
+  int get runtimeHostGeneration => _generation;
+
+  String? runtimeDefaultLabel(String kind) {
+    final entry = _runtimes?.defaultFor(kind);
+    if (entry == null) return null;
+    final name = entry.profileName ?? entry.profileId;
+    if (name == null) return 'No profile, add one...';
+    return entry.available ? name : 'Default missing: $name';
+  }
+
   Future<RuntimeListResult?> refreshRuntimes() async {
     final link = _link;
     if (link == null || agentsUnavailableReason != null) return null;
     final generation = _generation;
+    final request = ++_runtimeListRequest;
     try {
       final result = await link.runtimeList();
       if (_stale(generation)) return null;
-      _runtimes = result;
-      notifyListeners();
+      if (request == _runtimeListRequest) {
+        _runtimes = result;
+        notifyListeners();
+      }
       return result;
     } on RpcException catch (e) {
-      if (!_stale(generation)) {
+      if (!_stale(generation) && request == _runtimeListRequest) {
+        _runtimes = null;
         _message =
             'Could not list runtime profiles: ${e.message.isEmpty ? e.reason : e.message}';
         notifyListeners();
@@ -1131,8 +1151,8 @@ class WorkbenchController extends ChangeNotifier {
     await refreshRuntimes();
   }
 
-  Future<void> setDefaultRuntimeProfile(String id) async {
-    await _profileLink().setDefaultRuntimeProfile(id);
+  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) async {
+    await _profileLink().setDefaultRuntimeProfile(id, runtimeKind);
     await refreshRuntimes();
   }
 
@@ -1209,8 +1229,13 @@ class WorkbenchController extends ChangeNotifier {
     bool choose = false,
     String? workspaceId,
     String runtimeKind = 'claude-code',
+    RuntimeSelection? selection,
   }) async {
     final reason = runtimeUnavailableReason(runtimeKind);
+    final checkedProfile = selection?.checked == true
+        ? selection?.profile
+        : null;
+    final requestedId = selection?.profile.id ?? profileId;
     final link = _link;
     // Fixed before the first wait: a switch meanwhile changes nothing (D8).
     final target = workspaceId ?? _doc?.selected;
@@ -1225,8 +1250,8 @@ class WorkbenchController extends ChangeNotifier {
     final generation = _generation;
     _beginLaunch(target);
     try {
-      final list = await refreshRuntimes();
-      if (_stale(generation) || list == null) {
+      final list = checkedProfile == null ? await refreshRuntimes() : null;
+      if (_stale(generation) || (list == null && checkedProfile == null)) {
         return const AgentLaunch(AgentLaunchKind.failed);
       }
       // The workspace may have gone while the list was asked for: that is
@@ -1235,31 +1260,55 @@ class WorkbenchController extends ChangeNotifier {
       if (_blockLaunch()) {
         return AgentLaunch(AgentLaunchKind.failed, message: _message);
       }
-      final compatible = list.profiles
-          .where((p) => p.runtimeKind == runtimeKind)
-          .toList();
-      if (compatible.isEmpty) {
-        return AgentLaunch(
-          AgentLaunchKind.noProfile,
-          message: list.defaultReason,
-          workspaceId: target,
+      final RuntimeProfile profile;
+      if (checkedProfile != null) {
+        profile = checkedProfile;
+      } else {
+        final compatible = list!.profiles.where(
+          (p) => p.runtimeKind == runtimeKind,
         );
-      }
-      final wanted =
-          profileId ?? (list.defaultAvailable ? list.defaultId : null);
-      final profile = compatible.where((p) => p.id == wanted).firstOrNull;
-      if (choose || profile == null) {
-        return AgentLaunch(
-          AgentLaunchKind.chooseProfile,
-          profiles: compatible,
-          message: choose
-              ? null
-              : profileId == null && list.defaultAvailable
-              ? 'The default profile is for another runtime. Choose a ${runtimeLabel(runtimeKind)} profile below.'
-              : list.defaultReason ??
-                    'Choose an available runtime profile below.',
-          workspaceId: target,
-        );
+        final selectedDefault = list.defaultFor(runtimeKind);
+        final missing =
+            selectedDefault?.available == false &&
+            selectedDefault?.profileId != null;
+        final name = selectedDefault?.profileName ?? selectedDefault?.profileId;
+        final message = missing
+            ? 'The default profile $name is missing.'
+            : selectedDefault?.reason;
+        final wanted =
+            requestedId ??
+            (selectedDefault?.available == true
+                ? selectedDefault?.profileId
+                : null);
+        final match = compatible.where((p) => p.id == wanted).firstOrNull;
+        if (requestedId != null && match == null) {
+          final name = selection?.profile.name ?? requestedId;
+          return AgentLaunch(
+            AgentLaunchKind.failed,
+            message:
+                '$name is no longer a ${runtimeLabel(runtimeKind)} profile.',
+          );
+        }
+        if (compatible.isEmpty) {
+          return AgentLaunch(
+            AgentLaunchKind.noProfile,
+            message: message,
+            workspaceId: target,
+            missingDefault: missing,
+          );
+        }
+        if (choose || match == null) {
+          final choices = compatible.toList();
+          return AgentLaunch(
+            AgentLaunchKind.chooseProfile,
+            profiles: choices,
+            runtimeList: list,
+            missingDefault: !choose && missing,
+            message: choose ? null : message,
+            workspaceId: target,
+          );
+        }
+        profile = match;
       }
       final d = _doc;
       if (d == null) return const AgentLaunch(AgentLaunchKind.failed);

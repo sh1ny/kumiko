@@ -783,6 +783,23 @@ class AgentService {
       _continuing.containsValue(id) ||
       _agents.values.any((a) => !a.exited && a.record.target.workspaceId == id);
 
+  Future<RuntimeProfile?> _defaultProfile(String kind) async {
+    final listed = await profiles.list();
+    final selected = listed.defaultFor(kind);
+    if (selected == null || !selected.available) return null;
+    for (final profile in listed.profiles) {
+      if (profile.id == selected.profileId && profile.runtimeKind == kind) {
+        return profile;
+      }
+    }
+    return null;
+  }
+
+  RpcException _noRuntimeProfile(String kind) => RpcException(
+    ErrorCode.noRuntimeProfile,
+    'Choose or add an available $kind runtime profile.',
+  );
+
   Future<AgentStartResult> start(AgentStartParams params) async {
     _toolAuditRunStarted = true;
     _available();
@@ -834,26 +851,14 @@ class AgentService {
       path: resolved.directory.realPath,
       identity: resolved.directory.id,
     );
-    final String? profileId;
-    if (params.runtimeProfileId != null) {
-      profileId = params.runtimeProfileId;
-    } else {
-      final listed = await profiles.list();
-      profileId = listed.defaultId;
-    }
-    final profile = profileId == null ? null : await profiles.find(profileId);
-    if (profile == null) {
-      throw RpcException(
-        ErrorCode.noRuntimeProfile,
-        'Runtime profile "${profileId ?? params.runtimeProfileId ?? 'default'}" is unavailable. Choose or add a runtime profile.',
-      );
-    }
-    if (params.runtimeKind != null &&
-        profile.runtimeKind != params.runtimeKind) {
-      throw RpcException(
-        ErrorCode.noRuntimeProfile,
-        'Choose a compatible ${params.runtimeKind} runtime profile.',
-      );
+    final kind = params.runtimeKind ?? 'claude-code';
+    final wanted = params.runtimeProfileId;
+    final profile = wanted == null
+        ? await _defaultProfile(kind)
+        : await profiles.find(wanted);
+    if (profile == null ||
+        (params.runtimeKind != null && profile.runtimeKind != kind)) {
+      throw _noRuntimeProfile(kind);
     }
     final (a, adapter, claims) = await _open(
       target,
@@ -1049,23 +1054,12 @@ class AgentService {
       if (previous != null) _forget(previous);
       final wanted = params.runtimeProfileId ?? record.runtimeProfileId;
       var profile = wanted == null ? null : await profiles.find(wanted);
-      if (profile == null && params.runtimeProfileId == null) {
-        final listed = await profiles.list();
-        profile = listed.defaultId == null
-            ? null
-            : await profiles.find(listed.defaultId!);
+      if (profile?.runtimeKind != record.runtimeKind &&
+          params.runtimeProfileId == null) {
+        profile = await _defaultProfile(record.runtimeKind);
       }
-      if (profile == null) {
-        throw RpcException(
-          ErrorCode.noRuntimeProfile,
-          'The saved session runtime profile and current default are unavailable. Choose or add a runtime profile.',
-        );
-      }
-      if (profile.runtimeKind != record.runtimeKind) {
-        throw RpcException(
-          ErrorCode.noRuntimeProfile,
-          'Choose a compatible ${record.runtimeKind} runtime profile.',
-        );
+      if (profile == null || profile.runtimeKind != record.runtimeKind) {
+        throw _noRuntimeProfile(record.runtimeKind);
       }
       _available();
       final (a, adapter, claims) = await _open(

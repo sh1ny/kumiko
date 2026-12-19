@@ -107,6 +107,8 @@ abstract final class Capability {
 }
 
 /// Runtime kinds supported by the host and desktop profile editor.
+/// Adding a kind also requires a desktop label and rechecking the
+/// `runtime/list` control-message bound, but needs no store migration.
 const supportedRuntimeKinds = ['claude-code', 'codex', 'omp'];
 
 /// The capability a method needs; methods not listed need none.
@@ -303,8 +305,8 @@ T _enum<T extends Enum>(List<T> values, Json json, String key) {
 
 // --- hello ---------------------------------------------------------------
 
-/// Both bundled peers speak only the project frame protocol.
-const VersionRange protocolVersions = VersionRange(3, 3);
+/// Both bundled peers require the per-kind runtime defaults wire format.
+const VersionRange protocolVersions = VersionRange(4, 4);
 
 class VersionRange {
   const VersionRange(this.min, this.max);
@@ -1907,30 +1909,63 @@ class RuntimeProfile {
   };
 }
 
-class RuntimeListResult {
-  const RuntimeListResult({
-    required this.profiles,
-    required this.defaultAvailable,
-    this.defaultId,
-    this.defaultReason,
+class RuntimeDefault {
+  const RuntimeDefault({
+    required this.runtimeKind,
+    required this.available,
+    this.profileId,
+    this.profileName,
+    this.reason,
   });
+
+  factory RuntimeDefault.fromJson(Json json) => RuntimeDefault(
+    runtimeKind: _req<String>(json, 'runtimeKind'),
+    available: _req<bool>(json, 'available'),
+    profileId: _opt<String>(json, 'profileId'),
+    profileName: _opt<String>(json, 'profileName'),
+    reason: _opt<String>(json, 'reason'),
+  );
+
+  final String runtimeKind;
+  final bool available;
+  final String? profileId;
+  final String? profileName;
+  final String? reason;
+
+  Json toJson() => {
+    'runtimeKind': runtimeKind,
+    'available': available,
+    'profileId': ?profileId,
+    'profileName': ?profileName,
+    'reason': ?reason,
+  };
+}
+
+class RuntimeListResult {
+  const RuntimeListResult({required this.profiles, required this.defaults});
+
   factory RuntimeListResult.fromJson(Json json) => RuntimeListResult(
     profiles: [
       for (final p in _list<Json>(json, 'profiles')) RuntimeProfile.fromJson(p),
     ],
-    defaultAvailable: _req<bool>(json, 'defaultAvailable'),
-    defaultId: _opt<String>(json, 'defaultId'),
-    defaultReason: _opt<String>(json, 'defaultReason'),
+    defaults: [
+      for (final d in _list<Json>(json, 'defaults')) RuntimeDefault.fromJson(d),
+    ],
   );
+
   final List<RuntimeProfile> profiles;
-  final bool defaultAvailable;
-  final String? defaultId;
-  final String? defaultReason;
+  final List<RuntimeDefault> defaults;
+
+  RuntimeDefault? defaultFor(String runtimeKind) {
+    for (final entry in defaults) {
+      if (entry.runtimeKind == runtimeKind) return entry;
+    }
+    return null;
+  }
+
   Json toJson() => {
     'profiles': [for (final p in profiles) p.toJson()],
-    'defaultAvailable': defaultAvailable,
-    'defaultId': ?defaultId,
-    'defaultReason': ?defaultReason,
+    'defaults': [for (final d in defaults) d.toJson()],
   };
 }
 
@@ -1951,11 +1986,15 @@ class RuntimeRemoveParams {
 }
 
 class RuntimeSetDefaultParams {
-  const RuntimeSetDefaultParams(this.id);
+  const RuntimeSetDefaultParams(this.id, this.runtimeKind);
   factory RuntimeSetDefaultParams.fromJson(Json json) =>
-      RuntimeSetDefaultParams(_req<String>(json, 'id'));
+      RuntimeSetDefaultParams(
+        _req<String>(json, 'id'),
+        _req<String>(json, 'runtimeKind'),
+      );
   final String id;
-  Json toJson() => {'id': id};
+  final String runtimeKind;
+  Json toJson() => {'id': id, 'runtimeKind': runtimeKind};
 }
 
 class AgentStartParams {
