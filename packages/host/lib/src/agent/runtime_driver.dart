@@ -9,6 +9,7 @@ import 'codex/codex_client.dart';
 import 'qualification.dart';
 import 'qualified_adapters.dart';
 import 'runtime_transport.dart';
+import 'transcript_fields.dart';
 import 'transcript_record.dart';
 
 class RuntimeIdentity {
@@ -130,6 +131,10 @@ class RuntimeTurnResult {
 /// root state and interaction records. No parallel lifecycle or raw event queue.
 abstract class RuntimeDriver implements RuntimeTransport {
   RuntimeTransport get transport;
+
+  /// Whether the desktop negotiated agent-transcript-v1: native tool events
+  /// then carry normalized fields, and Codex dynamic tool calls are shown.
+  bool transcriptFields = false;
   AcpClient? get acp => null;
   String? get turnId => null;
   void observeExit() {}
@@ -1992,6 +1997,11 @@ class CodexRuntimeDriver extends RuntimeDriver {
     }
     if (type == 'reasoning') return _reasoning(raw, item, id, completed);
     if (type == 'mcpToolCall') return _mcpToolCall(raw, item, id, completed);
+    if (type == 'dynamicToolCall') {
+      return transcriptFields
+          ? _dynamicToolCall(raw, item, id, completed)
+          : null;
+    }
     if (type == 'plan' && item['text'] is String) {
       final text = item['text']! as String;
       return RuntimeUpdate(
@@ -2091,17 +2101,83 @@ class CodexRuntimeDriver extends RuntimeDriver {
     return RuntimeUpdate(
       completed ? AgentEventKind.toolUpdate : AgentEventKind.tool,
       '',
-      event: _toolWithLoss(
-        AgentEvent.tool(
-          toolCallId: _nativeKey([raw['threadId'] as String? ?? root, id]),
-          update: completed,
-          title: title,
-          status: status,
-          toolKind: type,
-          content: content,
+      event: _withFields(
+        type,
+        item,
+        _toolWithLoss(
+          AgentEvent.tool(
+            toolCallId: _nativeKey([raw['threadId'] as String? ?? root, id]),
+            update: completed,
+            title: title,
+            status: status,
+            toolKind: type,
+            content: content,
+          ),
+          truncated: truncated,
+          omitted: omitted,
         ),
-        truncated: truncated,
-        omitted: omitted,
+      ),
+    );
+  }
+
+  /// [event] with the normalized fields of its Codex [item], when negotiated.
+  AgentEvent _withFields(String type, Json item, AgentEvent event) {
+    if (!transcriptFields) return event;
+    final fields = codexItemFields(type, item);
+    return fields == null ? event : event.withFields(fields);
+  }
+
+  /// A negotiated dynamic tool call is one card: its `inputText` items are
+  /// its output, in order, and an `inputImage` item is noted, never fetched
+  /// or shown (D11). A shape this version does not match is ignored like an
+  /// unknown item.
+  RuntimeUpdate? _dynamicToolCall(
+    Json raw,
+    Json item,
+    String id,
+    bool completed,
+  ) {
+    final tool = item['tool'], status = item['status'];
+    if (tool is! String || status is! String) return null;
+    final parts = <String>[];
+    var image = false;
+    if (item['contentItems'] case final List<Object?> items) {
+      for (final part in items) {
+        switch (part) {
+          case {'type': 'inputText', 'text': final String text}:
+            parts.add(text);
+          case {'type': 'inputImage'}:
+            image = true;
+        }
+      }
+    }
+    if (image) parts.add(codexImageOutputNote);
+    final text = parts.join('\n');
+    final bounded = clampUtf8(text, maxAgentToolItemBytes);
+    return RuntimeUpdate(
+      completed ? AgentEventKind.toolUpdate : AgentEventKind.tool,
+      '',
+      event: _withFields(
+        'dynamicToolCall',
+        item,
+        _toolWithLoss(
+          AgentEvent.tool(
+            toolCallId: _nativeKey([raw['threadId'] as String? ?? root, id]),
+            update: completed,
+            title: clampUtf8(tool, 4096),
+            status: status,
+            toolKind: 'dynamicToolCall',
+            content: text.isEmpty
+                ? null
+                : [
+                    {
+                      'type': 'content',
+                      'content': {'type': 'text', 'text': bounded},
+                    },
+                  ],
+          ),
+          truncated: bounded != text,
+        ),
       ),
     );
   }
@@ -2158,23 +2234,27 @@ class CodexRuntimeDriver extends RuntimeDriver {
     return RuntimeUpdate(
       completed ? AgentEventKind.toolUpdate : AgentEventKind.tool,
       '',
-      event: _toolWithLoss(
-        AgentEvent.tool(
-          toolCallId: key,
-          update: completed,
-          title: clampUtf8('$server.$tool', 4096),
-          status: status,
-          toolKind: 'mcpToolCall',
-          content: text.isEmpty
-              ? null
-              : [
-                  {
-                    'type': 'content',
-                    'content': {'type': 'text', 'text': bounded},
-                  },
-                ],
+      event: _withFields(
+        'mcpToolCall',
+        item,
+        _toolWithLoss(
+          AgentEvent.tool(
+            toolCallId: key,
+            update: completed,
+            title: clampUtf8('$server.$tool', 4096),
+            status: status,
+            toolKind: 'mcpToolCall',
+            content: text.isEmpty
+                ? null
+                : [
+                    {
+                      'type': 'content',
+                      'content': {'type': 'text', 'text': bounded},
+                    },
+                  ],
+          ),
+          truncated: bounded != text,
         ),
-        truncated: bounded != text,
       ),
     );
   }

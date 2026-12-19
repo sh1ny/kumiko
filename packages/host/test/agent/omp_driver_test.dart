@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/omp/omp_client.dart';
@@ -8,6 +9,7 @@ import 'package:host/src/agent/runtime_driver.dart';
 import 'package:host/src/agent/tools/tool_catalog.dart';
 import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'support/omp_peer.dart';
@@ -115,7 +117,7 @@ void main() {
     });
     peer.result('k3', {'agentInvoked': false});
     await admission;
-    expect((await terminal).stopReason, 'completed');
+    expect((await terminal).stopReason, 'end_turn');
     expect(driver.activeNativeTurns, isEmpty);
   });
 
@@ -149,7 +151,7 @@ void main() {
     });
     peer.result('k4', {'agentInvoked': false});
     await nextAdmission;
-    expect((await nextTerminal).stopReason, 'completed');
+    expect((await nextTerminal).stopReason, 'end_turn');
     expect(peer.client.isClosed, isFalse);
   });
 
@@ -444,7 +446,7 @@ void main() {
       ),
     );
     await admission;
-    expect((await terminal).stopReason, 'completed');
+    expect((await terminal).stopReason, 'end_turn');
     expect(events, ['user', 'thought:thought', 'agentText:reply']);
   });
 
@@ -819,7 +821,7 @@ void main() {
       peer.send(startTool('open-$i', 'write'));
     }
     finishTurn('k3');
-    expect((await completed).stopReason, 'completed');
+    expect((await completed).stopReason, 'end_turn');
     final output = cards(events).toList();
     final starts = output.where((e) => e.kind == AgentEventKind.tool).toList();
     expect(starts, hasLength(17), reason: 'only 16 calls can be open at once');
@@ -957,7 +959,7 @@ void main() {
       approval('sensitive', title: 'Allow tool: bash\nCommand: $hidden'),
     );
     finishTurn('k3');
-    expect((await ended.future).stopReason, 'completed');
+    expect((await ended.future).stopReason, 'end_turn');
     await session.eventsEnqueued;
 
     expect(requests, isEmpty);
@@ -1191,5 +1193,309 @@ void main() {
       peer.blockedWrite = null;
       blocked.complete();
     }
+  });
+
+  group('normalized fields under agent-transcript-v1', () {
+    late List<AgentEvent> events;
+    void collect() {
+      driver.normalizeUpdate = (update) => TranscriptRecord.project(
+        update.event ??
+            (update.kind == AgentEventKind.notice
+                ? AgentEvent.notice(update.text)
+                : AgentEvent.text(update.kind, update.text)),
+      );
+      driver.consumeNotification = (value) {
+        final delivery = value as RuntimeDelivery;
+        for (final line in delivery.admitRecords()) {
+          events.add(
+            AgentEvent.fromJson(
+              jsonDecode(utf8.decode(line.encode())) as Json,
+              allowOmpChildEvents: true,
+            ),
+          );
+        }
+        delivery.after?.call();
+      };
+    }
+
+    Future<Future<RuntimeTurnResult>> begin() async {
+      driver.transcriptFields = true;
+      await readySession();
+      events = [];
+      collect();
+      final (admission, terminal) = driver.admitPrompt('hello', (_) {});
+      peer.result('k3');
+      await admission;
+      return terminal;
+    }
+
+    Future<List<AgentEvent>> starts(List<Json> frames) async {
+      final terminal = await begin();
+      for (final frame in frames) {
+        peer.send(frame);
+      }
+      finishTurn('k3');
+      await terminal;
+      return cards(events).where((e) => e.kind == AgentEventKind.tool).toList();
+    }
+
+    List<(String, String)> input(AgentEvent event) => [
+      for (final entry in event.input!) (entry.name, entry.value),
+    ];
+
+    test('OMP read maps to read with its path and structured input', () async {
+      final terminal = await begin();
+      peer.send(
+        startTool('r', 'read', args: {'path': 'lib/a.dart', 'offset': 10}),
+      );
+      peer.send(toolResult('r', 'read', 'contents'));
+      finishTurn('k3');
+      await terminal;
+      final start = cards(events).first;
+      expect(start.category, AgentToolCategory.read);
+      expect(start.subject, 'lib/a.dart');
+      expect(start.verb, isNull);
+      expect(start.title, 'read');
+      expect(start.state, AgentToolState.running);
+      expect(input(start), [('path', 'lib/a.dart'), ('offset', '10')]);
+      expect(start.inputClipped, isFalse);
+      expect(
+        jsonEncode(events.map((e) => e.toJson()).toList()),
+        isNot(contains('Input:')),
+      );
+      expect(cards(events).last.state, AgentToolState.succeeded);
+    });
+
+    test('OMP bash without command has no subject and ignores cwd', () async {
+      final start = (await starts([
+        startTool('b', 'bash', args: {'cwd': '/repo', 'timeout': 5}),
+      ])).single;
+      expect(start.category, AgentToolCategory.run);
+      expect(start.subject, isNull);
+      expect(input(start), [('cwd', '/repo'), ('timeout', '5')]);
+    });
+
+    test('OMP read with a list or elided path has no subject', () async {
+      final output = await starts([
+        startTool(
+          'l',
+          'read',
+          args: {
+            'path': ['a', 'b'],
+          },
+        ),
+        startTool(
+          'e',
+          'read',
+          args: {'path': 'lib/…[12 chars elided for RPC frame]'},
+        ),
+      ]);
+      expect(output.map((e) => e.category), [
+        AgentToolCategory.read,
+        AgentToolCategory.read,
+      ]);
+      expect(output.map((e) => e.subject), [null, null]);
+    });
+
+    test('OMP lsp_hover maps to other with its native verb', () async {
+      final start = (await starts([
+        startTool('h', 'lsp_hover', args: {'path': 'lib/a.dart', 'line': 3}),
+      ])).single;
+      expect(start.category, AgentToolCategory.other);
+      expect(start.verb, 'lsp_hover');
+      expect(start.subject, isNull);
+      expect(start.title, 'lsp_hover');
+    });
+
+    test('OMP tool without a terminal frame ends incomplete', () async {
+      final terminal = await begin();
+      peer.send(startTool('open', 'write'));
+      finishTurn('k3');
+      await terminal;
+      final last = cards(events).last;
+      expect(last.status, 'incomplete');
+      expect(last.state, AgentToolState.incomplete);
+    });
+
+    test('OMP elision marker sets inputClipped', () async {
+      final start = (await starts([
+        startTool(
+          'x',
+          'write',
+          args: {
+            'path': 'lib/a.dart',
+            'content': 'start…[4096 chars elided for RPC frame]',
+          },
+        ),
+      ])).single;
+      expect(start.subject, 'lib/a.dart');
+      expect(start.inputClipped, isTrue);
+    });
+
+    test('OMP argument past the nesting limit sets inputClipped and the session runs on', () async {
+      final terminal = await begin();
+      const depth = 100000;
+      peer.input.add(
+        utf8.encode(
+          '{"type":"tool_execution_start","toolCallId":"deep",'
+          '"toolName":"read","args":{"path":"lib/a.dart","deep":'
+          '${'[' * depth}${']' * depth}}}\n',
+        ),
+      );
+      peer.send(startTool('after', 'read', args: {'path': 'lib/b.dart'}));
+      finishTurn('k3');
+      expect((await terminal).stopReason, 'end_turn');
+      final output = cards(events)
+          .where((e) => e.kind == AgentEventKind.tool)
+          .toList();
+      expect(output.first.subject, 'lib/a.dart');
+      expect(output.first.inputClipped, isTrue);
+      expect(output.last.subject, 'lib/b.dart');
+      expect(peer.client.isClosed, isFalse);
+    });
+
+    test('run secret in OMP input and subject is redacted on root, child and history', () async {
+      const secret = 'KUMIKO-OMP-SECRET-0123456789';
+      final args = {
+        'path': 'lib/$secret.dart',
+        secret: 'key',
+        'nested': {secret: secret},
+      };
+      void expectClean(Iterable<AgentEvent> tools) {
+        expect(tools, isNotEmpty);
+        for (final event in tools) {
+          expect(event.subject, isNot(contains(secret)));
+          expect(event.input, isNotEmpty);
+          expect(jsonEncode(event.toJson()), isNot(contains(secret)));
+        }
+      }
+
+      // Root and child.
+      driver = OmpRuntimeDriver(
+        peer.client,
+        '18.20.1',
+        runId: 'run',
+        toolSecrets: () => const [secret],
+      )..transcriptFields = true;
+      await readySession();
+      events = [];
+      collect();
+      final tracking = driver.configureChildren(views: true);
+      peer.result('k3', {'level': 'events'});
+      peer.result('k4', {'subagents': <Object?>[]});
+      await tracking;
+      await driver.attachChildren();
+      peer.send({
+        'type': 'subagent_lifecycle',
+        'payload': {
+          'id': 'worker',
+          'status': 'started',
+          'sessionFile': p.join(
+            Directory.systemTemp.absolute.path,
+            'worker.jsonl',
+          ),
+        },
+      });
+      peer.send({
+        'type': 'subagent_event',
+        'payload': {
+          'id': 'worker',
+          'event': startTool('c', 'read', args: args),
+        },
+      });
+      final (admission, terminal) = driver.admitPrompt('hello', (_) {});
+      peer.result('k5');
+      await admission;
+      peer.send(startTool('r', 'read', args: args));
+      finishTurn('k5');
+      await terminal;
+      final tools = cards(events).where((e) => e.kind == AgentEventKind.tool);
+      expect(tools.where((e) => e.threadId != null), isNotEmpty);
+      expect(tools.where((e) => e.threadId == null), isNotEmpty);
+      expectClean(tools);
+
+      // History.
+      final history = OmpPeer();
+      addTearDown(history.dispose);
+      final reopened = OmpRuntimeDriver(
+        history.client,
+        '18.20.1',
+        runId: 'run',
+        toolSecrets: () => const [secret],
+      )..transcriptFields = true;
+      final replayed = <AgentEvent>[];
+      reopened.consumeNotification = (value) {
+        final delivery = value as RuntimeDelivery;
+        for (final line in delivery.admitRecords()) {
+          replayed.add(
+            AgentEvent.fromJson(jsonDecode(utf8.decode(line.encode())) as Json),
+          );
+        }
+        delivery.after?.call();
+      };
+      final starting = reopened.initialize();
+      history.send({
+        'type': 'ready',
+        'supportedProtocolVersions': [1],
+      });
+      history.result((await history.commandAt(0))['id']! as String);
+      await starting;
+      final file = p.join(Directory.systemTemp.absolute.path, 'saved.jsonl');
+      Json state() => {
+        'sessionId': 'saved',
+        'sessionFile': file,
+        'isSettled': true,
+        'hasPendingAsyncWork': false,
+      };
+      final mode = reopened.prepareContinue('saved', file);
+      history.result((await history.commandAt(1))['id']! as String, state());
+      history.result((await history.commandAt(2))['id']! as String, {
+        'messages': [
+          {
+            'role': 'assistant',
+            'content': [
+              {
+                'type': 'toolCall',
+                'id': 'h',
+                'name': 'read',
+                'arguments': args,
+              },
+            ],
+          },
+        ],
+        'totalMessages': 1,
+      });
+      history.result((await history.commandAt(3))['id']! as String, state());
+      if (await mode == AgentContinueMode.load) {
+        await reopened.loadSession('saved', '/fixture');
+      } else {
+        await reopened.resumeSession('saved', '/fixture');
+      }
+      expectClean(
+        replayed
+            .where(
+              (e) =>
+                  e.kind == AgentEventKind.tool ||
+                  e.kind == AgentEventKind.toolUpdate,
+            )
+            .where((e) => e.input != null),
+      );
+    });
+
+    test('OMP completed prompt result reports end_turn', () async {
+      final terminal = await begin();
+      finishTurn('k3');
+      expect((await terminal).stopReason, 'end_turn');
+    });
+
+    test('OMP prompt without the agent reports end_turn', () async {
+      driver.transcriptFields = true;
+      await readySession();
+      recordOutput([]);
+      final (admission, terminal) = driver.admitPrompt('local', (_) {});
+      peer.result('k3', {'agentInvoked': false});
+      await admission;
+      expect((await terminal).stopReason, 'end_turn');
+    });
   });
 }

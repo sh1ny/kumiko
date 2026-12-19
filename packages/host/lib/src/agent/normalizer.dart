@@ -1,5 +1,6 @@
 import 'package:host_protocol/host_protocol.dart';
 
+import 'transcript_fields.dart';
 import 'transcript_record.dart';
 
 /// Reviewed ACP v1 updates only. The shared event codec is the single source
@@ -7,7 +8,13 @@ import 'transcript_record.dart';
 /// synchronously, before ACP releases its large-line permit. Its wire encoding
 /// is lazy: escaping must not retain a multi-MiB list behind stalled credit.
 /// Tool/plan normalization eagerly finishes their single bounded event.
-Iterable<TranscriptRecord> normalizeAcpUpdate(Json update, {bool live = true}) {
+/// [fields] is the route's finishing when the desktop negotiated
+/// agent-transcript-v1; without it tool events carry no normalized fields.
+Iterable<TranscriptRecord> normalizeAcpUpdate(
+  Json update, {
+  bool live = true,
+  TranscriptFieldsRoute? fields,
+}) {
   AgentEvent? event;
   final kind = update['sessionUpdate'];
   if (kind == 'user_message_chunk' ||
@@ -58,6 +65,11 @@ Iterable<TranscriptRecord> normalizeAcpUpdate(Json update, {bool live = true}) {
             ]
           : null,
     );
+    if (fields != null) {
+      event = fields.finish(
+        event.withFields(acpToolFields(update, first: kind == 'tool_call')),
+      );
+    }
   } else if (kind == 'plan') {
     final entries = update['entries'];
     if (entries is List) {

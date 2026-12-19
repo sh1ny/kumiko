@@ -12,6 +12,7 @@ import 'omp/omp_driver.dart';
 import 'qualification.dart';
 import 'runtime_driver.dart';
 import 'tool_secret_redaction.dart';
+import 'transcript_fields.dart';
 import 'transcript_record.dart';
 
 abstract interface class AgentDeadline {
@@ -61,6 +62,7 @@ class AgentSession {
     this.releaseEarly,
     this.enqueueReserved,
     this._nativeSessionId,
+    this.transcriptFields = false,
   }) : client = driver ?? AcpRuntimeDriver(client!),
        _deadlineFactory = deadlineFactory ?? _TimerDeadline.new,
        _redact = redact ?? _unredacted,
@@ -91,6 +93,20 @@ class AgentSession {
   }
   final String sessionId;
   final String? runId;
+
+  /// Whether the desktop negotiated agent-transcript-v1: tool events then
+  /// carry normalized fields, redacted and bounded on this route.
+  final bool transcriptFields;
+  bool _omissionNoticed = false;
+  late final TranscriptFieldsRoute? _fields = transcriptFields
+      ? TranscriptFieldsRoute(
+          redact: _redact,
+          firstOmission: () {
+            if (_omissionNoticed) return false;
+            return _omissionNoticed = true;
+          },
+        )
+      : null;
   final RuntimeDriver client;
   final bool Function(int)? reserveEarly;
   final void Function(int)? releaseEarly;
@@ -296,6 +312,7 @@ class AgentSession {
   /// on the same ordered, bounded event path before transitioning to idle.
   Future<void> replayStarted() {
     _replaying = true;
+    _omissionNoticed = false;
     return _enqueue(_project(AgentEvent.replay(AgentReplayPhase.start)));
   }
 
@@ -333,6 +350,7 @@ class AgentSession {
     if (client case final OmpRuntimeDriver omp) return _admitOmp(omp, text);
     final completion = client.prompt(_nativeSessionId!, text);
     final turn = ++_turn;
+    _omissionNoticed = false;
     _hasTurn = true;
     _stopped = false;
     _notConfirmed = false;
@@ -350,6 +368,7 @@ class AgentSession {
 
   Future<void> _admitOmp(OmpRuntimeDriver omp, String text) async {
     final turn = ++_turn;
+    _omissionNoticed = false;
     _hasTurn = true;
     _stopped = false;
     _notConfirmed = false;
@@ -398,13 +417,19 @@ class AgentSession {
     };
     if (sourceEvent != null && sourceEvent.text == null ||
         sourceEvent != null && sourceEvent.kind == AgentEventKind.child) {
+      final redacted = AgentEvent.fromJson(
+        _redactJson(sourceEvent.toJson())! as Json,
+      );
+      final fields = _fields;
+      final event =
+          fields != null &&
+              (redacted.kind == AgentEventKind.tool ||
+                  redacted.kind == AgentEventKind.toolUpdate)
+          ? fields.finish(redacted)
+          : redacted;
       return prefix
           .followedBy(_flushHeld())
-          .followedBy(
-            _project(
-              AgentEvent.fromJson(_redactJson(sourceEvent.toJson())! as Json),
-            ),
-          );
+          .followedBy(event == null ? const [] : _project(event));
     }
     if (sourceEvent != null) {
       update = RuntimeUpdate(
@@ -520,7 +545,11 @@ class AgentSession {
     _sentKind = null;
     return [
       ..._flushHeld(),
-      ...normalizeAcpUpdate(_redactJson(update)! as Json, live: !_replaying),
+      ...normalizeAcpUpdate(
+        _redactJson(update)! as Json,
+        live: !_replaying,
+        fields: _fields,
+      ),
     ];
   }
 

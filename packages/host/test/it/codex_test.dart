@@ -2054,6 +2054,116 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     await peer.close();
   });
 
+  test(
+    'negotiated Codex history replay carries the live normalized fields',
+    () async {
+      Json command({required String thread, required String turn}) => {
+        'threadId': thread,
+        'turnId': turn,
+        'item': {
+          'id': 'cmd',
+          'type': 'commandExecution',
+          'command': 'dart test',
+          'cwd': '/fixture',
+          'commandActions': <Object?>[],
+          'status': 'completed',
+          'exitCode': 1,
+          'aggregatedOutput': 'one failure',
+        },
+      };
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'turns': [
+            {
+              'actions': [
+                nativeEvent(
+                  'item/completed',
+                  command(thread: r'$thread', turn: r'$turn'),
+                ),
+                terminalEvent('completed'),
+              ],
+            },
+          ],
+          'resumeThread': {
+            'id': 'root-thread',
+            'historyMode': 'legacy',
+            'status': {'type': 'idle'},
+            'turns': [
+              {
+                'id': 'old-turn',
+                'status': 'completed',
+                'itemsView': 'full',
+                'items': [
+                  command(thread: 'root-thread', turn: 'old-turn')['item'],
+                ],
+              },
+            ],
+          },
+        },
+      );
+      await f.open(caps: {..._codexCaps, Capability.agentTranscriptV1});
+      final original = await f.start();
+      await original.prompt();
+      await original.wait(
+        Method.agentTurnEnded,
+        within: const Duration(minutes: 2),
+      );
+      await eventually(
+        () => original.events.any((e) => e['kind'] == 'turn'),
+        within: const Duration(minutes: 2),
+      );
+      Json normalized(Json event) => {
+        for (final key in [
+          'category',
+          'verb',
+          'subject',
+          'state',
+          'exitCode',
+          'input',
+          'inputClipped',
+        ])
+          if (event.containsKey(key)) key: event[key],
+      };
+      final live = normalized(
+        original.events.singleWhere((e) => e['toolKind'] == 'commandExecution'),
+      );
+      expect(live, {
+        'category': 'run',
+        'subject': 'dart test',
+        'state': 'failed',
+        'exitCode': 1,
+      });
+      final row = agentRows(profile()).single;
+      await original.close();
+      await original.call(Method.agentRelease);
+      final peer = AgentPeer(f.desktop);
+      final resumed = AgentContinueResult.fromJson(
+        await peer.call(Method.agentContinue, {'sessionId': row['id']}),
+      );
+      peer.started = AgentStartResult(
+        sessionId: row['id']! as String,
+        eventChannel: resumed.eventChannel,
+        adapter: resumed.adapter,
+        capabilities: resumed.capabilities,
+      );
+      await peer.attach();
+      await eventually(
+        () => peer.events.any(
+          (e) => e['kind'] == 'replay' && e['phase'] == 'end',
+        ),
+        within: const Duration(minutes: 2),
+      );
+      final replayed = peer.events.singleWhere(
+        (e) => e['toolKind'] == 'commandExecution',
+      );
+      expect(normalized(replayed), live);
+      await peer.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
   test('Codex: content-free audit cause maps attach without changing failure semantics', () async {
     final home = tempDir('audit_diag_home_');
     addTearDown(() => deleteTree(home));

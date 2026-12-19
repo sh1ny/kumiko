@@ -527,6 +527,14 @@ class AgentService {
     return redactToolSecrets(text, _secretsFor(own));
   }
 
+  /// Whether this desktop negotiated agent-transcript-v1, which gates the
+  /// normalized tool fields on every route.
+  bool get _transcriptFields =>
+      connection.negotiated?.capabilities.contains(
+        Capability.agentTranscriptV1,
+      ) ??
+      false;
+
   /// Every secret [_redact] removes: the run's own, live and kept revoked.
   List<String> _secretsFor(ToolGrant? own) => [
     ?own?.secret,
@@ -1291,6 +1299,7 @@ class AgentService {
         qualified: qualifiedAdaptersOverride ?? qualifiedAdapters,
         authSignals: options.codexAuthSignatures,
       );
+      io.client.transcriptFields = _transcriptFields;
       _io.add(io);
       final mcpServers = <Json>[
         if (grant != null)
@@ -1646,6 +1655,7 @@ class AgentService {
     a.session = AgentSession(
       sessionId: record.id,
       driver: io.client,
+      transcriptFields: _transcriptFields,
       runId:
           record.runtimeKind == 'codex' ||
               (record.runtimeKind == 'omp' && _ompHistoryPeer)

@@ -887,6 +887,79 @@ void main() {
     expect(s.state, AgentState.idle);
   });
 
+  test('run secret in ACP top-level and nested keys is redacted live and in history', () async {
+    const secret = 'KUMIKO-RUN-SECRET-1234567890';
+    s.dispose();
+    AgentSession session(String? saved) => AgentSession(
+      sessionId: 'host',
+      client: p.client,
+      nativeSessionId: saved,
+      transcriptFields: true,
+      onState: states.add,
+      onPermissionRequested: requests.add,
+      onPermissionResolved: resolved.add,
+      onStopResult: stops.add,
+      onTurnEnded: ends.add,
+      redact: (text) => text.replaceAll(secret, '<redacted>'),
+      secrets: () => const [secret],
+      enqueueEvents: (lines) {
+        final decoder = AgentEventDecoder();
+        for (final line in lines) {
+          events.addAll(decoder.add(line.encode()));
+        }
+        decoder.close();
+      },
+    );
+    Json tool(String id) => {
+      'sessionUpdate': 'tool_call',
+      'toolCallId': id,
+      'title': 'Run',
+      'kind': 'execute',
+      'status': 'pending',
+      'rawInput': {
+        secret: 'top-level key',
+        'options': {
+          secret: true,
+          'list': [secret],
+        },
+        'command': 'echo $secret',
+      },
+    };
+    void expectClean() {
+      final tools = events.where((e) => e.kind == AgentEventKind.tool);
+      expect(tools, isNotEmpty);
+      for (final event in tools) {
+        expect(event.input, isNotEmpty);
+        for (final entry in event.input!) {
+          expect(entry.name, isNot(contains(secret)));
+          expect(entry.value, isNot(contains(secret)));
+        }
+      }
+    }
+
+    // History: a Continue replay before ready.
+    s = session('saved');
+    await s.replayStarted();
+    p.send({
+      'jsonrpc': '2.0',
+      'method': 'session/update',
+      'params': {'sessionId': 'saved', 'update': tool('history-call')},
+    });
+    await pumpAcp();
+    await s.replayEnded();
+    expectClean();
+    s.dispose();
+    events.clear();
+
+    // Live.
+    s = session(null);
+    s.ready(nativeSessionId: 'native');
+    s.acceptPrompt('go');
+    p.update(tool('live-call'));
+    await finish('end_turn');
+    expectClean();
+  });
+
   group('secret split across streamed text chunks', () {
     const secret = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
     setUp(() {

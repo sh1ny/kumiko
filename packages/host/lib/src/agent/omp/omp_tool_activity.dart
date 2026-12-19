@@ -3,13 +3,20 @@ import 'dart:typed_data';
 
 import 'package:host_protocol/host_protocol.dart';
 
+import '../transcript_fields.dart';
+
 /// Normalizes root tool snapshots without retaining native argument or result
 /// objects. Reset at each terminal result or refused admission; card IDs never
 /// repeat during the run.
 final class OmpToolActivity {
-  OmpToolActivity({this.cardPrefix = 'omp'});
+  OmpToolActivity({this.cardPrefix = 'omp', this.transcriptFields = false});
 
   final String cardPrefix;
+
+  /// Whether the desktop negotiated agent-transcript-v1: cards then carry
+  /// the normalized fields of the OMP tool table, with the arguments as
+  /// structured input instead of an "Input:" text block.
+  final bool transcriptFields;
   static const _maxOpen = 16;
   static const _maxClosed = 256;
   static const _identityBytes = 256;
@@ -72,15 +79,25 @@ final class OmpToolActivity {
           _open.length >= _maxOpen) {
         return omitted(active: true, scope: scope);
       }
-      final (arguments, clipped) = frame.containsKey('args')
-          ? _arguments(frame['args'])
-          : (null, false);
+      Map<String, Object?>? fields;
+      var (arguments, clipped) = (null as Json?, false);
+      if (transcriptFields) {
+        fields = ompToolFields(toolName, frame['args']);
+        if (!frame.containsKey('args')) {
+          fields
+            ..remove('input')
+            ..remove('inputClipped');
+        }
+      } else if (frame.containsKey('args')) {
+        (arguments, clipped) = _arguments(frame['args']);
+      }
       final tool = _Tool(
         '$cardPrefix-tool-${++_nextCard}',
         toolName,
         arguments,
         clipped,
         scope,
+        fields,
       );
       _open[key] = tool;
       return _snapshot(tool);
@@ -171,13 +188,19 @@ final class OmpToolActivity {
         }
       }
     }
-    final event = AgentEvent.tool(
+    var event = AgentEvent.tool(
       toolCallId: tool.card,
       update: update,
       title: update ? null : tool.name,
       status: status,
       content: content,
     );
+    if (tool.fields case final fields?) {
+      event = event.withFields({
+        if (!update) ...fields,
+        'state': ompState(status)?.name,
+      });
+    }
     if (!clipped && omitted == 0) return event;
     return AgentEvent.fromJson({
       ...event.toJson(),
@@ -191,11 +214,14 @@ final class OmpToolActivity {
     for (final tool in _open.values) {
       if (scope != null && tool.scope != scope) continue;
       // Keep the last snapshot and do not assert a native outcome.
-      yield AgentEvent.tool(
+      final event = AgentEvent.tool(
         toolCallId: tool.card,
         update: true,
         status: 'incomplete',
       );
+      yield tool.fields == null
+          ? event
+          : event.withFields({'state': AgentToolState.incomplete.name});
     }
   }
 
@@ -216,11 +242,21 @@ final class OmpToolActivity {
 }
 
 final class _Tool {
-  const _Tool(this.card, this.name, this.arguments, this.clipped, this.scope);
+  const _Tool(
+    this.card,
+    this.name,
+    this.arguments,
+    this.clipped,
+    this.scope,
+    this.fields,
+  );
   final String card, name;
   final Json? arguments;
   final bool clipped;
   final String? scope;
+
+  /// The normalized start fields, when negotiated.
+  final Map<String, Object?>? fields;
 }
 
 final class _PreviewFull implements Exception {

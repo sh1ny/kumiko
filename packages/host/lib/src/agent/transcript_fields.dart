@@ -215,6 +215,9 @@ Map<String, Object?> acpToolFields(Json update, {required bool first}) {
   };
 }
 
+/// The output note of a Codex dynamic tool call that returned an image.
+const codexImageOutputNote = 'Image output is not shown.';
+
 const _codexStates = {
   'inProgress': AgentToolState.running,
   'completed': AgentToolState.succeeded,
@@ -471,3 +474,30 @@ AgentEvent? finishToolEvent(
   AgentEvent event, {
   required String Function(String) redact,
 }) => boundAgentToolEvent(redactMappedFields(event, redact));
+
+/// The notice that stands for tool calls omitted for an oversized identity.
+const omittedToolNotice =
+    'A tool call was not shown: its identity is too long.';
+
+/// How one projection route finishes tool events under agent-transcript-v1.
+class TranscriptFieldsRoute {
+  const TranscriptFieldsRoute({
+    required this.redact,
+    required this.firstOmission,
+  });
+
+  /// The run-secret redaction of this route.
+  final String Function(String) redact;
+
+  /// True for the first omitted call of the current host turn or history
+  /// load, which is the one that sends [omittedToolNotice].
+  final bool Function() firstOmission;
+
+  /// The redacted, bounded event; the omission notice for the first call of
+  /// a turn or history load whose identity is over its bound; else null.
+  AgentEvent? finish(AgentEvent event) {
+    final done = finishToolEvent(event, redact: redact);
+    if (done != null) return done;
+    return firstOmission() ? AgentEvent.notice(omittedToolNotice) : null;
+  }
+}

@@ -1,11 +1,25 @@
 import 'dart:convert';
 
 import 'package:host/src/agent/normalizer.dart';
+import 'package:host/src/agent/transcript_fields.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
 
 List<AgentEvent> events(Json update) => [
   for (final bytes in normalizeAcpUpdate(update))
+    AgentEvent.fromJson(jsonDecode(utf8.decode(bytes.encode())) as Json),
+];
+List<AgentEvent> mapped(Json update, {void Function()? omitted}) => [
+  for (final bytes in normalizeAcpUpdate(
+    update,
+    fields: TranscriptFieldsRoute(
+      redact: (text) => text,
+      firstOmission: () {
+        omitted?.call();
+        return true;
+      },
+    ),
+  ))
     AgentEvent.fromJson(jsonDecode(utf8.decode(bytes.encode())) as Json),
 ];
 void main() {
@@ -151,5 +165,165 @@ void main() {
     }).single;
     expect(plan.entries, hasLength(256));
     expect(plan.omittedItems, 1);
+  });
+
+  group('normalized fields under agent-transcript-v1', () {
+    test('ACP edit with one location maps to edit, its path and running', () {
+      final event = mapped({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'call-1',
+        'title': 'Edit lib/a.dart',
+        'kind': 'edit',
+        'status': 'pending',
+        'locations': [
+          {'path': 'lib/a.dart'},
+        ],
+      }).single;
+      expect(event.category, AgentToolCategory.edit);
+      expect(event.subject, 'lib/a.dart');
+      expect(event.state, AgentToolState.running);
+      expect(event.status, 'pending');
+      expect(event.verb, isNull);
+    });
+
+    test(
+      'ACP read with three locations takes the first as subject and keeps all',
+      () {
+        final event = mapped({
+          'sessionUpdate': 'tool_call',
+          'toolCallId': 'call-2',
+          'title': 'Read files',
+          'kind': 'read',
+          'status': 'in_progress',
+          'rawInput': {'file_path': 'lib/a.dart', 'limit': 20},
+          'locations': [
+            {'path': 'lib/a.dart'},
+            {'path': 'lib/b.dart'},
+            {'path': 'lib/c.dart'},
+          ],
+        }).single;
+        expect(event.category, AgentToolCategory.read);
+        expect(event.subject, 'lib/a.dart');
+        expect(event.locations.map((l) => l['path']), [
+          'lib/a.dart',
+          'lib/b.dart',
+          'lib/c.dart',
+        ]);
+        expect(
+          [for (final e in event.input!) (e.name, e.value)],
+          [('file_path', 'lib/a.dart'), ('limit', '20')],
+        );
+      },
+    );
+
+    test(
+      'ACP first event without kind maps to other with the title as verb',
+      () {
+        final event = mapped({
+          'sessionUpdate': 'tool_call',
+          'toolCallId': 'call-3',
+          'title': 'Thinking tool',
+          'status': 'pending',
+        }).single;
+        expect(event.category, AgentToolCategory.other);
+        expect(event.verb, 'Thinking tool');
+        expect(event.subject, isNull);
+        expect(event.input, isNull);
+        final later = mapped({
+          'sessionUpdate': 'tool_call_update',
+          'toolCallId': 'call-3',
+          'status': 'completed',
+        }).single;
+        expect(later.category, isNull);
+        expect(later.verb, isNull);
+        expect(later.state, AgentToolState.succeeded);
+      },
+    );
+
+    test('ACP first event with status queued carries no state', () {
+      final event = mapped({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'call-4',
+        'title': 'Run',
+        'kind': 'execute',
+        'status': 'queued',
+      }).single;
+      expect(event.state, isNull);
+      expect(event.status, 'queued');
+      expect(event.category, AgentToolCategory.run);
+    });
+
+    test(
+      'ACP call first seen through a statusless update carries no state',
+      () {
+        final event = mapped({
+          'sessionUpdate': 'tool_call_update',
+          'toolCallId': 'call-5',
+          'title': 'Read lib/a.dart',
+          'kind': 'read',
+        }).single;
+        expect(event.kind, AgentEventKind.toolUpdate);
+        expect(event.state, isNull);
+        expect(event.category, AgentToolCategory.read);
+      },
+    );
+
+    test('70 KiB ACP status clamps to 64 B with no state', () {
+      final event = mapped({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'call-6',
+        'title': 'Odd',
+        'kind': 'read',
+        'status': 's' * (70 * 1024),
+      }).single;
+      expect(event.kind, AgentEventKind.tool);
+      expect(event.status, 's' * 64);
+      expect(event.state, isNull);
+    });
+
+    test('ACP diff content carries counts in the texts format', () {
+      final event = mapped({
+        'sessionUpdate': 'tool_call_update',
+        'toolCallId': 'call-7',
+        'status': 'completed',
+        'content': [
+          {
+            'type': 'diff',
+            'path': 'lib/a.dart',
+            'oldText': 'a\nb',
+            'newText': 'a\nc\nd',
+          },
+        ],
+      }).single;
+      expect(event.linesAdded, 2);
+      expect(event.linesRemoved, 1);
+      expect(event.diffFormat, AgentDiffFormat.texts);
+    });
+
+    test('an oversized ACP identity is omitted with a notice', () {
+      var notes = 0;
+      final result = mapped({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'i' * 5000,
+        'title': 'Read',
+      }, omitted: () => notes++);
+      expect(result.single.kind, AgentEventKind.notice);
+      expect(notes, 1);
+    });
+
+    test('without the capability ACP tool events are as before', () {
+      final update = {
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'call-8',
+        'title': 'Edit lib/a.dart',
+        'kind': 'edit',
+        'status': 'pending',
+        'rawInput': {'path': 'lib/a.dart'},
+      };
+      final event = events(update).single;
+      for (final key in ['category', 'state', 'subject', 'input', 'verb']) {
+        expect(event.toJson().containsKey(key), isFalse, reason: key);
+      }
+    });
   });
 }

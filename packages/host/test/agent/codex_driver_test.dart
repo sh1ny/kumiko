@@ -5,6 +5,7 @@ import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/codex/codex_client.dart';
 
 import 'package:host/src/agent/runtime_driver.dart';
+import 'package:host/src/agent/transcript_fields.dart';
 import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
@@ -1243,5 +1244,350 @@ void main() {
     await marked.future.timeout(const Duration(seconds: 5));
     await pumpCodex();
     expect(notices, 1);
+  });
+
+  group('normalized fields under agent-transcript-v1', () {
+    late List<AgentEvent> seen;
+    void collect(Iterable<TranscriptRecord> records) {
+      for (final line in records) {
+        seen.add(
+          AgentEvent.fromJson(jsonDecode(utf8.decode(line.encode())) as Json),
+        );
+      }
+    }
+
+    setUp(() {
+      seen = [];
+      driver.transcriptFields = true;
+      driver.normalizeUpdate = (u) => TranscriptRecord.project(
+        u.event ??
+            (u.kind == AgentEventKind.notice
+                ? AgentEvent.notice(u.text)
+                : AgentEvent.text(u.kind, u.text)),
+      );
+      driver.consumeNotification = (value) {
+        if (value is RuntimeDelivery) {
+          collect(value.admitRecords());
+          value.release();
+          value.after?.call();
+        } else if (value is Iterable<TranscriptRecord>) {
+          collect(value);
+        }
+      };
+    });
+
+    Future<void> live(List<(String, Json)> items) async {
+      await driver.newSession('/fixture');
+      driver.prompt('root', 'fixture').ignore();
+      await pumpCodex();
+      for (final (method, item) in items) {
+        peer.event(method, {
+          'threadId': 'root',
+          'turnId': 'turn',
+          'item': item,
+        });
+      }
+      await pumpCodex();
+      await pumpCodex();
+    }
+
+    Future<void> history(List<Json> items) async {
+      var reads = 0;
+      peer.onWrite = (m) {
+        if (m['method'] == 'thread/read') {
+          peer.result(m['id']!, {
+            'thread': {
+              'id': 'root',
+              'historyMode': 'legacy',
+              'status': {'type': reads++ == 0 ? 'notLoaded' : 'idle'},
+            },
+          });
+        } else if (m['method'] == 'thread/resume') {
+          peer.result(m['id']!, {
+            'thread': {
+              'id': 'root',
+              'historyMode': 'legacy',
+              'status': {'type': 'idle'},
+              'turns': [
+                {'id': 'old', 'status': 'completed', 'items': items},
+              ],
+            },
+          });
+        }
+      };
+      await driver.loadSession('root', '/fixture');
+    }
+
+    Json command(String status, {int? exitCode, String id = 'c1'}) => {
+      'id': id,
+      'type': 'commandExecution',
+      'command': 'dart test',
+      'cwd': '/fixture',
+      'status': status,
+      'commandActions': <Object?>[],
+      'exitCode': ?exitCode,
+    };
+
+    Json dynamicCall(String status, {List<Json>? items, bool? success}) => {
+      'id': 'd1',
+      'type': 'dynamicToolCall',
+      'tool': 'lookup',
+      'arguments': {'query': 'kumiko'},
+      'status': status,
+      'contentItems': items,
+      'success': success,
+    };
+
+    Iterable<AgentEvent> tools() => seen.where(
+      (e) =>
+          e.kind == AgentEventKind.tool || e.kind == AgentEventKind.toolUpdate,
+    );
+
+    String? outputText(AgentEvent event) => [
+      for (final item in event.content)
+        if (item case {'content': {'text': final String text}}) text,
+    ].join('\n');
+
+    test('command start shows a running run line before completion', () async {
+      await live([('item/started', command('inProgress'))]);
+      final event = tools().single;
+      expect(event.kind, AgentEventKind.tool);
+      expect(event.category, AgentToolCategory.run);
+      expect(event.subject, 'dart test');
+      expect(event.state, AgentToolState.running);
+    });
+
+    test(
+      'completed command with exit code 1 maps to failed with its exit code',
+      () async {
+        await live([
+          ('item/started', command('inProgress')),
+          ('item/completed', command('completed', exitCode: 1)),
+        ]);
+        final done = tools().last;
+        expect(done.category, AgentToolCategory.run);
+        expect(done.subject, 'dart test');
+        expect(done.state, AgentToolState.failed);
+        expect(done.exitCode, 1);
+        expect(done.status, 'completed');
+      },
+    );
+
+    test('unknown status after running sends no state', () async {
+      await live([
+        ('item/started', command('inProgress')),
+        ('item/completed', command('paused')),
+      ]);
+      expect(tools().first.state, AgentToolState.running);
+      expect(tools().last.state, isNull);
+      expect(tools().last.status, 'paused');
+    });
+
+    test(
+      'file change adding and updating maps to edit with both diffs',
+      () async {
+        await live([
+          (
+            'item/completed',
+            {
+              'id': 'f1',
+              'type': 'fileChange',
+              'status': 'completed',
+              'changes': [
+                {
+                  'path': 'lib/new.dart',
+                  'kind': {'type': 'add'},
+                  'diff': 'one\ntwo\n',
+                },
+                {
+                  'path': 'lib/old.dart',
+                  'kind': {'type': 'update', 'move_path': null},
+                  'diff': '@@ -1 +1 @@\n-a\n+b\n',
+                },
+              ],
+            },
+          ),
+        ]);
+        final event = tools().single;
+        expect(event.category, AgentToolCategory.edit);
+        expect(event.subject, 'lib/new.dart');
+        expect(event.content.map((c) => c['path']), [
+          'lib/new.dart',
+          'lib/old.dart',
+        ]);
+        expect(event.linesAdded, 3);
+        expect(event.linesRemoved, 1);
+        expect(event.diffFormat, AgentDiffFormat.texts);
+      },
+    );
+
+    test('negotiated dynamic tool call updates one card from running to succeeded with text', () async {
+      await live([
+        ('item/started', dynamicCall('inProgress')),
+        (
+          'item/completed',
+          dynamicCall(
+            'completed',
+            success: true,
+            items: [
+              {'type': 'inputText', 'text': 'found it'},
+            ],
+          ),
+        ),
+      ]);
+      final events = tools().toList();
+      expect(events.map((e) => e.toolCallId).toSet(), hasLength(1));
+      expect(events.first.kind, AgentEventKind.tool);
+      expect(events.first.verb, 'lookup');
+      expect(events.first.category, AgentToolCategory.other);
+      expect(events.first.state, AgentToolState.running);
+      expect(
+        [for (final e in events.first.input!) (e.name, e.value)],
+        [('query', 'kumiko')],
+      );
+      expect(events.last.state, AgentToolState.succeeded);
+      expect(outputText(events.last), 'found it');
+    });
+
+    test('failed dynamic tool call shows its error text', () async {
+      await live([
+        (
+          'item/completed',
+          dynamicCall(
+            'failed',
+            success: false,
+            items: [
+              {'type': 'inputText', 'text': 'lookup failed: no index'},
+            ],
+          ),
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.state, AgentToolState.failed);
+      expect(outputText(event), 'lookup failed: no index');
+    });
+
+    test('historical dynamic tool call with an image item is succeeded with an image note', () async {
+      await history([
+        dynamicCall(
+          'completed',
+          success: true,
+          items: [
+            {'type': 'inputImage', 'imageUrl': 'https://example.invalid/i.png'},
+          ],
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.state, AgentToolState.succeeded);
+      expect(jsonEncode(event.toJson()), isNot(contains('example.invalid')));
+      expect(outputText(event), codexImageOutputNote);
+    });
+
+    test('history command first seen completed maps to succeeded', () async {
+      await history([command('completed', exitCode: 0)]);
+      final event = tools().single;
+      expect(event.state, AgentToolState.succeeded);
+      expect(event.exitCode, 0);
+    });
+
+    test('history command first seen declined maps to declined', () async {
+      await history([command('declined')]);
+      expect(tools().single.state, AgentToolState.declined);
+    });
+
+    test('webSearch sleep and unknown items add no tool line', () async {
+      await live([
+        ('item/started', {'id': 'w', 'type': 'webSearch', 'query': 'q'}),
+        ('item/started', {'id': 's', 'type': 'sleep', 'durationMs': 5}),
+        (
+          'item/started',
+          {'id': 'u', 'type': 'somethingNew', 'status': 'inProgress'},
+        ),
+      ]);
+      expect(tools(), isEmpty);
+    });
+
+    test(
+      'command without status is still rejected under the capability',
+      () async {
+        await driver.newSession('/fixture');
+        driver.prompt('root', 'fixture').ignore();
+        await pumpCodex();
+        final failed = Completer<Object>();
+        driver.onFailure = failed.complete;
+        peer.event('item/started', {
+          'threadId': 'root',
+          'turnId': 'turn',
+          'item': command('inProgress')..remove('status'),
+        });
+        expect(await failed.future, isA<CodexProtocolException>());
+        expect(tools(), isEmpty);
+      },
+    );
+
+    group('oversized identity', () {
+      late AgentSession session;
+      setUp(() async {
+        await driver.newSession('/fixture');
+        session = AgentSession(
+          sessionId: 'session',
+          driver: driver,
+          runId: 'run',
+          nativeSessionId: 'root',
+          transcriptFields: true,
+          onState: (_) {},
+          onPermissionRequested: (_) {},
+          onPermissionResolved: (_) {},
+          onStopResult: (_) {},
+          onTurnEnded: (_) {},
+          enqueueEvents: collect,
+        );
+        addTearDown(session.dispose);
+        session.ready(nativeSessionId: 'root');
+      });
+
+      // A delegated thread's identity and the item's compose the call's.
+      final thread = 't' * (2 * 1024);
+      Future<void> turn(List<String> ids) async {
+        session.acceptPrompt('fixture');
+        await pumpCodex();
+        peer.event('thread/started', {
+          'thread': {'id': thread, 'parentThreadId': 'root'},
+        });
+        for (final id in ids) {
+          peer.event('item/started', {
+            'threadId': thread,
+            'turnId': 'child-turn',
+            'item': command('inProgress', id: id),
+          });
+          peer.event('item/completed', {
+            'threadId': thread,
+            'turnId': 'child-turn',
+            'item': command('completed', id: id, exitCode: 0),
+          });
+        }
+        await pumpCodex();
+        await pumpCodex();
+      }
+
+      Iterable<AgentEvent> notices() => seen.where(
+        (e) => e.kind == AgentEventKind.notice && e.text == omittedToolNotice,
+      );
+
+      test('5 KiB composed identity omits the call with one notice', () async {
+        await turn(['i' * (3 * 1024)]);
+        expect(tools(), isEmpty);
+        expect(notices(), hasLength(1));
+      });
+
+      test('updates of omitted calls in one turn send one notice', () async {
+        await turn(['a' * (3 * 1024), 'b' * (3 * 1024), 'short']);
+        expect(tools().map((e) => e.state), [
+          AgentToolState.running,
+          AgentToolState.succeeded,
+        ]);
+        expect(notices(), hasLength(1));
+      });
+    });
   });
 }
