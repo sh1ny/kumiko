@@ -170,8 +170,8 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     setState(() => _drag = null);
   }
 
-  /// A release writes once: the clamped width, or far below the minimum a
-  /// collapse by presentation that leaves the saved width as it was.
+  /// A release writes at most once: the clamped width when it moved the
+  /// edge, or far below the minimum a collapse by presentation that leaves the saved width as it was.
   void _dragEnd(int id) {
     final drag = _drag;
     if (drag == null || drag.id != id) return;
@@ -179,10 +179,10 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     setState(() {
       _drag = null;
       if (!drag.pastCollapse) {
-        controller.setPanelWidth(
-          side,
-          _clamped(side, drag.asked, floating: drag.floating),
-        );
+        // A drag that leaves the edge where it was saves nothing, so a
+        // width the window squeezed stays saved (D6).
+        final width = _clamped(side, drag.asked, floating: drag.floating);
+        if (width != drag.shown) controller.setPanelWidth(side, width);
       } else if (drag.floating) {
         _close(_Then.rail);
       } else if (side == PanelSide.sidebar) {
@@ -1923,7 +1923,7 @@ enum _Then {
 
 /// The page's one live drag (design D4). Nothing is saved until it ends.
 class _PanelDrag {
-  _PanelDrag(this.id, this.side, this.floating, this.asked);
+  _PanelDrag(this.id, this.side, this.floating, this.asked) : shown = asked;
 
   final int id;
   final PanelSide side;
@@ -1934,6 +1934,9 @@ class _PanelDrag {
 
   /// The width the pointer asks for, before the page clamps it.
   double asked;
+
+  /// The width shown when the drag started.
+  final double shown;
 
   bool get pastCollapse =>
       asked < PanelLimits.min(side) - PanelLimits.collapseBelow;

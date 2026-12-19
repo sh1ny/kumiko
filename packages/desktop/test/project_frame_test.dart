@@ -1693,6 +1693,23 @@ void main() {
   });
 
   group('interrupted drags', () {
+    uiTest('I3 a drag that cannot move the edge saves nothing', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1100, 900),
+        widths: const PanelWidths(sidebar: 400, sessions: 500),
+      );
+      expect(_sidebarW, 260);
+      await _drag(tester, 'sidebar', 120);
+      expect(_sidebarW, 260);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), 400);
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+      await _tap(tester, 'sessions-toggle');
+      expect(_sidebarW, 400);
+      await _settleSaves(tester);
+    });
+
     uiTest('I1 a cancelled pointer saves nothing', (tester) async {
       final rig = await _panels(tester, const Size(1920, 900));
       for (final dx in [88.0, -150.0]) {
