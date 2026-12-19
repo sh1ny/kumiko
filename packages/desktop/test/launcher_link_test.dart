@@ -7,6 +7,7 @@ import 'package:desktop/src/workbench_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 
+import 'agent_test.dart' show runSettingsEvent;
 import 'support/fake_host.dart';
 import 'support/workbench_support.dart';
 
@@ -154,8 +155,9 @@ class _PromptRig {
             return <String, Object?>{};
           case Method.agentContinue:
             expiredOwner = false;
+            transcript = host.openOutbound();
             return AgentContinueResult(
-              eventChannel: host.openOutbound().id,
+              eventChannel: transcript.id,
               adapter: const AgentAdapter(name: 'scripted', version: 'test'),
               capabilities: const ['resume'],
               mode: AgentContinueMode.resume,
@@ -205,16 +207,20 @@ class _PromptRig {
       await pumpEventQueue();
       return;
     }
+    await ready();
+  }
+
+  Future<void> ready() async {
     await attached.future;
+    await transcript.write(encodeAgentEvent(runSettingsEvent()).single);
     host.notify(
       Method.agentState,
       AgentStateParams(
-        sessionId: 'agent-1',
+        sessionId: link.sessionId!,
         state: AgentState.idle,
         seq: 1,
       ).toJson(),
     );
-    // The reply follows all prior host control records on the same wire.
     await desktop.request(Method.agentRecords, {'sessionIds': <String>[]});
     expect(link.canSend, isTrue);
   }
@@ -274,7 +280,7 @@ void main() {
               kind: 'allow_once',
             ),
           ],
-          afterEventCount: 2,
+          afterEventCount: 3,
         ).toJson(),
       );
       await write([
@@ -287,10 +293,14 @@ void main() {
         'sessionIds': <String>[],
       });
       expect(
-        rig.link.transcript.entries.map(
-          (entry) =>
-              (entry.kind, entry.permission?.request.requestId ?? entry.text),
-        ),
+        rig.link.transcript.entries
+            .skip(1)
+            .map(
+              (entry) => (
+                entry.kind,
+                entry.permission?.request.requestId ?? entry.text,
+              ),
+            ),
         [
           (AgentEventKind.agentText, 'before request'),
           (AgentEventKind.notice, 'approval'),
@@ -379,20 +389,8 @@ void main() {
       expect(rig.calls, isNot(contains(Method.agentRelease)));
 
       await rig.controller.newSession('pane');
-      await rig.attached.future;
-      rig.host.notify(
-        Method.agentState,
-        AgentStateParams(
-          sessionId: rig.link.sessionId!,
-          state: AgentState.idle,
-          seq: 1,
-        ).toJson(),
-      );
-      await rig.desktop.request(Method.agentRecords, {
-        'sessionIds': <String>[],
-      });
+      await rig.ready();
       expect(rig.link.sessionId, 'agent-2');
-      expect(rig.link.canSend, isTrue);
       expect(rig.link.error, isNull);
       await rig.proveRecovery();
     },
@@ -414,19 +412,9 @@ void main() {
     expect(rig.calls, isNot(contains(Method.agentRelease)));
 
     await rig.controller.continueSession('pane');
-    await rig.attached.future;
-    rig.host.notify(
-      Method.agentState,
-      AgentStateParams(
-        sessionId: 'agent-1',
-        state: AgentState.idle,
-        seq: 1,
-      ).toJson(),
-    );
-    await rig.desktop.request(Method.agentRecords, {'sessionIds': <String>[]});
+    await rig.ready();
     expect(link.sessionId, 'agent-1');
     expect(rig.starts, 1);
-    expect(link.canSend, isTrue);
     expect(link.error, isNull);
     await rig.proveRecovery();
   });
@@ -553,10 +541,10 @@ void main() {
             allOf(contains('256 KiB'), contains('shorten')),
           );
           expect(
-            rig.link.transcript.entries.every(
-              (entry) => entry.kind == AgentEventKind.notice,
+            rig.link.transcript.entries.map((entry) => entry.kind),
+            everyElement(
+              isIn([AgentEventKind.settings, AgentEventKind.notice]),
             ),
-            isTrue,
           );
           await rig.proveRecovery();
         },
@@ -581,10 +569,8 @@ void main() {
       expect(rig.link.errorCode, ErrorCode.invalidParams);
       expect(rig.link.error, allOf(contains('encoded'), contains('shorten')));
       expect(
-        rig.link.transcript.entries.every(
-          (entry) => entry.kind == AgentEventKind.notice,
-        ),
-        isTrue,
+        rig.link.transcript.entries.map((entry) => entry.kind),
+        everyElement(isIn([AgentEventKind.settings, AgentEventKind.notice])),
       );
       await rig.proveRecovery();
     });
