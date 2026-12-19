@@ -1367,6 +1367,25 @@ void main() {
       expect(start.inputClipped, isTrue);
     });
 
+    test(
+      'OMP elision marker in a short argument name sets inputClipped',
+      () async {
+        final start = (await starts([
+          startTool(
+            'k',
+            'write',
+            args: {
+              'path': 'lib/a.dart',
+              'ke…[4 chars elided for RPC frame]': 'value',
+            },
+          ),
+        ])).single;
+        expect(start.subject, 'lib/a.dart');
+        expect(start.input!.map((e) => e.value), contains('value'));
+        expect(start.inputClipped, isTrue);
+      },
+    );
+
     test('OMP argument past the nesting limit sets inputClipped and the session runs on', () async {
       final terminal = await begin();
       const depth = 100000;

@@ -2066,6 +2066,10 @@ class CodexRuntimeDriver extends RuntimeDriver {
       title = 'File changes';
       content = [];
       var bytes = 0;
+      // Retained changes are an ordered prefix: once one does not fit, no
+      // later change is shown in its place, so the card's first path and its
+      // preview stay the first change's.
+      var full = false;
       for (final change in changes) {
         if (change is! Json ||
             change['path'] is! String ||
@@ -2082,13 +2086,15 @@ class CodexRuntimeDriver extends RuntimeDriver {
         }
         // Validate every known core entry even after the display prefix fills.
         // Retained values share the existing encoded event/item budget.
-        if (content.length >= 64) {
+        if (full || content.length >= 64) {
           omitted++;
           truncated = true;
           continue;
         }
         final path = clampUtf8(change['path']! as String, 4096);
-        final diff = clampUtf8(
+        // The item bound counts encoded bytes, so text that escapes long
+        // (control characters) is cut to fit before the prefix is chosen.
+        final diff = clampJsonString(
           change['diff']! as String,
           maxAgentToolItemBytes,
         );
@@ -2101,6 +2107,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
         if (bytes + size > maxAgentEventBytes - 16 * 1024) {
           omitted++;
           truncated = true;
+          full = true;
           continue;
         }
         bytes += size;

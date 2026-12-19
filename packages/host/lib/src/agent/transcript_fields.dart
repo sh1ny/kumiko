@@ -58,7 +58,7 @@ class ToolInputConversion {
 /// is charged against the input bound; if it does not fit, it ends the input
 /// the same way. So the cut order is the protocol's (long values, long names,
 /// then from the end) and applies to redacted text (C6). [elision] marks a
-/// value the runtime itself already cut. Any loss sets `clipped`.
+/// name or value the runtime itself already cut. Any loss sets `clipped`.
 /// [redactMappedFields] still redacts the result with the secrets current at
 /// send time.
 ToolInputConversion convertToolInput(
@@ -87,7 +87,11 @@ ToolInputConversion convertToolInput(
     final (built, cut) = _displayValue(value, elision);
     final redacted = redact(built);
     final text = clampJsonString(redacted, maxAgentToolInputValueBytes);
-    clipped |= cut || text.length != redacted.length;
+    // The runtime may have cut a key as well as a value.
+    clipped |=
+        cut ||
+        text.length != redacted.length ||
+        (elision?.hasMatch(rawName) ?? false);
     final entry = AgentToolInput(name, text);
     final entrySize = size(entry);
     if (bytes + entrySize > maxAgentToolInputBytes) {

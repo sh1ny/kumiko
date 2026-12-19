@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:host/src/agent/runtime_driver.dart';
 
 import 'package:host/src/agent/acp/acp_client.dart';
+import 'package:host/src/agent/agent_service.dart' show AgentEventRelay;
 import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/desktop_ids.dart';
 import 'package:host/src/agent/transcript_record.dart';
@@ -109,6 +110,40 @@ void main() {
       s.permissionReply(requests[i].requestId, options[i]);
     }
   }
+
+  test(
+    'a held relay passes an empty delivery queued before a record',
+    () async {
+      final relay = AgentEventRelay()..toDesktop = (record) => [record];
+      s.dispose();
+      s = AgentSession(
+        sessionId: 'host',
+        client: p.client,
+        onState: states.add,
+        onPermissionRequested: requests.add,
+        onPermissionResolved: resolved.add,
+        onStopResult: stops.add,
+        onTurnEnded: ends.add,
+        enqueueEvents: relay.enqueue,
+        enqueueReserved: relay.enqueueReserved,
+      );
+      relay.holdForTesting();
+      final consume = p.client.consumeNotification!;
+      // Both through the session's ordered queue: the empty delivery first.
+      final empty = consume(RuntimeDelivery(const [], 0, null, null));
+      final records = TranscriptRecord.project(AgentEvent.notice('held'))
+          .toList();
+      final full = consume(
+        RuntimeDelivery(records, records.first.bytes, null, null),
+      );
+      await relay.waitDeliveryHeldForTesting();
+      expect(relay.eventCount, 0, reason: 'still held, not mapped or queued');
+      relay.releaseForTesting();
+      await Future.wait([Future.value(empty), Future.value(full)]);
+      expect(relay.eventCount, 1);
+      relay.close();
+    },
+  );
 
   test('content-free approval diagnostic measures redacted strings', () async {
     final peer = AcpPeer();

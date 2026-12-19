@@ -202,8 +202,13 @@ class AgentEventRelay {
   }
 
   Future<void> enqueueReserved(RuntimeDelivery delivery) async {
-    if (delivery.bytes > 0) _noteHeld();
-    await _held();
+    // A delivery without records passes the test hold: the session queues
+    // deliveries in order, so a held empty one would stop the record a test
+    // waits for.
+    if (delivery.bytes > 0) {
+      _noteHeld();
+      await _held();
+    }
     if (_closed || _sealed) {
       delivery.release();
       return;
@@ -265,7 +270,8 @@ class AgentEventRelay {
 
   /// Holds every record that arrives after [holdForTesting] ([enqueue] and
   /// [enqueueReserved]) before it is mapped and queued, until
-  /// [releaseForTesting]; null unless a test holds the relay.
+  /// [releaseForTesting]; null unless a test holds the relay. A delivery
+  /// without records is not held.
   Completer<void>? _testHold;
 
   void holdForTesting() => _testHold ??= Completer<void>();

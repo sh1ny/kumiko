@@ -1536,6 +1536,71 @@ void main() {
       },
     );
 
+    test('file change cuts a long-escaping diff and keeps it first', () async {
+      // 50000 control characters escape to about 300 KiB of JSON: over the
+      // selection budget unless the item bound is applied first.
+      await live([
+        (
+          'item/completed',
+          {
+            'id': 'f4',
+            'type': 'fileChange',
+            'status': 'completed',
+            'changes': [
+              {
+                'path': 'lib/control.txt',
+                'kind': {'type': 'add'},
+                'diff': '\u0001' * 50000,
+              },
+              {
+                'path': 'lib/small.txt',
+                'kind': {'type': 'add'},
+                'diff': 'small\n',
+              },
+            ],
+          },
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.subject, 'lib/control.txt');
+      expect(event.content.map((c) => c['path']), [
+        'lib/control.txt',
+        'lib/small.txt',
+      ]);
+      expect(event.truncated, isTrue);
+    });
+
+    test('file change content is an ordered prefix of its changes', () async {
+      Json change(String path, String diff) => {
+        'path': path,
+        'kind': {'type': 'add'},
+        'diff': diff,
+      };
+      // Each large diff fits on its own; the fourth passes the budget, and
+      // the small fifth is not shown in its place.
+      await live([
+        (
+          'item/completed',
+          {
+            'id': 'f5',
+            'type': 'fileChange',
+            'status': 'completed',
+            'changes': [
+              for (var i = 0; i < 4; i++) change('lib/big$i.txt', 'a' * 62000),
+              change('lib/small.txt', 'small\n'),
+            ],
+          },
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.content.map((c) => c['path']), [
+        'lib/big0.txt',
+        'lib/big1.txt',
+        'lib/big2.txt',
+      ]);
+      expect(event.omittedItems, 2);
+    });
+
     test('file change only deleting is texts without counts', () async {
       await live([
         (
