@@ -2476,6 +2476,53 @@ void main() {
       },
     );
 
+    test('a decoded update with malformed input leaves the input and its mark', () {
+      for (final clipped in [true, false]) {
+        final model = AgentTranscript()
+          ..add(
+            AgentEvent.tool(
+              toolCallId: 'run',
+              title: 'Run',
+              input: const [AgentToolInput('command', 'dart te')],
+              inputClipped: clipped ? true : null,
+            ),
+          );
+        final update = AgentEventDecoder()
+            .add(
+              utf8.encode(
+                '${jsonEncode({'kind': 'toolUpdate', 'toolCallId': 'run', 'input': 'invalid', 'inputClipped': !clipped})}\n',
+              ),
+            )
+            .single;
+        model.add(update);
+        final fields = only(model).fields;
+        expect(fields['input'], [
+          {'name': 'command', 'value': 'dart te'},
+        ]);
+        expect(fields['inputClipped'] == true, clipped);
+      }
+    });
+
+    test('an update with a clipped mark and no input leaves the mark', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'run',
+            title: 'Run',
+            input: const [AgentToolInput('command', 'dart te')],
+            inputClipped: true,
+          ),
+        )
+        ..add(
+          AgentEvent.fromJson({
+            'kind': 'toolUpdate',
+            'toolCallId': 'run',
+            'inputClipped': false,
+          }),
+        );
+      expect(only(model).fields['inputClipped'], isTrue);
+    });
+
     test('complete input replaces clipped input and its mark', () {
       final model = AgentTranscript()
         ..add(

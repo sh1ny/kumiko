@@ -368,6 +368,9 @@ void _dropMalformedNormalized(
   valid.forEach((key, ok) {
     if (fields.containsKey(key) && !ok(fields[key])) fields.remove(key);
   });
+  // The clipped mark describes the input it comes with: without valid input
+  // it says nothing, and must not change the mark of input already shown.
+  if (!fields.containsKey('input')) fields.remove('inputClipped');
 }
 
 /// The encoded size of an input list as [boundAgentToolEvent] measures it:

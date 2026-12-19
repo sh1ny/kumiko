@@ -414,6 +414,20 @@ void main() {
       expect(event.subject, 'lib/a.dart');
     });
 
+    test('a clipped mark without valid input is ignored', () {
+      for (final clipped in [true, false]) {
+        final event = AgentEventDecoder()
+            .add(
+              utf8.encode(
+                '${jsonEncode({'kind': 'toolUpdate', 'toolCallId': 't', 'input': 'invalid', 'inputClipped': clipped})}\n',
+              ),
+            )
+            .single;
+        expect(event.toJson().containsKey('input'), isFalse);
+        expect(event.toJson().containsKey('inputClipped'), isFalse);
+      }
+    });
+
     test('input bound counts escapes and round-trips', () {
       final escaped = '"\\\u0001' * 400; // 2 + 2 + 6 encoded bytes per triple
       final bounded = boundAgentToolEvent(

@@ -705,7 +705,12 @@ void main() {
       tester,
     ) async {
       final c = await openChat(tester);
-      final long = 'dart test ${'test/agent/codex_driver_test.dart ' * 30}';
+      // Wider than the header, but within the 1 KiB input value bound.
+      final long = 'dart test ${'test/agent/codex_driver_test.dart ' * 29}';
+      expect(
+        jsonStringContentBytes(long),
+        lessThanOrEqualTo(maxAgentToolInputValueBytes),
+      );
       await c.emit([
         AgentEvent.tool(
           toolCallId: 'cmd',

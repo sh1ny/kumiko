@@ -294,8 +294,13 @@ class AgentTranscript {
           ..remove('diffFormat');
         prior._preview = null;
       }
-      // New input replaces its clipped mark too: absent means complete.
-      if (fields.containsKey('input')) prior.fields.remove('inputClipped');
+      // New input replaces its clipped mark too: absent means complete. A
+      // mark without input says nothing about the input already shown.
+      if (fields.containsKey('input')) {
+        prior.fields.remove('inputClipped');
+      } else {
+        fields.remove('inputClipped');
+      }
       if (fields.containsKey('locations')) {
         prior.fields.remove('locationsTruncated');
       }
