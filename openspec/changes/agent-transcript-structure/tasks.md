@@ -21,10 +21,10 @@ Paths are under `packages/`. New files are marked *(new)*.
 | agent-sessions → The host maps Codex items to shared terms | Item that is not a call | host/test/agent/codex_driver_test.dart | webSearch sleep and unknown items add no tool line | red |
 | agent-sessions → Codex statuses map to shared states | Failing command | host/test/agent/codex_driver_test.dart | completed command with exit code 1 maps to failed with its exit code | red |
 | agent-sessions → Codex statuses map to shared states | Unknown native status | host/test/agent/codex_driver_test.dart | unknown status after running sends no state | red |
-| agent-sessions → Tool input becomes named entries | Non-object input | host/test/agent/transcript_fields_test.dart *(new)* | a list input becomes one entry named input | red |
-| agent-sessions → Tool input becomes named entries | Subject past the input bound | host/test/agent/transcript_fields_test.dart *(new)* | OMP subject is read from the late path argument | red |
-| agent-sessions → Tool input becomes named entries | Many rejected names before a valid one | host/test/agent/transcript_fields_test.dart *(new)* | conversion inspects at most 256 entries and keeps the subject | red |
-| agent-sessions → Tool input becomes named entries | Every entry dropped | host/test/agent/transcript_fields_test.dart *(new)* | all entries dropped gives an empty clipped input | red |
+| agent-sessions → Tool input becomes named entries | Non-object input | host/test/agent/transcript_fields_test.dart *(new)* | a list input becomes one entry named input | green |
+| agent-sessions → Tool input becomes named entries | Subject past the input bound | host/test/agent/transcript_fields_test.dart *(new)* | OMP subject is read from the late path argument | green |
+| agent-sessions → Tool input becomes named entries | Many rejected names before a valid one | host/test/agent/transcript_fields_test.dart *(new)* | conversion inspects at most 256 entries and keeps the subject | green |
+| agent-sessions → Tool input becomes named entries | Every entry dropped | host/test/agent/transcript_fields_test.dart *(new)* | all entries dropped gives an empty clipped input | green |
 | agent-sessions → A tool's first event may be terminal | Historical completion | host/test/agent/codex_driver_test.dart | history command first seen completed maps to succeeded | red |
 | agent-sessions → A tool's first event may be terminal | Unknown first status | host/test/agent/normalizer_test.dart | ACP first event with status queued carries no state | red |
 | agent-sessions → A tool's first event may be terminal | First seen declined | host/test/agent/codex_driver_test.dart | history command first seen declined maps to declined | red |
@@ -52,9 +52,9 @@ Paths are under `packages/`. New files are marked *(new)*.
 | agent-transcript-display → Long output starts folded with a preview | Empty or ragged output | desktop/test/agent_test.dart | empty and CRLF output count lines once | red |
 | agent-transcript-display → Diff counts come from the host | Newline-heavy output | desktop/test/agent_test.dart | 20000-line output keeps a count and at most 16 offsets | red |
 | agent-transcript-display → Diff counts come from the host | Output past the content bound | desktop/test/agent_transcript_display_test.dart *(new)* | output past the bound counts received lines with a cut mark | red |
-| agent-transcript-display → Diff counts come from the host | Diff cut by the host | host/test/agent/transcript_fields_test.dart *(new)* | cut diff keeps counts of the whole native diff | red |
-| agent-transcript-display → Diff counts come from the host | New file with plus and minus lines | host/test/agent/transcript_fields_test.dart *(new)* | new file lines starting with plus or minus count as added texts | red |
-| agent-transcript-display → Diff counts come from the host | One line replaced | host/test/agent/transcript_fields_test.dart *(new)* | one replaced line counts one added and one removed | red |
+| agent-transcript-display → Diff counts come from the host | Diff cut by the host | host/test/agent/transcript_fields_test.dart *(new)* | cut diff keeps counts of the whole native diff | green |
+| agent-transcript-display → Diff counts come from the host | New file with plus and minus lines | host/test/agent/transcript_fields_test.dart *(new)* | new file lines starting with plus or minus count as added texts | green |
+| agent-transcript-display → Diff counts come from the host | One line replaced | host/test/agent/transcript_fields_test.dart *(new)* | one replaced line counts one added and one removed | green |
 | agent-transcript-display → Items open and fold one at a time | Open one item | desktop/test/agent_transcript_display_test.dart *(new)* | clicking a header opens the item and keeps the header in place | red |
 | agent-transcript-display → Items open and fold one at a time | Keyboard toggle | desktop/test/agent_transcript_display_test.dart *(new)* | Enter opens and Space folds a focused header | red |
 | agent-transcript-display → Items open and fold one at a time | Fold the last tall item | desktop/test/agent_transcript_display_test.dart *(new)* | folding the last tall item keeps the view at the end | red |
@@ -79,20 +79,20 @@ Paths are under `packages/`. New files are marked *(new)*.
 | desktop-host-protocol → Normalized fields have fixed names and values | Field not known | host_protocol/test/agent_events_test.dart | absent exit code sends no exitCode key | green |
 | desktop-host-protocol → Receivers ignore malformed normalized fields | Unknown enum value | host_protocol/test/agent_events_test.dart | unknown state value is treated as absent | green |
 | desktop-host-protocol → Receivers ignore malformed normalized fields | Wrong field type | host_protocol/test/agent_events_test.dart | string input is ignored and the event is kept | green |
-| desktop-host-protocol → Receivers ignore malformed normalized fields | Raw native data | host/test/agent/transcript_fields_test.dart *(new)* | object values become a bounded JSON-text prefix marked clipped | red |
-| desktop-host-protocol → Normalized fields have fixed byte bounds | One value larger than the input bound | host/test/agent/transcript_fields_test.dart *(new)* | 10 KiB multibyte value clamps to 1 KiB at a boundary | red |
-| desktop-host-protocol → Normalized fields have fixed byte bounds | Name too long | host/test/agent/transcript_fields_test.dart *(new)* | 200-byte name is dropped with inputClipped | red |
+| desktop-host-protocol → Receivers ignore malformed normalized fields | Raw native data | host/test/agent/transcript_fields_test.dart *(new)* | object values become a bounded JSON-text prefix marked clipped | green |
+| desktop-host-protocol → Normalized fields have fixed byte bounds | One value larger than the input bound | host/test/agent/transcript_fields_test.dart *(new)* | 10 KiB multibyte value clamps to 1 KiB at a boundary | green |
+| desktop-host-protocol → Normalized fields have fixed byte bounds | Name too long | host/test/agent/transcript_fields_test.dart *(new)* | 200-byte name is dropped with inputClipped | green |
 | desktop-host-protocol → Normalized fields have fixed byte bounds | Escaped characters | host_protocol/test/agent_events_test.dart | input bound counts escapes and round-trips | green |
 | desktop-host-protocol → A tool event's fixed part has a bound | Output already at the event bound | host_protocol/test/agent_events_test.dart | full content yields to normalized fields within 256 KiB | green |
-| desktop-host-protocol → A tool event's fixed part has a bound | Escaped title | host/test/agent/transcript_fields_test.dart *(new)* | escaped 20 KiB title clamps to 4 KiB encoded | red |
+| desktop-host-protocol → A tool event's fixed part has a bound | Escaped title | host/test/agent/transcript_fields_test.dart *(new)* | escaped 20 KiB title clamps to 4 KiB encoded | green |
 | desktop-host-protocol → A tool event's fixed part has a bound | Oversized unknown status | host/test/agent/normalizer_test.dart | 70 KiB ACP status clamps to 64 B with no state | red |
-| desktop-host-protocol → A tool event's fixed part has a bound | Many long locations | host/test/agent/transcript_fields_test.dart *(new)* | 64 long locations keep 32 KiB and set locationsTruncated | red |
+| desktop-host-protocol → A tool event's fixed part has a bound | Many long locations | host/test/agent/transcript_fields_test.dart *(new)* | 64 long locations keep 32 KiB and set locationsTruncated | green |
 | desktop-host-protocol → A tool event's fixed part has a bound | Every fixed field at its bound | host_protocol/test/agent_events_test.dart | every fixed field at its bound stays within 64 KiB and 256 KiB | green |
 | desktop-host-protocol → A tool call with an oversized identity is omitted visibly | Identity too long | host/test/agent/codex_driver_test.dart | 5 KiB composed identity omits the call with one notice | red |
 | desktop-host-protocol → A tool call with an oversized identity is omitted visibly | Omitted call keeps updating | host/test/agent/codex_driver_test.dart | updates of omitted calls in one turn send one notice | red |
 | desktop-host-protocol → New presentation strings are redacted like the old ones | Secret in OMP input | host/test/agent/omp_driver_test.dart | run secret in OMP input and subject is redacted on root, child and history | red |
 | desktop-host-protocol → New presentation strings are redacted like the old ones | Secret in a Claude input key | host/test/agent/agent_session_test.dart | run secret in ACP top-level and nested keys is redacted live and in history | red |
-| desktop-host-protocol → New presentation strings are redacted like the old ones | Clipped secret | host/test/agent/transcript_fields_test.dart *(new)* | value clipped inside a secret keeps no protected fragment | red |
+| desktop-host-protocol → New presentation strings are redacted like the old ones | Clipped secret | host/test/agent/transcript_fields_test.dart *(new)* | value clipped inside a secret keeps no protected fragment | green |
 | omp-sessions → OMP tool names map to shared terms by a fixed table | Recognized native tool | host/test/agent/omp_driver_test.dart | OMP read maps to read with its path and structured input | red |
 | omp-sessions → OMP tool names map to shared terms by a fixed table | Recognized tool without its argument | host/test/agent/omp_driver_test.dart | OMP bash without command has no subject and ignores cwd | red |
 | omp-sessions → OMP tool names map to shared terms by a fixed table | Argument of the wrong shape | host/test/agent/omp_driver_test.dart | OMP read with a list or elided path has no subject | red |
@@ -126,9 +126,9 @@ Paths are under `packages/`. New files are marked *(new)*.
 
 ## 3. Host mapping module and redaction
 
-- [ ] 3.1 Write failing tests in `host/test/agent/transcript_fields_test.dart` *(new)* for the `transcript_fields.dart` rows: input conversion, byte bounds, fixed-part bounds, diff counts and the clipped-secret case; verify they fail.
-- [ ] 3.2 Implement `host/lib/src/agent/transcript_fields.dart`: the shared vocabulary, the input conversion (at most 256 inspected entries, no dropped value built, subject read from the native argument), the encoded bounds in D3's order, the diff counts and `diffFormat` of D6, and `redactMappedFields` applying run-secret redaction after mapping and before bounds (D10); verify the 3.1 tests pass and flip their rows green.
-- [ ] 3.3 C6: write the redaction-before-bounds invariant in the doc comment of `redactMappedFields`; verify it is there.
+- [x] 3.1 Write failing tests in `host/test/agent/transcript_fields_test.dart` *(new)* for the `transcript_fields.dart` rows: input conversion, byte bounds, fixed-part bounds, diff counts and the clipped-secret case; verify they fail.
+- [x] 3.2 Implement `host/lib/src/agent/transcript_fields.dart`: the shared vocabulary, the input conversion (at most 256 inspected entries, no dropped value built, subject read from the native argument), the encoded bounds in D3's order, the diff counts and `diffFormat` of D6, and `redactMappedFields` applying run-secret redaction after mapping and before bounds (D10); verify the 3.1 tests pass and flip their rows green.
+- [x] 3.3 C6: write the redaction-before-bounds invariant in the doc comment of `redactMappedFields`; verify it is there.
 
 ## 4. Host adapters
 

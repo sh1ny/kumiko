@@ -1,0 +1,249 @@
+import 'dart:collection';
+import 'dart:convert';
+
+import 'package:host/src/agent/tool_secret_redaction.dart';
+import 'package:host/src/agent/transcript_fields.dart';
+import 'package:host_protocol/host_protocol.dart';
+import 'package:test/test.dart';
+
+/// A native argument object that counts how many of its entries were read.
+class _CountingMap extends MapBase<String, Object?> {
+  _CountingMap(this._inner);
+  final Map<String, Object?> _inner;
+  int visited = 0;
+
+  @override
+  Object? operator [](Object? key) => _inner[key];
+  @override
+  void operator []=(String key, Object? value) => _inner[key] = value;
+  @override
+  void clear() => _inner.clear();
+  @override
+  Iterable<String> get keys => _inner.keys;
+  @override
+  Object? remove(Object? key) => _inner.remove(key);
+  @override
+  Iterable<MapEntry<String, Object?>> get entries sync* {
+    for (final entry in _inner.entries) {
+      visited++;
+      yield entry;
+    }
+  }
+}
+
+String _same(String text) => text;
+
+AgentEvent _finish(
+  AgentEvent event, {
+  String Function(String) redact = _same,
+}) => finishToolEvent(event, redact: redact)!;
+
+void main() {
+  test('a list input becomes one entry named input', () {
+    final input = convertToolInput(['a', 'b']);
+    expect(
+      [for (final e in input.entries) (e.name, e.value)],
+      [('input', '["a","b"]')],
+    );
+    expect(input.clipped, isFalse);
+  });
+
+  test('object values become a bounded JSON-text prefix marked clipped', () {
+    final input = convertToolInput({
+      'small': {'k': 1},
+      'big': {'text': 'x' * 5000},
+    });
+    expect(input.entries.first.value, '{"k":1}');
+    final big = input.entries.last.value;
+    expect(big, startsWith('{"text":"xxx'));
+    expect(jsonStringContentBytes(big), lessThanOrEqualTo(1024));
+    expect(input.clipped, isTrue);
+  });
+
+  test('OMP subject is read from the late path argument', () {
+    final args = {
+      for (var i = 0; i < 9; i++) 'arg$i': 'v' * 1024,
+      'path': 'lib/late.dart',
+    };
+    final fields = ompToolFields('read', args);
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 'omp-1', title: 'read').withFields(fields),
+    );
+    expect(event.subject, 'lib/late.dart');
+    expect(event.category, AgentToolCategory.read);
+    expect(event.inputClipped, isTrue);
+    expect(
+      utf8.encode(jsonEncode(event.toJson()['input'])).length,
+      lessThanOrEqualTo(maxAgentToolInputBytes),
+    );
+  });
+
+  test('conversion inspects at most 256 entries and keeps the subject', () {
+    final args = _CountingMap({
+      for (var i = 0; i < 300; i++) '${'n' * 70}$i': 'value',
+      'path': 'lib/kept.dart',
+    });
+    final fields = ompToolFields('read', args);
+    expect(args.visited, 256);
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 'omp-2', title: 'read').withFields(fields),
+    );
+    expect(event.input, isEmpty);
+    expect(event.inputClipped, isTrue);
+    expect(event.subject, 'lib/kept.dart');
+  });
+
+  test('all entries dropped gives an empty clipped input', () {
+    final input = convertToolInput({'a' * 65: '1', 'b' * 90: '2'});
+    expect(input.entries, isEmpty);
+    expect(input.clipped, isTrue);
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 't').withFields(input.fields),
+    );
+    expect(event.toJson()['input'], isEmpty);
+    expect(event.inputClipped, isTrue);
+  });
+
+  test('10 KiB multibyte value clamps to 1 KiB at a boundary', () {
+    final value = '猫' * (10 * 1024 ~/ 3);
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 't')
+          .withFields(convertToolInput({'text': value}).fields),
+    );
+    final kept = event.input!.single.value;
+    expect(utf8.encode(kept).length, lessThanOrEqualTo(1024));
+    expect(utf8.encode(kept).length, greaterThan(1020));
+    expect(value, startsWith(kept));
+    expect(event.inputClipped, isTrue);
+  });
+
+  test('200-byte name is dropped with inputClipped', () {
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 't').withFields(
+        convertToolInput({'x' * 200: 'gone', 'path': 'kept'}).fields,
+      ),
+    );
+    expect([for (final e in event.input!) e.name], ['path']);
+    expect(event.inputClipped, isTrue);
+  });
+
+  test('escaped 20 KiB title clamps to 4 KiB encoded', () {
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 't', title: '\u0001' * (20 * 1024 ~/ 6)),
+    );
+    expect(
+      jsonStringContentBytes(event.title!),
+      lessThanOrEqualTo(maxAgentToolTitleBytes),
+    );
+    expect(jsonStringContentBytes(event.title!), greaterThan(4090));
+  });
+
+  test('64 long locations keep 32 KiB and set locationsTruncated', () {
+    final event = _finish(
+      AgentEvent.tool(
+        toolCallId: 't',
+        locations: [
+          for (var i = 0; i < 64; i++) {'path': '$i${'p' * 4096}'},
+        ],
+      ),
+    );
+    expect(event.locations, isNotEmpty);
+    expect(event.locations.length, lessThan(64));
+    expect(
+      utf8.encode(jsonEncode(event.toJson()['locations'])).length,
+      lessThanOrEqualTo(maxAgentLocationsBytes),
+    );
+    expect(event.toJson()['locationsTruncated'], isTrue);
+  });
+
+  test('cut diff keeps counts of the whole native diff', () {
+    final old = [for (var i = 0; i < 900; i++) 'old $i'].join('\n');
+    final next = [for (var i = 0; i < 900; i++) 'new $i ${'w' * 80}']
+        .join('\n');
+    final counts = diffFields([
+      {'type': 'diff', 'path': 'lib/a.dart', 'oldText': old, 'newText': next},
+    ]);
+    expect(counts['linesAdded'], 900);
+    expect(counts['linesRemoved'], 900);
+    expect(counts['diffFormat'], 'texts');
+  });
+
+  test('new file lines starting with plus or minus count as added texts', () {
+    final counts = diffFields([
+      {'type': 'diff', 'path': 'lib/n.dart', 'newText': '+a\n-b\n-c\n'},
+    ]);
+    expect(counts['linesAdded'], 3);
+    expect(counts['linesRemoved'], 0);
+    expect(counts['diffFormat'], 'texts');
+  });
+
+  test('one replaced line counts one added and one removed', () {
+    final counts = diffFields([
+      {
+        'type': 'diff',
+        'path': 'lib/a.dart',
+        'oldText': 'a\nb\r\nc',
+        'newText': 'a\nX\r\nc',
+      },
+    ]);
+    expect(counts['linesAdded'], 1);
+    expect(counts['linesRemoved'], 1);
+  });
+
+  test('a diff without new text gets no counts', () {
+    expect(
+      diffFields([
+        {'type': 'diff', 'path': 'lib/a.dart', 'oldText': 'a'},
+      ]),
+      isEmpty,
+    );
+  });
+
+  test('unified diff counts lines outside headers', () {
+    expect(
+      unifiedDiffCounts('--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n+d\n'),
+      (added: 2, removed: 1),
+    );
+    expect(unifiedDiffCounts('+x'), (added: 1, removed: 0));
+  });
+
+  test('value clipped inside a secret keeps no protected fragment', () {
+    const secret = 'kumiko-run-secret-0123456789';
+    final value = '${'a' * 1015}$secret tail';
+    String redact(String text) => redactToolSecrets(text, const [secret]);
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 't')
+          .withFields(convertToolInput({'token': value, secret: 'x'}).fields),
+      redact: redact,
+    );
+    final wire = jsonEncode(event.toJson());
+    for (var length = 4; length <= secret.length; length++) {
+      expect(
+        wire,
+        isNot(contains(secret.substring(0, length))),
+        reason: '$length',
+      );
+    }
+    expect(event.inputClipped, isTrue);
+  });
+
+  test('redaction covers names, values, serialized keys, subject and verb', () {
+    const secret = 'S3CRET-VALUE-XYZ';
+    String redact(String text) => redactToolSecrets(text, const [secret]);
+    final event = _finish(
+      AgentEvent.tool(toolCallId: secret).withFields({
+        ...convertToolInput({
+          secret: 'v',
+          'nested': {secret: 1},
+          'command': 'echo $secret',
+        }).fields,
+        'subject': 'echo $secret',
+        'verb': 'tool-$secret',
+      }),
+      redact: redact,
+    );
+    final json = event.toJson()..remove('toolCallId');
+    expect(jsonEncode(json), isNot(contains(secret)));
+    expect(event.toolCallId, secret);
+  });
+}
