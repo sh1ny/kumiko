@@ -184,6 +184,34 @@ AgentEvent runSettingsEvent({
 );
 
 void _settingsCases() {
+  uiTest('Applying settings keeps the tab Starting and the composer disabled', (
+    tester,
+  ) async {
+    final host = agentHost()..emitRunSettingsOnAttach = false;
+    final rig = await pumpRig(tester, host);
+    await start(rig, tester);
+    final pane = chat(rig).id;
+    host.agentStateSource.add(
+      AgentStateParams(
+        sessionId: session(rig),
+        state: AgentState.starting,
+        seq: 1,
+        applyingSettings: true,
+      ),
+    );
+    await flush(tester);
+    final tab = key('tab-agent-status-${rig.layout.activeTab}');
+    expect(
+      find.descendant(of: tab, matching: find.text('Starting')),
+      findsOneWidget,
+    );
+    expect(find.text('Applying settings'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(key('agent-prompt-$pane')).enabled,
+      isFalse,
+    );
+  });
+
   for (final delayed in [false, true]) {
     uiTest(
       'ready cannot admit a prompt before the run settings (credit held: $delayed)',

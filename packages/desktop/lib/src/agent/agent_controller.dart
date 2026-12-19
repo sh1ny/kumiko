@@ -548,9 +548,6 @@ class AgentLink extends ChangeNotifier {
     if (saved) return 'Saved, not running';
     if (streamFailed) return 'Failed';
     if (phase == AgentLinkPhase.pending) return 'Starting';
-    if (state == AgentState.starting && applyingSettings) {
-      return 'Applying settings';
-    }
     return switch (state) {
       AgentState.starting => 'Starting',
       AgentState.idle => 'Idle',

@@ -491,7 +491,12 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             if (link.waitingForSettings)
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: space.sm),
-                child: Text('Waiting for the session’s settings', style: muted),
+                child: Text(
+                  link.applyingSettings && link.state == AgentState.starting
+                      ? 'Applying settings'
+                      : 'Waiting for the session’s settings',
+                  style: muted,
+                ),
               ),
             Padding(
               padding: EdgeInsets.all(space.sm),
