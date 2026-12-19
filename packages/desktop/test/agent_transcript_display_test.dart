@@ -195,6 +195,43 @@ void main() {
       },
     );
 
+    uiTest('a folded pure deletion shows its removed lines', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'edit',
+          title: 'Edit',
+          category: AgentToolCategory.edit,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+          content: [
+            {
+              'type': 'diff',
+              'path': 'lib/a.dart',
+              'oldText': 'gone one\ngone two',
+              'newText': '',
+            },
+          ],
+          linesRemoved: 2,
+          diffFormat: AgentDiffFormat.texts,
+        ),
+      ]);
+      expect(c.headerText('edit'), 'Edit lib/a.dart  −2');
+      for (final line in ['gone one', 'gone two']) {
+        final shown = c.inBlock('edit', line);
+        expect(shown, findsOneWidget);
+        Color? background;
+        tester.widget<RichText>(shown).text.visitChildren((span) {
+          background ??= span.style?.backgroundColor;
+          return true;
+        });
+        expect(
+          background,
+          KumikoTheme.of(tester.element(shown)).diff.removal.background,
+        );
+      }
+    });
+
     uiTest(
       'truncated tool content shows a cut mark when open and later events arrive',
       (tester) async {

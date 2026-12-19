@@ -300,8 +300,21 @@ class AgentToolBlock extends StatelessWidget {
     final text = entry.lineText(line);
     final item = (entry.fields['content'] as List)[line.item];
     final diff = unified && item is Map && item['type'] == 'diff';
+    // A removed line of a texts diff shows in the removal colour: folded,
+    // there is no Before heading to tell it from the new text.
+    final removal = theme.diff.removal;
     return Text.rich(
-      diff ? _diffSpan(theme, text) : TextSpan(text: text),
+      line.old
+          ? TextSpan(
+              text: text,
+              style: TextStyle(
+                color: removal.foreground,
+                backgroundColor: removal.background,
+              ),
+            )
+          : diff
+          ? _diffSpan(theme, text)
+          : TextSpan(text: text),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );

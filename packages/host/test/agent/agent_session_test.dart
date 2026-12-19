@@ -977,6 +977,73 @@ void main() {
     expectClean();
   });
 
+  group('ACP tool calls under agent-transcript-v1', () {
+    const secret = 'KUMIKO-RUN-SECRET-1234567890';
+    var redactions = 0;
+    setUp(() {
+      redactions = 0;
+      s.dispose();
+      s = AgentSession(
+        sessionId: 'host',
+        client: p.client,
+        transcriptFields: true,
+        onState: states.add,
+        onPermissionRequested: requests.add,
+        onPermissionResolved: resolved.add,
+        onStopResult: stops.add,
+        onTurnEnded: ends.add,
+        redact: (text) {
+          redactions++;
+          return text.replaceAll(secret, '<redacted>');
+        },
+        secrets: () => const [secret],
+        enqueueEvents: (lines) {
+          final decoder = AgentEventDecoder();
+          for (final line in lines) {
+            events.addAll(decoder.add(line.encode()));
+          }
+          decoder.close();
+        },
+      );
+      s.ready(nativeSessionId: 'native');
+      s.acceptPrompt('go');
+    });
+
+    test(
+      'a call id holding a run secret reaches the transcript unchanged',
+      () async {
+        p.update({
+          'sessionUpdate': 'tool_call',
+          'toolCallId': 'call-$secret',
+          'title': 'Run $secret',
+          'kind': 'execute',
+          'status': 'pending',
+        });
+        await finish('end_turn');
+        final tool = events.singleWhere((e) => e.kind == AgentEventKind.tool);
+        expect(tool.toolCallId, 'call-$secret');
+        expect(tool.title, 'Run <redacted>');
+      },
+    );
+
+    test('raw input is read only within the converter bounds', () async {
+      p.update({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'call',
+        'title': 'Run',
+        'kind': 'execute',
+        'status': 'pending',
+        'rawInput': {for (var i = 0; i < 2000; i++) 'arg$i': 'value $i'},
+      });
+      await finish('end_turn');
+      final tool = events.singleWhere((e) => e.kind == AgentEventKind.tool);
+      expect(tool.inputClipped, isTrue);
+      // A recursive pass over the input would redact all 4000 names and
+      // values; the converter redacts at most 256 entries.
+      expect(redactions, lessThan(2 * 256 + 64));
+    });
+  });
+
   group('secret split across streamed text chunks', () {
     const secret = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
     setUp(() {

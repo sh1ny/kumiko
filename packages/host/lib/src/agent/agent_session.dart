@@ -419,7 +419,7 @@ class AgentSession {
     if (sourceEvent != null && sourceEvent.text == null ||
         sourceEvent != null && sourceEvent.kind == AgentEventKind.child) {
       final redacted = AgentEvent.fromJson(
-        _redactJson(sourceEvent.toJson())! as Json,
+        _redactKeeping(sourceEvent.toJson()),
       );
       final fields = _fields;
       final event =
@@ -546,8 +546,10 @@ class AgentSession {
     _sentKind = null;
     return [
       ..._flushHeld(),
+      // rawInput goes to the bounded converter unread: it redacts each
+      // entry it inspects, so the 256-entry and work bounds hold (D10).
       ...normalizeAcpUpdate(
-        _redactJson(update)! as Json,
+        _redactKeeping(update, skip: const {'rawInput'}),
         live: !_replaying,
         fields: _fields,
       ),
@@ -619,6 +621,36 @@ class AgentSession {
   /// [_redact] applied to every string in adapter JSON before any of it
   /// reaches the transcript or the desktop.
   Object? _redactJson(Object? value) => redactToolJson(value, _redact);
+
+  /// The routing identities of a tool event: a call's id and its thread
+  /// attribution.
+  static const _identityKeys = {
+    'toolCallId',
+    'rootThreadId',
+    'threadId',
+    'parentThreadId',
+  };
+
+  /// [json] redacted like [_redactJson], except under agent-transcript-v1:
+  /// there its routing identities pass unchanged, so redaction cannot make
+  /// two calls collide or shrink an identity under its bound (the bound is
+  /// checked on what the runtime sent), and each key in [skip] passes
+  /// unchanged and unread, for a converter that redacts it within its own
+  /// work bounds. Without the capability every string is redacted, as before.
+  Json _redactKeeping(Json json, {Set<String> skip = const {}}) {
+    if (_fields == null) return _redactJson(json)! as Json;
+    final kept = {..._identityKeys, ...skip};
+    final redacted =
+        _redactJson({
+              for (final entry in json.entries)
+                if (!kept.contains(entry.key)) entry.key: entry.value,
+            })!
+            as Json;
+    return {
+      for (final entry in json.entries)
+        entry.key: kept.contains(entry.key) ? entry.value : redacted[entry.key],
+    };
+  }
 
   Future<void> _consume(Object value) async {
     if (value is RuntimeDelivery) {

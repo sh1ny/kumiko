@@ -48,9 +48,10 @@ class AgentPermission {
   }
 }
 
-/// One line of a tool entry's retained content: the content item's index and
-/// the code-unit range of the line in that item's text, without its break.
-typedef AgentToolLine = ({int item, int start, int end});
+/// One line of a tool entry's retained content: the content item's index,
+/// whether the line is in a diff item's old text rather than its text, and the
+/// code-unit range of the line in that text, without its break.
+typedef AgentToolLine = ({int item, bool old, int start, int end});
 
 /// Most diff lines a folded edit or write shows.
 const maxPreviewHeadLines = 12;
@@ -68,8 +69,10 @@ final class AgentToolPreview {
 
   static final empty = AgentToolPreview._(0, const [], const []);
 
-  /// Scans [content] once. CRLF counts as one break and a final line without
-  /// a newline counts once; an empty item has no lines.
+  /// Scans [content] once. A diff item's old text is scanned before its new
+  /// text, so a deletion counts and previews the lines it removes. CRLF counts
+  /// as one break and a final line without a newline counts once; an empty
+  /// text has no lines.
   factory AgentToolPreview.scan(List<Object?> content) {
     var lines = 0;
     final head = <AgentToolLine>[];
@@ -84,11 +87,8 @@ final class AgentToolPreview {
       next = (next + 1) % maxPreviewTailLines;
     }
 
-    for (var i = 0; i < content.length; i++) {
-      final item = content[i];
-      final text = agentToolItemText(item);
-      if (text == null || text.isEmpty) continue;
-      final diff = item is Map && item['type'] == 'diff';
+    void scanText(int i, String? text, {required bool diff, bool old = false}) {
+      if (text == null || text.isEmpty) return;
       var start = 0;
       for (var at = 0; at <= text.length; at++) {
         final end = at == text.length;
@@ -96,12 +96,22 @@ final class AgentToolPreview {
         if (!end && unit != 10) continue;
         if (end && start == text.length) break;
         final stop = at > start && text.codeUnitAt(at - 1) == 13 ? at - 1 : at;
-        final line = (item: i, start: start, end: stop);
+        final line = (item: i, old: old, start: start, end: stop);
         lines++;
         keep(line);
         if (diff && head.length < maxPreviewHeadLines) head.add(line);
         start = at + 1;
       }
+    }
+
+    for (var i = 0; i < content.length; i++) {
+      final item = content[i];
+      final diff = item is Map && item['type'] == 'diff';
+      if (diff) {
+        final old = item['oldText'];
+        if (old is String) scanText(i, old, diff: true, old: true);
+      }
+      scanText(i, agentToolItemText(item), diff: diff);
     }
     final ordered = tail.length < maxPreviewTailLines
         ? tail
@@ -173,9 +183,10 @@ class AgentTranscriptEntry {
 
   /// The text of one preview line.
   String lineText(AgentToolLine line) {
-    final text = agentToolItemText(
-      (fields['content'] as List? ?? const [])[line.item],
-    );
+    final item = (fields['content'] as List? ?? const [])[line.item];
+    final text = line.old
+        ? (item as Map)['oldText'] as String?
+        : agentToolItemText(item);
     return text == null ? '' : text.substring(line.start, line.end);
   }
 

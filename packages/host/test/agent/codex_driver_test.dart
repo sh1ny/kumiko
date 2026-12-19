@@ -1691,5 +1691,74 @@ void main() {
         expect(notices(), hasLength(1));
       });
     });
+
+    group('identity through session redaction', () {
+      final secret = 'KUMIKO-CODEX-SECRET-${'0123456789' * 100}';
+      late AgentSession session;
+      setUp(() async {
+        await driver.newSession('/fixture');
+        session = AgentSession(
+          sessionId: 'session',
+          driver: driver,
+          runId: 'run',
+          nativeSessionId: 'root',
+          transcriptFields: true,
+          onState: (_) {},
+          onPermissionRequested: (_) {},
+          onPermissionResolved: (_) {},
+          onStopResult: (_) {},
+          onTurnEnded: (_) {},
+          redact: (text) => text.replaceAll(secret, '<redacted>'),
+          secrets: () => [secret],
+          enqueueEvents: collect,
+        );
+        addTearDown(session.dispose);
+        session.ready(nativeSessionId: 'root');
+      });
+
+      Future<void> turn(String thread, String id) async {
+        session.acceptPrompt('fixture');
+        await pumpCodex();
+        peer.event('thread/started', {
+          'thread': {'id': thread, 'parentThreadId': 'root'},
+        });
+        peer.event('item/started', {
+          'threadId': thread,
+          'turnId': 'child-turn',
+          'item': command('inProgress', id: id),
+        });
+        await pumpCodex();
+        await pumpCodex();
+      }
+
+      test(
+        'a call identity holding a run secret reaches the transcript unchanged',
+        () async {
+          final thread = 'child-$secret';
+          await turn(thread, 'c1');
+          final event = tools().single;
+          expect(event.threadId, thread);
+          expect(event.toolCallId, '${thread.length}:${thread}2:c1');
+        },
+      );
+
+      test(
+        'an oversized identity is omitted even when redaction would shrink it',
+        () async {
+          // Each part is within its own bound; composed they are about 5 KiB
+          // as sent, and about 2 KiB once the item id is redacted.
+          await turn('t' * (2 * 1024), '$secret$secret$secret');
+          expect(tools(), isEmpty);
+          expect(
+            seen.where(
+              (e) =>
+                  e.kind == AgentEventKind.notice &&
+                  e.text == omittedToolNotice,
+            ),
+            hasLength(1),
+          );
+        },
+      );
+    });
   });
 }

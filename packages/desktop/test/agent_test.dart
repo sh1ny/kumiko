@@ -2620,6 +2620,63 @@ void main() {
       },
     );
 
+    test('a pure deletion counts and previews its removed lines', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.succeeded,
+            content: [
+              {
+                'type': 'diff',
+                'path': 'a',
+                'oldText': 'one\ntwo\nthree',
+                'newText': '',
+              },
+            ],
+            diffFormat: AgentDiffFormat.texts,
+          ),
+        );
+      final entry = only(model);
+      expect(entry.preview.lines, 3);
+      final shown = agentPreviewLines(entry);
+      expect(
+        [for (final line in shown) entry.lineText(line)],
+        ['one', 'two', 'three'],
+      );
+      expect(shown.every((line) => line.old), isTrue);
+    });
+
+    test('a replacement counts and previews old lines before new ones', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.succeeded,
+            content: [
+              {
+                'type': 'diff',
+                'path': 'a',
+                'oldText': 'before',
+                'newText': 'after\nmore',
+              },
+            ],
+            diffFormat: AgentDiffFormat.texts,
+          ),
+        );
+      final entry = only(model);
+      expect(entry.preview.lines, 3);
+      final shown = agentPreviewLines(entry);
+      expect(
+        [for (final line in shown) (entry.lineText(line), line.old)],
+        [('before', true), ('after', false), ('more', false)],
+      );
+    });
+
     test('empty and CRLF output count lines once', () {
       AgentToolPreview scan(String text) => AgentToolPreview.scan([
         {'type': 'text', 'text': text},
