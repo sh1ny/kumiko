@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -332,8 +333,10 @@ class AgentToolBlock extends StatelessWidget {
     }
   }
 
-  /// [text] with its [count] lines from [start] in the [pair] colours. An
-  /// empty changed line shows a coloured space, so it is seen.
+  /// [text] with its [count] lines from [start] in the [pair] colours. The
+  /// selectable text is exactly [text], so copying it gives what was
+  /// received; an empty changed line has no glyph to colour, so a mark the
+  /// width of a space is painted behind its start, where it is seen.
   static Widget _paired(
     KumikoTheme theme,
     String text,
@@ -349,13 +352,14 @@ class AgentToolBlock extends StatelessWidget {
       backgroundColor: pair.background,
     );
     final spans = <TextSpan>[TextSpan(text: text.substring(0, start))];
+    final blanks = <int>[];
     var at = start;
     for (var n = 0; n < count && at <= text.length; n++) {
       final newline = text.indexOf('\n', at);
       final end = newline < 0 ? text.length : newline;
       final line = text.substring(at, end);
-      final shown = line.isEmpty || line == '\r' ? ' ' : line;
-      spans.add(TextSpan(text: shown, style: style));
+      if (line.isEmpty || line == '\r') blanks.add(at);
+      spans.add(TextSpan(text: line, style: style));
       if (newline < 0) {
         at = text.length;
         break;
@@ -364,7 +368,9 @@ class AgentToolBlock extends StatelessWidget {
       at = newline + 1;
     }
     spans.add(TextSpan(text: text.substring(at)));
-    return SelectableText.rich(TextSpan(children: spans));
+    final span = TextSpan(children: spans);
+    if (blanks.isEmpty) return SelectableText.rich(span);
+    return _BlankLineMarks(span: span, blanks: blanks, color: pair.background);
   }
 
   static Widget _line(
@@ -594,4 +600,89 @@ class AgentFoldHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Selectable [span] with a mark painted behind the start of each blank
+/// changed line ([blanks], offsets into the span's text). The text is laid
+/// out again with the style, width and scaling [SelectableText] uses, so
+/// each mark sits on its line.
+class _BlankLineMarks extends StatelessWidget {
+  const _BlankLineMarks({
+    required this.span,
+    required this.blanks,
+    required this.color,
+  });
+
+  final TextSpan span;
+  final List<int> blanks;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    var style = DefaultTextStyle.of(context).style;
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    return CustomPaint(
+      key: const Key('agent-blank-line-marks'),
+      painter: _BlankLineMarksPainter(
+        text: TextSpan(style: style, children: [span]),
+        blanks: blanks,
+        color: color,
+        direction: Directionality.of(context),
+        scaler: MediaQuery.textScalerOf(context),
+      ),
+      child: SelectableText.rich(span),
+    );
+  }
+}
+
+class _BlankLineMarksPainter extends CustomPainter {
+  _BlankLineMarksPainter({
+    required this.text,
+    required this.blanks,
+    required this.color,
+    required this.direction,
+    required this.scaler,
+  });
+
+  final TextSpan text;
+  final List<int> blanks;
+  final Color color;
+  final TextDirection direction;
+  final TextScaler scaler;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final painter = TextPainter(
+      text: text,
+      textDirection: direction,
+      textScaler: scaler,
+    )..layout(maxWidth: size.width);
+    final space = TextPainter(
+      text: TextSpan(text: ' ', style: text.style),
+      textDirection: direction,
+      textScaler: scaler,
+    )..layout();
+    final paint = Paint()..color = color;
+    for (final offset in blanks) {
+      final position = TextPosition(offset: offset);
+      final top = painter.getOffsetForCaret(position, Rect.zero);
+      final height = painter.getFullHeightForCaret(position, Rect.zero);
+      canvas.drawRect(
+        Rect.fromLTWH(top.dx, top.dy, space.width, height),
+        paint,
+      );
+    }
+    painter.dispose();
+    space.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_BlankLineMarksPainter old) =>
+      old.text != text ||
+      old.color != color ||
+      old.direction != direction ||
+      old.scaler != scaler ||
+      !listEquals(old.blanks, blanks);
 }

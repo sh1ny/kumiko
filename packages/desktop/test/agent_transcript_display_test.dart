@@ -358,9 +358,19 @@ void main() {
       );
       await tester.tap(c.header(c.tool('edit')));
       await tester.pump();
+      // The selectable text is exactly what was received, so copying it
+      // keeps the blank line; the mark is painted behind it.
+      final marks = find.descendant(
+        of: c.block('edit'),
+        matching: find.byKey(const Key('agent-blank-line-marks')),
+      );
+      final selectable = tester.widget<SelectableText>(
+        find.descendant(of: marks, matching: find.byType(SelectableText)),
+      );
+      expect(selectable.textSpan!.toPlainText(), 'keep\n\nend\n');
       expect(
-        background(tester, c.openText('edit', 'keep\n').first, ' '),
-        diff.removal.background,
+        tester.renderObject(marks),
+        paints..rect(color: diff.removal.background),
       );
     });
 
@@ -1578,6 +1588,7 @@ void main() {
       // lazy list's cache.
       final depth = c.position.viewportDimension * 6;
       await c.scrollUp(-depth);
+      final before = c.position.pixels;
       expect(
         tester.getTopLeft(c.header(tall)).dy - c.viewportTop,
         lessThan(-c.position.viewportDimension * 3),
@@ -1587,6 +1598,17 @@ void main() {
       // A seek loop would keep scheduling frames and never settle.
       await tester.pumpAndSettle();
       expect(c.link.folds.isOpen(tall), isFalse);
+      // The rows after the tall item reach past the old position, so a jump
+      // to either end would fail the check below.
+      expect(before, lessThan(c.position.maxScrollExtent - 100));
+      // The tall item is first, so nothing above its header moved: keeping
+      // the header's offset keeps the scroll position, clamped to the range.
+      expect(
+        c.position.pixels,
+        moreOrLessEquals(
+          before.clamp(c.position.minScrollExtent, c.position.maxScrollExtent),
+        ),
+      );
       final settled = c.position.pixels;
       await tester.pump();
       await tester.pump();
