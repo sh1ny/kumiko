@@ -74,34 +74,34 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Redetected with its edits | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Redetected with its edits | green |
 | agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Detected path puts the edits over a limit | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Detected path puts the edits over a limit | green |
 | agent-runtimes → Edits of a built-in that is not detected are kept but never launched | Reset while not detected | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Reset while not detected | green |
-| agent-runtimes → A copy of a built-in holds its complete launch | Copy of an unedited built-in | `packages/desktop/test/settings_test.dart` | runtimes: Copy of an unedited built-in | red |
+| agent-runtimes → A copy of a built-in holds its complete launch | Copy of an unedited built-in | `packages/desktop/test/settings_test.dart` | runtimes: Copy of an unedited built-in | green |
 | agent-runtimes → A copy of a built-in holds its complete launch | Copy keeps an edited Command | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Copy keeps an edited Command | green |
 | agent-runtimes → A copy of a built-in holds its complete launch | Copy of a built-in with the longest name | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Copy of a built-in with the longest name | green |
-| agent-runtimes → A copy of a built-in holds its complete launch | Copy of an edited Claude Code built-in | `packages/desktop/test/settings_test.dart` | runtimes: Copy of an edited Claude Code built-in | red |
+| agent-runtimes → A copy of a built-in holds its complete launch | Copy of an edited Claude Code built-in | `packages/desktop/test/settings_test.dart` | runtimes: Copy of an edited Claude Code built-in | green |
 | agent-runtimes → The Claude Code built-in's Command is the Claude Code program | Command set | `packages/host/test/it/agent_runtime_environment_test.dart` | runtimes: Command set | red |
 | agent-runtimes → The Claude Code built-in's Command is the Claude Code program | Command not found | `packages/host/test/it/agent_test.dart` | runtimes: Command not found | red |
 | agent-runtimes → A start or Continue captures its launch once | Edit before the desktop attaches | `packages/host/test/it/agent_test.dart` | runtimes: Edit before the desktop attaches | red |
-| agent-sessions → A chat shows the settings it started with | Claude Code confirmed | `packages/desktop/test/agent_test.dart` | sessions: Claude Code confirmed | red |
-| agent-sessions → A chat shows the settings it started with | OMP with a stricter level | `packages/desktop/test/omp_agent_test.dart` | sessions: OMP with a stricter level | red |
-| agent-sessions → A chat shows the settings it started with | Start anyway | `packages/desktop/test/agent_test.dart` | sessions: Start anyway | red |
-| agent-sessions → A chat shows the settings it started with | Codex chat | `packages/desktop/test/codex_agent_test.dart` | sessions: Codex chat | red |
-| agent-sessions → A chat shows the settings it started with | Continue shows the settings of this run | `packages/desktop/test/agent_test.dart` | sessions: Continue shows the settings of this run | red |
+| agent-sessions → A chat shows the settings it started with | Claude Code confirmed | `packages/desktop/test/agent_test.dart` | sessions: Claude Code confirmed | green |
+| agent-sessions → A chat shows the settings it started with | OMP with a stricter level | `packages/desktop/test/omp_agent_test.dart` | sessions: OMP with a stricter level | green |
+| agent-sessions → A chat shows the settings it started with | Start anyway | `packages/desktop/test/agent_test.dart` | sessions: Start anyway | green |
+| agent-sessions → A chat shows the settings it started with | Codex chat | `packages/desktop/test/codex_agent_test.dart` | sessions: Codex chat | green |
+| agent-sessions → A chat shows the settings it started with | Continue shows the settings of this run | `packages/desktop/test/agent_test.dart` | sessions: Continue shows the settings of this run | green |
 | agent-sessions → A running chat keeps the settings it started with | Level changed while a chat runs | `packages/host/test/it/agent_test.dart` | sessions: Level changed while a chat runs | red |
 | agent-sessions → A running chat keeps the settings it started with | Profile removed while a chat runs | `packages/host/test/it/agent_test.dart` | sessions: Profile removed while a chat runs | red |
-| agent-sessions → A chat accepts prompts only after showing its settings | Ready arrives before the settings | `packages/desktop/test/agent_test.dart` | sessions: Ready arrives before the settings | red |
-| agent-sessions → A chat accepts prompts only after showing its settings | Continue replay fills the channel | `packages/desktop/test/agent_test.dart` | sessions: Continue replay fills the channel | red |
-| agent-sessions → A chat accepts prompts only after showing its settings | OMP and Codex sessions | `packages/desktop/test/omp_agent_test.dart; packages/desktop/test/codex_agent_test.dart` | sessions: OMP and Codex sessions | red |
-| agent-sessions → A chat accepts prompts only after showing its settings | Start anyway warning comes late | `packages/desktop/test/agent_test.dart` | sessions: Start anyway warning comes late | red |
-| agent-sessions → A chat accepts prompts only after showing its settings | Event channel fails first | `packages/desktop/test/agent_test.dart` | sessions: Event channel fails first | red |
-| agent-sessions → A chat accepts prompts only after showing its settings | Settings failure is not a stream failure | `packages/desktop/test/agent_test.dart` | sessions: Settings failure is not a stream failure | red |
+| agent-sessions → A chat accepts prompts only after showing its settings | Ready arrives before the settings | `packages/desktop/test/agent_test.dart` | sessions: Ready arrives before the settings | green |
+| agent-sessions → A chat accepts prompts only after showing its settings | Continue replay fills the channel | `packages/desktop/test/agent_test.dart` | sessions: Continue replay fills the channel | green |
+| agent-sessions → A chat accepts prompts only after showing its settings | OMP and Codex sessions | `packages/desktop/test/omp_agent_test.dart; packages/desktop/test/codex_agent_test.dart` | sessions: OMP and Codex sessions | green |
+| agent-sessions → A chat accepts prompts only after showing its settings | Start anyway warning comes late | `packages/desktop/test/agent_test.dart` | sessions: Start anyway warning comes late | green |
+| agent-sessions → A chat accepts prompts only after showing its settings | Event channel fails first | `packages/desktop/test/agent_test.dart` | sessions: Event channel fails first | green |
+| agent-sessions → A chat accepts prompts only after showing its settings | Settings failure is not a stream failure | `packages/desktop/test/agent_test.dart` | sessions: Settings failure is not a stream failure | green |
 | desktop-host-protocol → Project operations require a compatible host | Discovery spans replies | `packages/host/test/it/project_protocol_test.dart` | P1 Discovery spans replies | green |
 | desktop-host-protocol → Project operations require a compatible host | Stale or incompatible peer | `packages/host/test/it/project_protocol_test.dart` | P2 Stale or incompatible peer | green |
 | desktop-host-protocol → Runtime profile changes answer with the current list | Save answers with the list | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Save answers with the list | green |
 | desktop-host-protocol → Runtime profile changes answer with the current list | Refused change | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Refused change | green |
 | desktop-host-protocol → Runtime profile changes answer with the current list | List cannot be built after the change | `packages/host/test/it/runtime_profiles_test.dart` | protocol: List cannot be built after the change | green |
 | desktop-host-protocol → Runtime profile changes answer with the current list | Retried save keeps the profile identity | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Retried save keeps the profile identity | green |
-| desktop-host-protocol → Every runtime list carries a generation | Older list arrives late | `packages/desktop/test/agent_profiles_test.dart` | protocol: Older list arrives late | red |
-| desktop-host-protocol → Every runtime list carries a generation | Failed list request keeps the shown list | `packages/desktop/test/agent_profiles_test.dart` | protocol: Failed list request keeps the shown list | red |
+| desktop-host-protocol → Every runtime list carries a generation | Older list arrives late | `packages/desktop/test/agent_profiles_test.dart` | protocol: Older list arrives late | green |
+| desktop-host-protocol → Every runtime list carries a generation | Failed list request keeps the shown list | `packages/desktop/test/agent_profiles_test.dart` | protocol: Failed list request keeps the shown list | green |
 | desktop-host-protocol → Every runtime list carries a generation | Model report raises the generation | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Model report raises the generation | green |
 | desktop-host-protocol → The runtime list reports what each profile will run with | Largest list | `packages/host_protocol/test/agent_messages_test.dart` | protocol: Largest list | green |
 | desktop-host-protocol → The runtime list reports what each profile will run with | One flag repeated with different values | `packages/host/test/it/runtime_profiles_test.dart` | protocol: One flag repeated with different values | green |
@@ -109,7 +109,7 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | desktop-host-protocol → Each profile carries a fingerprint of its launch | Same native mode keeps the fingerprint | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Same native mode keeps the fingerprint | green |
 | desktop-host-protocol → Each profile carries a fingerprint of its launch | Codex fingerprint ignores the level | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Codex fingerprint ignores the level | green |
 | desktop-host-protocol → Each profile carries a fingerprint of its launch | Start anyway fingerprints the launch without settings | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Start anyway fingerprints the launch without settings | green |
-| desktop-host-protocol → Each run reports its applied settings once on its event channel | Ready arrives first | `packages/desktop/test/agent_test.dart` | protocol: Ready arrives first | red |
+| desktop-host-protocol → Each run reports its applied settings once on its event channel | Ready arrives first | `packages/desktop/test/agent_test.dart` | protocol: Ready arrives first | green |
 | desktop-host-protocol → Each run reports its applied settings once on its event channel | Desktop attaches late | `packages/host/test/it/agent_test.dart` | protocol: Desktop attaches late | red |
 | desktop-host-protocol → Each run reports its applied settings once on its event channel | Failure while applying | `packages/host/test/it/agent_test.dart` | protocol: Failure while applying | red |
 | desktop-host-protocol → Each run reports its applied settings once on its event channel | Two runs of one saved chat | `packages/host/test/it/agent_test.dart` | protocol: Two runs of one saved chat | red |
@@ -125,75 +125,75 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | omp-sessions → OMP interactive requests are declined until supported | Open URL request | `packages/host/test/agent/omp_driver_test.dart` | OMP: Open URL request needs no response | green |
 | omp-sessions → OMP interactive requests are declined until supported | Request after the turn | `packages/host/test/it/omp_test.dart` | OMP: Withdrawal and turn end retire the exact approval | green |
 | omp-sessions → OMP interactive requests are declined until supported | Non-approval dialogs remain unavailable | `packages/host/test/agent/omp_driver_test.dart` | OMP: Non-approval dialogs cancel without accepting defaults | green |
-| omp-sessions → OMP interactive requests are declined until supported | Native policy remains in force | `packages/desktop/test/omp_agent_test.dart` | OMP: Approval guidance states native policy and limits (changed: names the chosen approval mode) | red |
+| omp-sessions → OMP interactive requests are declined until supported | Native policy remains in force | `packages/desktop/test/omp_agent_test.dart` | OMP: Approval guidance states native policy and limits (changed: names the chosen approval mode) | green |
 | omp-sessions → OMP interactive requests are declined until supported | Model and effort alongside the approval mode | `packages/host/test/it/omp_test.dart` | OMP: Model and effort alongside the approval mode | red |
 | omp-sessions → OMP configuration and sign-in stay native | User-configured provider | `packages/host/test/it/omp_test.dart` | OMP: User-configured provider | green |
 | omp-sessions → OMP configuration and sign-in stay native | Profile override does not leak | `packages/host/test/it/omp_profiles_test.dart` | OMP: Profile override does not leak | green |
-| settings-window → Settings opens from the status bar, a shortcut and the launcher | Shortcut while a terminal is focused | `packages/desktop/test/settings_test.dart` | settings: Shortcut while a terminal is focused | red |
-| settings-window → Settings opens from the status bar, a shortcut and the launcher | Opened from the launcher | `packages/desktop/test/settings_test.dart` | settings: Opened from the launcher | red |
-| settings-window → Settings opens from the status bar, a shortcut and the launcher | Host connection lost | `packages/desktop/test/settings_test.dart` | settings: Host connection lost | red |
-| settings-window → While Settings is open only its own shortcut reaches the workbench | New terminal while Settings is open | `packages/desktop/test/settings_test.dart` | settings: New terminal while Settings is open | red |
-| settings-window → While Settings is open only its own shortcut reaches the workbench | Shortcut toggles Settings | `packages/desktop/test/settings_test.dart` | settings: Shortcut toggles Settings | red |
-| settings-window → While Settings is open only its own shortcut reaches the workbench | Before the workbench loads | `packages/desktop/test/settings_test.dart` | settings: Before the workbench loads | red |
-| settings-window → Settings covers the workbench without stopping it | Terminal output while Settings is open | `packages/desktop/test/settings_test.dart` | settings: Terminal output while Settings is open | red |
-| settings-window → Settings covers the workbench without stopping it | Host lost while Settings is open | `packages/desktop/test/settings_test.dart` | settings: Host lost while Settings is open | red |
-| settings-window → Settings lists its sections | Wide window | `packages/desktop/test/settings_test.dart` | settings: Wide window | red |
-| settings-window → Settings lists its sections | Narrow window | `packages/desktop/test/settings_test.dart` | settings: Narrow window | red |
-| settings-window → Leaving with unsaved edits asks first | Esc with edits | `packages/desktop/test/settings_test.dart` | settings: Esc with edits | red |
-| settings-window → Leaving with unsaved edits asks first | Discard | `packages/desktop/test/settings_test.dart` | settings: Discard | red |
-| settings-window → Leaving with unsaved edits asks first | No edits | `packages/desktop/test/settings_test.dart` | settings: No edits | red |
-| settings-window → A profile link opens that profile's form | Edit profile from a failed pane | `packages/desktop/test/settings_test.dart` | settings: Edit profile from a failed pane | red |
-| settings-window → A profile link opens that profile's form | The profile was removed meanwhile | `packages/desktop/test/settings_test.dart` | settings: The profile was removed meanwhile | red |
-| settings-window → The Agents section groups runtime profiles by agent | Set the OMP default | `packages/desktop/test/settings_test.dart` | settings: Set the OMP default | red |
-| settings-window → The Agents section groups runtime profiles by agent | Start from the list | `packages/desktop/test/settings_test.dart` | settings: Start from the list | red |
-| settings-window → The Agents section groups runtime profiles by agent | Start with no workspace selected | `packages/desktop/test/settings_test.dart` | settings: Start with no workspace selected | red |
-| settings-window → The Agents section groups runtime profiles by agent | Missing default shown on its group | `packages/desktop/test/settings_test.dart` | settings: Missing default shown on its group | red |
-| settings-window → Each profile row shows how its permissions are decided | Rows of each agent | `packages/desktop/test/settings_test.dart` | settings: Rows of each agent | red |
-| settings-window → The level picker shows what each agent will do | Choose Accept edits | `packages/desktop/test/settings_test.dart` | settings: Choose Accept edits | red |
-| settings-window → The level picker shows what each agent will do | A level OMP cannot do | `packages/desktop/test/settings_test.dart` | settings: A level OMP cannot do | red |
-| settings-window → The level picker shows what each agent will do | Storing the level fails | `packages/desktop/test/settings_test.dart` | settings: Storing the level fails | red |
-| settings-window → The profile form edits a profile's launch and settings | Models from this host run | `packages/desktop/test/settings_test.dart` | settings: Models from this host run | red |
-| settings-window → The profile form edits a profile's launch and settings | No models reported yet | `packages/desktop/test/settings_test.dart` | settings: No models reported yet | red |
-| settings-window → The profile form edits a profile's launch and settings | Codex fields before Kumiko applies them | `packages/desktop/test/settings_test.dart` | settings: Codex fields before Kumiko applies them | red |
-| settings-window → The form says when Arguments set a managed setting | OMP profile with approval mode in Arguments | `packages/desktop/test/settings_test.dart` | settings: OMP profile with approval mode in Arguments | red |
-| settings-window → The form says when Arguments set a managed setting | Leave it unchanged | `packages/desktop/test/settings_test.dart` | settings: Leave it unchanged | red |
-| settings-window → A managed argument converts to a field only without loss | Use the level | `packages/desktop/test/settings_test.dart` | settings: Use the level | red |
-| settings-window → A managed argument converts to a field only without loss | No lossless conversion | `packages/desktop/test/settings_test.dart` | settings: No lossless conversion | red |
-| settings-window → A managed argument converts to a field only without loss | Conflicting matches | `packages/desktop/test/settings_test.dart` | settings: Conflicting matches | red |
-| settings-window → A managed argument converts to a field only without loss | Flag without a value | `packages/desktop/test/settings_test.dart` | settings: Flag without a value | red |
-| settings-window → A managed argument converts to a field only without loss | Flag that takes no value | `packages/desktop/test/settings_test.dart` | settings: Flag that takes no value | red |
-| settings-window → Saving reports its real outcome | Save and make default | `packages/desktop/test/settings_test.dart` | settings: Save and make default | red |
-| settings-window → Saving reports its real outcome | Host lost before the answer | `packages/desktop/test/settings_test.dart` | settings: Host lost before the answer | red |
-| settings-window → Saving reports its real outcome | Save again after reconnecting | `packages/desktop/test/settings_test.dart` | settings: Save again after reconnecting | red |
-| settings-window → Saving reports its real outcome | Save refused | `packages/desktop/test/settings_test.dart` | settings: Save refused | red |
-| settings-window → A built-in profile can be edited and reset | Reset an edited built-in | `packages/desktop/test/settings_test.dart` | settings: Reset an edited built-in | red |
-| settings-window → A built-in profile can be edited and reset | Edited built-in not detected | `packages/desktop/test/settings_test.dart` | settings: Edited built-in not detected | red |
+| settings-window → Settings opens from the status bar, a shortcut and the launcher | Shortcut while a terminal is focused | `packages/desktop/test/settings_test.dart` | settings: Shortcut while a terminal is focused | green |
+| settings-window → Settings opens from the status bar, a shortcut and the launcher | Opened from the launcher | `packages/desktop/test/settings_test.dart` | settings: Opened from the launcher | green |
+| settings-window → Settings opens from the status bar, a shortcut and the launcher | Host connection lost | `packages/desktop/test/settings_test.dart` | settings: Host connection lost | green |
+| settings-window → While Settings is open only its own shortcut reaches the workbench | New terminal while Settings is open | `packages/desktop/test/settings_test.dart` | settings: New terminal while Settings is open | green |
+| settings-window → While Settings is open only its own shortcut reaches the workbench | Shortcut toggles Settings | `packages/desktop/test/settings_test.dart` | settings: Shortcut toggles Settings | green |
+| settings-window → While Settings is open only its own shortcut reaches the workbench | Before the workbench loads | `packages/desktop/test/settings_test.dart` | settings: Before the workbench loads | green |
+| settings-window → Settings covers the workbench without stopping it | Terminal output while Settings is open | `packages/desktop/test/settings_test.dart` | settings: Terminal output while Settings is open | green |
+| settings-window → Settings covers the workbench without stopping it | Host lost while Settings is open | `packages/desktop/test/settings_test.dart` | settings: Host lost while Settings is open | green |
+| settings-window → Settings lists its sections | Wide window | `packages/desktop/test/settings_test.dart` | settings: Wide window | green |
+| settings-window → Settings lists its sections | Narrow window | `packages/desktop/test/settings_test.dart` | settings: Narrow window | green |
+| settings-window → Leaving with unsaved edits asks first | Esc with edits | `packages/desktop/test/settings_test.dart` | settings: Esc with edits | green |
+| settings-window → Leaving with unsaved edits asks first | Discard | `packages/desktop/test/settings_test.dart` | settings: Discard | green |
+| settings-window → Leaving with unsaved edits asks first | No edits | `packages/desktop/test/settings_test.dart` | settings: No edits | green |
+| settings-window → A profile link opens that profile's form | Edit profile from a failed pane | `packages/desktop/test/settings_test.dart` | settings: Edit profile from a failed pane | green |
+| settings-window → A profile link opens that profile's form | The profile was removed meanwhile | `packages/desktop/test/settings_test.dart` | settings: The profile was removed meanwhile | green |
+| settings-window → The Agents section groups runtime profiles by agent | Set the OMP default | `packages/desktop/test/settings_test.dart` | settings: Set the OMP default | green |
+| settings-window → The Agents section groups runtime profiles by agent | Start from the list | `packages/desktop/test/settings_test.dart` | settings: Start from the list | green |
+| settings-window → The Agents section groups runtime profiles by agent | Start with no workspace selected | `packages/desktop/test/settings_test.dart` | settings: Start with no workspace selected | green |
+| settings-window → The Agents section groups runtime profiles by agent | Missing default shown on its group | `packages/desktop/test/settings_test.dart` | settings: Missing default shown on its group | green |
+| settings-window → Each profile row shows how its permissions are decided | Rows of each agent | `packages/desktop/test/settings_test.dart` | settings: Rows of each agent | green |
+| settings-window → The level picker shows what each agent will do | Choose Accept edits | `packages/desktop/test/settings_test.dart` | settings: Choose Accept edits | green |
+| settings-window → The level picker shows what each agent will do | A level OMP cannot do | `packages/desktop/test/settings_test.dart` | settings: A level OMP cannot do | green |
+| settings-window → The level picker shows what each agent will do | Storing the level fails | `packages/desktop/test/settings_test.dart` | settings: Storing the level fails | green |
+| settings-window → The profile form edits a profile's launch and settings | Models from this host run | `packages/desktop/test/settings_test.dart` | settings: Models from this host run | green |
+| settings-window → The profile form edits a profile's launch and settings | No models reported yet | `packages/desktop/test/settings_test.dart` | settings: No models reported yet | green |
+| settings-window → The profile form edits a profile's launch and settings | Codex fields before Kumiko applies them | `packages/desktop/test/settings_test.dart` | settings: Codex fields before Kumiko applies them | green |
+| settings-window → The form says when Arguments set a managed setting | OMP profile with approval mode in Arguments | `packages/desktop/test/settings_test.dart` | settings: OMP profile with approval mode in Arguments | green |
+| settings-window → The form says when Arguments set a managed setting | Leave it unchanged | `packages/desktop/test/settings_test.dart` | settings: Leave it unchanged | green |
+| settings-window → A managed argument converts to a field only without loss | Use the level | `packages/desktop/test/settings_test.dart` | settings: Use the level | green |
+| settings-window → A managed argument converts to a field only without loss | No lossless conversion | `packages/desktop/test/settings_test.dart` | settings: No lossless conversion | green |
+| settings-window → A managed argument converts to a field only without loss | Conflicting matches | `packages/desktop/test/settings_test.dart` | settings: Conflicting matches | green |
+| settings-window → A managed argument converts to a field only without loss | Flag without a value | `packages/desktop/test/settings_test.dart` | settings: Flag without a value | green |
+| settings-window → A managed argument converts to a field only without loss | Flag that takes no value | `packages/desktop/test/settings_test.dart` | settings: Flag that takes no value | green |
+| settings-window → Saving reports its real outcome | Save and make default | `packages/desktop/test/settings_test.dart` | settings: Save and make default | green |
+| settings-window → Saving reports its real outcome | Host lost before the answer | `packages/desktop/test/settings_test.dart` | settings: Host lost before the answer | green |
+| settings-window → Saving reports its real outcome | Save again after reconnecting | `packages/desktop/test/settings_test.dart` | settings: Save again after reconnecting | green |
+| settings-window → Saving reports its real outcome | Save refused | `packages/desktop/test/settings_test.dart` | settings: Save refused | green |
+| settings-window → A built-in profile can be edited and reset | Reset an edited built-in | `packages/desktop/test/settings_test.dart` | settings: Reset an edited built-in | green |
+| settings-window → A built-in profile can be edited and reset | Edited built-in not detected | `packages/desktop/test/settings_test.dart` | settings: Edited built-in not detected | green |
 | workbench-layout → Another profile starts once from one picker | Start a non-default profile once | `packages/desktop/test/agent_profiles_test.dart` | picker: Start a non-default profile once | green |
 | workbench-layout → Another profile starts once from one picker | Pick and make default | `packages/desktop/test/agent_profiles_test.dart` | picker: Pick and make default | green |
 | workbench-layout → Another profile starts once from one picker | The picked profile was removed meanwhile | `packages/desktop/test/agent_profiles_test.dart` | picker: The picked profile was removed meanwhile | green |
 | workbench-layout → Another profile starts once from one picker | Storing the default fails for a valid pick | `packages/desktop/test/agent_profiles_test.dart` | picker: Storing the default fails for a valid pick | green |
 | workbench-layout → Another profile starts once from one picker | The pick is no longer valid when setting the default | `packages/desktop/test/agent_profiles_test.dart` | picker: The pick is no longer valid when setting the default | green |
 | workbench-layout → Another profile starts once from one picker | Removed after the default is stored, before the start | `packages/desktop/test/agent_profiles_test.dart` | picker: Removed after the default is stored, before the start | green |
-| workbench-layout → Another profile starts once from one picker | Default stored but the list after it fails | `packages/desktop/test/agent_profiles_test.dart` | picker: Default stored but the list after it fails | red |
+| workbench-layout → Another profile starts once from one picker | Default stored but the list after it fails | `packages/desktop/test/agent_profiles_test.dart` | picker: Default stored but the list after it fails | green |
 | workbench-layout → Another profile starts once from one picker | The host is lost while making it the default | `packages/desktop/test/agent_profiles_test.dart` | picker: The host is lost while making it the default | green |
 | workbench-layout → Another profile starts once from one picker | Keyboard use | `packages/desktop/test/agent_profiles_test.dart` | picker: Keyboard use | green |
-| workbench-layout → Another profile starts once from one picker | Continue after the default is stored but the list fails | `packages/desktop/test/codex_agent_test.dart` | picker: Continue after the default is stored but the list fails | red |
+| workbench-layout → Another profile starts once from one picker | Continue after the default is stored but the list fails | `packages/desktop/test/codex_agent_test.dart` | picker: Continue after the default is stored but the list fails | green |
 | workbench-layout → Another profile starts once from one picker | Continue asks for a profile | `packages/desktop/test/codex_agent_test.dart` | picker: Continue asks for a profile | green |
 | workbench-layout → A failed start offers another profile of the same agent | Default Codex executable is gone | `packages/desktop/test/agent_test.dart` | failed start: Default Codex executable is gone | green |
 | workbench-layout → A failed start offers another profile of the same agent | Another profile in the same pane | `packages/desktop/test/agent_test.dart` | failed start: Another profile in the same pane | green |
 | workbench-layout → A failed start offers another profile of the same agent | The user cancels | `packages/desktop/test/agent_test.dart` | failed start: The user cancels | green |
-| workbench-layout → A failed start offers another profile of the same agent | Unqualified Claude Code adapter | `packages/desktop/test/agent_test.dart` | failed start: Unqualified Claude Code adapter | red |
-| workbench-layout → A failed start offers another profile of the same agent | Start anyway in the same pane | `packages/desktop/test/agent_test.dart` | failed start: Start anyway in the same pane | red |
-| workbench-layout → A failed start offers another profile of the same agent | Edit a built-in from a failed pane | `packages/desktop/test/agent_test.dart` | failed start: Edit a built-in from a failed pane | red |
-| workbench-layout → A failed start offers another profile of the same agent | Qualified adapter fails its settings | `packages/desktop/test/agent_profiles_test.dart` | workbench: Qualified adapter fails its settings | red |
-| workbench-layout → A failed start offers another profile of the same agent | Continue fails its settings | `packages/desktop/test/agent_profiles_test.dart` | workbench: Continue fails its settings | red |
-| workbench-layout → An empty folder offers each agent's start button | Start Codex from an empty folder | `packages/desktop/test/agent_profiles_test.dart` | workbench: Start Codex from an empty folder | red |
-| workbench-layout → An empty folder offers each agent's start button | Agent with no profile | `packages/desktop/test/agent_profiles_test.dart` | workbench: Agent with no profile | red |
-| workbench-layout → An empty folder offers each agent's start button | Labels before the first list | `packages/desktop/test/agent_profiles_test.dart` | workbench: Labels before the first list | red |
-| workbench-layout → An empty folder offers each agent's start button | Listing fails | `packages/desktop/test/agent_profiles_test.dart` | workbench: Listing fails | red |
-| workbench-layout → An empty folder offers each agent's start button | A later list fails | `packages/desktop/test/agent_profiles_test.dart` | workbench: A later list fails | red |
-| workbench-layout → An empty folder offers each agent's start button | Host connection lost | `packages/desktop/test/agent_profiles_test.dart` | workbench: Host connection lost | red |
-| workbench-layout → An empty folder offers each agent's start button | Scratch shows no agent buttons | `packages/desktop/test/agent_profiles_test.dart` | workbench: Scratch shows no agent buttons | red |
+| workbench-layout → A failed start offers another profile of the same agent | Unqualified Claude Code adapter | `packages/desktop/test/agent_test.dart` | failed start: Unqualified Claude Code adapter | green |
+| workbench-layout → A failed start offers another profile of the same agent | Start anyway in the same pane | `packages/desktop/test/agent_test.dart` | failed start: Start anyway in the same pane | green |
+| workbench-layout → A failed start offers another profile of the same agent | Edit a built-in from a failed pane | `packages/desktop/test/agent_test.dart` | failed start: Edit a built-in from a failed pane | green |
+| workbench-layout → A failed start offers another profile of the same agent | Qualified adapter fails its settings | `packages/desktop/test/agent_test.dart` | settings failure is not a stream failure | green |
+| workbench-layout → A failed start offers another profile of the same agent | Continue fails its settings | `packages/desktop/test/agent_test.dart` | Continue that cannot apply settings keeps its record without Start anyway | green |
+| workbench-layout → An empty folder offers each agent's start button | Start Codex from an empty folder | `packages/desktop/test/agent_profiles_test.dart` | workbench: Start Codex from an empty folder | green |
+| workbench-layout → An empty folder offers each agent's start button | Agent with no profile | `packages/desktop/test/agent_profiles_test.dart` | workbench: Agent with no profile | green |
+| workbench-layout → An empty folder offers each agent's start button | Labels before the first list | `packages/desktop/test/agent_profiles_test.dart` | workbench: Labels before the first list | green |
+| workbench-layout → An empty folder offers each agent's start button | Listing fails | `packages/desktop/test/agent_profiles_test.dart` | workbench: Listing fails | green |
+| workbench-layout → An empty folder offers each agent's start button | A later list fails | `packages/desktop/test/agent_profiles_test.dart` | workbench: A later list fails | green |
+| workbench-layout → An empty folder offers each agent's start button | Host connection lost | `packages/desktop/test/agent_profiles_test.dart` | workbench: Host connection lost | green |
+| workbench-layout → An empty folder offers each agent's start button | Scratch shows no agent buttons | `packages/desktop/test/agent_profiles_test.dart` | workbench: Scratch shows no agent buttons | green |
 
 
 Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts elapsed time or sleeps to let something settle. Settings deadlines are fired explicitly through an injected timer after the fixture adapter acknowledges the request; credit stalls advance the same injected clock. Ordering is asserted by events: Claude confirms before `ready()` on the host, the desktop may receive ready first and waits for the settings event, and a lower generation is dropped. Exit races are driven in both orders with controlled completions. Desktop tests answer host requests through controlled completions. No test reads prose documents.
@@ -323,14 +323,14 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
 
 ## 5. Desktop Settings
 
-- [ ] 5.1 Write failing widget tests in `packages/desktop/test/settings_test.dart` for every settings-window row and the Copy rows:
+- [x] 5.1 Write failing widget tests in `packages/desktop/test/settings_test.dart` for every settings-window row and the Copy rows:
   - pump `WorkbenchPage` with a fake host whose runtime and settings answers are controlled completions;
   - send key events for the shortcut and New terminal;
   - check focus with `FocusManager.instance.primaryFocus`;
   - drive layout width with `tester.view.physicalSize`.
 
   Verify each fails for the right reason.
-- [ ] 5.2 Implement D1 in `packages/desktop/lib/src/workbench_page.dart` and a new `packages/desktop/lib/src/settings/` folder:
+- [x] 5.2 Implement D1 in `packages/desktop/lib/src/workbench_page.dart` and a new `packages/desktop/lib/src/settings/` folder:
   - the overlay over the loaded workbench and the `SettingsSection` registry with Agents;
   - the gear in the status bar;
   - the shortcut in the early key handler, which handles only that chord while Settings is open and keeps modal priority;
@@ -340,7 +340,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - the 720 px narrow mode.
 
   Verify the shell rows pass and flip green.
-- [ ] 5.3 Implement the Agents section:
+- [x] 5.3 Implement the Agents section:
   - groups, rows and actions, with retained edits not launchable;
   - the level picker with its per-agent mapping;
   - the profile form with models, the Permissions follow option and disabled Codex fields;
@@ -350,19 +350,20 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - Copy of a built-in as its complete launch, with the composed executable and the bounded copy name (shortened at a character boundary before ` copy`).
 
   Move the grouped list out of `runtime_profiles_dialog.dart` and replace **Runtime profiles...** with **Agent settings...**. Verify the remaining settings rows pass and flip green.
-- [ ] 5.4 Write failing tests and implement the controller changes in `packages/desktop/lib/src/workbench_controller.dart`:
+- [x] 5.4 Write failing tests and implement the controller changes in `packages/desktop/lib/src/workbench_controller.dart`:
   - mutations take their answer as the list;
   - a list is shown only when its generation is at least the shown one;
   - a failed list keeps the shown list; a lost host connection clears it.
 
   Cover the empty-state rows ("Listing fails", "A later list fails", "Host connection lost"), the generation rows and the two changed picker rows in `agent_profiles_test.dart` and `codex_agent_test.dart`. Verify they pass, re-run the green picker rows, and flip rows green.
-- [ ] 5.5 Write failing tests and implement the failed pane and chat line:
+- [x] 5.5 Write failing tests and implement the failed pane and chat line:
   - in `agent_test.dart`: **Start anyway** and **Edit profile** opening Settings, the failed-start rows (including OMP below the minimum, Continue and a qualified adapter, none offering **Start anyway**), and the *Started with* line rows;
   - the readiness barrier rows of "A chat accepts prompts only after showing its settings", with ready delivered first while event credit is available and while it is withheld, and "Settings failure is not a stream failure" in both orders and with zero events, beside a premature-end case;
   - in `codex_agent_test.dart` and `omp_agent_test.dart`: the Codex and OMP chat lines.
 
   Write C16 and C18 into their spec destinations. Verify they pass, re-run the green failed-start rows, and flip rows green.
-- [ ] 5.6 Run `mise run test:desktop` and `mise run check`; all green.
+- [x] 5.6 Run `mise run test:desktop` and `mise run check`; all green.
+  Evidence: [Ubuntu CI 50539889147](https://github.com/sh1ny/kumiko/actions/runs/50539889147/job/155945104772) passed formatting, analysis and all 707 desktop tests. The later Settings-status UI regression has a dedicated passing widget case.
 
 ## 6. Documentation and evidence
 
