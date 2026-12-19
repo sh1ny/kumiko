@@ -379,18 +379,23 @@ section.state{scroll-margin-top:20px}
 <!-- S7 -->
 <section class="state" id="s7">
 <h2>7. In the chat: what the session started with, or why it did not start</h2>
-<p class="lead">A chat shows the settings the agent confirmed. If Kumiko cannot apply or confirm them, the chat does not start: the pane says why and offers the same ways out as any failed start.</p>
+<p class="lead">A chat shows the settings the agent confirmed. If Kumiko cannot apply or confirm them, the chat does not start: the pane says why and offers the same ways out as any failed start. A Claude Code adapter that is not qualified for settings also offers <b>Start anyway</b>, which starts on the adapter's own settings and says so in the chat.</p>
 <div class="row">
 <div class="pane">
   <div class="hd"><span>Claude Code</span><span style="color:var(--status-ok)">Ready</span></div>
   <div class="bd"><div class="started">Started with <b>Accept edits</b> · model <b>opus</b> · effort <b>high</b>, confirmed by Claude Code</div><div style="color:var(--text-muted)">Type a message...</div></div>
 </div>
 <div class="pane">
-  <div class="hd"><span>claude-old-adapter</span><span class="status-failed errtext">Failed</span></div>
+  <div class="hd"><span>claude-old-adapter</span><span class="status-failed errtext">Not started</span></div>
   <div class="bd">
-    <div class="errbox">Kumiko cannot apply Permissions with this Claude Code adapter: @agentclientprotocol/claude-agent-acp 0.80.0 is not qualified for settings. Nothing was started.</div>
-    <button class="btn">Start with another profile</button> <button class="btn ghost">Edit profile</button>
+    <div class="errbox">Kumiko cannot apply Permissions, model or effort with this Claude Code adapter: @agentclientprotocol/claude-agent-acp 0.80.0 is not qualified for settings. Nothing was started.</div>
+    <button class="btn primary">Start anyway</button> <button class="btn">Start with another profile</button> <button class="btn ghost">Edit profile</button>
+    <div style="font-size:12px;color:var(--text-muted);margin-top:8px">Start anyway runs this session on the adapter's own settings. Kumiko's Full access, model and effort are not applied to it.</div>
   </div>
+</div>
+<div class="pane">
+  <div class="hd"><span>claude-old-adapter</span><span style="color:var(--status-ok)">Ready</span></div>
+  <div class="bd"><div class="started" style="border-left-color:var(--status-warn)"><span class="warnmark">Started on the adapter's own settings.</span> Kumiko's Permissions level (<b>Full access</b>), model and effort are <b>not applied</b> to this session: adapter 0.80.0 is not qualified for settings.</div><div style="color:var(--text-muted)">Type a message...</div></div>
 </div>
 <div class="pane">
   <div class="hd"><span>OMP</span><span class="errtext">Failed</span></div>
@@ -490,17 +495,17 @@ section.state{scroll-margin-top:20px}
 <tr><td>Is Settings its own window?</td><td>It fills Kumiko's window, over the workbench, with its own section list and close. A separate OS window needs Flutter's multi-window API, which is still experimental (main channel and a feature flag) in the pinned Flutter 3.50.3. Moving it into its own OS window later changes nothing inside it; that move is a roadmap note.</td></tr>
 <tr><td>Which sections are built?</td><td>Agents only. The section list and the window frame are built for more; later sections are on the roadmap.</td></tr>
 <tr><td>Is the level shown the level that applies?</td><td>Yes. Arguments can never set Model, Effort or Permissions (refused on save, on start and on Continue). Claude Code settings are set through the adapter and the session starts only when the adapter reports the values asked for. Where Kumiko cannot apply a level (Codex until <code>codex-session-speed</code>), the row says the agent's own config decides instead of showing a level.</td></tr>
-<tr><td>What does Claude Code need?</td><td>An adapter version qualified for settings (today 0.99.1). Any other version refuses to start while a Permissions level applies to it, with the reason in the pane.</td></tr>
+<tr><td>What does Claude Code need?</td><td>An adapter version qualified for settings (today 0.99.1). Any other version refuses to start by default, with the reason in the pane. <b>Start anyway</b> starts that one session on the adapter's own settings, and its chat says plainly that Kumiko's level, model and effort are not applied.</td></tr>
 <tr><td>What if an agent cannot do the chosen level?</td><td>It uses the nearest stricter level it can do, and the level list, the row and the chat all say so. Never a looser one.</td></tr>
 <tr><td>Does editing a profile change a running chat?</td><td>No. A chat keeps the settings it started with; the next start or Continue uses the new ones.</td></tr>
 </table>
 
 <div class="q">
-<h3>For the owner</h3>
+<h3>Owner answers (2026-12-19)</h3>
 <ol>
-<li><b>The window.</b> Settings covers Kumiko's window (drawn above) rather than opening a separate OS window, because Flutter's multi-window support is experimental in our pinned version. Is that acceptable, with the separate window as a later roadmap note?</li>
-<li><b>Permissions for all agents is always set.</b> So every agent always runs with a level Kumiko applies and can show. Today Claude Code asks (Manual), OMP uses its own setting (its default is Yolo), and Codex uses its config (you chose Full access for Codex in <code>codex-session-speed</code>). Which level should Kumiko start with? Recommended: <b>Full access</b>, matching your Codex choice and OMP's default; Claude Code then stops asking until you change it. The alternative is <b>Accept edits</b>, which makes OMP and later Codex ask before commands.</li>
-<li><b>Claude Code needs a qualified adapter.</b> A Claude Code profile whose adapter is not a version qualified for settings will not start while a level applies to it. Today only 0.99.1 is qualified. Accept?</li>
+<li><b>The window.</b> Settings covers Kumiko's window. A separate OS window is a roadmap note for when Flutter multi-window is stable.</li>
+<li><b>Starting level.</b> Permissions for all agents starts at <b>Full access</b>.</li>
+<li><b>Unqualified Claude Code adapter.</b> Refuse the start by default and offer one-click <b>Start anyway</b>, which starts on the adapter's own settings. The chat says plainly that Kumiko's level, model and effort are not applied (state 7).</li>
 </ol>
 </div>
 </div>

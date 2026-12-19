@@ -1,0 +1,111 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Project operations require a compatible host
+The desktop and host SHALL negotiate protocol 5 only and require `projectFrame` for project operations. Discovery and local branch listing SHALL be read-only and paged within the control limit. Replies SHALL identify their check generation. The host SHALL accept only a current verified target, never arbitrary Git options or an executable supplied by the desktop. Source: D56, ADR 0002.
+
+#### Scenario: Discovery spans replies
+- **WHEN** 300 worktree records with 4 KiB paths exceed one control reply
+- **THEN** the desktop can read every row of the same generation across bounded replies while unrelated control requests still complete
+
+#### Scenario: Stale or incompatible peer
+- **WHEN** the peer speaks only version 4, lacks the capability or presents a stale discovery handle
+- **THEN** negotiation or the operation fails explicitly before any project mutation and a stale page cannot alter the current tree
+
+## ADDED Requirements
+
+### Requirement: Runtime profile changes answer with the current list
+
+Saving, removing, resetting a profile, setting a default and setting the all-agents level SHALL each run as one store transaction that makes the change, builds the full runtime list from that transaction's own reads and checks that it fits one control message, and only then commits. The answer SHALL be that list. A change that fails at any step SHALL be refused with nothing written.
+
+#### Scenario: Save answers with the list
+
+- **WHEN** the desktop saves `claude-long`
+- **THEN** the answer holds the list with `claude-long` in it and a generation greater than the list before
+
+#### Scenario: Refused change
+
+- **WHEN** the host refuses a save because an argument sets Permissions
+- **THEN** the error names the argument and field, and the next list has the same generation and content as before
+
+#### Scenario: List cannot be built after the change
+
+- **WHEN** a save would make the encoded list exceed one control message
+- **THEN** the save is refused, the profile is not stored, and the generation is unchanged
+
+#### Scenario: Retried save keeps the profile identity
+
+- **WHEN** the connection is lost after a save was sent, and the user saves the same form again after reconnecting
+- **THEN** one profile with the form's id is stored, holding the form's values
+
+### Requirement: Every runtime list carries a generation
+
+Every runtime list SHALL carry a generation that the host raises with every committed change to the list in this host run, including a list request that writes a default and a change in reported models. The desktop SHALL show a list only when its generation is at least the shown one, and a failed list request SHALL leave the shown list in place.
+
+#### Scenario: Older list arrives late
+
+- **WHEN** the desktop has shown the list of generation 8 and then receives the answer to an earlier list request with generation 7
+- **THEN** the desktop keeps showing generation 8
+
+#### Scenario: Failed list request keeps the shown list
+
+- **WHEN** the desktop shows generation 8 and a later list request fails
+- **THEN** the desktop still shows generation 8, with the error beside it
+
+#### Scenario: Model report raises the generation
+
+- **WHEN** a Claude Code session reports a model list different from the one held, and the desktop then lists
+- **THEN** the list carries the new models and a generation greater than the one before the report
+
+### Requirement: The runtime list reports what each profile will run with
+
+For each profile the list SHALL report either its applied settings (effective level, the level it is used in place of, model, effort and how they are applied) or that Kumiko does not apply its settings and why, with no level. It SHALL also report each managed argument it holds, by flag and field, and whether it is an edited built-in. Edits kept for a built-in that is not detected SHALL be reported apart from the profiles. The whole list SHALL fit one control message.
+
+#### Scenario: Largest list
+
+- **WHEN** 64 user profiles of the maximum size, with arguments and environment values that need escaping, three built-ins with maximum stored edits and 4 KiB detected paths, every profile flagged with every managed argument, and the largest model lists are listed
+- **THEN** the encoded list is within the 1 MiB control message limit
+
+### Requirement: Each profile carries a fingerprint of its launch
+
+Each listed profile SHALL carry a fingerprint of its resolved launch inputs: executable, complete arguments, environment and, when Kumiko applies settings, the native settings it passes. Inputs that do not reach the launch SHALL NOT change it.
+
+#### Scenario: Inherited level changes the fingerprint
+
+- **WHEN** an OMP profile follows the all-agents level and the level changes from Full access to Ask
+- **THEN** the profile's fingerprint in the next list differs from the one before, while a profile that sets its own level keeps its fingerprint
+
+#### Scenario: Same native mode keeps the fingerprint
+
+- **WHEN** an OMP profile follows the all-agents level and the level changes from Accept edits to Approve for me
+- **THEN** its fingerprint is unchanged, and the list reports Accept edits used in place of Approve for me
+
+#### Scenario: Codex fingerprint ignores the level
+
+- **WHEN** the all-agents level changes and Kumiko does not apply Codex settings
+- **THEN** the Codex built-in's fingerprint is unchanged, and the list reports its settings as not applied
+
+### Requirement: The applied settings reach the chat before the session is ready
+
+For each start and Continue, the host SHALL put the run's applied settings on that run's event channel after the desktop attaches and before the session becomes ready: level, model and effort, each with how it is applied, and the run's fingerprint; or that Kumiko's settings were not applied and why. A session that fails while applying settings SHALL report the failure in place of the settings.
+
+#### Scenario: Settings before ready
+
+- **WHEN** a Claude Code session starts and its settings are confirmed
+- **THEN** the desktop receives the applied settings on the session's event channel before the ready state
+
+#### Scenario: Desktop attaches late
+
+- **WHEN** the desktop attaches to a new Claude Code session only after receiving the start answer
+- **THEN** the settings are applied after the attach, and the chat shows the applied settings exactly once
+
+#### Scenario: Failure while applying
+
+- **WHEN** the adapter refuses the effort during a start
+- **THEN** the desktop receives the failure naming the effort, and no applied settings or ready state for that session
+
+#### Scenario: Two runs of one saved chat
+
+- **WHEN** a saved chat is continued, stopped and continued again
+- **THEN** each run's chat line comes from that run's own event channel, and the first run's settings are never shown for the second
