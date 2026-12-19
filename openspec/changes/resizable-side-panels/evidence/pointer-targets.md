@@ -17,7 +17,7 @@ Round 9 recorded focus at pointer down inside `PanelEdge`. This wrapper replaces
 
 ## Targets, focus rule and test
 
-Each test is a case in the group "a press on a panel target and a typing composer" in `packages/desktop/test/project_frame_test.dart`. It focuses a chat composer, types into it, then clicks with the mouse, with a frame between pointer down and up. Afterwards it checks where focus is and that the typed text is intact. Where the composer keeps focus, it also types again and checks the text arrives.
+Each test is a case in the group "a press on a panel target and a typing composer" in `packages/desktop/test/project_frame_test.dart`. It focuses a chat composer, types into it, then clicks with the mouse, with a frame between pointer down and up. Afterwards it checks where focus is and that the typed text is still exactly what was typed. Where the composer keeps focus, it then types again and checks the new text arrives.
 
 | Target | Focus afterwards (source) | Test case |
 | --- | --- | --- |

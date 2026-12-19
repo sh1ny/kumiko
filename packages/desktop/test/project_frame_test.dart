@@ -1527,6 +1527,7 @@ void main() {
           switch (p.after) {
             case _After.composer:
               expect(focus, typing.prompt);
+              expect(_draft(tester, typing.pane), 'draft');
               // Text reaches only a field that holds the input connection.
               tester.testTextInput.enterText('draft more');
               await tester.pump();
@@ -1985,6 +1986,26 @@ void main() {
       await _settleSaves(tester);
       expect(rig.link.panelWidths?.sidebar, 304);
       expect(_surface(tester), same(surface));
+    });
+
+    uiTest('K6 Enter resets the default width', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1920, 900),
+        widths: const PanelWidths(sessions: 500),
+      );
+      expect(_sessionsW, 500);
+      await _focusEdge(tester, 'sessions');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(_sessionsW, 340);
+      expect(rig.controller.panelWidth(PanelSide.sessions), isNull);
+      await _settleSaves(tester);
+      expect(rig.link.panelWidths?.sessions, isNull);
+      // A cleared width follows the window's default; a saved 340 would not.
+      await _resize(tester, const Size(2560, 900));
+      expect(_sessionsW, 400);
+      await _settleSaves(tester);
     });
 
     uiTest('K2 Tab reaches the edge', (tester) async {
