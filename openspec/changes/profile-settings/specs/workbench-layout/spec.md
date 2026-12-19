@@ -74,7 +74,7 @@
 
 ### Requirement: A failed start offers another profile of the same agent
 
-On a failed start, the pane SHALL show the reason and offer **Start with another profile...** scoped to the same agent, and **Edit profile**, which opens the profile in Settings. Only when a new Claude Code start is refused because its adapter is not qualified for settings SHALL it also offer **Start anyway**. Nothing SHALL start without a pick. The chosen profile SHALL start in the failed pane, not a new tab, and SHALL NOT move the default unless **Make it the default** is ticked.
+On a failed start, the pane SHALL show the reason and offer **Start with another profile...** scoped to the same agent, and **Edit profile**, which opens the profile in Settings. Only `settings-unqualified`, emitted for a new Claude Code start without settings evidence, SHALL offer **Start anyway** (C18). Nothing SHALL start without a pick. The chosen profile SHALL start in the failed pane, not a new tab, and SHALL NOT move the default unless **Make it the default** is ticked.
 
 #### Scenario: Default Codex executable is gone
 

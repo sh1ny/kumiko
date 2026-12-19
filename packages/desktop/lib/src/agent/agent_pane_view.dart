@@ -65,6 +65,7 @@ class AgentPaneView extends StatefulWidget {
     required this.focused,
     this.chooseRuntimeProfile,
     this.editFailedProfile,
+    this.closeFailedStream,
   });
   final AgentController controller;
   final String paneId;
@@ -72,6 +73,7 @@ class AgentPaneView extends StatefulWidget {
   final Future<RuntimeSelection?> Function(RuntimeListResult profiles)?
   chooseRuntimeProfile;
   final VoidCallback? editFailedProfile;
+  final VoidCallback? closeFailedStream;
   @override
   State<AgentPaneView> createState() => _AgentPaneViewState();
 }
@@ -333,9 +335,15 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                             ),
                       child: const Text('New session'),
                     ),
-                  if (link.canNewSession &&
-                      !link.known &&
-                      link.error != null) ...[
+                  if (link.canStartAnyway)
+                    FilledButton(
+                      key: Key('agent-start-anyway-$id'),
+                      onPressed: launchBlocked
+                          ? null
+                          : () => widget.controller.startAnyway(id),
+                      child: const Text('Start anyway'),
+                    ),
+                  if (link.canChangeFailedProfile) ...[
                     OutlinedButton(
                       key: Key('agent-another-profile-$id'),
                       onPressed: launchBlocked
@@ -368,6 +376,15 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 ],
               ),
             ),
+          if (link.streamFailed && widget.closeFailedStream != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton(
+                key: Key('agent-close-stream-$id'),
+                onPressed: widget.closeFailedStream,
+                child: const Text('Close'),
+              ),
+            ),
           if (link.canRetry)
             Align(
               alignment: Alignment.centerLeft,
@@ -389,7 +406,13 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: space.md),
               child: Text(
-                'Load: ${link.capabilities.contains('load') ? 'available' : 'unavailable for ${link.adapter!.version}'} · Resume: ${link.capabilities.contains('resume') ? 'available' : 'unavailable for ${link.adapter!.version}'}',
+                'Load: ${link.capabilities.contains('load') ? 'available' : 'unavailable for ${link.adapter!.version}'}'
+                ' · Resume: ${link.capabilities.contains('resume') ? 'available' : 'unavailable for ${link.adapter!.version}'}'
+                '${link.runtimeKind != 'claude-code' ? '' : ' · Settings: ${link.capabilities.contains('settings')
+                          ? 'available'
+                          : link.waitingForSettings
+                          ? 'checking'
+                          : 'unavailable for ${link.adapter!.version}'}'}',
                 style: muted,
               ),
             ),
@@ -464,7 +487,12 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 key: Key('agent-composer-elsewhere-$id'),
               ),
             )
-          else
+          else ...[
+            if (link.waitingForSettings)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.sm),
+                child: Text('Waiting for the session’s settings', style: muted),
+              ),
             Padding(
               padding: EdgeInsets.all(space.sm),
               child: LayoutBuilder(
@@ -480,6 +508,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                       controller: link.prompt,
                       focusNode: link.promptFocus,
                       autofocus: widget.focused,
+                      enabled: !link.waitingForSettings && !link.streamFailed,
                       minLines: 1,
                       maxLines: 5,
                       decoration: InputDecoration(
@@ -535,6 +564,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 },
               ),
             ),
+          ],
         ],
       );
     },
@@ -638,6 +668,9 @@ class _AgentPaneViewState extends State<AgentPaneView> {
       return Text(
         'Child ${fields['threadId']}: ${fields['status']}${entry.text.isEmpty ? '' : ': ${entry.text}'}',
       );
+    }
+    if (entry.kind == AgentEventKind.settings) {
+      return SelectableText(entry.text);
     }
     return _readOnlyEntry(theme, entry);
   }

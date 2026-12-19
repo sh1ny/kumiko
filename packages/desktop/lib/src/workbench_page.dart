@@ -1640,6 +1640,7 @@ class _PaneBody extends StatelessWidget {
         controller: controller.agents,
         paneId: pane.id,
         focused: controller.focusedInSurface(pane.id),
+        closeFailedStream: () => _closePanes(context, controller, [pane.id]),
         editFailedProfile: profileId == null
             ? null
             : () => openAgentSettings(context, profileId: profileId),

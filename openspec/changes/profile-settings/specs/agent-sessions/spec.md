@@ -47,7 +47,7 @@ Editing a profile or the all-agents level SHALL NOT send updated settings to a r
 
 ### Requirement: A chat accepts prompts only after showing its settings
 
-A chat SHALL accept a prompt only when the session is ready and the chat has shown that run's settings line, for every agent, for new starts and Continue, and after **Start anyway**. Until then the composer SHALL be disabled and say it is waiting for the session's settings. If the run's event channel fails before the settings arrive, the chat SHALL never accept a prompt for that run and SHALL show the stream failure with Close.
+A chat SHALL accept a prompt only after both host readiness and the desktop processing that run's settings event (C16). This applies to every runtime, new start, Continue and **Start anyway**. Until then the composer SHALL be disabled and say it is waiting for the session's settings. If the event channel fails before the settings arrive, the chat SHALL never accept a prompt for that run and SHALL show the stream failure with Close.
 
 #### Scenario: Ready arrives before the settings
 

@@ -732,6 +732,8 @@ class FakeHostLink implements HostLink {
   final Map<String, AgentRecord> agentRecordMap = {};
   final Map<String, StreamController<AgentEvent>> agentChannels = {};
   final Map<String, int> _agentEventCounts = {};
+  final _agentKinds = <String, String>{};
+  bool emitRunSettingsOnAttach = true;
   final StreamController<AgentStateParams> agentStateSource =
       StreamController.broadcast(sync: true);
   final StreamController<AgentPermissionRequestedParams> agentRequestSource =
@@ -917,6 +919,7 @@ class FakeHostLink implements HostLink {
     agentStarts.add(params);
     return _answer(agentStartAnswers, agentStartGate, () {
       final id = 'agent-${agentStarts.length}';
+      _agentKinds[id] = params.runtimeKind ?? 'claude-code';
       agentRecordMap[id] = AgentRecord(
         known: true,
         workspaceAvailable: true,
@@ -975,8 +978,32 @@ class FakeHostLink implements HostLink {
     calls.add('agent/attach $id');
     final source = StreamController<AgentEvent>(
       sync: true,
-      onListen: () =>
-          scheduleMicrotask(() => agentState(id, AgentState.idle, 0)),
+      onListen: () => scheduleMicrotask(() {
+        agentState(id, AgentState.idle, 0);
+        if (!emitRunSettingsOnAttach || agentChannels[id]?.isClosed != false) {
+          return;
+        }
+        final kind = omp ? 'omp' : _agentKinds[id] ?? 'claude-code';
+        final requested = runtimes.level;
+        final level = runtimePermissionLevel(kind, requested);
+        agentEvent(
+          id,
+          AgentEvent.runSettings(
+            AgentRunSettings(
+              settings: level == null
+                  ? const RuntimeSettingsNotApplied(reason: 'agent-config')
+                  : RuntimeSettingsApplied(
+                      level: level,
+                      inPlaceOf: requested == level ? null : requested,
+                      appliedBy: kind == 'omp'
+                          ? RuntimeSettingsApplication.commandLine
+                          : RuntimeSettingsApplication.confirmed,
+                    ),
+              fingerprint: '0' * 64,
+            ),
+          ),
+        );
+      }),
       // Keep cancellation completion in the test's zone rather than the
       // SDK's shared root-zone completed future, which pump cannot flush.
       onCancel: () => Future<void>.value(),

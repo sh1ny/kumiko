@@ -470,12 +470,22 @@ class AgentsSettingsState extends State<AgentsSettings> {
                 ),
               )
             else
-              for (final action in actions)
-                TextButton(
-                  key: _actionKey(action, profile.id),
-                  onPressed: _busy ? null : () => _action(profile, action),
-                  child: Text(_labels[action]!),
+              Flexible(
+                flex: 2,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  children: [
+                    for (final action in actions)
+                      TextButton(
+                        key: _actionKey(action, profile.id),
+                        onPressed: _busy
+                            ? null
+                            : () => _action(profile, action),
+                        child: Text(_labels[action]!),
+                      ),
+                  ],
                 ),
+              ),
           ],
         ],
       ),

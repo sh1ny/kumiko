@@ -202,6 +202,43 @@ class _ContinueDefaultHost extends FakeHostLink {
 }
 
 void main() {
+  uiTest(
+    'Codex reports its own config and keeps Send disabled until the report',
+    (tester) async {
+      final host = nativeHost()..emitRunSettingsOnAttach = false;
+      final rig = await nativeChat(tester, host);
+      final id = session(rig);
+      final link = agents(rig).linkOf(chat(rig).id)!;
+      host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: id,
+          seq: 4,
+          state: AgentState.idle,
+          runId: 'native-settings-run',
+        ),
+      );
+      await flush(tester);
+      expect(link.canSend, isFalse);
+      host.agentEvent(
+        id,
+        AgentEvent.runSettings(
+          AgentRunSettings(
+            settings: const RuntimeSettingsNotApplied(reason: 'agent-config'),
+            fingerprint: 'c' * 64,
+          ),
+        ),
+      );
+      await flush(tester);
+      expect(
+        find.text(
+          'Started with Codex’s own config for permissions, model and effort.',
+        ),
+        findsOneWidget,
+      );
+      expect(link.canSend, isTrue);
+    },
+  );
+
   for (final failRefresh in [false, true]) {
     uiTest(
       failRefresh
@@ -389,7 +426,7 @@ void main() {
             .linkOf(chat(rig).id)!
             .transcript
             .entries
-            .single
+            .singleWhere((entry) => entry.kind == AgentEventKind.agentText)
             .fields['threadId'],
         'child',
       );

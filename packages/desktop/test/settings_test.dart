@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:desktop/main.dart' show KumikoApp;
+
 import 'support/fake_host.dart';
 import 'support/workbench_support.dart';
 import 'terminal_test.dart' show sendShortcut;
@@ -120,6 +122,69 @@ void main() {
       expect(_page, findsNothing);
       expect(FocusManager.instance.primaryFocus, same(focus));
       expect(terminal.written, isEmpty);
+    },
+  );
+
+  uiTest(
+    'Settings toggles back to the chat composer and leaves keys with an upper dialog',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final rig = await pumpRig(tester, _host());
+      await rig.controller.launchAgent(profileId: _claude.id);
+      await flush(tester);
+      final pane = rig.layout.panes.single;
+      final composer = rig.controller.agents.linkOf(pane.id)!.promptFocus;
+      composer.requestFocus();
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus, same(composer));
+      await _shortcut(tester);
+      expect(_page, findsOneWidget);
+      await _shortcut(tester);
+      await tester.pumpAndSettle();
+      expect(_page, findsNothing);
+      expect(FocusManager.instance.primaryFocus, same(composer));
+
+      await _settings(tester);
+      await _edit(tester);
+      await tester.enterText(_model, 'opus');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await _shortcut(tester);
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await _tap(tester, find.text('Keep editing'));
+      expect(_field(tester, _model), 'opus');
+    },
+  );
+
+  uiTest(
+    'real app root keeps the Settings form and permits host restart while it is open',
+    (tester) async {
+      final first = _host();
+      final second = _host();
+      var launches = 0;
+      await tester.pumpWidget(
+        KumikoApp(
+          connector: () async => launches++ == 0 ? first : second,
+          hostPath: '/scratch/host',
+          onExit: () {},
+          folderPicker: NoPicker(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _settings(tester);
+      await _edit(tester);
+      await tester.enterText(_model, 'opus');
+      first.lose();
+      await tester.pumpAndSettle();
+      expect(_page, findsOneWidget);
+      expect(_field(tester, _model), 'opus');
+      expect(tester.widget<FilledButton>(_save).onPressed, isNull);
+      await _tap(tester, find.widgetWithText(TextButton, 'Restart host'));
+      expect(launches, 2);
+      expect(_field(tester, _model), 'opus');
+      expect(tester.widget<FilledButton>(_save).onPressed, isNotNull);
     },
   );
 

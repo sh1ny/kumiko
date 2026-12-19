@@ -136,9 +136,11 @@ class SettingsOverlayState extends State<SettingsOverlay> {
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                         ),
-                        TextButton(
-                          onPressed: requestClose,
-                          child: const Text('Back to workbench'),
+                        Flexible(
+                          child: TextButton(
+                            onPressed: requestClose,
+                            child: const Text('Back to workbench'),
+                          ),
                         ),
                         IconButton(
                           key: const Key('close-settings'),
