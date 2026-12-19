@@ -171,7 +171,7 @@ AdapterDetectionResult detectAdapter(AdapterDetectionConfig config) {
     }
     if (!File(script).existsSync()) {
       return const AdapterDetectionResult(
-        reason: 'Adapter script not found. $adapterInstallReason',
+        reason: 'Adapter script dist/index.js not found. $adapterInstallReason',
       );
     }
     final resolver = ExecutableResolver(
@@ -192,7 +192,7 @@ AdapterDetectionResult detectAdapter(AdapterDetectionConfig config) {
     );
   } on RpcException {
     return const AdapterDetectionResult(
-      reason: 'Node executable unavailable. $adapterInstallReason',
+      reason: 'The node executable is unavailable. $adapterInstallReason',
     );
   } on FileSystemException {
     return const AdapterDetectionResult(
