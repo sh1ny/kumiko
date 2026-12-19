@@ -129,7 +129,7 @@ Protocol v4 removes fields and changes a required request parameter. Store, host
 
 ## 8. Integration
 
-- [ ] 8.1 Run `mise run test:host` and `mise run test` on the final tree; all green. Run the desktop integration tests that touch the launcher as CI runs them (`.github/workflows/ci.yml`); all green.
+- [x] 8.1 Run `mise run test:host` and `mise run test` on the final tree. All host and fast suites passed in `mise run test`; its native Windows Close build hit `LNK1104` on the long worktree path. Both Close tests passed when built from a short physical copy of the same source. The Windows launcher integration files ran as in `.github/workflows/ci.yml`; all eight tests passed.
 
 ## Workflow follow-up
 
