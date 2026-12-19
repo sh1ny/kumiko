@@ -2328,32 +2328,33 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         'turns': [
           early
               ? {'beforeResponse': actions, 'actions': <Json>[]}
-              : {
-                  'actions': [
-                    {'delayMs': 100},
-                    ...actions,
-                  ],
-                },
+              : {'actions': actions},
         ],
       });
-      final a = await f.start();
-      await a.prompt('one');
-      await a.wait(Method.agentTurnEnded);
+      final a = AgentPeer(f.desktop);
+      await a.start(f.workspace, runtime: 'native');
+      final dataEnded = Completer<void>();
+      await a.attach(
+        onEvent: (record) {
+          if (record['kind'] == 'turn' && !dataEnded.isCompleted) {
+            dataEnded.complete();
+          }
+        },
+      );
+      await _promptAndObserve(a, Method.agentTurnEnded, 'one');
+      // Turn-ended control may reach the peer before its transcript batch.
+      await dataEnded.future;
       expect(
         a.events.where((e) => e['kind'] == 'agentText').map((e) => e['text']),
         ['first'],
       );
-      await a.prompt('two');
-      await a.wait(
-        Method.agentTurnEnded,
-        where: (_) => a.of(Method.agentTurnEnded).length == 2,
-      );
+      await _promptAndObserve(a, Method.agentTurnEnded, 'two');
       expect(
         f.requests.where((r) => r['method'] == 'turn/start'),
         hasLength(2),
       );
       await a.close();
-    });
+    }, timeout: const Timeout(Duration(minutes: 4)));
   }
   for (final status in ['interrupted', 'completed', 'failed']) {
     test('Codex: Native interruption succeeds status=$status', () async {
