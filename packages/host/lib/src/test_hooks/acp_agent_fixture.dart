@@ -120,6 +120,11 @@ Future<int> _closedInputAgent(void Function(Json) report) async {
 /// newSessionUpdates is emitted atomically with the session/new result to
 /// exercise native messages coalesced into one read, before afterNew actions.
 /// afterNew actions run after the session/new result has been written.
+/// newConfigOptions, loadConfigOptions and resumeConfigOptions are optional
+/// advertised options; settingsConfigOptions supplies values when a restore
+/// did not advertise them yet. settingsSteps maps each configId to optional
+/// beforeReply actions, error, noReply, values to overwrite, omit ids or a raw
+/// result. Every setting request is reported before running beforeReply.
 /// prompt/load/resume are ordered action arrays; cancel is honour|ignore|race;
 /// holdPrompt waits for cancel; reportLaunch + reportEnv:[names] report only
 /// requested metadata; reportFile receives test reports, never host logs.
@@ -171,6 +176,16 @@ Future<int> runAcpAgentScript({
       : null;
   Object? mcpServers;
   var native = script['nativeSessionId'] as String? ?? 'fixture-native';
+  List<Json> nativeOptions = const [];
+  Json sessionConfig(String key) {
+    final offered = script[key];
+    final defaults = offered ?? script['settingsConfigOptions'];
+    nativeOptions = defaults is List
+        ? defaults.whereType<Json>().toList()
+        : const [];
+    return {'configOptions': ?offered};
+  }
+
   Completer<void>? cancelled;
   var cancelledTurn = false;
   void stop(int code) {
@@ -463,7 +478,7 @@ Future<int> runAcpAgentScript({
         }
         final session = <String, Object?>{
           'sessionId': native,
-          'configOptions': ?script['newConfigOptions'],
+          ...sessionConfig('newConfigOptions'),
         };
         final initial = script['newSessionUpdates'];
         if (initial is List) {
@@ -484,8 +499,38 @@ Future<int> runAcpAgentScript({
         native = params['sessionId'] as String;
         report({'method': method, ...params});
         mcpServers = params['mcpServers'];
-        await actions(script[method == 'session/load' ? 'load' : 'resume']);
-        await result(id, {});
+        final kind = method == 'session/load' ? 'load' : 'resume';
+        await actions(script[kind]);
+        await result(id, sessionConfig('${kind}ConfigOptions'));
+      case 'session/set_config_option':
+        final key = params['configId'] as String;
+        report({'settingRequested': params});
+        final steps = script['settingsSteps'] as Json?;
+        final step = steps?[key] as Json?;
+        await actions(step?['beforeReply']);
+        if (ended || step?['noReply'] == true) return;
+        if (step?['error'] case final Json error) {
+          await send({'jsonrpc': '2.0', 'id': id, 'error': withSecret(error)});
+          return;
+        }
+        if (step?['result'] case final Json value) {
+          await result(id, value);
+          return;
+        }
+        final values = <String, Object?>{
+          key: params['value'],
+          ...?step?['values'] as Json?,
+        };
+        final omitted = step?['omit'] as List<Object?>? ?? const [];
+        nativeOptions = [
+          for (final option in nativeOptions)
+            if (!omitted.contains(option['id']))
+              if (values.containsKey(option['id']))
+                {...option, 'currentValue': values[option['id']]}
+              else
+                option,
+        ];
+        await result(id, {'configOptions': nativeOptions});
       case 'session/prompt':
         if (promptId != null) {
           await send({

@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:host/src/git_reader.dart';
+import 'package:host/src/profile_lock.dart';
+import 'package:host/src/store/store.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:process_containment/process_containment.dart';
 import 'package:test/test.dart';
@@ -44,7 +46,10 @@ void main() {
     await deleteTree(profile);
   });
 
-  Future<Desktop> desktop(String inheritedPath) async {
+  Future<Desktop> desktop(
+    String inheritedPath, {
+    bool fixtureOverride = true,
+  }) async {
     final d = await Desktop.start(
       profile,
       capabilities: {...testCapabilities, Capability.agent},
@@ -52,8 +57,9 @@ void main() {
         'KUMIKO_TEST_RUNTIME_PATH': '',
         'KUMIKO_TEST_RUNTIME_DIRS': bin.path,
         'KUMIKO_TEST_SHELL_PATH': '',
-        'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-            '[["scripted-acp","test-only",["load"]]]',
+        if (fixtureOverride)
+          'KUMIKO_TEST_QUALIFIED_ADAPTERS':
+              '[["scripted-acp","test-only",["load"]]]',
         'PATH': inheritedPath,
         _canary: 'inherited',
       },
@@ -100,8 +106,72 @@ void main() {
     name: 'Editable ${p.name}',
     runtimeKind: p.runtimeKind,
     executable: p.executable,
-    args: p.args,
+    args: [...?p.baseArgs, ...p.args],
     env: env ?? p.env,
+  );
+
+  test(
+    'runtimes: Command set; runtimes: First start after the upgrade',
+    () async {
+      final lock = (await ProfileLock.tryAcquire(profile))!;
+      try {
+        Store.open(
+          profile,
+          lock,
+          migrations: schemaMigrations.take(10).toList(),
+        ).close();
+      } finally {
+        await lock.release();
+      }
+      final driver = install(executable: await buildNodeAgentFixture());
+      final report = File(joinPath(work.path, 'command-report.jsonl'));
+      driver.writeAsStringSync(
+        jsonEncode({
+          'reportFile': report.path,
+          'reportLaunch': true,
+          'reportEnv': ['CLAUDE_CODE_EXECUTABLE'],
+          'agentInfo': qualifiedClaudeInfo,
+          'newConfigOptions': claudeFixtureSettings,
+        }),
+      );
+      final program = File(
+        joinPath(bin.path, Platform.isWindows ? 'claude.exe' : 'claude'),
+      )..createSync();
+      if (!Platform.isWindows) chmodPath(program.path, 0x1c0);
+      final d = await desktop(gitDirectory, fixtureOverride: false);
+      final target = await d.openWorkspace(work.path);
+      final p = (await list(d)).profiles.single;
+      await save(
+        d,
+        RuntimeProfile(
+          id: p.id,
+          name: p.name,
+          runtimeKind: p.runtimeKind,
+          executable: p.executable,
+          baseArgs: p.baseArgs,
+          args: p.args,
+          env: p.env,
+          program: program.path,
+        ),
+      );
+      final a = AgentPeer(d);
+      await a.start(target.workspace.id);
+      await a.attach();
+      final launch = await waitFixture(
+        report,
+        (value) => value.containsKey('env'),
+      );
+      expect(launch['env'], {'CLAUDE_CODE_EXECUTABLE': program.path});
+      expect(launch['argv'], ['--script', driver.path]);
+      final settings = await settingsEvent(a);
+      expect(
+        (settings.settings as RuntimeSettingsApplied).level,
+        PermissionLevel.fullAccess,
+      );
+      expect(fixtureSettingsRequests(report), [('mode', 'bypassPermissions')]);
+      await a.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 
   test('long inherited PATH round-trips detected and unrelated custom runtime profiles', () async {

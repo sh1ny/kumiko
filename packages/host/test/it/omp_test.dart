@@ -101,6 +101,9 @@ void main() {
     Map<String, String> environment = const {},
     String? executable,
     List<String>? profileArgs,
+    String? model,
+    ReasoningEffort? effort,
+    PermissionLevel? permissions,
   }) async {
     final profile = tempDir('omp_host_profile');
     final work = tempDir('omp_host_work');
@@ -112,6 +115,9 @@ void main() {
       environment: environment,
       executable: executable,
       profileArgs: profileArgs,
+      model: model,
+      effort: effort,
+      permissions: permissions,
     );
     return fixture;
   }
@@ -168,11 +174,22 @@ void main() {
     expect(fixture.reports, isEmpty);
   });
 
-  test('OMP: Supported version', () async {
-    final peer = await (await openFixture(
-      script: {'versionOutput': 'omp/19.2.3'},
-    )).start();
-    expect(peer.started.adapter.version, '19.2.3');
+  for (final version in ['19.8.4', '19.9.0']) {
+    test('OMP: Supported version $version', () async {
+      final peer = await (await openFixture(
+        script: {'versionOutput': 'omp/$version'},
+      )).start();
+      expect(peer.started.adapter.version, version);
+      await peer.close();
+    });
+  }
+
+  test('OMP: Version below the settings minimum', () async {
+    final fixture = await openFixture(script: {'versionOutput': 'omp/18.20.1'});
+    final error = await refused(fixture);
+    expect(error.reason, ErrorCode.settingsVersionUnsupported);
+    expect(error.message, allOf(contains('18.20.1'), contains('19.8.4')));
+    expect(fixture.reports.map((r) => r['launch']), ['probe']);
   });
 
   test('OMP: Version too old', () async {
@@ -233,7 +250,7 @@ void main() {
     expect(row['native_session_id'], 'fixture-session');
     expect(row['runtime_kind'], 'omp');
     expect(row['adapter_name'], 'omp-rpc');
-    expect(row['adapter_version'], '18.20.1');
+    expect(row['adapter_version'], ompFixtureVersion);
     expect(row['workspace_id'], fixture.workspace);
     expect(row['target_identity'], isNotEmpty);
     expect(
@@ -732,6 +749,52 @@ void main() {
     );
   }
 
+  test('OMP: Model and effort alongside the approval mode', () async {
+    final fixture = await openFixture(
+      profileArgs: ['--mode', 'rpc'],
+      model: 'review-model',
+      effort: ReasoningEffort.high,
+      permissions: PermissionLevel.ask,
+      script: {
+        'commands': {
+          'prompt': [
+            [
+              accepted(),
+              approval('settings-approval', [
+                'Approve',
+                'Always Approve',
+                'Deny',
+              ]),
+            ],
+          ],
+          'extension_ui_response': [
+            [terminal('completed')],
+          ],
+        },
+      },
+    );
+    final peer = await fixture.start();
+    final args =
+        fixture.reports.singleWhere((r) => r['launch'] == 'root')['argv']!
+            as List;
+    expect(args.take(5), [
+      '--approval-mode=always-ask',
+      '--model=review-model',
+      '--thinking=high',
+      '--mode',
+      'rpc',
+    ]);
+    await peer.prompt();
+    final request = await asked(peer);
+    expect(
+      (request['options']! as List).map((value) => (value as Json)['name']),
+      ['Approve', 'Deny'],
+    );
+    await answer(peer, request, 'Deny');
+    await peer.wait(Method.agentTurnEnded, within: const Duration(minutes: 2));
+    await peer.close();
+  });
+
   test(
     'OMP: Explicit one-shot approval and denial round-trip exact values',
     () async {
@@ -1123,7 +1186,7 @@ void main() {
         'sessionId': row['id'],
         'role': 'coding',
         'runtime': 'omp',
-        'adapter': {'name': 'omp-rpc', 'version': '18.20.1'},
+        'adapter': {'name': 'omp-rpc', 'version': ompFixtureVersion},
         'target': {'path': row['target_path']},
       });
       expect(row['id'], peer.id);
@@ -1317,7 +1380,7 @@ void main() {
     final fixture = await openFixture(
       environment: {
         'KUMIKO_TEST_TOOL_DELIVERY_FAILURES': jsonEncode([
-          ['omp-rpc', '18.20.1', 'known fixture failure'],
+          ['omp-rpc', ompFixtureVersion, 'known fixture failure'],
         ]),
       },
     );
@@ -2360,7 +2423,8 @@ void main() {
     );
     await fixture.open(
       caps: {...ompCaps, 'omp-history'},
-      profileArgs: ['--mode', 'rpc', '--thinking=low', '--offline'],
+      profileArgs: ['--mode', 'rpc'],
+      permissions: PermissionLevel.ask,
     );
     final old = await fixture.start();
     await old.close();
@@ -2467,16 +2531,149 @@ void main() {
     final resumedArgv =
         fixture.reports.where((r) => r['launch'] == 'root').last['argv']!
             as List;
-    expect(resumedArgv.take(6), [
+    expect(resumedArgv.take(5), [
+      '--approval-mode=always-ask',
       '--mode',
       'rpc',
-      '--thinking=low',
-      '--offline',
       '--resume',
       history.path,
-    ]);
+    ], reason: 'runtimes: Continue keeps the session selector');
     expect(agentRows(profile).single['native_session_id'], 'original');
   });
+
+  for (final builtin in [false, true]) {
+    test(builtin ? 'runtimes: Continue of the OMP built-in' : 'runtimes: Continue refused', () async {
+      final profile = tempDir('omp_settings_profile');
+      final work = tempDir('omp_settings_work');
+      addTearDown(() => deleteTree(profile));
+      addTearDown(() => deleteTree(work));
+      final file = File(joinPath(profile.path, 'history.jsonl'))
+        ..writeAsStringSync(
+          '${jsonEncode({'type': 'session', 'id': 'native', 'cwd': work.path})}\n',
+        );
+      final fixture = OmpFixture(
+        profile,
+        work,
+        script: {
+          'commands': {
+            'get_state': [
+              [
+                {
+                  'type': 'response',
+                  'id': r'$id',
+                  'success': true,
+                  'data': {
+                    'sessionId': 'native',
+                    'sessionFile': file.path,
+                    'isSettled': true,
+                    'hasPendingAsyncWork': false,
+                  },
+                },
+              ],
+            ],
+            'get_messages_page': [
+              [
+                {
+                  'type': 'response',
+                  'id': r'$id',
+                  'success': true,
+                  'data': {'totalMessages': 0, 'messages': <Object?>[]},
+                },
+              ],
+            ],
+          },
+        },
+      );
+      final copy = builtin
+          ? copyTestHostBundle(
+              work,
+              executableName: Platform.isWindows ? 'omp.exe' : 'omp',
+            )
+          : null;
+      await fixture.open(
+        caps: {...ompCaps, Capability.ompHistory},
+        profileArgs: ['--mode', 'rpc'],
+        environment: {
+          if (copy != null) ...{
+            'KUMIKO_TEST_RUNTIME_PATH': copy.parent.path,
+            'KUMIKO_TEST_OMP_ROOT_SCRIPT': joinPath(
+              profile.path,
+              'omp-script.json',
+            ),
+          },
+        },
+      );
+      final root = AgentPeer(fixture.desktop);
+      await root.start(
+        fixture.workspace,
+        runtime: builtin ? 'builtin:omp' : 'scripted-omp',
+      );
+      await root.attach();
+      await root.close();
+      final rows = agentRows(profile);
+      expect(rows.single['omp_session_file'], file.path);
+      if (!builtin) {
+        await fixture.desktop.session.quit();
+        final db = sqlite3.open(joinPath(profile.path, 'kumiko.db'));
+        try {
+          db.execute(
+            "UPDATE runtime_profile SET args_json = ? WHERE id = 'scripted-omp'",
+            [
+              jsonEncode(['--mode', 'rpc', '--model', 'opus']),
+            ],
+          );
+        } finally {
+          db.close();
+        }
+        await fixture.desktop.restart();
+        await fixture.desktop.waitState();
+        await expectLater(
+          root.call(Method.agentContinue),
+          throwsA(
+            isA<RpcException>()
+                .having(
+                  (e) => e.reason,
+                  'reason',
+                  ErrorCode.runtimeArgumentConflict,
+                )
+                .having((e) => e.data, 'argument', {
+                  'flag': '--model',
+                  'field': 'model',
+                }),
+          ),
+        );
+        expect(fixture.reports.map((r) => r['launch']).whereType<String>(), [
+          'probe',
+          'root',
+        ]);
+        expect(agentRows(profile), rows);
+      } else {
+        final continued = AgentContinueResult.fromJson(
+          await root.call(Method.agentContinue),
+        );
+        expect(continued.mode, AgentContinueMode.load);
+        final next = AgentPeer(fixture.desktop)
+          ..started = AgentStartResult(
+            sessionId: root.id,
+            eventChannel: continued.eventChannel,
+            adapter: continued.adapter,
+            capabilities: continued.capabilities,
+          );
+        await next.attach();
+        await next.wait(
+          Method.agentState,
+          where: (params) => params['state'] == 'idle',
+        );
+        expect(
+          (fixture.reports.where((r) => r['launch'] == 'root').last['argv']!
+                  as List)
+              .take(5),
+          ['--approval-mode=yolo', '--mode', 'rpc', '--resume', file.path],
+        );
+        await next.close();
+      }
+    });
+  }
 
   Future<OmpFixture> closingFixture({
     Json script = const {},

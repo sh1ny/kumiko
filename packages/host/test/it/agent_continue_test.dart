@@ -84,6 +84,203 @@ void main() {
     return (a, report, row);
   }
 
+  Future<(Desktop, AgentPeer, File, Json)> settingsSeed({
+    bool resume = false,
+  }) async {
+    final d = await desktop(qualified: false);
+    final target = await d.openWorkspace(work.path);
+    final report = await saveAgentFixture(
+      d,
+      work,
+      script: {
+        'agentInfo': qualifiedClaudeInfo,
+        'agentCapabilities': resume
+            ? {
+                'sessionCapabilities': {'resume': <String, Object?>{}},
+              }
+            : advertisedHistory,
+        'newConfigOptions': claudeFixtureSettings,
+      },
+    );
+    final peer = AgentPeer(d);
+    await peer.start(target.workspace.id);
+    await peer.attach();
+    // Start can only reach Idle once the provider's settings are confirmed.
+    await peer.wait(
+      Method.agentState,
+      where: (params) => params['state'] == 'idle',
+    );
+    final row = agentRows(profile).single;
+    await peer.close();
+    await peer.call(Method.agentRelease);
+    report.writeAsStringSync('');
+    return (d, peer, report, row);
+  }
+
+  for (final resume in [false, true]) {
+    test(
+      'runtimes: Continue applies settings after restoration (${resume ? 'resume' : 'load'})',
+      () async {
+        final (d, saved, report, row) = await settingsSeed(resume: resume);
+        final allowed = File(joinPath(work.path, 'allow-continued-mode'));
+        await saveAgentFixture(
+          d,
+          work,
+          effort: ReasoningEffort.high,
+          permissions: PermissionLevel.acceptEdits,
+          script: {
+            'agentInfo': qualifiedClaudeInfo,
+            'agentCapabilities': resume
+                ? {
+                    'sessionCapabilities': {'resume': <String, Object?>{}},
+                  }
+                : advertisedHistory,
+            // A restore may omit the configOptions; then its first setting
+            // reply must advertise the options.
+            if (!resume) 'loadConfigOptions': claudeFixtureSettings,
+            'settingsConfigOptions': claudeFixtureSettings,
+            'settingsSteps': {
+              'mode': {
+                'beforeReply': [
+                  {'waitFile': allowed.path},
+                ],
+              },
+            },
+          },
+        );
+        final continued = AgentPeer(d);
+        expect(
+          (await continuePeer(continued, saved.id)).mode,
+          resume ? AgentContinueMode.resume : AgentContinueMode.load,
+        );
+        await continued.attach();
+        await waitFixture(
+          report,
+          (entry) => entry.containsKey('settingRequested'),
+        );
+        final reports = fixtureReports(report);
+        final restoreAt = reports.indexWhere(
+          (r) => r['method'] == (resume ? 'session/resume' : 'session/load'),
+        );
+        final settingsAt = reports.indexWhere(
+          (r) => r.containsKey('settingRequested'),
+        );
+        expect(restoreAt, isNonNegative);
+        expect(settingsAt, greaterThan(restoreAt));
+        await expectLater(continued.prompt(), rpcCode(ErrorCode.turnRunning));
+        allowed.createSync();
+        await continued.wait(
+          Method.agentState,
+          where: (s) => s['state'] == 'idle',
+        );
+        final settings = await settingsEvent(continued);
+        expect(
+          (settings.settings as RuntimeSettingsApplied).level,
+          PermissionLevel.acceptEdits,
+        );
+        expect(settings.effort, ReasoningEffort.high);
+        expect(fixtureSettingsRequests(report), [
+          ('mode', 'acceptEdits'),
+          ('effort', 'high'),
+        ]);
+        expect(agentRows(profile).single, row);
+        await continued.close();
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+  }
+
+  for (final exitWhileApplying in [false, true]) {
+    test(
+      exitWhileApplying
+          ? 'runtimes: Adapter exits while settings are applied (Continue)'
+          : 'runtimes: Continue keeps the saved record',
+      () async {
+        final (d, saved, report, row) = await settingsSeed();
+        await saveAgentFixture(
+          d,
+          work,
+          script: {
+            'agentInfo': qualifiedClaudeInfo,
+            'agentCapabilities': advertisedHistory,
+            'loadConfigOptions': claudeFixtureSettings,
+            'settingsSteps': {
+              'mode': exitWhileApplying
+                  ? {
+                      'beforeReply': [
+                        {'exit': 7},
+                      ],
+                    }
+                  : {
+                      'error': {
+                        'code': -32602,
+                        'message': 'mode refused in Continue',
+                      },
+                    },
+            },
+          },
+        );
+        final next = AgentPeer(d);
+        await continuePeer(next, saved.id);
+        await next.attach();
+        final exit = await next.wait(
+          Method.agentExited,
+          within: const Duration(minutes: 2),
+        );
+        expect(
+          exit['error'],
+          exitWhileApplying ? 'adapter-exited' : ErrorCode.settingsNotApplied,
+        );
+        expect(exit['resumeReason'], isNull);
+        expect(
+          exit['message'],
+          contains(
+            exitWhileApplying
+                ? 'while applying Permissions'
+                : 'mode refused in Continue',
+          ),
+        );
+        expect(
+          next.of(Method.agentState).map((s) => s['state']),
+          isNot(contains('idle')),
+        );
+        expect(next.events.where((e) => e['kind'] == 'settings'), isEmpty);
+        expect(fixtureSettingsRequests(report), [
+          ('mode', 'bypassPermissions'),
+        ]);
+        expect(agentRows(profile).single, row);
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+  }
+
+  test('protocol: Two runs of one saved chat', () async {
+    final (d, saved, _, _) = await settingsSeed();
+    AgentRunSettings? previous;
+    for (final level in [PermissionLevel.ask, PermissionLevel.acceptEdits]) {
+      await saveAgentFixture(
+        d,
+        work,
+        permissions: level,
+        script: {
+          'agentInfo': qualifiedClaudeInfo,
+          'agentCapabilities': advertisedHistory,
+          'loadConfigOptions': claudeFixtureSettings,
+        },
+      );
+      final run = AgentPeer(d);
+      await continuePeer(run, saved.id);
+      await run.attach();
+      final settings = await settingsEvent(run);
+      expect((settings.settings as RuntimeSettingsApplied).level, level);
+      expect(settings.fingerprint, isNot(previous?.fingerprint));
+      previous = settings;
+      await run.wait(Method.agentState, where: (s) => s['state'] == 'idle');
+      await run.close();
+      await run.call(Method.agentRelease);
+    }
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
   Future<void> refuse(AgentPeer a, String id, String reason) async {
     final before = agentRows(profile);
     final e = await rpcFailure(a.call(Method.agentContinue, {'sessionId': id}));
