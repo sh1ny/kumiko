@@ -51,12 +51,13 @@ class ToolInputConversion {
 /// [maxInspectedInputEntries] entries are inspected.
 ///
 /// Each entry's name is [redact]ed first, and an entry whose redacted name is
-/// over its bound is dropped before its value is built. A kept name's value
-/// is built to its work bound, redacted, then clamped to the value bound.
-/// Only then is the entry charged against the input bound; once one does not
-/// fit, it and every later entry are dropped unbuilt. So the cut order is the
-/// protocol's (long values, long names, then from the end), it applies to
-/// redacted text (C6), and no dropped value is built. [elision] marks a
+/// over its bound is dropped before its value is built. An entry that does
+/// not fit the input bound even with an empty value ends the input: its value
+/// is not built and no later entry is read. Otherwise its value is built to
+/// its work bound, redacted, then clamped to the value bound, and the entry
+/// is charged against the input bound; if it does not fit, it ends the input
+/// the same way. So the cut order is the protocol's (long values, long names,
+/// then from the end) and applies to redacted text (C6). [elision] marks a
 /// value the runtime itself already cut. Any loss sets `clipped`.
 /// [redactMappedFields] still redacts the result with the secrets current at
 /// send time.
@@ -67,34 +68,35 @@ ToolInputConversion convertToolInput(
 }) {
   final entries = <AgentToolInput>[];
   var clipped = false;
-  var full = false;
   var bytes = 2; // []
-  void add(String rawName, Object? value) {
-    if (full) {
-      clipped = true;
-      return;
-    }
+  int size(AgentToolInput entry) =>
+      utf8.encode(jsonEncode(entry.toJson())).length +
+      (entries.isEmpty ? 0 : 1);
+  // Returns false once the input is full: the entry and every later one are
+  // dropped from the end, and none of their values is built.
+  bool add(String rawName, Object? value) {
     final name = redact(rawName);
     if (jsonStringContentBytes(name) > maxAgentToolInputNameBytes) {
       clipped = true;
-      return;
+      return true;
+    }
+    if (bytes + size(AgentToolInput(name, '')) > maxAgentToolInputBytes) {
+      clipped = true;
+      return false;
     }
     final (built, cut) = _displayValue(value, elision);
     final redacted = redact(built);
     final text = clampJsonString(redacted, maxAgentToolInputValueBytes);
     clipped |= cut || text.length != redacted.length;
     final entry = AgentToolInput(name, text);
-    final size =
-        utf8.encode(jsonEncode(entry.toJson())).length +
-        (entries.isEmpty ? 0 : 1);
-    if (bytes + size > maxAgentToolInputBytes) {
-      // Dropped from the end; later values are not built.
+    final entrySize = size(entry);
+    if (bytes + entrySize > maxAgentToolInputBytes) {
       clipped = true;
-      full = true;
-      return;
+      return false;
     }
-    bytes += size;
+    bytes += entrySize;
     entries.add(entry);
+    return true;
   }
 
   if (native is Map) {
@@ -112,7 +114,7 @@ ToolInputConversion convertToolInput(
         clipped = true;
         continue;
       }
-      add(key, entry.value);
+      if (!add(key, entry.value)) break;
     }
   } else {
     add('input', native);
@@ -269,8 +271,9 @@ AgentToolState? codexState(Object? status) => _codexStates[status];
 /// says it is a call: `commandExecution`, `fileChange`, `mcpToolCall` and
 /// `dynamicToolCall`. An unknown type is never treated as a call because it
 /// is unknown (C5); it stays hidden until it is added here. Returns null for
-/// any other type. [redact] is the route's run-secret redaction, which the
-/// input conversion applies before its bounds.
+/// any other type. A command's input is its `command` and `cwd`; an MCP or
+/// dynamic call's is its `arguments`. [redact] is the route's run-secret
+/// redaction, which the input conversion applies before its bounds.
 Map<String, Object?>? codexItemFields(
   String type,
   Json item, {
@@ -286,6 +289,12 @@ Map<String, Object?>? codexItemFields(
         'subject': ?_subjectText(item['command']),
         'state': ?state?.name,
         'exitCode': ?(exitCode is int ? exitCode : null),
+        // The header cuts a long command to one line; the open card shows
+        // it whole from the input, with the folder it runs in.
+        ...convertToolInput({
+          if (item['command'] case final String command) 'command': command,
+          if (item['cwd'] case final String cwd) 'cwd': cwd,
+        }, redact: redact).fields,
       };
     case 'fileChange':
       final changes = item['changes'];

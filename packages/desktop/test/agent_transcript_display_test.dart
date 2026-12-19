@@ -345,6 +345,11 @@ void main() {
       }
       expect(c.headerText('subject'), contains('a.dart'));
       expect(c.headerText('exit'), contains('exit 3'));
+      // Only the counts the agent reported: a missing one is not a zero.
+      expect(c.headerText('added'), endsWith('+2'));
+      expect(c.headerText('removed'), endsWith('−1'));
+      expect(c.headerText('added'), isNot(contains('−')));
+      expect(c.headerText('removed'), isNot(contains('+')));
       await c.ctrlO();
       expect(c.inBlock('input', 'path: a.dart'), findsOneWidget);
       expect(find.text('still rendering', findRichText: true), findsOneWidget);
@@ -692,6 +697,41 @@ void main() {
       await c.ctrlO();
       expect(c.inBlock('img', 'Image output is not shown.'), findsOneWidget);
       expect(c.inBlock('mixed', 'Image output is not shown.'), findsOneWidget);
+    });
+  });
+
+  group('wide commands', () {
+    uiTest('an open Codex command wider than the pane shows it whole', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      final long = 'dart test ${'test/agent/codex_driver_test.dart ' * 30}';
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'cmd',
+          title: long,
+          toolKind: 'commandExecution',
+          category: AgentToolCategory.run,
+          subject: long,
+          state: AgentToolState.succeeded,
+          input: [
+            AgentToolInput('command', long),
+            const AgentToolInput('cwd', '/repo'),
+          ],
+          content: text('ok'),
+        ),
+      ]);
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: c.header(c.tool('cmd')),
+          matching: find.textContaining('dart test', findRichText: true),
+        ),
+      );
+      expect(paragraph.didExceedMaxLines, isTrue);
+      await tester.tap(c.header(c.tool('cmd')));
+      await tester.pump();
+      expect(c.inBlock('cmd', 'command: $long'), findsOneWidget);
+      expect(c.inBlock('cmd', 'cwd: /repo'), findsOneWidget);
     });
   });
 
@@ -1051,6 +1091,48 @@ void main() {
         everyElement(isFalse),
       );
     });
+
+    uiTest(
+      'Ctrl+O folds a root chat whose items are all open beside a hidden Codex child item',
+      (tester) async {
+        final c = await openChat(tester);
+        AgentEvent child(AgentEvent event) => AgentEvent.fromJson({
+          ...event.toJson(),
+          'rootThreadId': 'root',
+          'threadId': 'child-a',
+          'parentThreadId': 'root',
+        });
+        await c.emit([
+          AgentEvent.tool(
+            toolCallId: 'root-run',
+            title: 'Run',
+            category: AgentToolCategory.run,
+            subject: 'dart test',
+            state: AgentToolState.succeeded,
+            content: text(lines(6)),
+          ),
+          child(
+            AgentEvent.tool(
+              toolCallId: 'child-run',
+              title: 'Run',
+              category: AgentToolCategory.run,
+              subject: 'ls',
+              state: AgentToolState.succeeded,
+              content: text(lines(6)),
+            ),
+          ),
+        ]);
+        final root = c.tool('root-run');
+        final hidden = c.tool('child-run');
+        expect(c.header(hidden), findsNothing);
+        await tester.tap(c.header(root));
+        await tester.pump();
+        expect(c.link.folds.isOpen(root), isTrue);
+        expect(c.link.folds.isOpen(hidden), isFalse);
+        await c.ctrlO();
+        expect(c.link.folds.isOpen(root), isFalse);
+      },
+    );
 
     uiTest('Ctrl+O at the tail stays at the new end', (tester) async {
       final c = await manyRuns(tester);

@@ -135,7 +135,8 @@ class _AgentPaneViewState extends State<AgentPaneView> {
         ?link.transcriptOrderError,
       ].join('\n');
       return AgentFoldShortcut(
-        onToggleAll: () => link.folds.toggleAll(link.transcript.entries),
+        onToggleAll: () =>
+            link.folds.toggleAll(link.transcript.entries.where(_shownInRoot)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -219,11 +220,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 visible: _visible,
                 rows: [
                   for (final entry in link.transcript.entries)
-                    if (entry.fields['parentThreadId'] == null ||
-                        entry.kind == AgentEventKind.child)
-                      entry
-                    else
-                      const SizedBox.shrink(),
+                    if (_shownInRoot(entry)) entry else const SizedBox.shrink(),
                   for (final approval in link.hiddenPendingPermissions)
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -600,6 +597,13 @@ class _AgentPaneViewState extends State<AgentPaneView> {
         ),
       ) ??
       false;
+
+  /// Whether the root chat shows [entry]: a delegated child's own items stay
+  /// out of it, all but its lifecycle line. Ctrl+O uses the same rule, so a
+  /// hidden child item never decides whether the root chat opens or folds.
+  static bool _shownInRoot(AgentTranscriptEntry entry) =>
+      entry.fields['parentThreadId'] == null ||
+      entry.kind == AgentEventKind.child;
 
   Widget _entry(AgentLink link, AgentTranscriptEntry entry, KumikoTheme theme) {
     final permission = entry.permission;

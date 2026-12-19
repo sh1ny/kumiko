@@ -74,7 +74,13 @@ class AgentToolBlock extends StatelessWidget {
       final added = fields['linesAdded'] as int?;
       final removed = fields['linesRemoved'] as int?;
       if (added != null || removed != null) {
-        part('+${added ?? 0} −${removed ?? 0}');
+        // Only the counts the agent reported: a missing one is not a zero.
+        part(
+          [
+            if (added != null) '+$added',
+            if (removed != null) '−$removed',
+          ].join(' '),
+        );
       } else if (state != 'running' || preview.lines > 0) {
         part(preview.lines == 1 ? '1 line' : '${preview.lines} lines');
       }

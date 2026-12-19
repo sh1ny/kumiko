@@ -2134,6 +2134,10 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         'subject': 'dart test',
         'state': 'failed',
         'exitCode': 1,
+        'input': [
+          {'name': 'command', 'value': 'dart test'},
+          {'name': 'cwd', 'value': '/fixture'},
+        ],
       });
       final row = agentRows(profile()).single;
       await original.close();

@@ -243,6 +243,38 @@ void main() {
     expect(event.inputClipped, isTrue);
   });
 
+  test('a full input builds no further value and reads no further entry', () {
+    // Each entry encodes as {"name":"a","value":"..."}: 23 bytes plus the
+    // value. Three 1 KiB values and a 927-byte one fill 4 KiB exactly.
+    final args = _CountingMap({
+      'a': 'x' * 1024,
+      'b': 'x' * 1024,
+      'c': 'x' * 1024,
+      'd': 'x' * 927,
+      'e': 'x' * 10,
+      'f': 'x' * 10,
+      'g': 'x' * 10,
+    });
+    var valuesBuilt = 0;
+    final input = convertToolInput(
+      args,
+      redact: (text) {
+        if (text.startsWith('x')) valuesBuilt++;
+        return text;
+      },
+    );
+    expect([for (final e in input.entries) e.name], ['a', 'b', 'c', 'd']);
+    expect(input.clipped, isTrue);
+    expect(
+      utf8.encode(jsonEncode(input.fields['input'])).length,
+      maxAgentToolInputBytes,
+    );
+    // e cannot fit even with an empty value: its value is never built, and
+    // f and g are never read.
+    expect(valuesBuilt, 4);
+    expect(args.visited, 5);
+  });
+
   test('rejected long names leave room for a later short entry', () {
     final input = convertToolInput({
       for (var i = 0; i < 4; i++) '${'n' * 70}$i': 'v' * 4096,

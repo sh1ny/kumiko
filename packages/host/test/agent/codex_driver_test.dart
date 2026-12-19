@@ -1527,6 +1527,52 @@ void main() {
       expect(outputText(event), isNot(contains(codexImageOutputNote)));
     });
 
+    test(
+      'a command carries its whole command and working folder as input',
+      () async {
+        final long = 'dart test ${'test/agent/codex_driver_test.dart ' * 12}';
+        await live([
+          (
+            'item/started',
+            {...command('inProgress'), 'command': long, 'cwd': '/repo'},
+          ),
+        ]);
+        final event = tools().single;
+        expect(event.subject, long);
+        expect(
+          [for (final e in event.input!) (e.name, e.value)],
+          [('command', long), ('cwd', '/repo')],
+        );
+        expect(event.inputClipped, isNot(isTrue));
+      },
+    );
+
+    test(
+      'a command input is redacted by the mapping before its bounds',
+      () async {
+        final secret = 'KUMIKO-CODEX-SECRET-${'0123456789' * 30}';
+        driver.mappingRedact = (text) => text.replaceAll(secret, '<redacted>');
+        await live([
+          (
+            'item/started',
+            {
+              ...command('inProgress'),
+              'command': 'deploy --token $secret ${'x' * 800}',
+              'cwd': '/repo/$secret',
+            },
+          ),
+        ]);
+        expect(
+          [for (final e in tools().single.input!) (e.name, e.value)],
+          [
+            ('command', 'deploy --token <redacted> ${'x' * 800}'),
+            ('cwd', '/repo/<redacted>'),
+          ],
+        );
+        expect(tools().single.inputClipped, isNot(isTrue));
+      },
+    );
+
     test('history command first seen completed maps to succeeded', () async {
       await history([command('completed', exitCode: 0)]);
       final event = tools().single;
