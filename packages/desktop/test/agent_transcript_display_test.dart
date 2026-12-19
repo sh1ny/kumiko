@@ -1,0 +1,1026 @@
+import 'package:desktop/src/agent/agent_controller.dart';
+import 'package:desktop/src/agent/agent_transcript_blocks.dart';
+import 'package:desktop/src/theme/kumiko_theme.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:host_protocol/host_protocol.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'agent_test.dart' show agentHost, agents, chat, session, start;
+import 'support/fake_host.dart';
+import 'support/workbench_support.dart';
+
+/// One chat inside the real workbench shell.
+final class Chat {
+  Chat(this.rig, this.tester) : id = session(rig), pane = chat(rig).id;
+  final Rig rig;
+  final WidgetTester tester;
+  final String id;
+  final String pane;
+
+  AgentLink get link => agents(rig).linkOf(pane)!;
+  FakeHostLink get host => rig.link;
+
+  Future<void> emit(Iterable<AgentEvent> events) async {
+    for (final event in events) {
+      host.agentEvent(id, event);
+    }
+    await flush(tester);
+  }
+
+  AgentTranscriptEntry tool(String toolCallId) => link.transcript.entries
+      .singleWhere((e) => e.fields['toolCallId'] == toolCallId);
+
+  Finder block(String toolCallId) => find.byWidgetPredicate(
+    (w) => w is AgentToolBlock && w.entry.fields['toolCallId'] == toolCallId,
+  );
+
+  Finder header(AgentTranscriptEntry entry) =>
+      find.byKey(AgentFoldHeaderKey(entry));
+
+  /// The header line's text: verb, subject and summary.
+  String headerText(String toolCallId) {
+    final text = tester.widget<Text>(
+      find
+          .descendant(of: header(tool(toolCallId)), matching: find.byType(Text))
+          .first,
+    );
+    return text.data ?? text.textSpan!.toPlainText();
+  }
+
+  Finder inBlock(String toolCallId, String text) => find.descendant(
+    of: block(toolCallId),
+    matching: find.text(text, findRichText: true),
+  );
+
+  Finder openText(String toolCallId, String text) => find.descendant(
+    of: block(toolCallId),
+    matching: find.textContaining(text, findRichText: true),
+  );
+
+  Finder mark(String toolCallId, String state) => find.descendant(
+    of: block(toolCallId),
+    matching: find.byKey(agentToolMarkKey(state)),
+  );
+
+  ScrollPosition get position => tester
+      .state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(Key('agent-transcript-$pane')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      )
+      .position;
+
+  double get viewportTop => tester
+      .getTopLeft(
+        find
+            .descendant(
+              of: find.byKey(Key('agent-transcript-$pane')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      )
+      .dy;
+
+  Future<void> ctrlO() async {
+    final modifier = defaultTargetPlatform == TargetPlatform.macOS
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(modifier);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pump();
+    await tester.pump();
+  }
+
+  /// Scrolls up by a user drag, so the list stops following the tail.
+  Future<void> scrollUp(double by) async {
+    await tester.drag(find.byKey(Key('agent-transcript-$pane')), Offset(0, by));
+    await tester.pump();
+    await tester.pump();
+  }
+}
+
+Future<Chat> openChat(
+  WidgetTester tester, {
+  Size size = const Size(1400, 900),
+}) async {
+  final rig = await pumpRig(tester, agentHost(), size: size);
+  await start(rig, tester);
+  return Chat(rig, tester);
+}
+
+String lines(int count, [String prefix = 'line']) =>
+    [for (var i = 0; i < count; i++) '$prefix $i'].join('\n');
+
+List<Json> text(String text) => [
+  {'type': 'text', 'text': text},
+];
+
+AgentEvent run(
+  String id, {
+  String subject = 'mise run test:fast',
+  String title = 'Bash',
+  AgentToolState? state = AgentToolState.succeeded,
+  String? output,
+  int? exitCode,
+  bool update = false,
+  String? status,
+  AgentToolCategory category = AgentToolCategory.run,
+}) => AgentEvent.tool(
+  toolCallId: id,
+  title: update ? null : title,
+  update: update,
+  status: status,
+  category: update ? null : category,
+  subject: update ? null : subject,
+  state: state,
+  exitCode: exitCode,
+  content: output == null ? null : text(output),
+);
+
+void main() {
+  group('shared structure', () {
+    uiTest(
+      'Edit call progresses from running to success with its diff preview',
+      (tester) async {
+        final c = await openChat(tester);
+        await c.emit([
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit lib/a.dart',
+            status: 'pending',
+            category: AgentToolCategory.edit,
+            subject: 'lib/a.dart',
+            state: AgentToolState.running,
+          ),
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            update: true,
+            status: 'in_progress',
+          ),
+        ]);
+        expect(c.mark('edit', 'running'), findsOneWidget);
+        expect(c.headerText('edit'), startsWith('Edit lib/a.dart'));
+        await c.emit([
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            update: true,
+            status: 'completed',
+            state: AgentToolState.succeeded,
+            content: [
+              {
+                'type': 'diff',
+                'path': 'lib/a.dart',
+                'oldText': 'old line',
+                'newText': 'new line',
+              },
+            ],
+            linesAdded: 1,
+            linesRemoved: 1,
+            diffFormat: AgentDiffFormat.texts,
+          ),
+        ]);
+        expect(c.block('edit'), findsOneWidget);
+        expect(c.mark('edit', 'succeeded'), findsOneWidget);
+        expect(c.mark('edit', 'running'), findsNothing);
+        expect(c.headerText('edit'), 'Edit lib/a.dart  +1 −1');
+        expect(c.inBlock('edit', 'new line'), findsOneWidget);
+      },
+    );
+
+    uiTest(
+      'truncated tool content shows a cut mark when open and later events arrive',
+      (tester) async {
+        final c = await openChat(tester);
+        await c.emit([
+          AgentEvent.fromJson({
+            'kind': 'tool',
+            'toolCallId': 'big',
+            'title': 'Read',
+            'category': 'read',
+            'subject': 'big.log',
+            'state': 'succeeded',
+            'content': text('kept part'),
+            'truncated': true,
+            'contentTruncated': true,
+          }),
+        ]);
+        await tester.tap(c.header(c.tool('big')));
+        await tester.pump();
+        expect(c.openText('big', 'kept part'), findsOneWidget);
+        expect(c.inBlock('big', 'Output was cut'), findsOneWidget);
+        await c.emit([
+          AgentEvent.text(AgentEventKind.agentText, 'later reply'),
+          run('after', output: 'next'),
+        ]);
+        expect(find.text('later reply', findRichText: true), findsOneWidget);
+        expect(c.block('after'), findsOneWidget);
+      },
+    );
+
+    uiTest('Claude and OMP turns render the same item kinds in order', (
+      tester,
+    ) async {
+      final shapes = <List<Object>>[];
+      for (final title in ['Read lib/a.dart', 'read']) {
+        final c = await openChat(tester);
+        await c.emit([
+          AgentEvent.text(AgentEventKind.thought, 'consider the file'),
+          AgentEvent.tool(
+            toolCallId: 'read',
+            title: title,
+            category: AgentToolCategory.read,
+            subject: 'lib/a.dart',
+            state: AgentToolState.succeeded,
+            content: text('file text'),
+          ),
+          AgentEvent.text(AgentEventKind.agentText, 'the reply'),
+        ]);
+        final thinking = find.byType(AgentThinkingBlock);
+        final reply = find.text('the reply', findRichText: true);
+        expect(thinking, findsOneWidget);
+        expect(c.block('read'), findsOneWidget);
+        expect(reply, findsOneWidget);
+        final tops = [
+          for (final f in [thinking, c.block('read'), reply])
+            tester.getTopLeft(f).dy,
+        ];
+        expect(tops, orderedEquals([...tops]..sort()));
+        expect(c.link.folds.isOpen(c.tool('read')), isFalse);
+        shapes.add([
+          for (final e in c.link.transcript.entries)
+            if (e.kind != AgentEventKind.notice) e.kind,
+          c.headerText('read'),
+        ]);
+      }
+      expect(shapes.first, shapes.last);
+      expect(shapes.first.last, 'Read lib/a.dart  1 line');
+    });
+
+    uiTest('tool event without normalized fields renders the fallback line', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'plain',
+          title: 'Custom tool',
+          status: 'completed',
+          content: text('custom output'),
+        ),
+        AgentEvent.text(AgentEventKind.agentText, 'still rendering'),
+      ]);
+      expect(c.headerText('plain'), 'Custom tool  1 line');
+      expect(c.mark('plain', 'neutral'), findsOneWidget);
+      expect(c.link.folds.isOpen(c.tool('plain')), isFalse);
+      expect(find.text('still rendering', findRichText: true), findsOneWidget);
+    });
+
+    uiTest(
+      'events from a host without the capability render with the fallback line',
+      (tester) async {
+        final c = await openChat(tester);
+        expect(
+          c.host.hello.capabilities,
+          isNot(contains(Capability.agentTranscriptV1)),
+        );
+        await c.emit([
+          AgentEvent.tool(
+            toolCallId: 'old',
+            title: 'Run tests',
+            status: 'in_progress',
+            content: text('Input: {"command":"dart test"}'),
+          ),
+          AgentEvent.tool(toolCallId: 'old', update: true, status: 'completed'),
+          AgentEvent.turn('end_turn'),
+        ]);
+        expect(c.headerText('old'), 'Run tests  1 line');
+        expect(c.mark('old', 'neutral'), findsOneWidget);
+        expect(c.link.error, isNull);
+        expect(c.link.transcriptOrderError, isNull);
+      },
+    );
+
+    uiTest('run without subject shows its title as subject', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'r',
+          title: 'Bash',
+          category: AgentToolCategory.run,
+          state: AgentToolState.running,
+        ),
+      ]);
+      expect(c.headerText('r'), 'Run Bash');
+      expect(c.mark('r', 'running'), findsOneWidget);
+    });
+
+    uiTest('open OMP Run card shows the native name bash', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'bash',
+          title: 'bash',
+          category: AgentToolCategory.run,
+          subject: 'ls -la',
+          state: AgentToolState.succeeded,
+          input: const [AgentToolInput('command', 'ls -la')],
+          content: text('total 0'),
+        ),
+      ]);
+      expect(c.headerText('bash'), startsWith('Run ls -la'));
+      expect(
+        find.descendant(
+          of: c.block('bash'),
+          matching: find.byKey(const Key('agent-tool-native-name')),
+        ),
+        findsNothing,
+      );
+      await tester.tap(c.header(c.tool('bash')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: c.block('bash'),
+                matching: find.byKey(const Key('agent-tool-native-name')),
+              ),
+            )
+            .data,
+        'bash',
+      );
+      expect(c.inBlock('bash', 'command: ls -la'), findsOneWidget);
+    });
+  });
+
+  group('turn ends', () {
+    uiTest('end_turn from each runtime shows no end line', (tester) async {
+      final c = await openChat(tester);
+      for (final runtime in ['Claude Code', 'Codex', 'OMP']) {
+        await c.emit([
+          AgentEvent.text(AgentEventKind.agentText, '$runtime reply'),
+          AgentEvent.turn('end_turn'),
+        ]);
+      }
+      expect(find.byKey(const Key('agent-turn-end')), findsNothing);
+      expect(find.textContaining('Turn ended'), findsNothing);
+    });
+
+    uiTest('cancelled turn shows one stop line after its last item', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        run('last', state: AgentToolState.running, output: 'partial'),
+        AgentEvent.turn('cancelled'),
+      ]);
+      final line = find.byKey(const Key('agent-turn-end'));
+      expect(line, findsOneWidget);
+      expect(tester.widget<Text>(line).data, 'Turn ended: cancelled');
+      expect(
+        tester.getTopLeft(line).dy,
+        greaterThan(tester.getBottomLeft(c.block('last')).dy - 1),
+      );
+      expect(c.mark('last', 'running'), findsOneWidget);
+    });
+
+    uiTest('a completed stop reason shows the ordinary end line', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([AgentEvent.turn('completed')]);
+      final line = find.byKey(const Key('agent-turn-end'));
+      expect(line, findsOneWidget);
+      expect(tester.widget<Text>(line).data, 'Turn ended: completed');
+    });
+  });
+
+  group('tool line', () {
+    uiTest(
+      'completed run header shows mark, verb, subject, line count and exit 0',
+      (tester) async {
+        final c = await openChat(tester);
+        await c.emit([
+          run('r', state: AgentToolState.running, status: 'in_progress'),
+          run(
+            'r',
+            update: true,
+            status: 'completed',
+            output: lines(46),
+            exitCode: 0,
+          ),
+        ]);
+        expect(c.headerText('r'), 'Run mise run test:fast  46 lines · exit 0');
+        expect(c.mark('r', 'succeeded'), findsOneWidget);
+        expect(find.textContaining('→'), findsNothing);
+        expect(find.textContaining('in_progress'), findsNothing);
+      },
+    );
+
+    uiTest('failed run header shows exit 1 in the failure role', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        run('r', state: AgentToolState.failed, output: 'boom', exitCode: 1),
+      ]);
+      expect(c.mark('r', 'failed'), findsOneWidget);
+      final header = tester.widget<Text>(
+        find
+            .descendant(of: c.header(c.tool('r')), matching: find.byType(Text))
+            .first,
+      );
+      TextSpan? exit;
+      header.textSpan!.visitChildren((span) {
+        if (span is TextSpan && span.text == 'exit 1') exit = span;
+        return true;
+      });
+      final theme = KumikoTheme.of(tester.element(c.block('r')));
+      expect(exit?.style?.color, theme.status.error.foreground);
+    });
+
+    uiTest('declined call shows Declined and no output', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        run('r', state: AgentToolState.declined, output: 'never shown'),
+      ]);
+      expect(c.headerText('r'), 'Run mise run test:fast  Declined');
+      expect(c.mark('r', 'declined'), findsOneWidget);
+      expect(c.inBlock('r', 'never shown'), findsNothing);
+      await tester.tap(c.header(c.tool('r')));
+      await tester.pump();
+      expect(c.inBlock('r', 'never shown'), findsNothing);
+    });
+  });
+
+  group('previews', () {
+    uiTest('folded read shows only its header with 212 lines', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        run(
+          'r',
+          category: AgentToolCategory.read,
+          subject: 'lib/a.dart',
+          output: lines(212),
+        ),
+      ]);
+      expect(c.headerText('r'), 'Read lib/a.dart  212 lines');
+      expect(c.openText('r', 'line 0'), findsNothing);
+      expect(c.inBlock('r', 'line 211'), findsNothing);
+      expect(
+        find.descendant(
+          of: c.block('r'),
+          matching: find.byKey(const Key('agent-tool-hidden')),
+        ),
+        findsNothing,
+      );
+    });
+
+    uiTest('folded run shows last 4 lines and 42 hidden', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([run('r', output: lines(46), exitCode: 0)]);
+      for (var i = 42; i < 46; i++) {
+        expect(c.inBlock('r', 'line $i'), findsOneWidget);
+      }
+      expect(c.inBlock('r', 'line 41'), findsNothing);
+      expect(c.inBlock('r', '42 more lines hidden'), findsOneWidget);
+    });
+
+    uiTest('failed read shows its error lines', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        run(
+          'r',
+          category: AgentToolCategory.read,
+          subject: 'missing.dart',
+          state: AgentToolState.failed,
+          output: 'error one\nerror two\nerror three',
+        ),
+      ]);
+      expect(c.mark('r', 'failed'), findsOneWidget);
+      for (final line in ['error one', 'error two', 'error three']) {
+        expect(c.inBlock('r', line), findsOneWidget);
+      }
+    });
+
+    uiTest('running run preview follows its last received lines', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        run('r', state: AgentToolState.running, output: lines(30)),
+      ]);
+      expect(c.mark('r', 'running'), findsOneWidget);
+      for (var i = 26; i < 30; i++) {
+        expect(c.inBlock('r', 'line $i'), findsOneWidget);
+      }
+      await c.emit([run('r', update: true, state: null, output: lines(31))]);
+      expect(c.inBlock('r', 'line 26'), findsNothing);
+      for (var i = 27; i < 31; i++) {
+        expect(c.inBlock('r', 'line $i'), findsOneWidget);
+      }
+    });
+
+    uiTest('cut output counts received lines and shows a cut mark', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.fromJson({
+          'kind': 'tool',
+          'toolCallId': 'r',
+          'title': 'Bash',
+          'category': 'run',
+          'subject': 'build',
+          'state': 'running',
+          'content': text(lines(10)),
+          'truncated': true,
+          'contentTruncated': true,
+        }),
+      ]);
+      expect(c.headerText('r'), 'Run build  10 lines');
+      expect(c.inBlock('r', 'Output was cut'), findsOneWidget);
+      expect(c.inBlock('r', 'line 9'), findsOneWidget);
+    });
+
+    uiTest('output past the bound counts received lines with a cut mark', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      final decoder = AgentEventDecoder();
+      final bounded = [
+        for (final line in encodeAgentEvent(
+          run('r', output: lines(20000), exitCode: 0),
+        ))
+          ...decoder.add(line),
+      ];
+      decoder.close();
+      await c.emit(bounded);
+      final received = agentToolItemText(
+        (c.tool('r').fields['content'] as List).single,
+      )!;
+      final count = '\n'.allMatches(received).length + 1;
+      expect(count, lessThan(20000));
+      expect(
+        c.headerText('r'),
+        'Run mise run test:fast  $count lines · exit 0',
+      );
+      expect(c.inBlock('r', 'Output was cut'), findsOneWidget);
+    });
+
+    uiTest('edit with text only shows its text lines and no counts', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        run(
+          'e',
+          category: AgentToolCategory.edit,
+          subject: 'lib/a.dart',
+          output: 'replaced one\nreplaced two',
+        ),
+      ]);
+      expect(c.inBlock('e', 'replaced one'), findsOneWidget);
+      expect(c.inBlock('e', 'replaced two'), findsOneWidget);
+      expect(c.headerText('e'), isNot(contains('+')));
+      expect(c.headerText('e'), isNot(contains('−')));
+    });
+
+    uiTest('two-file diff shows summed counts and one more file', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'change',
+          title: 'File changes',
+          category: AgentToolCategory.edit,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+          content: [
+            {
+              'type': 'diff',
+              'path': 'lib/a.dart',
+              'newText': '@@\n+a\n+b\n+c\n-d',
+            },
+            {'type': 'diff', 'path': 'lib/b.dart', 'newText': '+x\n+y'},
+          ],
+          linesAdded: 5,
+          linesRemoved: 1,
+          diffFormat: AgentDiffFormat.unified,
+        ),
+      ]);
+      expect(c.headerText('change'), 'Edit lib/a.dart  +5 −1 · 1 more file');
+      final shown = ['@@', '+a', '+b', '+c', '-d', '+x', '+y'];
+      final tops = [
+        for (final line in shown)
+          tester.getTopLeft(c.inBlock('change', line)).dy,
+      ];
+      expect(tops, orderedEquals([...tops]..sort()));
+    });
+  });
+
+  group('opening and folding', () {
+    Future<Chat> manyRuns(WidgetTester tester, {int count = 30}) async {
+      final c = await openChat(tester);
+      await c.emit([
+        for (var i = 0; i < count; i++) ...[
+          AgentEvent.text(AgentEventKind.agentText, 'reply $i'),
+          run('r$i', subject: 'step $i', output: lines(6, 'out $i')),
+        ],
+      ]);
+      return c;
+    }
+
+    uiTest('clicking a header opens the item and keeps the header in place', (
+      tester,
+    ) async {
+      final c = await manyRuns(tester);
+      await c.scrollUp(1500);
+      expect(c.position.extentAfter, greaterThan(0));
+      final visible = [
+        for (var i = 0; i < 30; i++)
+          if (c.header(c.tool('r$i')).evaluate().isNotEmpty &&
+              tester.getTopLeft(c.header(c.tool('r$i'))).dy >
+                  c.viewportTop + 100)
+            'r$i',
+      ];
+      final target = visible.first;
+      final entry = c.tool(target);
+      final before = tester.getTopLeft(c.header(entry)).dy;
+      await tester.tap(c.header(entry));
+      await tester.pump();
+      await tester.pump();
+      expect(c.link.folds.isOpen(entry), isTrue);
+      final n = target.substring(1);
+      expect(c.openText(target, 'out $n 0'), findsOneWidget);
+      expect(tester.getTopLeft(c.header(entry)).dy, moreOrLessEquals(before));
+      expect(
+        c.link.transcript.entries
+            .where((e) => e.foldable && !identical(e, entry))
+            .map(c.link.folds.isOpen),
+        everyElement(isFalse),
+      );
+    });
+
+    uiTest('Enter opens and Space folds a focused header', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([run('r', output: lines(6))]);
+      final entry = c.tool('r');
+      Focus.of(
+        tester.element(
+          find.descendant(of: c.header(entry), matching: find.byType(Row)),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(c.link.folds.isOpen(entry), isTrue);
+      expect(c.openText('r', 'line 0'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(c.link.folds.isOpen(entry), isFalse);
+      expect(c.openText('r', 'line 0'), findsNothing);
+    });
+
+    uiTest('folding the last tall item keeps the view at the end', (
+      tester,
+    ) async {
+      final c = await manyRuns(tester, count: 10);
+      await c.emit([run('tall', output: lines(200))]);
+      final tall = c.tool('tall');
+      c.link.folds.toggle(tall);
+      await tester.pump();
+      await tester.pump();
+      expect(c.position.extentAfter, moreOrLessEquals(0));
+      final openExtent = c.position.maxScrollExtent;
+      c.link.folds.toggle(tall);
+      await tester.pump();
+      await tester.pump();
+      expect(c.position.maxScrollExtent, lessThan(openExtent));
+      expect(c.position.extentAfter, moreOrLessEquals(0));
+    });
+
+    uiTest('Ctrl+O in the composer opens every item and inserts no text', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.rig.controller.launchAgent();
+      await flush(tester);
+      c.rig.controller.activateTab(c.rig.layout.tabOf(c.pane)!.id);
+      await flush(tester);
+      final other = agents(c.rig).linkOf(
+        c.rig.layout.panes
+            .lastWhere((p) => p.kind == 'agent-chat' && p.id != c.pane)
+            .id,
+      )!;
+      c.host.agentEvent(other.sessionId!, run('elsewhere', output: 'x'));
+      await c.emit([
+        run('a', output: 'a'),
+        run('b', output: 'b'),
+        run('c', output: 'c'),
+        AgentEvent.text(AgentEventKind.thought, 'thinking'),
+      ]);
+      await tester.enterText(
+        find.byKey(Key('agent-prompt-${c.pane}')),
+        'draft',
+      );
+      await tester.pump();
+      await c.ctrlO();
+      final foldable = c.link.transcript.entries.where((e) => e.foldable);
+      expect(foldable, hasLength(4));
+      expect(foldable.map(c.link.folds.isOpen), everyElement(isTrue));
+      expect(c.link.prompt.text, 'draft');
+      expect(
+        other.transcript.entries
+            .where((e) => e.foldable)
+            .map(other.folds.isOpen),
+        everyElement(isFalse),
+      );
+    });
+
+    uiTest('Ctrl+O at the tail stays at the new end', (tester) async {
+      final c = await manyRuns(tester);
+      expect(c.position.extentAfter, moreOrLessEquals(0));
+      final folded = c.position.maxScrollExtent;
+      await tester.enterText(find.byKey(Key('agent-prompt-${c.pane}')), '');
+      await c.ctrlO();
+      expect(c.position.maxScrollExtent, greaterThan(folded));
+      expect(c.position.extentAfter, moreOrLessEquals(0));
+    });
+
+    uiTest('Ctrl+O keeps the topmost visible item in place', (tester) async {
+      final c = await manyRuns(tester);
+      await c.scrollUp(1500);
+      final top = c.viewportTop;
+      (Finder, double)? topmost;
+      for (var i = 0; i < 30; i++) {
+        for (final f in [
+          find.text('reply $i', findRichText: true),
+          c.block('r$i'),
+        ]) {
+          if (f.evaluate().isEmpty) continue;
+          final y = tester.getTopLeft(f).dy;
+          if (y >= top && (topmost == null || y < topmost.$2)) {
+            topmost = (f, y);
+          }
+        }
+      }
+      final (anchor, before) = topmost!;
+      await tester.enterText(find.byKey(Key('agent-prompt-${c.pane}')), '');
+      await c.ctrlO();
+      expect(
+        c.link.transcript.entries
+            .where((e) => e.foldable)
+            .map(c.link.folds.isOpen),
+        everyElement(isTrue),
+      );
+      expect(tester.getTopLeft(anchor).dy, moreOrLessEquals(before));
+    });
+
+    uiTest('Ctrl+O inside one tall item keeps its header offset clamped', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        run('tall', output: lines(300)),
+        for (var i = 0; i < 60; i++) run('after$i', output: lines(6)),
+      ]);
+      c.link.folds.toggleAll(c.link.transcript.entries);
+      await tester.pump();
+      await tester.pump();
+      final tall = c.tool('tall');
+      // Scroll to the start, then 150 pixels into the tall item, so the
+      // view shows only its middle and its header sits above the edge.
+      for (
+        var drags = 0;
+        c.position.pixels > c.position.minScrollExtent;
+        drags++
+      ) {
+        if (drags == 100) fail('the view never reached the start');
+        await c.scrollUp(3000);
+      }
+      await c.scrollUp(-150);
+      final top = c.viewportTop;
+      final offset = tester.getTopLeft(c.header(tall)).dy - top;
+      expect(offset, lessThan(0));
+      expect(
+        tester.getBottomLeft(c.block('tall')).dy,
+        greaterThan(top + c.position.viewportDimension),
+      );
+      final otherTops = [
+        for (var i = 0; i < 60; i++)
+          if (c.block('after$i').evaluate().isNotEmpty)
+            tester.getTopLeft(c.block('after$i')).dy,
+      ].where((y) => y >= top && y < top + c.position.viewportDimension);
+      expect(otherTops, isEmpty, reason: 'only the tall item is in view');
+      await tester.enterText(find.byKey(Key('agent-prompt-${c.pane}')), '');
+      await c.ctrlO();
+      expect(c.link.folds.isOpen(tall), isFalse);
+      // The range allows the old offset here, so it is kept exactly.
+      expect(
+        tester.getTopLeft(c.header(tall)).dy - top,
+        moreOrLessEquals(offset),
+      );
+      expect(c.position.pixels, greaterThan(c.position.minScrollExtent));
+    });
+
+    uiTest('moving the pane keeps opened items open', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([run('r', output: lines(6))]);
+      await tester.enterText(find.byKey(Key('agent-prompt-${c.pane}')), '');
+      await c.ctrlO();
+      expect(c.openText('r', 'line 0'), findsOneWidget);
+      c.rig.controller.movePaneToNewTab(c.pane);
+      await flush(tester);
+      expect(c.link.folds.isOpen(c.tool('r')), isTrue);
+      expect(c.openText('r', 'line 0'), findsOneWidget);
+    });
+
+    uiTest('Ctrl+O in the root chat leaves the child view unchanged', (
+      tester,
+    ) async {
+      final omp = _ompHost();
+      final rig = await pumpRig(tester, omp);
+      await tester.tap(find.byKey(const Key('add-tab')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('launch-omp')));
+      await flush(tester);
+      final root = Chat(rig, tester);
+      const run = 'omp-run';
+      const childKey = '$run:child:1';
+      omp.agentStateSource.add(
+        AgentStateParams(
+          sessionId: root.id,
+          seq: 10,
+          state: AgentState.idle,
+          runId: run,
+          delegated: const AgentDelegated(activeChildren: 1),
+        ),
+      );
+      omp.agentEvent(
+        root.id,
+        AgentEvent.ompChildLifecycle(
+          rootId: run,
+          childKey: childKey,
+          ordinal: 1,
+          status: 'running',
+        ),
+      );
+      await flush(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('omp-open-child-$childKey')),
+      );
+      await tester.tap(find.byKey(const Key('omp-open-child-$childKey')));
+      await flush(tester);
+      final pane = rig.layout.panes.singleWhere(
+        (p) => p.state['childKey'] == childKey,
+      );
+      final view = agents(rig).childViewOf(pane.id)!;
+      for (final id in ['c1', 'c2']) {
+        omp.agentEvent(
+          root.id,
+          AgentEvent.tool(
+            toolCallId: id,
+            title: 'bash',
+            category: AgentToolCategory.run,
+            subject: id,
+            state: AgentToolState.succeeded,
+            content: text('child $id'),
+          ).forOmpChild(rootId: run, childKey: childKey),
+        );
+      }
+      await root.emit([
+        AgentEvent.tool(
+          toolCallId: 'root-tool',
+          title: 'bash',
+          category: AgentToolCategory.run,
+          subject: 'root',
+          state: AgentToolState.succeeded,
+          content: text('root output'),
+        ),
+      ]);
+      final children = view.entries.where((e) => e.foldable).toList();
+      expect(children, hasLength(2));
+      view.folds.toggle(children.first);
+      await tester.pump();
+      await tester.enterText(find.byKey(Key('agent-prompt-${root.pane}')), '');
+      await root.ctrlO();
+      expect(root.link.folds.isOpen(root.tool('root-tool')), isTrue);
+      expect(view.folds.isOpen(children.first), isTrue);
+      expect(view.folds.isOpen(children.last), isFalse);
+      expect(view.folds.allOpen, isFalse);
+    });
+  });
+
+  group('top edge', () {
+    uiTest(
+      'at 1266x713 a half-scrolled row paints nothing above the transcript edge',
+      (tester) async {
+        final c = await openChat(tester, size: const Size(1266, 713));
+        await c.emit([
+          for (var i = 0; i < 40; i++)
+            AgentEvent.text(AgentEventKind.agentText, 'reply line $i\n\n'),
+        ]);
+        await c.scrollUp(437);
+        final edge = tester.getRect(
+          find.byKey(const Key('agent-transcript-edge')),
+        );
+        final top = c.viewportTop;
+        expect(edge.height, 1);
+        expect(top, greaterThanOrEqualTo(edge.bottom));
+        final status = tester.getRect(
+          find.byKey(Key('agent-status-${c.pane}')),
+        );
+        final space = KumikoTheme.of(
+          tester.element(find.byKey(const Key('agent-transcript-edge'))),
+        ).spacing;
+        expect(edge.top - status.bottom, greaterThanOrEqualTo(space.sm));
+        final cut = [
+          for (var i = 0; i < 40; i++)
+            if (find.text('reply line $i', findRichText: true).evaluate()
+                case final found when found.isNotEmpty)
+              tester.getRect(find.text('reply line $i', findRichText: true)),
+        ].where((r) => r.top < top && r.bottom > top);
+        expect(cut, isNotEmpty, reason: 'a row is half out of view');
+        final viewport = tester.widget<Viewport>(
+          find
+              .descendant(
+                of: find.byKey(Key('agent-transcript-${c.pane}')),
+                matching: find.byType(Viewport),
+              )
+              .first,
+        );
+        expect(viewport.clipBehavior, isNot(Clip.none));
+      },
+    );
+
+    uiTest(
+      'the transcript edge follows the header lines when Delegated activity appears',
+      (tester) async {
+        final c = await openChat(tester, size: const Size(1266, 713));
+        await c.emit([
+          for (var i = 0; i < 40; i++)
+            AgentEvent.text(AgentEventKind.agentText, 'reply $i\n\n'),
+        ]);
+        await c.scrollUp(300);
+        final before = tester.getRect(
+          find.byKey(const Key('agent-transcript-edge')),
+        );
+        c.host.agentStateSource.add(
+          AgentStateParams(
+            sessionId: c.id,
+            seq: 10,
+            state: AgentState.idle,
+            delegated: const AgentDelegated(activeChildren: 1),
+          ),
+        );
+        await flush(tester);
+        final delegated = tester.getRect(
+          find.byKey(Key('agent-delegated-${c.pane}')),
+        );
+        final after = tester.getRect(
+          find.byKey(const Key('agent-transcript-edge')),
+        );
+        expect(after.top, greaterThan(before.top));
+        expect(after.top, greaterThanOrEqualTo(delegated.bottom));
+        expect(c.viewportTop, greaterThanOrEqualTo(after.bottom));
+      },
+    );
+  });
+}
+
+FakeHostLink _ompHost() {
+  final host = FakeHostLink(
+    hello: helloResult(
+      capabilities: {
+        Capability.workbench,
+        Capability.projectFrame,
+        Capability.terminal,
+        Capability.agent,
+        Capability.omp,
+        Capability.ompHistory,
+      },
+    ),
+  );
+  host.records.add(workspaceRecord('A'));
+  host.storedLayout = jsonOf(docOf([], selected: 'A'));
+  host.runtimes = const RuntimeListResult(
+    profiles: [
+      RuntimeProfile(
+        id: 'native-omp',
+        name: 'Native OMP',
+        runtimeKind: 'omp',
+        executable: '/omp',
+      ),
+    ],
+    defaultId: 'native-omp',
+    defaultAvailable: true,
+  );
+  return host;
+}

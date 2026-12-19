@@ -376,7 +376,7 @@ void main() {
           }),
         );
         await tester.pump();
-        expect(find.text('truncated · 2 items omitted'), findsOneWidget);
+        expect(find.text('Output was cut · 2 items omitted'), findsOneWidget);
         host.agentEvent(
           id,
           AgentEvent.tool(
@@ -386,7 +386,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('truncated · 2 items omitted'), findsOneWidget);
+        expect(find.text('Output was cut · 2 items omitted'), findsOneWidget);
         host.agentEvent(
           id,
           AgentEvent.tool(
@@ -402,7 +402,7 @@ void main() {
         );
         await tester.pump();
         expect(find.text('complete replacement'), findsOneWidget);
-        expect(find.textContaining('truncated'), findsNothing);
+        expect(find.textContaining('Output was cut'), findsNothing);
         expect(find.textContaining('items omitted'), findsNothing);
         host.agentEvent(
           id,
@@ -414,7 +414,7 @@ void main() {
         );
         await tester.pump();
         expect(find.text('complete replacement'), findsOneWidget);
-        expect(find.textContaining('truncated'), findsNothing);
+        expect(find.textContaining('Output was cut'), findsNothing);
         expect(
           agents(rig).linkOf(chat(rig).id)!.transcript.entries.single.statuses,
           ['in_progress', 'completed'],
@@ -456,7 +456,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('truncated'), findsOneWidget);
+        expect(find.text('Output was cut'), findsOneWidget);
         emit(
           AgentEvent.tool(
             toolCallId: 'located',
@@ -471,7 +471,7 @@ void main() {
         );
         await tester.pump();
         expect(find.text('complete replacement'), findsOneWidget);
-        expect(find.text('truncated'), findsOneWidget);
+        expect(find.text('Output was cut'), findsOneWidget);
         emit(
           AgentEvent.tool(
             toolCallId: 'located',
@@ -480,7 +480,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('truncated'), findsOneWidget);
+        expect(find.text('Output was cut'), findsOneWidget);
         emit(
           AgentEvent.tool(
             toolCallId: 'located',
@@ -491,7 +491,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('truncated'), findsNothing);
+        expect(find.text('Output was cut'), findsNothing);
         emit(
           AgentEvent.tool(
             toolCallId: 'located',
@@ -508,7 +508,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('truncated'), findsOneWidget);
+        expect(find.text('Output was cut'), findsOneWidget);
         emit(
           AgentEvent.tool(
             toolCallId: 'located',
@@ -519,10 +519,10 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('truncated'), findsOneWidget);
+        expect(find.text('Output was cut'), findsOneWidget);
         emit(AgentEvent.tool(toolCallId: 'located', update: true, content: []));
         await tester.pump();
-        expect(find.text('truncated'), findsNothing);
+        expect(find.text('Output was cut'), findsNothing);
       },
     );
 
@@ -1900,11 +1900,15 @@ void main() {
           ]),
         );
         await tester.pump();
+        final link = agents(rig).linkOf(chat(rig).id)!;
+        link.folds.toggleAll(link.transcript.entries);
+        await tester.pump();
         expect(find.textContaining('Thinking'), findsWidgets);
+        expect(find.textContaining('thinking text'), findsWidgets);
         expect(find.textContaining('final answer = 42;'), findsOneWidget);
         expect(find.textContaining('after'), findsWidgets);
         expect(find.textContaining('terminal-1'), findsWidgets);
-        expect(find.textContaining('truncated'), findsWidgets);
+        expect(find.textContaining('Output was cut'), findsWidgets);
         expect(find.textContaining('Review changes'), findsWidgets);
         expect(find.byType(SelectableText), findsWidgets);
         host.agentEvent(id, AgentEvent.notice('later still renders'));
@@ -2388,5 +2392,176 @@ void main() {
         expect(rig.terminalPanes, hasLength(1));
       },
     );
+  });
+
+  group('normalized tool fields', () {
+    AgentTranscriptEntry only(AgentTranscript model) => model.entries.single;
+
+    test('status-only update keeps category and subject', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'read',
+            title: 'Read lib/a.dart',
+            status: 'in_progress',
+            category: AgentToolCategory.read,
+            verb: 'Read',
+            subject: 'lib/a.dart',
+            state: AgentToolState.running,
+          ),
+        )
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'read',
+            update: true,
+            status: 'completed',
+            state: AgentToolState.succeeded,
+          ),
+        );
+      final fields = only(model).fields;
+      expect(fields['category'], 'read');
+      expect(fields['verb'], 'Read');
+      expect(fields['subject'], 'lib/a.dart');
+      expect(fields['state'], 'succeeded');
+    });
+
+    test(
+      'content update clears diff counts that a status-only update kept',
+      () {
+        final model = AgentTranscript()
+          ..add(
+            AgentEvent.tool(
+              toolCallId: 'edit',
+              title: 'Edit',
+              category: AgentToolCategory.edit,
+              content: [
+                {'type': 'diff', 'path': 'a', 'oldText': 'x', 'newText': 'y'},
+              ],
+              linesAdded: 8,
+              linesRemoved: 2,
+              diffFormat: AgentDiffFormat.texts,
+            ),
+          )
+          ..add(
+            AgentEvent.tool(
+              toolCallId: 'edit',
+              update: true,
+              status: 'in_progress',
+              state: AgentToolState.running,
+            ),
+          );
+        expect(only(model).fields['linesAdded'], 8);
+        expect(only(model).fields['linesRemoved'], 2);
+        model.add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            update: true,
+            content: [
+              {'type': 'text', 'text': 'replaced'},
+            ],
+          ),
+        );
+        final fields = only(model).fields;
+        expect(fields.containsKey('linesAdded'), isFalse);
+        expect(fields.containsKey('linesRemoved'), isFalse);
+        expect(fields.containsKey('diffFormat'), isFalse);
+        expect(
+          only(model).lineText(only(model).preview.tail.single),
+          'replaced',
+        );
+      },
+    );
+
+    test('complete input replaces clipped input and its mark', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'run',
+            title: 'Run',
+            input: const [AgentToolInput('command', 'dart te')],
+            inputClipped: true,
+          ),
+        )
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'run',
+            update: true,
+            input: const [AgentToolInput('command', 'dart test')],
+          ),
+        );
+      final fields = only(model).fields;
+      expect(fields['input'], [
+        {'name': 'command', 'value': 'dart test'},
+      ]);
+      expect(fields.containsKey('inputClipped'), isFalse);
+    });
+
+    test('status-only success switches the edit preview from tail to diff head without a rescan', () {
+      final diff = [for (var i = 0; i < 100; i++) '+line $i'].join('\n');
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.running,
+            content: [
+              {'type': 'diff', 'path': 'a', 'newText': diff},
+            ],
+            diffFormat: AgentDiffFormat.unified,
+          ),
+        );
+      final entry = only(model);
+      List<String> shown() => [
+        for (final line in agentPreviewLines(entry)) entry.lineText(line),
+      ];
+      expect(shown(), ['+line 96', '+line 97', '+line 98', '+line 99']);
+      expect(entry.previewScans, 1);
+      model.add(
+        AgentEvent.tool(
+          toolCallId: 'edit',
+          update: true,
+          status: 'completed',
+          state: AgentToolState.succeeded,
+        ),
+      );
+      expect(shown(), [for (var i = 0; i < 12; i++) '+line $i']);
+      expect(entry.previewScans, 1);
+      expect(entry.preview.lines, 100);
+    });
+
+    test('empty and CRLF output count lines once', () {
+      AgentToolPreview scan(String text) => AgentToolPreview.scan([
+        {'type': 'text', 'text': text},
+      ]);
+      expect(scan('').lines, 0);
+      final crlf = AgentToolPreview.scan([
+        {'type': 'text', 'text': 'one\r\ntwo\r\nthree'},
+      ]);
+      expect(crlf.lines, 3);
+      expect(crlf.tail.map((l) => l.end - l.start), [3, 3, 5]);
+      expect(scan('one\r\ntwo\r\n').lines, 2);
+      expect(scan('\n').lines, 1);
+    });
+
+    test('20000-line output keeps a count and at most 16 offsets', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'run',
+            title: 'Run',
+            category: AgentToolCategory.run,
+            content: [
+              {'type': 'text', 'text': List.filled(20000, 'x').join('\n')},
+            ],
+          ),
+        );
+      final preview = only(model).preview;
+      expect(preview.lines, 20000);
+      expect(preview.offsets, lessThanOrEqualTo(16));
+      expect(preview.tail, hasLength(4));
+      expect(preview.tail.last.item, 0);
+      expect(preview.tail.last.end, 39999);
+    });
   });
 }

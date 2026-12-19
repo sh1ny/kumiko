@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:desktop/src/agent/agent_transcript_blocks.dart';
 import 'package:desktop/src/agent/agent_controller.dart' show agentCloseWarning;
 import 'package:domain/domain.dart';
 import 'package:material_ui/material_ui.dart';
@@ -232,9 +233,8 @@ void main() {
       ('read', 'read finished'),
       ('write', 'write failed'),
     ]) {
-      final card = find.ancestor(
-        of: find.text(name, findRichText: true),
-        matching: find.byType(Card),
+      final card = find.byWidgetPredicate(
+        (w) => w is AgentToolBlock && w.entry.fields['title'] == name,
       );
       expect(
         find.descendant(

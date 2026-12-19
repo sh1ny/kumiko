@@ -1,0 +1,400 @@
+import 'package:host_protocol/host_protocol.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/kumiko_theme.dart';
+import 'agent_fold_state.dart';
+import 'agent_transcript.dart';
+
+/// The header of a foldable item; tests and anchoring find it by its entry.
+final class AgentFoldHeaderKey extends ValueKey<AgentTranscriptEntry> {
+  const AgentFoldHeaderKey(super.value);
+}
+
+/// The status mark of a tool line, keyed by its normalized state, or
+/// `neutral` for an event without one.
+Key agentToolMarkKey(String state) => Key('agent-tool-mark-$state');
+
+const _categoryVerbs = {
+  'read': 'Read',
+  'edit': 'Edit',
+  'write': 'Write',
+  'run': 'Run',
+  'search': 'Search',
+  'fetch': 'Fetch',
+  'agent': 'Agent',
+};
+
+/// The verb of a tool line: the host's own verb (an MCP `server.tool` or a
+/// tool's own name), else the shared verb of its category, else none.
+String? agentToolVerb(Json fields) =>
+    fields['verb'] as String? ?? _categoryVerbs[fields['category']];
+
+/// A tool call from any runtime: one header line, then its preview when
+/// folded or all its received output and input when open.
+class AgentToolBlock extends StatelessWidget {
+  const AgentToolBlock({super.key, required this.entry, required this.folds});
+
+  final AgentTranscriptEntry entry;
+  final AgentFoldState folds;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final fields = entry.fields;
+    final state = fields['state'] as String?;
+    final open = folds.isOpen(entry);
+    final declined = state == 'declined';
+    final title = fields['title'] as String? ?? '';
+    final subject = fields['subject'] as String? ?? title;
+    final verb = agentToolVerb(fields);
+    final preview = entry.preview;
+    final mono = theme.typography.mono;
+    final failure = theme.status.error.foreground;
+    final summary = <InlineSpan>[];
+    void part(String text, {Color? color}) {
+      if (summary.isNotEmpty) summary.add(const TextSpan(text: ' · '));
+      summary.add(
+        TextSpan(
+          text: text,
+          style: TextStyle(color: color),
+        ),
+      );
+    }
+
+    if (declined) {
+      part('Declined');
+    } else {
+      final added = fields['linesAdded'] as int?;
+      final removed = fields['linesRemoved'] as int?;
+      if (added != null || removed != null) {
+        part('+${added ?? 0} −${removed ?? 0}');
+        final files = entry.diffFiles;
+        if (files > 1) {
+          part(files == 2 ? '1 more file' : '${files - 1} more files');
+        }
+      } else if (state != 'running' || preview.lines > 0) {
+        part(preview.lines == 1 ? '1 line' : '${preview.lines} lines');
+      }
+      if (fields['exitCode'] case final int code) {
+        part('exit $code', color: code == 0 ? null : failure);
+      }
+    }
+    final header = Text.rich(
+      TextSpan(
+        children: [
+          if (verb != null)
+            TextSpan(text: '$verb ', style: theme.typography.strong),
+          TextSpan(text: subject),
+          if (summary.isNotEmpty)
+            TextSpan(
+              style: TextStyle(color: theme.text.muted),
+              children: [
+                const TextSpan(text: '  '),
+                ...summary,
+              ],
+            ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    final unified = fields['diffFormat'] == 'unified';
+    final body = <Widget>[];
+    if (!declined) {
+      if (open) {
+        body.addAll(_open(theme, fields, title, subject, verb, unified));
+      } else {
+        final lines = agentPreviewLines(entry);
+        for (final line in lines) {
+          body.add(_line(theme, entry, line, unified));
+        }
+        final hidden = preview.lines - lines.length;
+        if (lines.isNotEmpty && hidden > 0) {
+          body.add(
+            Text(
+              hidden == 1 ? '1 more line hidden' : '$hidden more lines hidden',
+              key: const Key('agent-tool-hidden'),
+              style: TextStyle(color: theme.text.muted),
+            ),
+          );
+        }
+      }
+      if (fields['truncated'] == true) {
+        body.add(
+          Text(
+            switch (fields['omittedItems']) {
+              final int omitted => 'Output was cut · $omitted items omitted',
+              _ => 'Output was cut',
+            },
+            key: const Key('agent-tool-cut'),
+            style: TextStyle(color: theme.text.muted),
+          ),
+        );
+      }
+    }
+    return Padding(
+      padding: EdgeInsets.only(bottom: theme.spacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AgentFoldHeader(
+            entry: entry,
+            folds: folds,
+            mark: _mark(theme, state),
+            child: header,
+          ),
+          if (body.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(left: theme.spacing.indent),
+              child: DefaultTextStyle.merge(
+                style: mono,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: body,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _open(
+    KumikoTheme theme,
+    Json fields,
+    String title,
+    String subject,
+    String? verb,
+    bool unified,
+  ) {
+    final muted = TextStyle(color: theme.text.muted);
+    return [
+      // The runtime's own tool name, when the line shows another one.
+      if (title.isNotEmpty && title != subject && title != verb)
+        Text(title, key: const Key('agent-tool-native-name'), style: muted),
+      for (final item in (fields['content'] as List? ?? const []))
+        if (item is Map) ..._item(theme, item.cast<String, Object?>(), unified),
+      if (fields['input'] case final List<Object?> input) ...[
+        Text('Input', style: muted),
+        for (final value in input)
+          if (value is Map)
+            SelectableText('${value['name']}: ${value['value']}'),
+        if (fields['inputClipped'] == true) Text('Input clipped', style: muted),
+      ],
+      for (final location in (fields['locations'] as List? ?? const []))
+        if (location is Map)
+          SelectableText(
+            '${location['path']}${location['line'] == null ? '' : ':${location['line']}'}',
+            style: muted,
+          ),
+    ];
+  }
+
+  Iterable<Widget> _item(KumikoTheme theme, Json item, bool unified) sync* {
+    switch (item['type']) {
+      case 'diff':
+        yield Text('${item['path'] ?? ''}', style: theme.typography.strong);
+        if (item['oldText'] case final String old when old.isNotEmpty) {
+          yield Text('Before', style: TextStyle(color: theme.text.muted));
+          yield SelectableText(old);
+          yield Text('After', style: TextStyle(color: theme.text.muted));
+        }
+        final text = agentToolItemText(item) ?? '';
+        yield unified
+            ? SelectableText.rich(
+                TextSpan(
+                  children: [
+                    for (final (i, line) in text.split('\n').indexed) ...[
+                      if (i > 0) const TextSpan(text: '\n'),
+                      _diffSpan(theme, line),
+                    ],
+                  ],
+                ),
+              )
+            : SelectableText(text);
+      case 'terminal':
+        yield Text('Terminal · ${item['terminalId'] ?? ''}');
+      default:
+        final text = agentToolItemText(item);
+        if (text != null && text.isNotEmpty) yield SelectableText(text);
+    }
+  }
+
+  static Widget _line(
+    KumikoTheme theme,
+    AgentTranscriptEntry entry,
+    AgentToolLine line,
+    bool unified,
+  ) {
+    final text = entry.lineText(line);
+    final item = (entry.fields['content'] as List)[line.item];
+    final diff = unified && item is Map && item['type'] == 'diff';
+    return Text.rich(
+      diff ? _diffSpan(theme, text) : TextSpan(text: text),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  static TextSpan _diffSpan(KumikoTheme theme, String line) {
+    final pair = line.startsWith('+') && !line.startsWith('+++')
+        ? theme.diff.addition
+        : line.startsWith('-') && !line.startsWith('---')
+        ? theme.diff.removal
+        : null;
+    return TextSpan(
+      text: line,
+      style: pair == null
+          ? null
+          : TextStyle(color: pair.foreground, backgroundColor: pair.background),
+    );
+  }
+
+  static Widget _mark(KumikoTheme theme, String? state) {
+    final (icon, color, label) = switch (state) {
+      'running' => (Icons.more_horiz, theme.accent, 'Running'),
+      'succeeded' => (Icons.check, theme.status.ok.foreground, 'Succeeded'),
+      'failed' => (Icons.close, theme.status.error.foreground, 'Failed'),
+      'declined' => (Icons.block, theme.text.muted, 'Declined'),
+      'incomplete' => (Icons.remove, theme.text.muted, 'Incomplete'),
+      _ => (Icons.circle_outlined, theme.text.muted, 'Tool call'),
+    };
+    return Icon(
+      icon,
+      key: agentToolMarkKey(state ?? 'neutral'),
+      size: theme.spacing.icon,
+      color: color,
+      semanticLabel: label,
+    );
+  }
+}
+
+/// Thinking from any runtime: its first line when folded, all of it when open.
+class AgentThinkingBlock extends StatelessWidget {
+  const AgentThinkingBlock({
+    super.key,
+    required this.entry,
+    required this.folds,
+  });
+
+  final AgentTranscriptEntry entry;
+  final AgentFoldState folds;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final text = entry.text;
+    final open = folds.isOpen(entry);
+    final muted = TextStyle(color: theme.text.muted);
+    final newline = text.indexOf('\n');
+    final first = (newline < 0 ? text : text.substring(0, newline)).trimRight();
+    return Padding(
+      padding: EdgeInsets.only(bottom: theme.spacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AgentFoldHeader(
+            entry: entry,
+            folds: folds,
+            mark: Icon(
+              Icons.psychology_outlined,
+              size: theme.spacing.icon,
+              color: theme.text.muted,
+            ),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: 'Thinking',
+                    style: theme.typography.emphasis.copyWith(
+                      color: theme.text.muted,
+                    ),
+                  ),
+                  if (!open && first.isNotEmpty)
+                    TextSpan(text: '  $first', style: muted),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (open)
+            Padding(
+              padding: EdgeInsets.only(left: theme.spacing.indent),
+              child: SelectableText(text, style: muted),
+            ),
+          if (entry.fields['truncated'] == true)
+            Text('truncated', style: muted),
+        ],
+      ),
+    );
+  }
+}
+
+/// The line a turn event leaves: none for a normal end (`end_turn`), and one
+/// line naming any other stop reason.
+class AgentTurnEndLine extends StatelessWidget {
+  const AgentTurnEndLine({super.key, required this.stopReason});
+
+  final String? stopReason;
+
+  @override
+  Widget build(BuildContext context) {
+    if (stopReason == 'end_turn') return const SizedBox.shrink();
+    final theme = KumikoTheme.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: theme.spacing.sm),
+      child: Text(
+        'Turn ended: $stopReason',
+        key: const Key('agent-turn-end'),
+        style: TextStyle(color: theme.text.muted),
+      ),
+    );
+  }
+}
+
+/// A focusable header that opens or folds its item on a click, Enter or
+/// Space.
+class AgentFoldHeader extends StatelessWidget {
+  const AgentFoldHeader({
+    super.key,
+    required this.entry,
+    required this.folds,
+    required this.mark,
+    required this.child,
+  });
+
+  final AgentTranscriptEntry entry;
+  final AgentFoldState folds;
+  final Widget mark;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final open = folds.isOpen(entry);
+    return Semantics(
+      expanded: open,
+      child: InkWell(
+        key: AgentFoldHeaderKey(entry),
+        onTap: () => folds.toggle(entry),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: theme.spacing.tight),
+          child: Row(
+            children: [
+              Icon(
+                open ? Icons.expand_more : Icons.chevron_right,
+                size: theme.spacing.icon,
+                color: theme.text.muted,
+              ),
+              SizedBox(width: theme.spacing.xs),
+              mark,
+              SizedBox(width: theme.spacing.xs),
+              Expanded(child: child),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

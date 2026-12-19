@@ -10,11 +10,23 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/focus_outline.dart';
 import '../theme/kumiko_theme.dart';
+import 'agent_fold_state.dart';
 import 'agent_markdown.dart';
 import 'agent_transcript.dart';
 
 /// Maps retained transcript slices to a single lazy list of display rows.
 /// A reply can occupy many storage slices without changing its Markdown scope.
+///
+/// The list's top padding sits outside the scrolled area: a fixed gap and a
+/// one-pixel rule above the viewport, which clips rows at its own top edge so
+/// a half-scrolled row is cut at the rule and never drawn against the header
+/// lines above it. Inside, the list keeps horizontal and bottom padding only.
+///
+/// With [folds], opening or folding one item keeps its header at the same
+/// screen position, and toggling every item keeps the topmost item whose top
+/// is visible in place (or the item under the top edge at its offset), as far
+/// as the scroll range allows; a list following the latest output keeps
+/// following it.
 class AgentTranscriptList extends StatefulWidget {
   const AgentTranscriptList({
     super.key,
@@ -24,6 +36,7 @@ class AgentTranscriptList extends StatefulWidget {
     required this.logicalLines,
     this.listKey,
     this.markdownScheduler,
+    this.folds,
   });
 
   /// Entries interleaved with already-built, non-Markdown rows (e.g. headers).
@@ -33,6 +46,9 @@ class AgentTranscriptList extends StatefulWidget {
   final int logicalLines;
   final Key? listKey;
   final AgentMarkdownScheduler? markdownScheduler;
+
+  /// The chat's fold state, whose changes the list anchors.
+  final AgentFoldState? folds;
 
   @override
   State<AgentTranscriptList> createState() => _AgentTranscriptListState();
@@ -62,8 +78,18 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
       widget.markdownScheduler ?? AgentMarkdownScheduler.shared;
 
   @override
+  void initState() {
+    super.initState();
+    widget.folds?.addListener(_foldChanged);
+  }
+
+  @override
   void didUpdateWidget(AgentTranscriptList oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(widget.folds, oldWidget.folds)) {
+      oldWidget.folds?.removeListener(_foldChanged);
+      widget.folds?.addListener(_foldChanged);
+    }
     if (widget.visible != oldWidget.visible) {
       _visibility++;
       if (!widget.visible) {
@@ -75,6 +101,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
 
   @override
   void dispose() {
+    widget.folds?.removeListener(_foldChanged);
     _scheduler.remove(this);
     _focus.dispose();
     _scroll.dispose();
@@ -136,7 +163,20 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                _list(groups, positions, count, theme.spacing),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(height: theme.spacing.sm),
+                    Container(
+                      key: const Key('agent-transcript-edge'),
+                      height: theme.spacing.hairline,
+                      color: theme.edges.subtle,
+                    ),
+                    Expanded(
+                      child: _list(groups, positions, count, theme.spacing),
+                    ),
+                  ],
+                ),
                 if (!_pinned)
                   Align(
                     alignment: Alignment.bottomCenter,
@@ -161,7 +201,8 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
   ) => ListView.builder(
     key: widget.listKey,
     controller: _scroll,
-    padding: EdgeInsets.all(space.md),
+    padding: EdgeInsets.only(left: space.md, right: space.md, bottom: space.md),
+    clipBehavior: Clip.hardEdge,
     itemCount: count,
     findChildIndexCallback: (key) => switch (key) {
       _BlockKey(:final value) =>
@@ -267,6 +308,44 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
         ],
       ),
     );
+  }
+
+  void _foldChanged() {
+    if (!mounted) return;
+    if (!_pinned && _scroll.hasClients) {
+      final position = _scroll.position;
+      final toggled = widget.folds?.lastToggled;
+      final key = toggled == null ? null : _EntryKey(toggled);
+      final top = key == null ? null : _topOf(_activeRows[key]);
+      if (key != null && top != null) {
+        _anchor = (key, top - position.pixels);
+      } else {
+        _captureReadingAnchor(position);
+      }
+      _capture = false;
+    }
+    setState(() {});
+    _afterTranscriptLayout();
+  }
+
+  /// The topmost row whose top is visible, of any kind; when no row top is
+  /// visible, the row under the top edge with its negative offset.
+  void _captureReadingAnchor(ScrollPosition position) {
+    (Key, double)? topmost, under;
+    for (final entry in _activeRows.entries) {
+      final top = _topOf(entry.value);
+      final box = entry.value.findRenderObject();
+      if (top == null || box is! RenderBox) continue;
+      final offset = top - position.pixels;
+      if (offset >= 0 && offset < position.viewportDimension) {
+        if (topmost == null || offset < topmost.$2) {
+          topmost = (entry.key, offset);
+        }
+      } else if (offset < 0 && offset + box.size.height > 0) {
+        under = (entry.key, offset);
+      }
+    }
+    _anchor = topmost ?? under ?? _anchor;
   }
 
   void _resume() {
