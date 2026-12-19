@@ -216,19 +216,25 @@ const _acpStates = {
 
 /// Normalized fields of an ACP `tool_call` or `tool_call_update`. [first] is
 /// whether this is the call's first event (whichever update kind, the first
-/// one sent for its id), where category other is the default. [other] is whether an earlier event of the call set category
-/// other: its title is then the verb's source, so an update with a title and
-/// no kind sends the verb again. The subject is the first location's path;
-/// input comes from
+/// one sent for its id), where category other is the default. [other] is
+/// whether an earlier event of the call set category other: its title is
+/// then the verb's source, so an update with a title and no kind sends the
+/// verb again. The subject is the first location's path; input comes from
 /// `rawInput` when the update carries one. [redact] is the route's run-secret
-/// redaction, which the input conversion applies before its bounds.
+/// redaction, which the input conversion applies before its bounds. [native]
+/// is the update before redaction, whose diff texts the counts read.
 Map<String, Object?> acpToolFields(
   Json update, {
   required bool first,
   bool other = false,
   String Function(String) redact = _unchanged,
+  Json? native,
 }) {
   final kind = update['kind'];
+  // Counts read the native diff texts: the content sent may be redacted.
+  final counted = native?['content'] is List
+      ? native!['content'] as List
+      : update['content'];
   final title = update['title'];
   final category = kind is String
       ? _acpCategories[kind] ?? AgentToolCategory.other
@@ -253,7 +259,8 @@ Map<String, Object?> acpToolFields(
     'state': ?_acpStates[update['status']]?.name,
     if (update.containsKey('rawInput'))
       ...convertToolInput(update['rawInput'], redact: redact).fields,
-    if (content is List) ...diffFields(content.whereType<Json>()),
+    if (content is List && counted is List)
+      ...diffFields(counted.whereType<Json>()),
   };
 }
 

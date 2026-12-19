@@ -2530,12 +2530,18 @@ class AgentPermissionRequestedParams {
     String? preview,
     bool truncated = false,
     int? afterEventCount,
+    int reserve = 0,
   }) {
     if (afterEventCount != null && afterEventCount < 0) {
       throw RpcException(
         ErrorCode.invalidParams,
         'negative permission position',
       );
+    }
+    // [reserve] is bytes the notification grows by after it is built: a host
+    // whose id mapping lengthens option ids on the way out sizes for that.
+    if (reserve < 0) {
+      throw RpcException(ErrorCode.invalidParams, 'negative reserve');
     }
     final boundedTitle = clampUtf8(title, maxPermissionTitleBytes);
     final boundedPreview = preview == null
@@ -2572,7 +2578,8 @@ class AgentPermissionRequestedParams {
       'afterEventCount': ?afterEventCount,
       'truncated': true,
     };
-    var remaining = 64 * 1024 - utf8.encode(jsonEncode(skeleton)).length;
+    var remaining =
+        64 * 1024 - reserve - utf8.encode(jsonEncode(skeleton)).length;
     if (remaining < 0) {
       throw RpcException(
         ErrorCode.invalidParams,

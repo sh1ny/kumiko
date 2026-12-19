@@ -36,6 +36,8 @@ void main() {
   late List<AgentStopResultParams> stops;
   late List<AgentTurnEndedParams> ends;
   late List<AgentEvent> events;
+  // The desktop's view of a notification, as the run's id mapping makes it.
+  late Json Function(Json) view;
   setUp(() {
     p = AcpPeer();
     clock = ManualDeadline();
@@ -45,8 +47,10 @@ void main() {
     stops = [];
     ends = [];
     events = [];
+    view = (params) => params;
     s = AgentSession(
       sessionId: 'host',
+      desktopView: (params) => view(params),
       client: p.client,
       onState: states.add,
       onPermissionRequested: requests.add,
@@ -446,6 +450,49 @@ void main() {
       expect(s.failure, same(failure));
     },
   );
+
+  test('a permission is sized for the option ids the desktop gets', () async {
+    final ids = DesktopIds(() => const []);
+    view = (params) => ids.preview(params)! as Json;
+    s.acceptPrompt('permission near the bound');
+    // Short native ids that each map to a 41-byte stand-in, and a preview
+    // of control characters that escapes to fill the whole budget.
+    p.send({
+      'jsonrpc': '2.0',
+      'id': 'wide',
+      'method': 'session/request_permission',
+      'params': {
+        'sessionId': 'native',
+        'toolCall': {
+          'toolCallId': 'tool',
+          'title': 'Execute',
+          'content': [
+            {
+              'type': 'content',
+              'content': {'type': 'text', 'text': '\u0001' * (16 * 1024)},
+            },
+          ],
+        },
+        'options': [
+          for (var i = 0; i < maxPermissionOptions; i++)
+            {
+              'optionId': 'redacted-$i',
+              'name': 'Option $i',
+              'kind': 'allow_once',
+            },
+        ],
+      },
+    });
+    await pumpAcp();
+    final sent = requests.single;
+    expect(sent.truncated, isTrue);
+    final wire = ids.json(sent.toJson())! as Json;
+    expect(utf8.encode(jsonEncode(wire)).length, lessThanOrEqualTo(64 * 1024));
+    // The desktop decodes it as sent, cutting nothing more.
+    expect(AgentPermissionRequestedParams.fromJson(wire).preview, sent.preview);
+    // Native ids stay native for the reply.
+    expect(sent.options.first.optionId, 'redacted-0');
+  });
 
   test('bounded native permission IDs preserve exact selected and cancelled replies', () async {
     s.acceptPrompt('bounded permission IDs');
@@ -1014,6 +1061,33 @@ void main() {
       );
       s.ready(nativeSessionId: 'native');
       s.acceptPrompt('go');
+    });
+
+    test('diff counts read the native texts, not the redacted ones', () async {
+      // Redaction makes the two sides equal; the edit still changed a line.
+      p.update({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'edit',
+        'title': 'Edit',
+        'kind': 'edit',
+        'status': 'completed',
+        'content': [
+          {
+            'type': 'diff',
+            'path': 'a',
+            'oldText': 'key = $secret\n',
+            'newText': 'key = <redacted>\n',
+          },
+        ],
+      });
+      await finish('end_turn');
+      for (final line in raw) {
+        expect(line, isNot(contains(secret)));
+      }
+      final tool = events.singleWhere((e) => e.kind == AgentEventKind.tool);
+      expect(tool.linesAdded, 1);
+      expect(tool.linesRemoved, 1);
+      expect(tool.diffFormat, AgentDiffFormat.texts);
     });
 
     test('two terminal ids that redact alike stay two terminals', () async {

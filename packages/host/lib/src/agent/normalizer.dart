@@ -10,10 +10,14 @@ import 'transcript_record.dart';
 /// Tool/plan normalization eagerly finishes their single bounded event.
 /// [fields] is the route's finishing when the desktop negotiated
 /// agent-transcript-v1; without it tool events carry no normalized fields.
+/// [native] is the update before run-secret redaction, when [update] is
+/// redacted: diff counts come from its whole native texts, since redaction
+/// can make two different sides equal.
 Iterable<TranscriptRecord> normalizeAcpUpdate(
   Json update, {
   bool live = true,
   TranscriptFieldsRoute? fields,
+  Json? native,
 }) {
   AgentEvent? event;
   final kind = update['sessionUpdate'];
@@ -70,6 +74,7 @@ Iterable<TranscriptRecord> normalizeAcpUpdate(
         update,
         first: !fields.isSeen(id),
         other: fields.isOther(id),
+        native: native,
         redact: fields.redact,
       );
       event = fields.finish(event.withFields(normalized));

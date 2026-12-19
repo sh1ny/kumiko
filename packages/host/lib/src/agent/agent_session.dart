@@ -562,6 +562,7 @@ class AgentSession {
         _redactKeeping(update, skip: const {'rawInput'}),
         live: !_replaying,
         fields: _fields,
+        native: update,
       ),
     ];
   }
@@ -1265,7 +1266,22 @@ class AgentSession {
     // Opaque adapter ids never become desktop ids (numeric/string ids may
     // stringify identically). Keep the original JSON-RPC id for the answer.
     final id = 'permission-${++_requestId}';
+    // The desktop gets each option id's stand-in, which may be longer than
+    // the native id (a 41-byte stand-in for a short `redacted-` id): size
+    // the notification for the ids it carries on the wire.
+    var reserve = 0;
+    for (final option in options) {
+      if (option case {'optionId': final String native}) {
+        final shown = desktopView({'optionId': native})['optionId'];
+        if (shown is String) {
+          final growth =
+              jsonStringContentBytes(shown) - jsonStringContentBytes(native);
+          if (growth > 0) reserve += growth;
+        }
+      }
+    }
     final dto = AgentPermissionRequestedParams(
+      reserve: reserve,
       sessionId: sessionId,
       requestId: id,
       title:
