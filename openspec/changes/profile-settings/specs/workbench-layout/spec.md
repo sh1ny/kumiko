@@ -124,6 +124,52 @@ On a failed start, the pane SHALL show the reason and offer **Start with another
 
 - **THEN** the pane shows the failure without **Start anyway**
 
+### Requirement: An empty folder offers each agent's start button
+
+When a folder's surface has no tab, the empty state SHALL show one button per supported agent beside **New terminal**. Each button SHALL name the agent's default profile, as last listed by the host, and start it as the + menu's agent entry does. Before the first successful list on a host connection, a button SHALL show no profile name and still work. A failed later list SHALL keep the names last shown, and a lost host connection SHALL discard them. An agent without a profile SHALL still show its button, which leads to adding a profile.
+
+#### Scenario: Start Codex from an empty folder
+
+- **WHEN** folder A has no tab, the Codex default is `codex-work`, and the user clicks **Codex**
+
+- **THEN** a new tab in A starts a Codex session with `codex-work`
+
+#### Scenario: Agent with no profile
+
+- **WHEN** no OMP profile exists and the user clicks **OMP** in the empty state
+
+- **THEN** no tab opens, and the user is asked to add an OMP profile
+
+#### Scenario: Labels before the first list
+
+- **WHEN** the host has just connected, the desktop has not yet received a profile list, and folder A has no tab
+
+- **THEN** each agent button shows its agent name without a profile name, a list is requested, and the buttons show the default names once it arrives, without any user action
+
+#### Scenario: Listing fails
+
+- **WHEN** the first profile list request after the host connected fails
+
+- **THEN** the buttons show no profile name, clicking **Codex** lists again and starts the Codex default, and a failure of that list is shown as *Could not list runtime profiles* with nothing started
+
+#### Scenario: A later list fails
+
+- **WHEN** the buttons show `codex-work` from a successful list, and a later list request fails
+
+- **THEN** the buttons keep showing `codex-work`, the failure is shown, and a click whose launch-time list fails starts nothing
+
+#### Scenario: Host connection lost
+
+- **WHEN** the host connection is lost and a new host connects
+
+- **THEN** the buttons show no profile name until the new connection's first list arrives
+
+#### Scenario: Scratch shows no agent buttons
+
+- **WHEN** Scratch is selected and has no tab
+
+- **THEN** the empty state shows **New terminal** and no agent button
+
 ## REMOVED Requirements
 
 ### Requirement: Runtime profiles are grouped by agent

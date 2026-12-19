@@ -214,6 +214,11 @@ The form SHALL offer **Use <value> for this profile** only when every match for 
 - **WHEN** a profile's last argument is `--thinking`
 - **THEN** it is marked as setting Reasoning effort, no effort is offered, and **Remove the argument** removes that one token
 
+#### Scenario: Flag that takes no value
+
+- **WHEN** a profile's Arguments hold `--auto-approve` once, or twice
+- **THEN** **Use Full access for this profile** is offered, and choosing it removes every `--auto-approve`
+
 ### Requirement: Saving reports its real outcome
 
 Save SHALL store the profile and, when **Make it the default** is ticked, its default in one step. The box SHALL be disabled when the profile is already the default. If the host is lost before it answers, the form SHALL stay open with the edits and say the outcome is unknown. A repeated Save SHALL update the same profile, never add a second one.

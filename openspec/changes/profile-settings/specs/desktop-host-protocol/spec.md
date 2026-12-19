@@ -67,6 +67,11 @@ For each profile the list SHALL report either its applied settings (effective le
 - **WHEN** 64 user profiles of the maximum encoded size with strings that need escaping, stored before this version with every OMP managed argument, three built-ins at their composed size limit with 4 KiB detected paths, and the largest model lists are listed
 - **THEN** the encoded list is within the 1 MiB control message limit, and the desktop decodes every profile in it
 
+#### Scenario: One flag repeated with different values
+
+- **WHEN** an OMP profile stored before this version holds `--approval-mode=never` and later `--approval-mode=always-ask`
+- **THEN** the list reports `--approval-mode` once, with a count of two and no lossless conversion
+
 ### Requirement: Each profile carries a fingerprint of its launch
 
 Each listed profile SHALL carry a fingerprint of its resolved launch inputs: executable, complete arguments, environment and, when Kumiko applies settings, the native settings it passes. Inputs that do not reach the launch SHALL NOT change it.
@@ -86,14 +91,19 @@ Each listed profile SHALL carry a fingerprint of its resolved launch inputs: exe
 - **WHEN** the all-agents level changes and Kumiko does not apply Codex settings
 - **THEN** the Codex built-in's fingerprint is unchanged, and the list reports its settings as not applied
 
-### Requirement: The applied settings reach the chat before the session is ready
+#### Scenario: Start anyway fingerprints the launch without settings
 
-For each start and Continue, the host SHALL put the run's applied settings on that run's event channel after the desktop attaches and before the session becomes ready: level, model and effort, each with how it is applied, and the run's fingerprint; or that Kumiko's settings were not applied and why. A session that fails while applying settings SHALL report the failure in place of the settings.
+- **WHEN** a Claude Code session starts with **Start anyway** on an adapter not qualified for settings
+- **THEN** its settings event reports Kumiko's settings as not applied, with a fingerprint over the executable, arguments and environment only
 
-#### Scenario: Settings before ready
+### Requirement: Each run reports its applied settings once on its event channel
 
-- **WHEN** a Claude Code session starts and its settings are confirmed
-- **THEN** the desktop receives the applied settings on the session's event channel before the ready state
+For each start and Continue, the host SHALL put exactly one settings event on that run's event channel after the desktop attaches: level, model and effort, each with how it is applied, and the run's fingerprint; or that Kumiko's settings were not applied and why. Its delivery SHALL NOT hold back control messages, so the ready state may arrive first. A session that fails while applying settings SHALL report the failure in place of the settings.
+
+#### Scenario: Ready arrives first
+
+- **WHEN** a Claude Code session's settings are confirmed, and the desktop receives the ready state while the settings event still waits for event-channel credit
+- **THEN** the desktop accepts no prompt until it has processed that settings event, and then accepts one
 
 #### Scenario: Desktop attaches late
 

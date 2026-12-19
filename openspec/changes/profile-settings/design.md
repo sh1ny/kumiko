@@ -59,7 +59,7 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
 **Desktop.**
 - The workbench handles New terminal in an early key handler, before the focused view. It ignores the chord under a modal route or worktree creation (`packages/desktop/lib/src/workbench_page.dart:53-92`).
 - Before the workbench document loads, the page shows only a loading or error message (`workbench_page.dart:103-125`). After that it shows the workbench with the status bar, which holds global actions (`workbench_page.dart:340-400`).
-- Kumiko uses the native title bar: `packages/desktop/pubspec.yaml` lists no window-chrome package.
+- Kumiko keeps the native Windows window and caption buttons (`docs/adr/0020-desktop-semantic-theme.md:17`).
 
 **Adapter behaviour observed outside this repository (provisional evidence until the qualification tasks record it).**
 - Claude ACP adapter 0.99.1, installed copy, probed 2026-12-19:
@@ -128,11 +128,18 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
   - **Edits table.** New table `runtime_builtin_edit(id TEXT PRIMARY KEY, runtime_kind TEXT NOT NULL, edits_json TEXT NOT NULL, updated_at TEXT NOT NULL)`, keyed by the built-in id. `edits_json` is an object over a closed key set: `name`, `executable` (Codex and OMP only), `program` (Claude only, D9), `args` (extras after the detected base), `env`, `model`, `reasoningEffort` and `permissions`. An absent key keeps the detected value, and `null` clears an optional field. Encoded edits are at most 8 KiB.
   - **Projection.** One host function, `composeBuiltin(detected, edits)`, builds the profile. On the wire a built-in carries `baseArgs`, its detected base (script, `app-server`, `--mode rpc`), and `args`, its extras; user profiles leave `baseArgs` out.
     - `launchArgs(profile)` is `baseArgs + args`. Every reader goes through it: the managed-argument check (D6), the OMP Continue allowlist, launch, and Copy.
-    - The Claude `program` reaches the environment as `CLAUDE_CODE_EXECUTABLE` in one function, `launchEnv(profile)`, used by launch and Copy.
-  - **Copy of a built-in.** It becomes a user profile with the detected executable, `launchArgs` as its `args`, and `launchEnv` as its `env`. The program becomes `CLAUDE_CODE_EXECUTABLE`, since user profiles have no `program`. Model, effort and permissions are copied as set.
+    - The Claude `program` reaches the environment as `CLAUDE_CODE_EXECUTABLE` in one function, `launchEnv(profile)`, used by launch and Copy. `launchEnv` holds only stored overrides: the profile's `env` plus that program entry.
+    - The inherited process environment is not part of `launchEnv`. The host still builds the Node `PATH` at process start, as today (`agent_service.dart:1086-1118`), so Copy never stores an inherited or constructed `PATH`.
+  - **Copy name.** Copy, of a built-in or a user profile, names the new profile `<name> copy`. When that would pass the 256-byte name limit (`profile.dart:12-13`, `:190-199`), the original name is shortened at a character boundary so the result fits, before ` copy` is added (`runtime_profiles_dialog.dart:654-658` appends it unbounded today).
+  - **Copy of a built-in.** It becomes a user profile with the composed profile's executable (the edited Command for Codex and OMP, else the detected one), `launchArgs` as its `args`, and `launchEnv` as its `env`. The program becomes `CLAUDE_CODE_EXECUTABLE`, since user profiles have no `program`. Model, effort and permissions are copied as set.
   - **Save and Reset.** Saving a built-in writes only the keys that differ from detection. It is refused if `baseArgs` differ from the detected base (`builtin-base-readonly`) or the encoded edits pass 8 KiB. Reset deletes the row.
-  - **Size.** A composed built-in, encoded as the wire profile with `baseArgs`, must be at most 12 KiB − 256 B. The decoder's 12 KiB profile limit (`messages.dart:1885-1890`) therefore holds, and a copy, which adds at most `CLAUDE_CODE_EXECUTABLE=` to its environment, still fits a user profile. A save of edits whose composition exceeds that bound is refused (`invalid-profile`). If a later detection makes a stored composition too large (a longer path), that built-in is reported as retained edits with reason `too-large`, is not launchable, and offers Reset.
-  - **Not detected.** A built-in that is not detected in this host run but has an edits row is reported in a separate list field, `retainedEdits: [{id, runtimeKind, name, reason}]` (`not-detected` or `too-large`), never in `profiles`. Default resolution, the picker and the launcher read only `profiles`. A default naming that id therefore stays unavailable, as today. The desktop shows the retained row in its group with Reset only.
+  - **Limits.** A composed built-in must also be valid as its own Copy, that is as a user profile (`profile.dart:16-23`, `:201-233`; decoder `messages.dart:1179-1197`, `:1874-1890`):
+    - `baseArgs` plus `args` at most 256 arguments, each at most 4 KiB;
+    - `env` plus the `CLAUDE_CODE_EXECUTABLE` entry, when a program is set, at most 128 entries;
+    - the composed wire profile, `baseArgs` included, at most 12 KiB − 256 B encoded, so the copy, which adds at most the `CLAUDE_CODE_EXECUTABLE` key, stays under 12 KiB.
+
+    A save whose composition breaks any of these is refused (`invalid-profile`, naming the limit). If a later detection breaks one (a longer path, a longer base), that built-in is reported as retained edits with reason `over-limit`, is not launchable, and offers Reset.
+  - **Not detected.** A built-in that is not detected in this host run but has an edits row is reported in a separate list field, `retainedEdits: [{id, runtimeKind, name, reason}]` (`not-detected` or `over-limit`), never in `profiles`. Default resolution, the picker and the launcher read only `profiles`. A default naming that id therefore stays unavailable, as today. The desktop shows the retained row in its group with Reset only.
   - **Limit.** Edit rows never count toward `maxUserProfiles`.
   - **Codex effort.** The Codex built-in's detected effort is `medium`, which `codex-session-speed` S3 relies on. It is shown, and only applied once that change is built.
 - **Rejected:** Saving a full copy of the built-in on first edit. The copy stops following detection, so a moved Node or OMP path breaks it (round-3 C3). Allowing edits to `baseArgs`, because the base is what makes the built-in speak Kumiko's protocol. Listing retained edits as a profile with an availability flag, because every selection path would then need to filter it.
@@ -193,13 +200,13 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
     | `--thinking` | Reasoning effort | yes | `low`, `medium`, `high` or `xhigh` to that effort; other values have none |
 
     Claude has no entries: its settings go through ACP, which overrides nothing in argv. Codex has none here, and `codex-session-speed` fills its list.
-  - **Matching.** A token matches when it equals the flag or starts with `flag=`. Its span is that one token for `flag=value` and for a flag without a value. For a value-taking flag it also takes the next token when that token exists and does not start with `-`. A value-taking flag with no value spans one token and has no conversion.
+  - **Matching.** A token matches when it equals the flag or starts with `flag=`. Its span is that one token for `flag=value` and for a flag without a value. Only the bare spelling of a value-taking flag (`--thinking high`) also takes the next token, when that token exists and does not start with `-`; `--thinking=high` never takes the next token. A value-taking flag with no value spans one token and has no conversion.
   - **Where it is checked.** The check runs on `launchArgs`:
     - validation refuses a save with `runtime-argument-conflict {flag, field}`;
-    - the list reports every match per profile as `{flag, field, conversion?}`;
+    - the list reports the matches (see **Report**);
     - `_open` checks before the version probe or any launch, so start and Continue are refused with the same error and no process starts.
   - **The form's fixes.** **Use <value> for this profile** is offered only when every match for that field converts to the same value. **Remove the argument** removes the spans of all matches. Stored profiles are never rewritten.
-  - **Report.** The list reports matches per profile deduplicated by flag: `[{flag, field, count, convertible}]`, at most one entry per listed flag (seven for OMP). It never carries a value. The desktop holds the profile's arguments and computes the offered conversion itself.
+  - **Report.** The list reports matches per profile deduplicated by flag: `[{flag, field, count, convertible}]`, at most one entry per listed flag (seven for OMP). `count` is the number of matches of that flag. `convertible` is true when every occurrence of the flag has a defined lossless conversion and all occurrences convert to the same field value. A flag that takes no value converts by itself (`--auto-approve` to Full access); an occurrence of a value-taking flag without a value has no conversion. The report never carries a value or a span: the desktop holds the profile's arguments and computes the conversion and the spans with the same shared parser.
 - **Rejected:** Letting the argument win and showing it, because the window would show a level that does not apply (round-3 C2). Stripping the argument at launch, because a silent rewrite surprises the user. Checking only at save, because profiles stored before this version would launch unchecked. Converting every permissions argument to a level, because `always-ask-cached` and `--plan-yolo` have no lossless match and a guess could loosen the user's policy.
 - **Reversal cost:** medium
 - **Important:** yes, changes behaviour users see
@@ -220,6 +227,7 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
     5. It then enqueues the settings event (D11) on the session's event channel and calls `ready()`.
   - **Continue.** `_restore` loads or resumes, then runs the same `_applySettings`, then `ready()`.
   - **Failure.** Any refusal, other value, missing option, malformed answer, adapter exit or expired bound goes through `_finishFailure`, the existing path for a session that fails after attach. The session never became idle, so no prompt was accepted, and the unit ends through the existing exit handling.
+  - **Settings phase.** The registered run holds `settingsPhase`, the field being applied. The host sets it before sending each request and clears it once the settings are confirmed. Whichever producer claims termination first (`_watchExit`, client termination at `:2359-2385`, the request failure), `_finishFailure` classifies the end by that state: with a phase set, an adapter exit or closed connection is reported as an exit while applying that field. Cleanup ownership and Close are unchanged.
   - **Failure report.** `_applySettings` throws a typed `SettingsFailure {field, kind, detail}`, with `kind` one of `refused`, `other-value`, `missing-option`, `malformed`, `timeout` or `exited`. `_finishFailure` maps it before its restoring branch, for both new starts and Continue:
     - `error: settings-not-applied`, `resumeReason: null`;
     - `message`: `<field>: <kind>` plus the detail. For `refused` the detail is the adapter's message, redacted and clamped to 4 KiB like restore errors. For `other-value` it is the requested and reported values.
@@ -287,15 +295,16 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
 ### D11: The applied settings are an ordered event of the run
 
 - **Choice:**
-  - A new agent event `settings` goes on the run's event channel, before the session becomes ready. It is either `{applied: true, level, inPlaceOf?, model?, effort?, appliedBy, fingerprint}` or `{applied: false, reason, adapterVersion?, fingerprint}`.
+  - Every run publishes one new agent event, `settings`, on its event channel after attach. Claude enqueues it before host readiness; new OMP and Codex sessions may already be ready on the host when it is enqueued. It is either `{applied: true, level, inPlaceOf?, model?, effort?, appliedBy, fingerprint}` or `{applied: false, reason, adapterVersion?, fingerprint}`.
   - The host enqueues it after attach, so the desktop has already registered the session and its channel.
   - Each start or Continue has its own channel, so an event belongs to exactly one run and is shown once.
   - The chat shows it as the *Started with* line. The line lives in the chat's in-memory transcript, like other Kumiko notices, and is not saved.
   - OMP sends it with `appliedBy: commandLine` and Codex sends `{applied: false, reason: 'agent-config'}` until `codex-session-speed`. For both, the host enqueues it on attach as the run's first Kumiko event, before restoration starts.
   - **Readiness barrier.** The event channel and the ready state travel separately: state as control, the event as data, and control may run ahead while the channel waits for credit (ADR 0002). So the desktop, not the host, holds the barrier. A chat link accepts a prompt only when the host state is idle **and** the link has processed that run's settings event. Until then the composer is disabled with *Waiting for the session's settings*.
     - The barrier applies to every runtime, to new starts and to Continue, and to **Start anyway**. The not-applied warning is therefore always on screen before the first prompt.
-    - If the event channel fails or closes before the settings event arrives, the link stays without prompts and shows the stream failure, as a failed stream does today. Close stays available.
-    - The host still enqueues the event before `ready()` for Claude, so a desktop with credit sees it first. The barrier covers the case where it has no credit.
+    - If the event channel ends before the settings event and before the exit's final event count, the link stays without prompts and shows the stream failure, as a premature end of stream does today (`agent_controller.dart:1916-1942`). Close stays available.
+    - A run that failed while applying settings is complete without a settings event: its exit notification carries `settings-not-applied` (D7) and its final event count. When the link has received that count, the desktop shows the settings failure, never a stream failure, through the existing failed-exit path (the same lines). The channel lifecycle is unchanged: the channel ends only after release, so an end before the exit is still a premature end. Tests deliver the exit and the last event in both orders, including a failed run with zero events, and keep a separate premature-end case that shows the stream failure and Close.
+    - Claude enqueues its settings event before calling `ready()`. Because control and event delivery are independent (ADR 0002 decision 5 sends pending control first), ready may arrive first even with event credit available. The desktop always waits for both.
 - **Rejected:** A control notification sent before attach, which the desktop drops for an unknown session (`agent_controller.dart:874-881`). Putting it in the start result, because Continue's settings are known only after restoration. A host-side barrier that holds `ready()` until the event is delivered, because delivery waits on desktop credit and control must not (ADR 0002).
 - **Reversal cost:** low
 - **Important:** yes, binds future changes (protocol)
@@ -405,6 +414,7 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
 - **C16:** A chat accepts a prompt only after the desktop has processed that run's settings event, for every runtime, start and Continue. Readiness on control alone is never enough. Kind: invariant. Destination: spec: specs/agent-sessions/spec.md → Requirement: A chat accepts prompts only after showing its settings.
 - **C17:** A start or Continue resolves its launch plan once, and every later step of that run reads the plan. Kind: invariant. Destination: doc comment: `packages/host/lib/src/agent/agent_service.dart` `LaunchPlan`.
 - **C18:** `settings-unqualified` is used only for a new Claude start without settings evidence, and only it offers **Start anyway**. Other settings refusals use their own codes. Kind: invariant. Destination: spec: specs/workbench-layout/spec.md → Requirement: A failed start offers another profile of the same agent.
+- **C19:** The fingerprint represents resolved launch inputs, not requested settings or a stored profile revision. Equivalent native modes give the same fingerprint, unapplied settings are excluded, and a **Start anyway** run fingerprints the launch without Kumiko's settings. Kind: invariant. Destination: spec: specs/desktop-host-protocol/spec.md → Requirement: Each profile carries a fingerprint of its launch.
 
 ## Diagrams (FULL)
 
@@ -507,8 +517,8 @@ The 12 KiB bound is on a profile's encoded JSON (`messages.dart:1885-1890`), so 
 |---|---|---|---|---|
 | Runtime list answer | User profiles 64 × 12 KiB = 768 KiB. Built-ins 3 × 12 KiB = 36 KiB (D3). Status 67 × 1.25 KiB ≈ 84 KiB (below). Models 3 × 32 × 516 B ≈ 49 KiB. Defaults 3 × < 1 KiB (kind, id ≤ 128 B, name ≤ 256 B escaped to ≤ 512 B, reason). Retained edits 3 × < 1 KiB. Generation and envelope < 1 KiB. Total ≈ 943 KiB, under 1 MiB | Each mutation's snapshot is size-checked before commit (D10). `list` reports `list-too-large` if it is ever reached. A boundary test encodes and decodes the worst reachable case | n/a | Fixed counts; does not grow with use |
 | Per-entry status | Settings: level and in-place-of enums ≤ 40 B, appliedBy ≤ 16 B, or not-applied reason ≤ 32 B. Model and effort are profile fields, not repeated here. Managed matches: ≤ 7 entries, each `{flag ≤ 20 B, field ≤ 20 B, count ≤ 3 digits, convertible}` with keys ≈ 100 B, so ≤ 700 B. Edited flag ≤ 20 B. Fingerprint 64 B. Keys and punctuation ≤ 200 B. Total ≤ 1,072 B, budgeted at 1.25 KiB | n/a | n/a | Fixed |
-| Composed built-in | ≤ 12 KiB − 256 B encoded, `baseArgs` included | Save refused `invalid-profile`; after redetection reported as retained edits `too-large` | n/a | Three at most |
-| Copy of a built-in | Composed ≤ 12 KiB − 256 B, plus `CLAUDE_CODE_EXECUTABLE=` (< 32 B) | Fits a user profile by construction | n/a | n/a |
+| Composed built-in | ≤ 256 arguments with `baseArgs`, ≤ 128 env entries with the program entry, ≤ 12 KiB − 256 B encoded | Save refused `invalid-profile`; after redetection reported as retained edits `over-limit` | n/a | Three at most |
+| Copy of a built-in | Composed ≤ 12 KiB − 256 B, plus `CLAUDE_CODE_EXECUTABLE=` (< 32 B); name ≤ 256 B after the bounded copy suffix | Fits a user profile by construction | n/a | n/a |
 | Reported models | ≤ 32 ids × ≤ 256 B, no control characters, per kind | Extra ids dropped, longer or invalid ids skipped | n/a | Fixed |
 | Settings requests per start | ≤ 3 sequential ACP requests | n/a | `options.settingsTimeout` (60 s) per request, active time; held during credit stalls (D7) | n/a |
 | Settings failure message | ≤ 4 KiB, redacted | Clamped with `[truncated]` | n/a | Fixed |
@@ -561,13 +571,14 @@ The boundary test (C13) uses reachable maximum states only:
 ## Testing approach (ADR 0017)
 
 - No test asserts elapsed time.
-- **Settings request timeout:** driven by a fixture adapter that never answers `set_config_option`, with `options.settingsTimeout` set to zero. A peer that never answers makes expiry the only possible outcome, so a slow runner cannot change it.
+- **Settings request timeout:** the fixture adapter acknowledges receiving `set_config_option` and never answers. After that acknowledgement the test fires the pending settings deadline through an injected timer. It asserts the *settings not applied* timeout in the pane, that no prompt is admitted, and that the unit is settled once. No real timer expiry is an expected outcome.
 - **No answer:** also covered by the fixture exiting.
 - **Attach deadline:** keeps its existing tests.
-- **Credit stall:** the fixture sends notifications during `set_config_option` and the test withholds credit at a known event. It then either grants credit (settings confirmed) or sends Close (unit ends). No real-time expiry is awaited.
-- **Readiness barrier:** desktop tests deliver the idle state before the settings event through controlled completions, and assert the composer stays disabled until the event is processed.
+- **Credit stall:** the fixture sends notifications during `set_config_option` and the test withholds credit at a known event. With the same injected clock, the test advances time while credit is withheld and asserts the deadline has not fired; it then either grants credit (the remaining budget resumes and settings are confirmed) or sends Close (unit ends).
+- **Exit race:** controlled completions order the adapter exit before and after the request failure, for a new start and for Continue. Both orders show the same exit while applying that field, and the unit is settled once.
+- **Readiness barrier:** desktop tests deliver the idle state before the settings event through controlled completions, with event credit available and with it withheld, and assert the composer stays disabled until the event is processed.
 - **Launch plan:** a host test holds attach, saves the profile and the level, then attaches, and asserts the applied settings and fingerprint are the captured ones.
-- **Ordering:** checked by events. The settings event comes before ready; a lower-generation list is dropped; a late event of an earlier run is ignored.
+- **Ordering:** checked by events. For Claude the host confirms settings before `ready()`; on the desktop, ready may arrive before the settings event and the composer waits for both; a lower-generation list is dropped; a late event of an earlier run is ignored.
 
 ## Risks / Trade-offs
 
@@ -597,7 +608,7 @@ The boundary test (C13) uses reachable maximum states only:
   It amends these decisions:
   - **ADR 0004 decision 2 and ADR 0012 decision 5:** for Claude settings, the advertisement is the `configOptions` in the session's own answer, not `initialize`. Qualification still needs the exact-version `settings` extra.
   - **ADR 0012 decision 4 and its Consequences:** built-ins stay detected in host memory, but stored edits now apply to them and they are no longer read-only.
-  - **ADR 0016 decision 3:** OMP admission adds the settings minimum above 18.20.1. It is still minimum-version compatibility.
+  - **ADR 0016 decision 3:** OMP admission adds the settings minimum above 18.20.1. It is still minimum-version compatibility. The `omp-sessions` admission and qualification requirements are modified to match.
   - **ADR 0018 decision 1, for the approval policy only:** Kumiko now chooses OMP's approval mode per session through `--approval-mode`, and profile arguments may no longer set it. One-shot cards, declined dialogs, no synthetic prompts and the not-a-sandbox notice are unchanged. The `omp-sessions` spec is modified to match.
 
   ADR 0023 also records C15.
@@ -606,7 +617,7 @@ The boundary test (C13) uses reachable maximum states only:
 
 ## Builder notes (prototype polish, not decisions)
 
-- **Gear placement:** the drawing puts the gear in a title bar. Kumiko uses the native title bar, so the gear goes at the right end of the status bar.
+- **Gear placement:** the drawing puts the gear in a title bar. Kumiko keeps the native window chrome (ADR 0020), so the gear goes at the right end of the status bar. This is a placement choice, not a platform limit.
 - **Layout and theme:** the drawing's widths, colours and spacing are illustrative. Use the theme roles (ADR 0020) and existing row and button components.
 - **Level picker:** the drawing's mapping table is the content to show. Its layout can follow the existing menu components.
 - **Narrow window:** the 720 px switch can reuse the existing layout geometry helpers.

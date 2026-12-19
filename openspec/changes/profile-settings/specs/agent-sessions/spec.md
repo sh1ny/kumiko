@@ -71,5 +71,10 @@ A chat SHALL accept a prompt only when the session is ready and the chat has sho
 
 #### Scenario: Event channel fails first
 
-- **WHEN** the run's event channel fails before its settings event arrives
+- **WHEN** the run's event channel ends before its settings event arrives and before all the run's events were delivered
 - **THEN** the chat never accepts a prompt for that run, shows the stream failure, and offers Close
+
+#### Scenario: Settings failure is not a stream failure
+
+- **WHEN** a Claude Code run fails while applying its settings and its event channel has not ended early
+- **THEN** the chat shows the settings failure naming the field, not a stream failure, whether the exit or the run's last event arrives first, and also when the run had no events

@@ -251,12 +251,17 @@ For each kind the host SHALL hold a list of arguments that set model, effort or 
 
 ### Requirement: A managed argument is matched with the value it takes
 
-The list SHALL say for each managed argument whether it takes a value: for OMP, `--approval-mode`, `--model`, `--provider`, `--thinking` and `--preset` do, and `--auto-approve` and `--plan-yolo` do not. A token SHALL match when it equals the flag or starts with `flag=`. A flag that takes a value SHALL also take the next token when it exists and does not start with `-`. A report SHALL name the flag and its field, never the value.
+The list SHALL say for each managed argument whether it takes a value: for OMP, `--approval-mode`, `--model`, `--provider`, `--thinking` and `--preset` do, and `--auto-approve` and `--plan-yolo` do not. A token SHALL match when it equals the flag or starts with `flag=`. Only the bare spelling of a flag that takes a value SHALL also take the next token, when it exists and does not start with `-`; a `flag=value` token SHALL take only itself.
 
 #### Scenario: Flag without a value
 
 - **WHEN** the desktop saves an OMP profile whose last argument is `--approval-mode`, or that holds `--auto-approve`
 - **THEN** the save is refused naming that flag and the Permissions field
+
+#### Scenario: Inline value before a positional argument
+
+- **WHEN** a stored OMP profile's arguments are `--thinking=high notes.md`
+- **THEN** the match for `--thinking` spans only `--thinking=high`, and `notes.md` is never part of it
 
 ### Requirement: Claude Code settings are set and confirmed before the chat starts
 
@@ -293,7 +298,7 @@ Any refusal, other value, missing or malformed option, adapter exit or expired s
 
 #### Scenario: Adapter exits while settings are applied
 
-- **WHEN** the adapter process exits after the desktop attached and before it answered the effort request
+- **WHEN** the adapter process exits after the desktop attached and before it answered the effort request, whether the exit or the failed request is noticed first
 - **THEN** the session fails before it becomes ready, the pane shows an adapter exit while applying Reasoning effort, and the containment unit is settled once
 
 #### Scenario: Credit withheld while settings apply
@@ -375,7 +380,7 @@ OMP settings SHALL follow OMP's minimum-version compatibility from the version w
 
 ### Requirement: A built-in profile stores only the edits made to it
 
-For a built-in, the host SHALL store only the fields the user changed, keyed by the built-in's id. The listed profile SHALL be the detected profile with those edits applied: the detected executable and base arguments, then the extra arguments. The same composition SHALL serve list, start, Continue, copy and setting a default. Reset SHALL delete the edits. Stored edits SHALL NOT count toward the user profile limit.
+For a built-in, the host SHALL store only the fields the user changed, keyed by the built-in's id. The listed profile SHALL be the detected profile with those edits applied: the edited executable if set, else the detected one, and the detected base arguments, then the extra arguments. The same composition SHALL serve list, start, Continue, copy and setting a default. Reset SHALL delete the edits. Stored edits SHALL NOT count toward the user profile limit.
 
 #### Scenario: Detection moves the executable
 
@@ -397,6 +402,11 @@ For a built-in, the host SHALL store only the fields the user changed, keyed by 
 - **WHEN** the desktop saves edits to the OMP built-in whose composed profile would exceed 12 KiB less 256 bytes
 - **THEN** the save is refused naming the size, and the stored edits are unchanged
 
+#### Scenario: Edits pass a count limit with the detected base
+
+- **WHEN** the desktop saves 255 extra arguments for the OMP built-in, whose detected base adds two, or 128 environment entries with a Command for the Claude Code built-in
+- **THEN** the save is refused naming the argument or environment limit, and the stored edits are unchanged
+
 ### Requirement: Edits of a built-in that is not detected are kept but never launched
 
 Edits of a built-in not detected in this host run SHALL be kept and reported apart from the profiles. They SHALL NOT be launchable, offered by a picker or chosen as a default, and a default naming that built-in SHALL stay unavailable. When the built-in is detected again it SHALL be listed with those edits.
@@ -411,10 +421,10 @@ Edits of a built-in not detected in this host run SHALL be kept and reported apa
 - **WHEN** Codex is detected again on a later host start
 - **THEN** the Codex built-in is listed with its retained edits, and a default naming it is available again
 
-#### Scenario: Detected path makes the edits too large
+#### Scenario: Detected path puts the edits over a limit
 
 - **WHEN** the OMP built-in's stored edits fitted, and a later detection finds OMP at a path long enough that the composed profile exceeds its bound
-- **THEN** the OMP built-in is reported only as retained edits marked too large, is not launchable, and can be reset
+- **THEN** the OMP built-in is reported only as retained edits marked over a limit, is not launchable, and can be reset
 
 #### Scenario: Reset while not detected
 
@@ -423,17 +433,27 @@ Edits of a built-in not detected in this host run SHALL be kept and reported apa
 
 ### Requirement: A copy of a built-in holds its complete launch
 
-A copy of a built-in SHALL be a user profile holding the built-in's executable, base and extra arguments, environment and settings, with the Claude Code program as `CLAUDE_CODE_EXECUTABLE` in its environment.
+A copy of a built-in SHALL be a user profile holding the built-in's executable, base and extra arguments, environment and settings, with the Claude Code program as `CLAUDE_CODE_EXECUTABLE` in its environment. The copy SHALL hold only the built-in's own environment entries, never the inherited or host-built process environment. Its name SHALL be the original name followed by ` copy`, with the original shortened at a character boundary when the result would pass the 256-byte name limit.
 
 #### Scenario: Copy of an unedited built-in
 
 - **WHEN** the user copies the unedited OMP built-in
 - **THEN** the new user profile's executable is the detected OMP and its arguments are `--mode rpc`
 
+#### Scenario: Copy keeps an edited Command
+
+- **WHEN** the OMP built-in is detected at `C:\tools\omp.exe`, the user sets its Command to `D:\runtimes\omp.exe`, copies it, and later resets the built-in
+- **THEN** the copy's executable is `D:\runtimes\omp.exe` before and after the reset
+
+#### Scenario: Copy of a built-in with the longest name
+
+- **WHEN** the user copies an edited built-in whose name is 256 bytes and has a multibyte character across the shortening point
+- **THEN** the copy's name ends with ` copy`, is at most 256 bytes, holds no partial character, and saves unchanged
+
 #### Scenario: Copy of an edited Claude Code built-in
 
 - **WHEN** the user copies the Claude Code built-in whose Command is `C:\tools\claude\claude.exe` and whose extra argument is `--debug`
-- **THEN** the new user profile runs the detected Node with the adapter script and `--debug`, and its environment sets `CLAUDE_CODE_EXECUTABLE=C:\tools\claude\claude.exe`
+- **THEN** the new user profile runs the detected Node with the adapter script and `--debug`, its environment sets `CLAUDE_CODE_EXECUTABLE=C:\tools\claude\claude.exe`, and it holds no `PATH` entry
 
 ### Requirement: The Claude Code built-in's Command is the Claude Code program
 
