@@ -3,78 +3,91 @@
 ## Metadata
 
 - **Change:** `agent-transcript-structure`
-- **Round:** 6
+- **Round:** 8
 - **Tier:** FULL
-- **Prior round:** APPROVE_WITH_CHANGES — required changes applied.
-- **Scope:** Amendment mapping Codex `commandExecution.command` and `cwd` to structured input, including the new *Command too wide for the pane* scenario.
+- **Scope:** The round 7 fixes: C1, C2 and M1–M4.
 - **Reviewer:** OpenAI Codex
 
 ## Findings
 
 ### Critical (blocking)
 
-None.
+**C1. A draining run can lose protection for its own secret.**
 
-The mapping fits D1 and D2. The adapter already requires both `command` and `cwd` to be strings (`packages/host/lib/src/agent/runtime_driver.dart:2030-2036`). Neither field requires inference or a change to native admission.
+`packages/host/lib/src/agent/agent_service.dart:497` constructs `DesktopIds` with `_secretsFor(null)`. Unlike the session's redaction callbacks at lines 1692–1693, the mapper does not retain access to the originating run's own grant.
 
-The amendment uses the existing negotiated input field. It introduces no new protocol field, event type or resource allowance.
+This matters because:
+
+1. `_revoke` removes the grant from the live set and puts its secret in a bounded queue (lines 526–530).
+2. On native exit, the host revokes the grant **before** buffered transcript updates finish draining (lines 2402–2416).
+3. Other runs can revoke enough grants to evict the draining run's secret.
+4. `_redactKeeping` deliberately preserves native identities. When the remaining records reach `DesktopIds`, the mapper no longer recognizes that secret and can send it unchanged.
+
+This violates the requirement that a run secret never reach the desktop. It can also give earlier and later events for the same native identity different desktop identities.
+
+The new Codex integration test covers a recently revoked secret, but not eviction while the originating run still has records to deliver.
+
+**C2. Mapping after event encoding can exceed the wire-size limit.**
+
+`packages/host/lib/src/agent/desktop_ids.dart:117-127` decodes an already bounded `TranscriptLine`, substitutes identities and encodes it again without reapplying the event bound.
+
+A native ID of `redacted-x` occupies 10 ASCII bytes. Its stand-in occupies 41. An otherwise valid event that initially fills the 256 KiB limit therefore grows by 31 bytes.
+
+`packages/host_protocol/lib/src/agent_events.dart:621-644` performs content selection against the original identity. The desktop decoder rejects the enlarged record at lines 724–725.
+
+The namespace fix introduces this expansion even when no secret is present. D3's fixed-part headroom does not prevent it: content selection can consume the remaining event budget.
+
+The native identity admission check must remain before substitution, but final wire-size selection must account for the mapped identity.
 
 ### Moderate
 
-#### M16. The scenario promises the whole command without qualifying the input bound
+**M1. The reverse mapping expires while desktop requests can still be valid.**
 
-**Location:** `specs/agent-sessions/spec.md:48-50`, *Command too wide for the pane*; `design.md` D3 and D10; `specs/desktop-host-protocol/spec.md`, *Normalized fields have fixed byte bounds*.
+`desktop_ids.dart:43-53` evicts the oldest stand-in once the shared map exceeds 4096 entries. An evicted stand-in then passes through unchanged.
 
-The scenario requires:
+The protocol promises that a desktop request naming a stand-in the host sent reaches the runtime with its native ID. The implementation and its eviction test explicitly permit the opposite.
 
-> the event's input holds `command` with the whole command
+For example, a pending question with a mapped native `turnId` can remain unanswered while other transcript activity produces 4096 distinct stand-ins. Its eventual answer fails the native turn comparison in `agent_session.dart:1088-1097`.
 
-A command wider than the pane can also exceed the 1 KiB encoded input-value bound. For example, a 2 KiB ASCII command satisfies the scenario's precondition but must be clipped under D3.
+The namespace separation itself is correct: native IDs beginning with `redacted-` are remapped, and the collision test covers that case. The remaining problem is the lifetime of the reverse mapping.
 
-Likewise, a command containing a known run secret must not appear verbatim, even when it fits the byte bound.
+The inspected native permission path uses host-generated choice tokens, and OMP child history uses host-generated `$runId:child:$ordinal` keys. Those paths do not depend on reversing native option or child identities. Preserve that distinction.
 
-The scenario should isolate **visual truncation** from protocol clipping and redaction. Otherwise, a conforming implementation can fail its literal expectation.
+**M2. One outgoing agent notification still bypasses the choke point.**
 
-**Required resolution:** Qualify the fixture so the command fits the encoded input-value bound and contains no run secret. For example:
+`agent_service.dart:2053` sends `Method.agentDraftStoreReady` directly through `connection.notify`, bypassing `DesktopIds`.
 
-```markdown
-#### Scenario: Command too wide for the pane
-- **WHEN** Codex starts a command in working folder `/repo` whose text exceeds the available header width but fits within 1 KiB of encoded JSON string contents and contains no run secret
-- **THEN** the event's input holds `command` with the whole command and `cwd` `/repo`, and the open card shows the whole command even though the header cuts it off
-```
+Its payload is empty, so this is not a present secret disclosure. It does mean D10's claim that every agent message crosses the mapper is false.
 
-This preserves the intended behavior without introducing an exception to D3 or D10.
+`desktop_ids_test.dart` also omits this notification. Its manually assembled message collection tests mapping in isolation, not whether every production sender uses the mapper. The synthetic RPC result likewise does not establish coverage of the actual RPC result types.
+
+**M3. The general folded-preview requirement still needs the changed-region exception.**
+
+The new display requirement correctly defines changed-region counting and colouring. However, `specs/agent-transcript-display/spec.md:51` still requires counting all received lines and showing the last four received lines for failed or running calls.
+
+For a replacement surrounded by unchanged context, D6 and `AgentToolPreview.scan` instead select the last four **changed** lines from that diff.
+
+Define the line sequence used by the general preview requirement explicitly: ordinary text and unified diffs contribute their received lines; texts diffs carrying old text contribute their removed lines followed by their added lines, excluding shared context.
+
+The former unified-only colouring contradiction is resolved.
 
 ### Suggestions
 
-#### S1. The existing resource bounds accommodate both entries
-
-Both names fit the 64-byte allowance. Two values of at most 1 KiB each, including their entry wrappers, fit comfortably within the 4 KiB encoded input-list allowance.
-
-The conversion inspects two entries, well below the 256-entry inspection limit. The subject remains independently derived from the native command, as *Tool input becomes named entries* requires.
-
-No resource-table or budget amendment is necessary.
-
-#### S2. Both values must follow the existing redaction path
-
-The working folder is newly visible in this card, but the design does not prohibit displaying native filesystem paths. The amendment exposes neither the complete native item nor `commandActions`.
-
-D10 already covers both mapped input values. The mapper must derive them from the native strings, redact them and then apply their encoded bounds. In particular, it should not derive the command input from the already-clamped legacy title.
-
-A Codex fixture containing a known run secret in both `command` and `cwd` would provide useful regression coverage for this route.
-
-#### S3. The visual behavior is deterministically testable
-
-A widget fixture can constrain the pane width, supply a command with a distinctive trailing argument that fits the protocol bound, and verify that opening the card reveals that argument.
-
-The host fixture should independently verify the two named values. Neither test requires a timing assertion or a particular screen resolution.
+- Keep the reserved `redacted-` namespace and its collision test. The distinction between native and generated identities is sound, subject to the documented digest-collision assumption.
+- Keep the revised `changedTextRegion` implementation. It preserves trailing blank lines in both directions and blank lines between shared lines.
+- Keep the in-place `UnifiedHunks` parser. It reads headers only for unified diff items, rejects excessive numeric values without throwing, and copies no candidate header text. The folded preview retains at most 12 head offsets and four tail offsets, with no copied line text.
+- D3 and the new native-identity protocol requirement now express the intended admission order. Cross-reference the exception in the general fixed-part requirement when addressing the final wire-size issue.
 
 ## Verdict
 
-VERDICT: APPROVE_WITH_CHANGES
+VERDICT: REVISE
 
 ## Required Changes
 
-1. **M16 — Qualify the wide-command scenario:** Specify a command that exceeds the available header width, fits the 1 KiB encoded input-value bound and contains no run secret. Retain the existing clipping and redaction contracts unchanged.
+1. Keep each originating run's own secret available to identity mapping until all of that run's outbound records and notifications have been processed. Test revoked-secret eviction during a backpressured drain.
+2. Apply desktop identity substitution before final event-size selection, while retaining native identity admission checks. Test an event at the 256 KiB boundary with a short `redacted-` native ID.
+3. Preserve reverse mappings for identities that outstanding desktop interactions can still reference. Test a valid pending answer after more than 4096 unrelated stand-ins.
+4. Route `agentDraftStoreReady` through the common notification boundary and extend coverage to detect production senders that bypass it.
+5. Amend the general folded-preview requirement to define changed-region line selection for running and failed texts diffs as well as completed ones.
 
-CHANGES_APPLIED: yes
+CHANGES_APPLIED: n/a
