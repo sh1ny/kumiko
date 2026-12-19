@@ -1864,6 +1864,16 @@ class CodexRuntimeDriver extends RuntimeDriver {
       final delta = raw['delta'];
       if (delta is! String) throw CodexProtocolException('invalid tool delta');
       final key = _nativeKey([raw['threadId'] as String? ?? root, id]);
+      if (transcriptFields &&
+          jsonStringContentBytes(key) > maxAgentToolIdentityBytes) {
+        // The session omits this call and says so once per turn; it keeps
+        // no output, so it never takes a valid call's place in the cache.
+        return RuntimeUpdate(
+          AgentEventKind.toolUpdate,
+          '',
+          event: AgentEvent.tool(toolCallId: key, update: true),
+        );
+      }
       var output = _toolOutput.remove(key);
       if (output == null) {
         output = _ToolOutput()..lossy = _evictedTools.remove(key);

@@ -232,6 +232,39 @@ void main() {
       expect(ids.fromDesktopId(sent), sent);
     });
 
+    test('a call keeps its stand-in after another grant leaves the set', () {
+      // The call id holds another run's grant secret, which is revoked and
+      // leaves the run's secret set between the call's start and its end.
+      const other = 'KUMIKO-OTHER-GRANT-SECRET-42';
+      var secrets = const [secret, other];
+      final run = DesktopIds(() => secrets);
+      String sent(AgentEvent event) {
+        final line = run.record(TranscriptRecord.project(event).single).single;
+        return (jsonDecode(utf8.decode(line.encode())) as Json)['toolCallId']!
+            as String;
+      }
+
+      final start = sent(
+        AgentEvent.fromJson({
+          'kind': 'tool',
+          'toolCallId': 'call-$other',
+          'title': 'Run',
+          'status': 'in_progress',
+        }),
+      );
+      secrets = const [secret];
+      final end = sent(
+        AgentEvent.fromJson({
+          'kind': 'toolUpdate',
+          'toolCallId': 'call-$other',
+          'status': 'completed',
+        }),
+      );
+      expect(start, startsWith(DesktopIds.prefix));
+      expect(end, start);
+      expect(run.toDesktop('call-$other'), start);
+    });
+
     test('without remember, no stand-in is kept', () {
       final shared = DesktopIds(() => const [secret]);
       final sent = (shared.json({'turnId': id('turn')})! as Json)['turnId']!;

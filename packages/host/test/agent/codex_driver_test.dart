@@ -1948,6 +1948,45 @@ void main() {
         expect(tools().last.state, AgentToolState.succeeded);
         expect(notices(), hasLength(1));
       });
+      test(
+        'omitted calls take no place in the streamed-output cache',
+        () async {
+          session.acceptPrompt('fixture');
+          await pumpCodex();
+          peer.event('thread/started', {
+            'thread': {'id': thread, 'parentThreadId': 'root'},
+          });
+          void delta(String id, String text) =>
+              peer.event('item/commandExecution/outputDelta', {
+                'threadId': thread,
+                'turnId': 'child-turn',
+                'itemId': id,
+                'delta': text,
+              });
+          peer.event('item/started', {
+            'threadId': thread,
+            'turnId': 'child-turn',
+            'item': command('inProgress', id: 'short'),
+          });
+          delta('short', 'first\n');
+          // More oversized calls than the cache holds stream between the
+          // valid call's two deltas.
+          for (var i = 0; i < 40; i++) {
+            delta('$i${'i' * (3 * 1024)}', 'big\n');
+          }
+          delta('short', 'second\n');
+          await pumpCodex();
+          await pumpCodex();
+          final last = tools().last;
+          expect(last.toolCallId, endsWith('short'));
+          expect(last.content.single['content'], {
+            'type': 'text',
+            'text': 'first\nsecond\n',
+          });
+          expect(last.truncated, isFalse);
+          expect(notices(), hasLength(1));
+        },
+      );
     });
 
     group('identity through session redaction', () {

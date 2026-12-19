@@ -23,7 +23,10 @@ import 'transcript_record.dart';
 /// if two SHA-256 digests share 128 bits. Any other id is sent unchanged.
 ///
 /// Each run has its own instance, whose [_secrets] keep the run's own secret
-/// for the run's whole life, revoked or not. With [remember], the instance
+/// for the run's whole life, revoked or not. Every secret [_secrets] has
+/// given is kept by the instance for the run's life too, so an id that once
+/// needed a stand-in keeps it after another grant's secret leaves the set:
+/// a call's start and completion reach the desktop under one id. With [remember], the instance
 /// keeps the native id of each stand-in it sent in a notification or result,
 /// with no cap, so a desktop request naming it reaches the runtime with the
 /// native id; it is dropped with the run. Transcript records are never
@@ -46,6 +49,16 @@ final class DesktopIds {
 
   final Iterable<String> Function() _secrets;
 
+  /// Every non-empty secret [_secrets] has given during this run.
+  final _known = <String>{};
+
+  Set<String> _allSecrets() {
+    for (final secret in _secrets()) {
+      if (secret.isNotEmpty) _known.add(secret);
+    }
+    return _known;
+  }
+
   /// Whether stand-ins sent through [json] are kept for [fromDesktop].
   final bool remember;
   final _natives = <String, String>{};
@@ -65,8 +78,8 @@ final class DesktopIds {
 
   bool _needsStandIn(String id) {
     if (id.startsWith(prefix)) return true;
-    for (final secret in _secrets()) {
-      if (secret.isNotEmpty && id.contains(secret)) return true;
+    for (final secret in _allSecrets()) {
+      if (id.contains(secret)) return true;
     }
     return false;
   }
@@ -165,8 +178,8 @@ final class DesktopIds {
 
   bool _mayHoldId(Uint8List line) {
     if (_contains(line, _prefixBytes)) return true;
-    for (final secret in _secrets()) {
-      if (secret.isNotEmpty && _contains(line, utf8.encode(secret))) {
+    for (final secret in _allSecrets()) {
+      if (_contains(line, utf8.encode(secret))) {
         return true;
       }
     }
