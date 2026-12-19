@@ -60,12 +60,12 @@ Every runtime list SHALL carry a generation that the host raises with every comm
 
 ### Requirement: The runtime list reports what each profile will run with
 
-For each profile the list SHALL report either its applied settings (effective level, the level it is used in place of, model, effort and how they are applied) or that Kumiko does not apply its settings and why, with no level. It SHALL also report each managed argument it holds, by flag and field, and whether it is an edited built-in. Edits kept for a built-in that is not detected SHALL be reported apart from the profiles. The whole list SHALL fit one control message.
+For each profile the list SHALL report either its applied settings (effective level, the level it is used in place of, model, effort and how they are applied) or that Kumiko does not apply its settings and why, with no level. It SHALL also report the managed arguments it holds, once per flag with field and count, and whether it is an edited built-in. Edits kept for a built-in that is not detected SHALL be reported apart from the profiles. The whole list SHALL fit one control message.
 
 #### Scenario: Largest list
 
-- **WHEN** 64 user profiles of the maximum size, with arguments and environment values that need escaping, three built-ins with maximum stored edits and 4 KiB detected paths, every profile flagged with every managed argument, and the largest model lists are listed
-- **THEN** the encoded list is within the 1 MiB control message limit
+- **WHEN** 64 user profiles of the maximum encoded size with strings that need escaping, stored before this version with every OMP managed argument, three built-ins at their composed size limit with 4 KiB detected paths, and the largest model lists are listed
+- **THEN** the encoded list is within the 1 MiB control message limit, and the desktop decodes every profile in it
 
 ### Requirement: Each profile carries a fingerprint of its launch
 

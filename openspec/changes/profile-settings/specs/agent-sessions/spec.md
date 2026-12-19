@@ -44,3 +44,32 @@ Editing a profile or the all-agents level SHALL NOT change a running session or 
 
 - **WHEN** the user removes the profile a running chat started with
 - **THEN** the chat keeps running with its settings and its line is unchanged
+
+### Requirement: A chat accepts prompts only after showing its settings
+
+A chat SHALL accept a prompt only when the session is ready and the chat has shown that run's settings line, for every agent, for new starts and Continue, and after **Start anyway**. Until then the composer SHALL be disabled and say it is waiting for the session's settings. If the run's event channel fails before the settings arrive, the chat SHALL never accept a prompt for that run and SHALL show the stream failure with Close.
+
+#### Scenario: Ready arrives before the settings
+
+- **WHEN** the desktop receives the ready state for a new Claude Code session before that run's settings event
+- **THEN** the composer stays disabled until the settings line is shown, then accepts a prompt
+
+#### Scenario: Continue replay fills the channel
+
+- **WHEN** Continue's replay uses all the event channel's credit and the ready state arrives first
+- **THEN** the composer stays disabled until the replay and the settings line have been shown
+
+#### Scenario: OMP and Codex sessions
+
+- **WHEN** a new OMP or Codex session is ready on the host before the desktop attaches
+- **THEN** the chat accepts a prompt only after showing that run's settings line
+
+#### Scenario: Start anyway warning comes late
+
+- **WHEN** a Claude Code session started with **Start anyway** is ready and its settings event is delayed
+- **THEN** the composer stays disabled until the not-applied warning is shown
+
+#### Scenario: Event channel fails first
+
+- **WHEN** the run's event channel fails before its settings event arrives
+- **THEN** the chat never accepts a prompt for that run, shows the stream failure, and offers Close

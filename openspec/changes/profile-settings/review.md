@@ -1,251 +1,224 @@
 # Review: profile-settings
 
-- **Round:** 2
+- **Round:** 3
 - **Reviewer:** OpenAI Codex / GPT-6.3 Astra
 
 ## Summary
 
-The revision resolves the main Claude session-registration defect, defines combined settings confirmation, and substantially improves built-in composition, mutation atomicity and recovery.
+The revision addresses the central design problems from round 2. The desktop readiness barrier, immutable launch plan, explicit settings failures and OMP approval-policy amendment are the right decisions.
 
-Two blocking problems remain. The proposed settings event has no delivery-order guarantee relative to the ready state, and the OMP approval policy contradicts an existing specification that the change does not modify.
+Two blocking contradictions remain in the normative specifications. The protocol still promises an arrival order the transport cannot guarantee, and the new OMP delta prohibits model and effort settings that the runtime delta requires.
 
-The owner's decisions are preserved. Neither blocker requires reversing them.
+The remaining findings concern built-in composition, failure ordering, the managed-argument report and verification. None requires reversing an owner decision.
 
-### Round 1 disposition
+### Round 2 disposition
 
 | Finding | Status | Assessment |
 |---|---|---|
-| C1 | Closed | D7 defers readiness until after attachment and confirmation, using the existing registered-session lifecycle. |
-| C2 | Partial | Attachment and run identity are addressed. Delivery before ready is not guaranteed. See C1 below. |
-| C3 | Closed | D7 requires final combined confirmation and includes the later-reset scenario. |
-| C4 | Closed | D7 defines session-specific advertisement, qualification and failure behavior. The ADR amendments are explicit. |
-| C5 | Closed | D13 puts self-contained settings tokens first. Configuration precedence is an explicit qualification assumption rather than an established fact. |
-| M1 | Closed | D3 defines the shared argument projection and standalone copies, including the Claude program override. |
-| M2 | Closed | D10 builds and validates the response inside the mutation transaction. |
-| M3 | Closed | D10 covers reconciliation and model reports, defines equal generations and retains the shown list on failure. |
-| M4 | Open | The revised status-size calculation is still incorrect, and built-in decoding remains unspecified. See M1. |
-| M5 | Closed | Retained edits are separate from launchable profiles and default resolution. |
-| M6 | Closed | D4 and the revised scenarios distinguish unapplied Codex settings from an effective level. |
-| M7 | Closed | D5 defines resolved-launch fingerprints, including equivalent fallbacks and unapplied settings. |
-| M8 | Closed | D6 defines token spans, ambiguous conversions and explicit removal. |
-| M9 | Closed | D1 explicitly guards the early handler and defines loading, modal and focus behavior. |
-| M10 | Partial | The request timeout and deterministic no-answer fixture are specified. The claimed stalled-consumer recovery is not established. See M2. |
-| M11 | Partial | Most citations are corrected. Several remaining claims still exceed their cited evidence. See M5. |
-| M12 | Partial | The principal ADR amendments and previously requested constraints are present. The OMP extension exception is missing from carried constraints. See M6. |
+| C1 | Partial | D11 and the agent-sessions delta establish the requested desktop barrier for every runtime. The protocol delta still requires settings delivery before ready. See C1. |
+| C2 | Partial | The new OMP delta preserves one-shot decisions, declined dialogs, no synthetic requests and the sandbox warning. Its final scenario prohibits other managed settings. See C2. |
+| M1 | Partial | The status budget and composed-profile byte limit are substantially corrected. Copy and argument-count limits remain incomplete, and D6 contains competing report shapes. See M1–M2. |
+| M2 | Closed | D7 defines deliberate suspension under credit starvation, visible waiting, Close and recovery. The proposed credit-stall test exercises both outcomes without waiting for expiry. |
+| M3 | Partial | The typed failure and desktop mapping cover refusal, mismatch and timeout. Concurrent exit handling can still bypass that mapping. See M3. |
+| M4 | Closed | D8, D13 and the workbench scenarios distinguish an unqualified new Claude start from OMP version refusal, Continue and failed confirmation. |
+| M5 | Closed | The previously identified lifecycle, ACP timeout, argument-validation and Continue citations and scenarios are corrected. A separate unsupported Context claim remains in M5. |
+| M6 | Closed | C15 records the trusted-extension boundary with one destination. D13 and the mechanism ledger agree. |
+| M7 | Closed | D15 establishes one launch capture, and the runtime delta tests an edit before attachment against both the applied settings and fingerprint. |
 
 ### Earlier `per-agent-default-profiles` round 3
 
-The repository reader rejected both historical reads at `6e3c190`. I used the archived review's disposition at `openspec/changes/archive/2026-12-19-per-agent-default-profiles/review.md:61-64` and the current design's closure table.
+The repository reader rejected both historical reads at `6e3c190`, including the alternative commit selector. I could inspect the archived disposition at `openspec/changes/archive/2026-12-19-per-agent-default-profiles/review.md:59-66`, but not the original review and design at that revision.
 
-The following assessments are therefore **provisional**. I could not independently compare the original wording of every historical finding.
+The following assessments are therefore provisional rather than an independent verification of every original finding.
 
 | Finding | Assessment |
 |---|---|
-| C1 | Closed for the identified read-only built-in requirements and ADR amendment. |
-| C2 | Partial: managed argument enforcement is defined, but the existing OMP approval requirement contradicts it. |
-| C3 | Closed for detected-base preservation and per-field composition. |
-| C4 | Closed for Claude qualification and confirmation. |
-| M1 | Closed for launch fingerprint semantics. |
-| M2 | Handled in the preceding change according to its archived disposition. |
+| C1 | Closed for editable built-ins and the proposed ADR 0012 amendment. |
+| C2 | Partial. Managed settings are enforced, but the OMP delta contradicts the runtime contract. |
+| C3 | Partial. Detection and per-field composition are defined; standalone copies still have uncovered limits. |
+| C4 | Closed for qualification, session-specific advertisement and combined confirmation. |
+| M1 | Closed for resolved-launch fingerprints. |
+| M2 | Substantively fixed in the preceding change according to its archived disposition. |
 | M3 | Closed for atomic save and default selection. |
 | M4 | Closed for separating model reports from settings support. |
-| M5 | Closed for the Claude program and custom argv distinction. |
-| M6 | Open: the resource-bound proof remains incomplete. |
-| M7 | Closed for list revision ownership. |
-| M8 | Partial: remaining citation discrepancies are listed below. |
-| M9 | Partial: the carried constraints omit a deliberate exception. |
+| M5 | Closed for the Claude program override and preservation of custom argv. |
+| M6 | Partial. The corrected frame budget is credible, but individual profile constraints remain incomplete. |
+| M7 | Closed for list generation ownership and stale-answer handling. |
+| M8 | Partial. See M5. |
+| M9 | Partial. See M6. |
 
-The external adapter observations are appropriately identified as provisional evidence in A1–A3. The qualification tasks must establish them before the corresponding support claims ship. I did not inspect installed third-party packages.
+The external Claude ACP and OMP observations are appropriately identified as provisional evidence in A1–A3. The qualification tasks must establish those claims before the corresponding support ships. I did not inspect installed third-party packages.
 
 ## Findings
 
-### C1 Critical: Enqueuing the settings event does not guarantee its delivery before ready
+### C1 Critical: The protocol still requires settings delivery before ready
 
-`openspec/changes/profile-settings/design.md:216,276-286` requires the host to enqueue the settings event and then call `ready()`.
+`openspec/changes/profile-settings/design.md:290-299` correctly distinguishes host readiness from desktop prompt admission.
 
-`openspec/changes/profile-settings/specs/desktop-host-protocol/spec.md:89-96` requires the desktop to **receive** the settings before the ready state.
+The new `specs/agent-sessions/spec.md:48-75` explicitly covers ready arriving before settings, replay exhausting credit, native sessions ready before attachment and delayed **Start anyway** warnings.
 
-Those are different guarantees in the current transport:
+But `specs/desktop-host-protocol/spec.md:91` still requires the host to put the event on the channel after attachment and before the session becomes ready. Its scenario at `:96` still requires:
 
-- `docs/adr/0012-agent-session-transport-and-qualification.md:16` puts transcript events on the data channel and state updates on channel 0.
-- `docs/adr/0002-versioned-desktop-host-protocol.md:21-25` requires independent credit and control progress.
-- `packages/host/lib/src/agent/agent_service.dart:1668-1669` publishes state through a control notification.
-- `packages/host/lib/src/agent/agent_session.dart:287-293` changes the state to idle immediately upon `ready()`.
-- `openspec/specs/desktop-host-protocol/spec.md:46-66` requires control to progress even when a data channel stalls.
+> the desktop receives the applied settings on the session's event channel before the ready state
 
-A Continue can fill its event channel during replay. The host can enqueue the settings record while that channel has no remaining credit, then publish idle through control. The desktop can enable the composer before showing the level or the **Start anyway** warning.
+That is incompatible with both the new scenarios and the existing transport:
 
-There is a second problem for native starts. Registration currently calls `ready()` for **every** new session (`agent_service.dart:1713-1715`). D7 explicitly changes that for Claude, but D11 also requires OMP and Codex to deliver their settings after attachment and before ready.
+- `docs/adr/0002-versioned-desktop-host-protocol.md:24-25` requires independent channel credit and continued control progress.
+- `packages/host/lib/src/agent/agent_service.dart:1668-1669` publishes state through control.
+- `agent_service.dart:1713-1715` makes new native sessions ready during registration, before attachment.
+- `openspec/specs/desktop-host-protocol/spec.md:66` requires control to continue while a data channel stalls.
 
-**Fix:** Define a readiness barrier for every runtime and every start or Continue. Keep priority control independent of transcript delivery, but require the desktop to withhold usable readiness until it has processed the settings record for that run. Alternatively, define an equivalent delivery guarantee that preserves ADR 0002.
+The testing approach at `design.md:570` also repeats the unconditional ordering assertion.
 
-Specify the failure behavior when the event channel closes before the barrier is satisfied.
+An implementation that satisfies the new desktop barrier can still fail the protocol acceptance scenario. Making it pass by delaying control would undermine ADR 0002.
 
-Add deterministic scenarios for:
+**Fix:** Make the protocol distinguish three observable facts:
 
-1. Ready control arriving before settings data.
-2. Continue replay exhausting channel credit.
-3. New OMP and Codex sessions attaching after registration.
-4. A waived Claude start with delayed settings delivery.
-5. The event channel failing before the settings record arrives.
+1. Claude confirmation precedes host readiness, except for an explicitly waived unqualified start.
+2. Every run publishes exactly one settings event after attachment, independently of control delivery order.
+3. The desktop accepts no prompt until it has processed that run's settings event and received usable host readiness.
 
-### C2 Critical: The existing OMP specification forbids the approval override this change requires
+Replace the protocol's *Settings before ready* scenario with one that explicitly delivers ready first. Retain the agent-sessions scenarios already added. Correct the ordering assertion in the testing approach.
 
-D13 (`design.md:301-314`) and the runtime delta (`specs/agent-runtimes/spec.md:333-345`) require Kumiko to supply `--approval-mode` on every admitted OMP launch.
+### C2 Critical: The new OMP approval scenario forbids model and effort overrides
 
-The existing `openspec/specs/omp-sessions/spec.md:170-172` requires preservation of the native approval policy. Its *Native policy remains in force* scenario at `:200-203` explicitly states:
+`openspec/changes/profile-settings/specs/omp-sessions/spec.md:37` states:
 
-> Kumiko adds no approval-mode override
+> Kumiko passes only that session's `--approval-mode`, changes no other OMP setting
 
-The proposal does not list `omp-sessions` as a modified capability. No delta changes that requirement.
+However, `specs/agent-runtimes/spec.md:333-345` and D13 require Kumiko to pass `--model` and `--thinking` when those fields are set.
 
-Amending ADR 0018 during implementation does not remove a contradictory normative specification. An implementation following D13 necessarily violates the existing scenario, while an implementation following that scenario cannot enforce the owner's chosen level.
+An OMP profile with effort `high` must therefore both receive and not receive a non-approval setting.
 
-**Fix:** Add an `omp-sessions` delta modifying the approval-policy requirement and its affected scenarios. Distinguish choosing the per-session native approval mode from handling native approval requests. Preserve one-shot decisions, refusal of unsupported dialogs, the absence of synthetic prompts and the warning that Kumiko is not a sandbox.
+The new delta correctly removes the previous prohibition against selecting the approval mode. Its replacement is too broad.
 
-Include `omp-sessions` in the proposal's modified capabilities and reconcile the corresponding ADR 0018 consequences.
+**Fix:** Restrict the prohibition to other **approval-policy** changes. For example:
 
-### M1 Moderate: The revised control-message calculation still does not establish its bound
+> Kumiko selects the session's approval mode through `--approval-mode`. It makes no other approval-policy override, writes no native configuration file and creates no synthetic permission request for an operation OMP does not ask about.
 
-`design.md:473-474` claims a maximum of 768 bytes per status.
+Add a scenario with an explicit model and effort alongside the approval mode, confirming that native approval requests still use only the recognized one-shot choices.
 
-The allowances in that same row add up to:
+### M1 Moderate: A composed built-in can still produce an invalid standalone copy
 
-| Component | Bytes |
-|---|---:|
-| Level and substitution | 40 |
-| Escaped model | 512 |
-| Effort | 10 |
-| Application source | 16 |
-| Seven managed flags with fields and conversions | 350 |
-| Built-in flags | 20 |
-| Fingerprint | 64 |
-| Keys and punctuation | 200 |
-| **Total** | **1,212** |
+D3 at `design.md:128-135` and the resource table at `:510-511` claim that reserving 256 encoded bytes establishes that every composed built-in fits a user profile when copied.
 
-That is 444 bytes above the claimed allowance, before accounting for repeat counts.
+The existing domain and decoder enforce more than an encoded byte limit:
 
-D6 also says the list reports every match, while the resource table deduplicates matches by flag and adds a count. The wire representation is not consistent between those sections.
+- `packages/domain/lib/src/profile/profile.dart:16-23` limits arguments to 256 and environment entries to 128.
+- `profile.dart:201-233` validates those counts.
+- `packages/host_protocol/lib/src/messages.dart:1179-1197,1874-1890` applies the shared count checks when decoding a runtime profile.
 
-Built-ins have a separate unresolved limit. D3 allows encoded edits of 8 KiB plus detected paths. The resource table budgets up to 24 KiB for a built-in. The current decoder rejects any encoded runtime profile above 12 KiB (`packages/host_protocol/lib/src/messages.dart:1885-1890`).
+Two small, reachable examples defeat the stated guarantee:
 
-A snapshot can therefore fit the overall control frame while containing an individual profile the peer rejects. The host's precommit frame-size check would not establish that the answer is usable.
+1. An OMP built-in has 255 short extra arguments. Its separate `args` fits the count and byte limits. Copy adds the two detected arguments, producing 257.
+2. A Claude built-in has 128 short environment entries and a program override. Copy introduces `CLAUDE_CODE_EXECUTABLE`, producing 129 entries.
 
-The largest-list scenario at `specs/desktop-host-protocol/spec.md:65-68` also combines conditions that cannot all occur under D6: newly saved profiles with managed conflicts are refused, and not every runtime kind has managed flags.
+There is also an unresolved distinction between persistent environment overrides and the environment constructed for process launch. `agent_service.dart:1097-1118` prepends Node's directory to the inherited `PATH` when the profile supplies none. If D3's `launchEnv` includes that operation, Copy can persist an arbitrarily long inherited path, contradicting the claimed 32-byte increment and freezing a host-specific environment into the copy.
 
-**Fix:** Specify the exact encoded status representation, including deduplication, counts and conversion metadata. Recalculate a conservative bound from that representation.
+**Fix:** Define and validate the standalone projection against all existing user-profile constraints, not just its JSON size.
 
-Define separate validation rules for composed built-ins and stored user profiles, including what happens when copying an oversized composed built-in into a user profile. Cover both encoding and decoding in the boundary test, using reachable maximum states and pre-upgrade fixtures for managed conflicts.
+- Count detected base arguments when validating a built-in's total argument count.
+- Count the synthesized Claude program entry against the environment limit.
+- Distinguish stored environment overrides, including the program override, from the inherited process environment. Never persist an automatically constructed `PATH` during Copy.
+- Specify the outcome when redetection makes the standalone projection invalid.
+- Exercise the exact argument and environment boundaries through composition, Copy and wire decoding.
 
-### M2 Moderate: A stalled notification consumer can suspend the settings deadline indefinitely
+### M2 Moderate: D6 still specifies two managed-argument reports
 
-D7 (`design.md:220`) correctly states that the ACP timeout measures active time. It then asserts that existing consumer and attachment rules handle a stalled desktop.
+`design.md:199` says:
 
-The cited code does not establish that recovery:
+> the list reports every match per profile as `{flag, field, conversion?}`
 
-- `packages/host/lib/src/agent/acp/acp_client.dart:352-368` pauses pending timers while consuming notifications and resumes them only after consumption completes.
-- `acp_client.dart:551-590` implements the remaining active-time budget.
-- `agent_service.dart:1720-1733` makes the attachment timer ineffective once the session is attached.
-- `agent_service.dart:2379-2391` explicitly recognizes that draining output may wait indefinitely on desktop credit.
-- `openspec/specs/desktop-host-protocol/spec.md:61-80` allows one channel to stop while control and other channels remain operational.
+`design.md:202` instead defines:
 
-A desktop that stays connected but stops granting credit can leave an attached session in *Starting* indefinitely while an ACP notification blocks consumption. The zero-timeout fixture at `design.md:517` exercises a different case: a peer that sends no answer.
+> `[{flag, field, count, convertible}]`
 
-**Fix:** Define the intended behavior under sustained notification backpressure. If a deliberately paused deadline is acceptable, specify the visible waiting state, explicit Close behavior and recovery when credit returns. Otherwise provide a separate bounded startup policy that does not depend on active ACP time.
+The second representation is consistent with the revised resource budget and the protocol delta. The first is not.
 
-Test that behavior by withholding credit at a known event boundary, then explicitly restoring credit, closing the session or firing an injected deadline. Do not rely on a real-time expiry.
+A pre-upgrade profile containing many repeated flags can produce many records under the first interpretation, including conversion values. That invalidates the bounded-status argument even though the second interpretation fits comfortably.
 
-### M3 Moderate: The existing failure path does not preserve the promised settings failure details
+**Fix:** Remove the first representation. Define the deduplicated report once, including what `convertible` means when occurrences of one flag have different values. Keep actual conversion values and token spans local to the desktop's shared argument parser.
 
-D7 (`design.md:217-220`) sends settings failures through `_finishFailure`. The failure table promises that the pane identifies the field, value and reason.
+Add a repeated-flag fixture with conflicting values and assert one reported flag, its exact count and no lossless conversion offered.
 
-The current implementation distinguishes restoration failures from ordinary failures:
+### M3 Moderate: The exit watcher can win before the typed settings failure reaches termination
 
-- `packages/host/lib/src/agent/agent_service.dart:2402-2409` captures `a.restoring`.
-- `:2441-2479` preserves a protocol message for selected protocol exception types. For a new session, other failures are reported as `adapter-exited`, with no message.
-- `packages/desktop/lib/src/agent/agent_controller.dart:2448-2451` constructs the visible failure from the received error, resume reason and message.
+D7 at `design.md:223-229` promises an adapter exit while applying settings will identify the field being applied, including during Continue.
 
-A refused ACP request or `TimeoutException` during a new start can consequently reach the pane as an unexplained adapter exit. A Continue failure can instead be classified as generic resume unavailability.
+The host already has independent failure producers:
 
-This matters because `specs/agent-runtimes/spec.md:275-307` requires distinguishable settings failures, including the unanswered request and the field rejected by the adapter.
+- `packages/host/lib/src/agent/agent_service.dart:1732` starts `_watchExit`.
+- `agent_service.dart:2359-2385` sends client termination directly to `_finishFailure`.
+- `agent_service.dart:2399` starts failure settlement from another error path.
+- `agent_service.dart:2402-2406` returns immediately when another path has claimed termination.
 
-**Fix:** Specify the settings failure representation and its mapping through termination and desktop presentation. Preserve a bounded, redacted reason, the relevant field and the distinction between settings refusal, timeout and process exit. Define the mapping for both new starts and Continue without weakening existing cleanup handling.
+The proposed `_applySettings` exception is therefore not guaranteed to be the error that wins settlement.
 
-Test the actual desktop-visible error, not merely that the host invokes `_finishFailure`.
+If the adapter exits while effort is pending, `_watchExit` can claim termination with `AcpClosedException` before `_applySettings` converts the failed request into `SettingsFailure`. Continue can then report generic resume unavailability, and a new start can lose the field name.
 
-### M4 Moderate: The unqualified-start action covers OMP in the workbench contract
+**Fix:** Make the registered run own the current settings phase and field. Establish that state before submitting a request. Have the single winning termination path classify an exit using that state, regardless of which failure producer arrived first.
 
-`specs/workbench-layout/spec.md:75-77` requires **Start anyway** whenever the adapter is not qualified for settings.
+Keep existing cleanup ownership and explicit Close semantics.
 
-D13 (`design.md:309-313`) also uses `settings-unqualified` for an OMP version below the settings minimum. But D8 permits the waiver only for a new Claude start.
+Use controlled completions to exercise both orderings: exit watcher first and request failure first. Assert the same visible field-specific exit and exactly one containment settlement for both new starts and Continue.
 
-A desktop implementation using the specified failure code to select the action can offer **Start anyway** for an old OMP installation. The action cannot succeed under D13 and would be unsafe if interpreted as permission to bypass OMP admission.
+### M4 Moderate: The timeout test still uses a real timer as its expected outcome
 
-The runtime delta has a related wording problem at `specs/agent-runtimes/spec.md:333-335`: it says old OMP is refused before *the process* starts, although the existing version probe itself launches a process (`agent_service.dart:1155-1170`).
+`design.md:564` proposes setting `options.settingsTimeout` to zero and waiting for the real ACP request timer to expire.
 
-**Fix:** Restrict the workbench action to an unqualified **new Claude ACP start**. Define an unambiguous discriminator in the failure contract, whether by runtime kind and reason or separate error codes.
+`packages/host/lib/src/agent/acp/acp_client.dart:551-590` implements that deadline with a `Stopwatch` and `Timer`. Injecting a zero duration does not replace the clock or explicitly fire the deadline.
 
-Add negative scenarios for OMP below the settings minimum, Claude Continue and a qualified Claude adapter that fails settings confirmation. Clarify that the OMP refusal precedes the session process, not the version probe.
+`docs/adr/0017-tests-never-gate-on-elapsed-time.md:26-33,57-58` requires an injected or fake clock, or an explicitly fired deadline after the relevant stage is reached. Real timer expiry is not an expected test outcome.
 
-### M5 Moderate: Several existing-behavior claims still exceed their citations
+The proposed fixture also cannot establish that the timeout occurred after the adapter received the mode request. A zero-duration timer may fire before that observation.
 
-The revision corrected most round-1 references. The remaining discrepancies affect implementation or verification.
+**Fix:** Wait for the fixture's acknowledgement of `session/set_config_option`, then explicitly fire the pending settings deadline through an injected timer or test hook. Assert the visible timeout, rejected prompt admission and containment cleanup.
 
-| Claim | Evidence and consequence |
-|---|---|
-| `design.md:32` — `runtime_profile_service.dart:294` returns the empty result | The return is at `:293`; `:294` closes the method. Cite `:292-294`. |
-| `design.md:41` — Continue returns the session id and event channel like Start | `agent_service.dart:1065-1078` returns `AgentContinueResult` with the event channel, adapter, capabilities, mode and tools. The saved session id is already known. The distinction matters for run identity. |
-| `design.md:42` — the new session is bound and inserted at `agent_service.dart:1347-1365` | That range establishes record construction and insertion. Grant binding is separately established at `:1631-1634`. Distinguish these lifecycle steps. |
-| `design.md:47` — the cited ACP ranges establish the load timeout and notification pause | The load timeout is at `acp_client.dart:273-281`. The notification pause and resume are at `:352-368`. The cited pending-timer implementation alone does not establish when consumption pauses it. |
-| `design.md:308` — generated settings arguments pass the Continue allowlist | `omp_session_file.dart:85-125` rejects values starting with `-` or `@`, and blank values. The proposed Model validator permits such strings. The design also says the check runs on `launchArgs`, which excludes generated settings. |
-| `design.md:512` — ADR 0018's consequences establish the extension trust exception | `docs/adr/0018-omp-approvals-and-private-host-tools.md:22-24` discusses runtime configuration, provider setup and native approvals. It does not establish extension behavior or the `-e` trust boundary. |
+Use the same clock control to establish that credit starvation suspends the deadline and that returning credit resumes the remaining budget.
 
-The OMP discrepancy is particularly important because the proposed Continue scenario at `specs/agent-runtimes/spec.md:347-350` refers to “that profile” immediately after a profile ending in `--append-system-prompt`. The existing Continue allowlist rejects that flag, and the current `omp-sessions` specification requires refusal for unknown flags (`openspec/specs/omp-sessions/spec.md:300-303`).
+### M5 Moderate: The native-title-bar claim cites evidence that does not establish it
 
-**Fix:** Correct the references and distinguish verified existing behavior from proposed policy. Specify whether the Continue check applies only to profile arguments or also to generated settings. Give the successful Continue scenario an explicit compatible profile, and retain a separate refusal scenario for incompatible arguments.
+`design.md:62` infers native title-bar use from the absence of a window-chrome package in `packages/desktop/pubspec.yaml`.
 
-### M6 Moderate: The extension exception is a deliberate gap without a carried constraint
+The manifest establishes dependencies, not how the platform runner creates or styles its window. Native runner code can customize window chrome without a Dart dependency.
 
-D13 (`design.md:313`) explicitly allows user-trusted OMP extensions to change approvals. The mechanism ledger at `:512` deliberately declines to police them.
+The claim is used again at `design.md:609` to justify moving the gear from the drawing's title bar to the status bar.
 
-The carried constraints at `design.md:361-376` do not record this exception. C1 instead states an unconditional guarantee that no argument, environment variable or adapter default may silently override a managed setting.
+There is already stronger repository evidence: `docs/adr/0020-desktop-semantic-theme.md:17` explicitly preserves the existing native Windows window and caption buttons.
 
-A future change could reasonably read C1 as requiring Kumiko to enforce policy against extension code, or extend the set of permitted configuration inputs without preserving the qualification boundary.
+**Fix:** Cite ADR 0020 for the Windows constraint and the relevant platform runner code for any broader cross-platform claim. Alternatively, state the status-bar placement as a deliberate implementation choice without asserting that the manifest proves native chrome.
 
-**Fix:** Add one carried constraint describing the trusted-extension boundary, with one destination, preferably ADR 0023. Qualify C1 so it distinguishes Kumiko's responsibility for selecting and applying the native mode from enforcing the runtime's behavior against arbitrary user-installed code.
+The gear placement itself does not need reconsideration.
 
-### M7 Moderate: The launch settings can be assembled from different revisions
+### M6 Moderate: The carried constraints omit resolved-launch fingerprint semantics
 
-`design.md:139-157` defines one resolver. `:487` says the level is resolved when settings are applied.
+D5 at `design.md:166-177` deliberately rejects hashing requested settings and storing profile revision counters. The distinction matters to `codex-session-speed` and `chat-permission-modes`, which will compare the list fingerprint with the run fingerprint.
 
-For Claude, applying settings happens after attachment. The profile used to select the executable, arguments and environment has already been read and launched before that point (`packages/host/lib/src/agent/agent_service.dart:863-874,1269-1273`).
+The protocol scenarios already establish important consequences:
 
-Consider this ordering:
+- `specs/desktop-host-protocol/spec.md:75-82` distinguishes inherited changes from equivalent native modes.
+- `:84-87` excludes unapplied Codex settings.
 
-1. A Claude start resolves profile P, which follows the all-agents level.
-2. The adapter starts and creates a session.
-3. Before attachment, the user saves P with an explicit Ask override and changes the all-agents level.
-4. The session attaches and applies settings.
+C17 preserves single launch capture, but none of C1–C18 preserves what the fingerprint represents.
 
-The design does not say whether application uses the old profile, the new profile or the old profile combined with the newly read all-agents level. It also does not specify which revision the run fingerprint represents.
+A future implementation could retain one immutable plan while hashing requested levels or profile revisions. It would satisfy C17 yet incorrectly mark unchanged launches as different, or miss a changed executable.
 
-That distinction can change the permissions applied to the first turn. D5's fingerprint is supposed to describe the actual launch, not an unrelated combination of old and new inputs.
+**Fix:** Add one carried constraint with one destination:
 
-**Fix:** Define one point at which the host captures an immutable resolved launch configuration for each start or Continue. Use that configuration for executable selection, arguments, environment, settings application, confirmation and the run fingerprint. State how an edit after that point affects the current startup and the next launch.
+> **C19:** The fingerprint represents resolved launch inputs, not requested settings or a stored profile revision. Equivalent native modes have the same fingerprint, unapplied settings are excluded, and a waived start fingerprints the launch without Kumiko's settings. Kind: invariant. Destination: spec: `specs/desktop-host-protocol/spec.md` → Requirement: Each profile carries a fingerprint of its launch.
 
-Add an ordering scenario that holds attachment, changes both the profile override and the inherited level, then releases attachment and checks the applied settings and fingerprint.
+Add the waived-start case to that requirement's scenarios.
 
 ## Required Changes
 
-1. Establish a cross-channel readiness barrier for all runtimes, including delayed and failed settings delivery.
-2. Amend the existing `omp-sessions` approval requirement and reconcile it with the proposed runtime policy.
-3. Correct the encoded-size proof and specify built-in decoding and oversized-copy behavior.
-4. Define startup behavior under sustained notification backpressure.
-5. Preserve actionable settings failures through host termination and desktop presentation.
-6. Restrict **Start anyway** to eligible new Claude starts and distinguish OMP admission failures.
-7. Correct the remaining source claims and the incompatible OMP Continue scenario.
-8. Carry the trusted-extension exception into an explicit durable destination.
-9. Define when a launch captures its settings and fingerprint inputs.
+1. Reconcile protocol ordering and the testing approach with the desktop readiness barrier.
+2. Narrow the OMP delta's prohibition to other approval-policy changes.
+3. Validate complete built-in projections against argument, environment and encoded-size limits; exclude inherited process environment from Copy.
+4. Remove the competing managed-argument report shape.
+5. Preserve settings-phase failure information regardless of which termination path wins.
+6. Drive settings deadlines through explicit timer control in tests.
+7. Replace the unsupported native-title-bar citation.
+8. Carry resolved-launch fingerprint semantics into one durable destination.
 
 VERDICT: REVISE  
 CHANGES_APPLIED: n/a

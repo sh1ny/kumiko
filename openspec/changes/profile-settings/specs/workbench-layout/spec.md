@@ -74,7 +74,7 @@
 
 ### Requirement: A failed start offers another profile of the same agent
 
-On a failed start, the pane SHALL show the reason and offer **Start with another profile...** scoped to the same agent, and **Edit profile**, which opens the profile in Settings. When the adapter is not qualified for settings, it SHALL also offer **Start anyway**. Nothing SHALL start without a pick. The chosen profile SHALL start in the failed pane, not a new tab, and SHALL NOT move the default unless **Make it the default** is ticked.
+On a failed start, the pane SHALL show the reason and offer **Start with another profile...** scoped to the same agent, and **Edit profile**, which opens the profile in Settings. Only when a new Claude Code start is refused because its adapter is not qualified for settings SHALL it also offer **Start anyway**. Nothing SHALL start without a pick. The chosen profile SHALL start in the failed pane, not a new tab, and SHALL NOT move the default unless **Make it the default** is ticked.
 
 #### Scenario: Default Codex executable is gone
 
@@ -110,7 +110,19 @@ On a failed start, the pane SHALL show the reason and offer **Start with another
 
 - **WHEN** a start of `OMP (built-in)` failed because its version is below the settings minimum and the user chooses **Edit profile**
 
-- **THEN** Settings opens with the `OMP (built-in)` form shown
+- **THEN** Settings opens with the `OMP (built-in)` form shown, and **Start anyway** is not offered
+
+#### Scenario: Qualified adapter fails its settings
+
+- **WHEN** a Claude Code start with a qualified adapter fails because the adapter refused the model
+
+- **THEN** the pane names the model and offers **Start with another profile...** and **Edit profile**, without **Start anyway**
+
+#### Scenario: Continue fails its settings
+
+- **WHEN** Continue of a saved Claude Code chat fails because its effort was refused
+
+- **THEN** the pane shows the failure without **Start anyway**
 
 ## REMOVED Requirements
 

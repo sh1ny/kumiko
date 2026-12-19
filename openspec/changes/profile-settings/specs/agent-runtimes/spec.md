@@ -189,7 +189,7 @@ A runtime profile SHALL hold an optional Model (at most 256 bytes, no control ch
 
 #### Scenario: Invalid value refused
 
-- **WHEN** the desktop saves a profile with Reasoning effort `extreme`, or a Model holding a line break
+- **WHEN** the desktop saves a profile with Reasoning effort `extreme`, or a Model that holds a line break, is blank, or starts with `-` or `@`
 - **THEN** the save is refused naming the field, and the stored profiles are unchanged
 
 ### Requirement: One Permissions level applies to every agent unless a profile sets its own
@@ -274,12 +274,12 @@ When the adapter version is qualified for `settings`, the host SHALL apply the s
 
 ### Requirement: A Claude Code session whose settings fail never becomes ready
 
-Any refusal, other value, missing or malformed option, adapter exit or expired settings deadline SHALL fail the session before it becomes ready, naming the field, and no prompt SHALL be accepted. A new session's record SHALL be kept as for any session that fails after creation, and a saved record SHALL be unchanged. Each later Continue SHALL apply and confirm the settings again.
+Any refusal, other value, missing or malformed option, adapter exit or expired settings deadline SHALL fail the session before it becomes ready, and no prompt SHALL be accepted. The pane SHALL show *settings not applied* with the field and the cause, also for Continue; an adapter exit SHALL show as an exit while applying that field. A new session's record SHALL be kept, a saved record SHALL be unchanged, and each later Continue SHALL apply the settings again.
 
 #### Scenario: Model not offered
 
 - **WHEN** the profile's Model is `opus-9` and the adapter refuses it
-- **THEN** the session fails naming the model and the adapter's reason before it becomes ready, no prompt is accepted, and the adapter is terminated
+- **THEN** the pane shows *settings not applied* naming Model and the adapter's reason before the session becomes ready, no prompt is accepted, and the adapter is terminated
 
 #### Scenario: Adapter reports another value
 
@@ -294,17 +294,22 @@ Any refusal, other value, missing or malformed option, adapter exit or expired s
 #### Scenario: Adapter exits while settings are applied
 
 - **WHEN** the adapter process exits after the desktop attached and before it answered the effort request
-- **THEN** the session fails before it becomes ready, the pane names the exit, and the containment unit is settled once
+- **THEN** the session fails before it becomes ready, the pane shows an adapter exit while applying Reasoning effort, and the containment unit is settled once
+
+#### Scenario: Credit withheld while settings apply
+
+- **WHEN** the desktop stops granting credit on the event channel while the adapter sends notifications during the mode request
+- **THEN** the session stays *Starting* while applying settings and the settings deadline does not run out; when credit is granted again the settings are confirmed, and Close instead ends the unit
 
 #### Scenario: Settings request not answered
 
 - **WHEN** the adapter never answers the mode request and the settings deadline expires
-- **THEN** the session fails naming the unanswered request, and the adapter is terminated
+- **THEN** the pane shows *settings not applied* naming the Permissions field as not answered in time, and the adapter is terminated
 
 #### Scenario: Continue keeps the saved record
 
 - **WHEN** Continue of a saved Claude Code chat fails because its effort was refused
-- **THEN** the saved record is unchanged, and Continue can be chosen again
+- **THEN** the pane shows *settings not applied* naming Reasoning effort, not *resume unavailable*, the saved record is unchanged, and Continue can be chosen again
 
 ### Requirement: An unqualified Claude Code adapter starts only on request
 
@@ -332,7 +337,7 @@ When a new Claude Code session's adapter is not qualified for `settings`, the ho
 
 ### Requirement: OMP settings go on its command line
 
-The host SHALL put `--approval-mode=<mode>` for the effective level, `--model=<model>` when Model is set and `--thinking=<effort>` when effort is set, each as one `flag=value` token, after the executable and before every profile argument. Settings follow OMP's minimum-version compatibility from the version whose run of every level is recorded. An older OMP SHALL be refused before the process starts, naming its version and that minimum.
+The host SHALL put `--approval-mode=<mode>` for the effective level, `--model=<model>` when Model is set and `--thinking=<effort>` when effort is set, each as one `flag=value` token, after the executable and before every profile argument.
 
 #### Scenario: Settings first
 
@@ -346,18 +351,27 @@ The host SHALL put `--approval-mode=<mode>` for the effective level, `--model=<m
 
 #### Scenario: Continue keeps the session selector
 
-- **WHEN** a saved OMP chat continues with that profile
-- **THEN** OMP receives the settings arguments, the profile's arguments and `--resume` with the saved session file
+- **WHEN** a saved OMP chat continues with a profile whose arguments are `--mode rpc`, at level Ask
+- **THEN** OMP receives `--approval-mode=always-ask --mode rpc --resume` with the saved session file
+
+#### Scenario: Continue with a start-only argument
+
+- **WHEN** a saved OMP chat continues with the profile whose arguments end with `--append-system-prompt`
+- **THEN** Continue is refused before spawn naming that argument, as for any argument outside the Continue allowlist, and the saved record is unchanged
 
 #### Scenario: Continue of the OMP built-in
 
 - **WHEN** a saved OMP chat started with the unedited OMP built-in continues
 - **THEN** the Continue check reads the built-in's complete launch arguments, including `--mode rpc`, and Continue proceeds
 
+### Requirement: OMP below the settings minimum is refused
+
+OMP settings SHALL follow OMP's minimum-version compatibility from the version whose run of every level is recorded. An older OMP SHALL be refused after the version probe and before the session process starts, naming its version and that minimum, with no **Start anyway**.
+
 #### Scenario: OMP older than the settings minimum
 
 - **WHEN** the version probe reports an OMP version that meets the OMP minimum but is below the settings minimum
-- **THEN** the start fails naming that version and the settings minimum, and no OMP session process starts
+- **THEN** the start fails naming that version and the settings minimum, no OMP session process starts, and **Start anyway** is not offered
 
 ### Requirement: A built-in profile stores only the edits made to it
 
@@ -378,6 +392,11 @@ For a built-in, the host SHALL store only the fields the user changed, keyed by 
 - **WHEN** 64 user profiles are stored and the user edits the Claude Code built-in
 - **THEN** the edit is stored, and saving a new user profile is still refused at the limit
 
+#### Scenario: Edits too large
+
+- **WHEN** the desktop saves edits to the OMP built-in whose composed profile would exceed 12 KiB less 256 bytes
+- **THEN** the save is refused naming the size, and the stored edits are unchanged
+
 ### Requirement: Edits of a built-in that is not detected are kept but never launched
 
 Edits of a built-in not detected in this host run SHALL be kept and reported apart from the profiles. They SHALL NOT be launchable, offered by a picker or chosen as a default, and a default naming that built-in SHALL stay unavailable. When the built-in is detected again it SHALL be listed with those edits.
@@ -391,6 +410,11 @@ Edits of a built-in not detected in this host run SHALL be kept and reported apa
 
 - **WHEN** Codex is detected again on a later host start
 - **THEN** the Codex built-in is listed with its retained edits, and a default naming it is available again
+
+#### Scenario: Detected path makes the edits too large
+
+- **WHEN** the OMP built-in's stored edits fitted, and a later detection finds OMP at a path long enough that the composed profile exceeds its bound
+- **THEN** the OMP built-in is reported only as retained edits marked too large, is not launchable, and can be reset
 
 #### Scenario: Reset while not detected
 
@@ -424,3 +448,12 @@ For the Claude Code built-in, Command SHALL name the Claude Code program the ada
 
 - **WHEN** the Command names a file that does not exist
 - **THEN** the start fails with *executable not found* naming that path, before the adapter starts
+
+### Requirement: A start or Continue captures its launch once
+
+At the start of a start or Continue, the host SHALL resolve the profile, the all-agents level, the launch arguments, the environment and the settings once. Every later step of that run SHALL use that capture: the launch, the settings applied and confirmed, and the fingerprint reported with them. An edit made after capture SHALL apply from the next start or Continue.
+
+#### Scenario: Edit before the desktop attaches
+
+- **WHEN** a Claude Code start has captured its launch at Full access, and before the desktop attaches the user sets the profile to Ask and the all-agents level to Accept edits
+- **THEN** the session applies and confirms Full access, its settings carry the fingerprint captured at start, and the next start uses Ask
