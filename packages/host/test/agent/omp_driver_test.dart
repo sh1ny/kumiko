@@ -1454,6 +1454,70 @@ void main() {
       expect(tools.where((e) => e.threadId == null), isNotEmpty);
       expectClean(tools);
 
+      // Child history: a negotiated replay maps its calls like live ones.
+      final childKey = tools.firstWhere((e) => e.threadId != null).threadId!;
+      final childFile = p.join(
+        Directory.systemTemp.absolute.path,
+        'worker.jsonl',
+      );
+      events = [];
+      final index = peer.writes.length;
+      final reading = driver.childHistory(
+        AgentChildHistoryParams(
+          sessionId: 'host',
+          runId: 'run',
+          childKey: childKey,
+          viewToken: 'view-1',
+        ),
+        inspect: (_) async => 160,
+        current: () => true,
+      );
+      final command = await peer.commandAt(index);
+      expect(command['type'], 'get_subagent_messages');
+      peer.result(command['id']! as String, {
+        'sessionFile': childFile,
+        'fromByte': 0,
+        'nextByte': 160,
+        'reset': false,
+        'entries': [
+          {'type': 'session', 'id': 'child-native-session'},
+          {
+            'type': 'message',
+            'message': {
+              'role': 'assistant',
+              'content': [
+                {
+                  'type': 'toolCall',
+                  'id': 'ch',
+                  'name': 'read',
+                  'arguments': args,
+                },
+              ],
+            },
+          },
+        ],
+      });
+      expect((await reading).status, AgentChildHistoryStatus.queued);
+      final replayedChild = <AgentEvent>[];
+      for (var i = 0; replayedChild.isEmpty; i++) {
+        if (i == 1000) fail('the child history replay never arrived');
+        await Future<void>.delayed(Duration.zero);
+        replayedChild.addAll(
+          cards(events).where(
+            (e) => e.kind == AgentEventKind.tool && e.threadId == childKey,
+          ),
+        );
+      }
+      expectClean(replayedChild);
+      final read = replayedChild.single;
+      expect(read.category, AgentToolCategory.read);
+      expect(read.subject, 'lib/<redacted>.dart');
+      // Structured input, not the legacy Input text block.
+      expect(
+        read.content.where((item) => '${item['content']}'.contains('Input')),
+        isEmpty,
+      );
+
       // History.
       final history = OmpPeer();
       addTearDown(history.dispose);

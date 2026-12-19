@@ -690,7 +690,7 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<Text>(
+            .widget<SelectableText>(
               find.descendant(
                 of: c.block('bash'),
                 matching: find.byKey(const Key('agent-tool-native-name')),
@@ -700,6 +700,31 @@ void main() {
         'bash',
       );
       expect(c.inBlock('bash', 'command: ls -la'), findsOneWidget);
+    });
+
+    uiTest('open card shows the full title its header shows as subject', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      // An older host's command: its title is all the card has, and the
+      // header ellipsizes it in a narrow pane.
+      final command = 'run ${'--flag ' * 200}end';
+      await c.emit([
+        AgentEvent.tool(toolCallId: 'old', title: command, status: 'completed'),
+      ]);
+      await tester.tap(c.header(c.tool('old')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<SelectableText>(
+              find.descendant(
+                of: c.block('old'),
+                matching: find.byKey(const Key('agent-tool-native-name')),
+              ),
+            )
+            .data,
+        command,
+      );
     });
 
     uiTest('open card hides a native name that repeats its line', (
