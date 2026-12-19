@@ -380,12 +380,17 @@ OMP settings SHALL follow OMP's minimum-version compatibility from the version w
 
 ### Requirement: A built-in profile stores only the edits made to it
 
-For a built-in, the host SHALL store only the fields the user changed, keyed by the built-in's id. The listed profile SHALL be the detected profile with those edits applied: the edited executable if set, else the detected one, and the detected base arguments, then the extra arguments. The same composition SHALL serve list, start, Continue, copy and setting a default. Reset SHALL delete the edits. Stored edits SHALL NOT count toward the user profile limit.
+For a built-in, the host SHALL store only changed fields, keyed by the built-in's id. The composed profile SHALL use the edited executable if set, else the detected one, and place extra arguments after the detected base arguments. List, start, Continue, copy and setting a default SHALL use the same composition. Reset or a save that restores every detected value SHALL delete the edits row. Stored edits SHALL NOT count toward the user profile limit.
 
 #### Scenario: Detection moves the executable
 
 - **WHEN** the OMP built-in has stored effort `high`, and on the next host start OMP is detected at another path
 - **THEN** the OMP built-in uses the new path with effort `high`
+
+#### Scenario: Saving all detected values clears the edits
+
+- **WHEN** the desktop saves the edited Codex built-in with every field restored to its detected value, and Codex is not detected on the next host start
+- **THEN** the save removes the edits row; the next list has no retained edits for that profile, and any default naming it remains unavailable
 
 #### Scenario: Reset
 

@@ -132,7 +132,7 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
     - The inherited process environment is not part of `launchEnv`. The host still builds the Node `PATH` at process start, as today (`agent_service.dart:1086-1118`), so Copy never stores an inherited or constructed `PATH`.
   - **Copy name.** Copy, of a built-in or a user profile, names the new profile `<name> copy`. When that would pass the 256-byte name limit (`profile.dart:12-13`, `:190-199`), the original name is shortened at a character boundary so the result fits, before ` copy` is added (`runtime_profiles_dialog.dart:654-658` appends it unbounded today).
   - **Copy of a built-in.** It becomes a user profile with the composed profile's executable (the edited Command for Codex and OMP, else the detected one), `launchArgs` as its `args`, and `launchEnv` as its `env`. The program becomes `CLAUDE_CODE_EXECUTABLE`, since user profiles have no `program`. Model, effort and permissions are copied as set.
-  - **Save and Reset.** Saving a built-in writes only the keys that differ from detection. It is refused if `baseArgs` differ from the detected base (`builtin-base-readonly`) or the encoded edits pass 8 KiB. Reset deletes the row.
+  - **Save and Reset.** Saving a built-in writes only the keys that differ from detection. It is refused if `baseArgs` differ from the detected base (`builtin-base-readonly`) or the encoded edits pass 8 KiB. Reset, or a save that restores every detected value, deletes the edits row. If the runtime later disappears, there are no edits to retain; any default naming that built-in remains unavailable.
   - **Limits.** A composed built-in must also be valid as its own Copy, that is as a user profile (`profile.dart:16-23`, `:201-233`; decoder `messages.dart:1179-1197`, `:1874-1890`):
     - `baseArgs` plus `args` at most 256 arguments, each at most 4 KiB;
     - `env` plus the `CLAUDE_CODE_EXECUTABLE` entry, when a program is set, at most 128 entries;
@@ -374,7 +374,7 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
 | S9 | Running chats | Keep their settings | Push changes live | low | yes | agent |
 | D1 | Settings surface | Overlay in `WorkbenchPage`, section registry, only its own chord while open | Navigator route | low | yes | agent |
 | D2 | Settings storage | Three nullable columns, left out of JSON when unset | JSON column; in args | medium | yes | agent |
-| D3 | Built-in edits | Per-field edits, one launch projection, retained edits apart | Full copy; editable base; flagged placeholder | medium | yes | agent |
+| D3 | Built-in edits | Per-field edits, one launch projection, no row after restoring every detected value, retained edits apart | Full copy; editable base; flagged placeholder | medium | yes | agent; clearing on save approved by user |
 | D4 | Effective settings | One host resolver: Applied or NotApplied | Desktop resolves; nominal Codex level | low | yes | agent |
 | D5 | Change detection | Fingerprint of resolved launch inputs | Requested-settings hash; revision counter | low | yes | agent |
 | D6 | Managed-argument checks | Save, list, start, Continue; spans and lossless conversions | Argument wins; strip; save only; convert all | medium | yes | agent |
@@ -416,6 +416,7 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
 - **C18:** `settings-unqualified` is used only for a new Claude start without settings evidence, and only it offers **Start anyway**. Other settings refusals use their own codes. Kind: invariant. Destination: spec: specs/workbench-layout/spec.md → Requirement: A failed start offers another profile of the same agent.
 - **C19:** The fingerprint represents resolved launch inputs, not requested settings or a stored profile revision. Equivalent native modes give the same fingerprint, unapplied settings are excluded, and a **Start anyway** run fingerprints the launch without Kumiko's settings. Kind: invariant. Destination: spec: specs/desktop-host-protocol/spec.md → Requirement: Each profile carries a fingerprint of its launch.
 - **C20:** The settings minimum comes from separately owner-approved live RPC probes of the three native modes, not fixtures or the Windows desktop walk. Those probes do not count toward full OMP qualification, which still requires its own owner-approved Windows desktop walk. Kind: invariant. Destination: spec: specs/omp-sessions/spec.md → Requirement: Real OMP qualification is recorded separately from regression tests.
+- **C21:** A save that restores every detected value removes the built-in's edits row. Runtime disappearance alone never clears stored edits or changes an existing default. Kind: invariant. Destination: spec: specs/agent-runtimes/spec.md → Requirement: A built-in profile stores only the edits made to it.
 
 ## Diagrams (FULL)
 
@@ -485,7 +486,7 @@ sequenceDiagram
 | State | Owner (sole writer) | Lifetime | Invalidation / rebuild | Authoritative copy |
 |---|---|---|---|---|
 | Profile settings columns | Host `RuntimeProfileService` mutation transaction | Until edited or removed | Never rebuilt | Store `runtime_profile` |
-| Built-in edits | Host `RuntimeProfileService` save and reset | Until Reset | Deleted by Reset only; kept when not detected | Store `runtime_builtin_edit` |
+| Built-in edits | Host `RuntimeProfileService` save and reset | Until Reset or a save restoring every detected value | Deleted by either; otherwise kept when not detected | Store `runtime_builtin_edit` |
 | All-agents level | Host `RuntimeProfileService.setLevel` | Until changed | Missing row reads Full access | Store `setting['agents.permissions']` |
 | List generation | Host `RuntimeProfileService`, bumped with every list-changing write and model report | One host run | Starts at 1 on host start | Host memory |
 | Reported models per kind | Host `RuntimeProfileService`, fed by `AgentService` from Claude session answers | One host run | Replaced by the next differing report | Host memory |
