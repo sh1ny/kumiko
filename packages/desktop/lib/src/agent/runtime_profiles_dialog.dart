@@ -159,7 +159,8 @@ class _RuntimePickerState extends State<_RuntimePicker> {
         if (kind != null)
           TextButton(
             onPressed: () =>
-                Navigator.of(context).pop((profile: null, makeDefault: false)),
+                Navigator.of(context)
+                    .pop((profile: null, makeDefault: _makeDefault)),
             child: const Text('Add profile'),
           ),
       ],
@@ -233,6 +234,7 @@ Future<RuntimeSelection?> _selectRuntime(
       startWithNew: true,
       initialKind: kind!,
       returnSaved: true,
+      makeDefault: choice.makeDefault,
     );
     return added == null || generation != controller.runtimeHostGeneration
         ? null

@@ -315,6 +315,33 @@ void _launcherCases() {
     expect(host.runtimes.defaultFor('codex')?.profileId, 'codex-other');
   });
 
+  for (final makeDefault in [true, false]) {
+    uiTest('launcher: Add from missing default picker, default=$makeDefault', (
+      tester,
+    ) async {
+      final host = _ProfileFlowHost();
+      await host.removeRuntimeProfile('codex-work');
+      await pumpRig(tester, host);
+      await launch(tester, entry: 'launch-codex');
+      if (!makeDefault) await tester.tap(key('make-runtime-default'));
+      await tester.tap(find.text('Add profile'));
+      await flush(tester);
+      await tester.enterText(key('runtime-profile-name'), 'New Codex');
+      await tester.enterText(key('runtime-profile-executable'), '/codex');
+      await tester.ensureVisible(key('runtime-profile-save'));
+      await tester.tap(key('runtime-profile-save'));
+      await flush(tester);
+      final added = host.runtimes.profiles.singleWhere(
+        (p) => p.name == 'New Codex',
+      );
+      expect(host.agentStarts.single.runtimeProfileId, added.id);
+      expect(
+        host.runtimes.defaultFor('codex')?.profileId,
+        makeDefault ? added.id : 'codex-work',
+      );
+    });
+  }
+
   uiTest('launcher: Missing default and no other profile of that agent', (
     tester,
   ) async {
