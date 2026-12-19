@@ -1444,4 +1444,86 @@ void main() {
       await _settleSaves(tester);
     });
   });
+
+  group('edge keys', () {
+    uiTest('K1 step with arrow keys', (tester) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      final surface = _surface(tester);
+      await _focusEdge(tester, 'sidebar');
+      for (var i = 0; i < 2; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      }
+      await tester.pump();
+      expect(_sidebarW, 304);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), 304);
+      await _settleSaves(tester);
+      expect(rig.link.panelWidths?.sidebar, 304);
+      expect(_surface(tester), same(surface));
+    });
+
+    uiTest('K2 Tab reaches the edge', (tester) async {
+      await _panels(tester, const Size(1920, 900));
+      for (final floating in [false, true]) {
+        if (floating) {
+          await _resize(tester, const Size(800, 600));
+          await _tap(tester, 'expand-sidebar');
+        }
+        final panel = floating ? 'panel-float' : 'sidebar';
+        await _focusEdge(tester, 'sidebar');
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        // The panel's last control comes right before its edge.
+        expect(_focusInside(panel), isTrue);
+        expect(_focusInside('sidebar-edge'), isFalse);
+        expect(key('sidebar-edge-line'), findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          FocusManager.instance.primaryFocus,
+          Focus.of(tester.element(key('sidebar-edge'))),
+        );
+        expect(key('sidebar-edge-line'), findsOneWidget);
+      }
+      await _settleSaves(tester);
+    });
+
+    uiTest('K3 Sessions grows to the left', (tester) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      await _focusEdge(tester, 'sessions');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(_sessionsW, 356);
+      expect(rig.controller.panelWidth(PanelSide.sessions), 356);
+      await _settleSaves(tester);
+    });
+
+    uiTest('K4 step past a limit', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1920, 900),
+        widths: const PanelWidths(sidebar: 200),
+      );
+      await _focusEdge(tester, 'sidebar');
+      for (final k in [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.home]) {
+        await tester.sendKeyEvent(k);
+        await tester.pump();
+        expect(_sidebarW, 200);
+        expect(rig.controller.document!.sidebarCollapsed, isFalse);
+      }
+      await _settleSaves(tester);
+    });
+
+    uiTest('K5 edge of a rail', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _panels(tester, const Size(1024, 640));
+      expect(key('sessions-strip'), findsOneWidget);
+      expect(key('sessions-edge'), findsNothing);
+      expect(find.bySemanticsLabel('Resize Sessions'), findsNothing);
+      expect(find.bySemanticsLabel('Resize Projects'), findsOneWidget);
+      await _settleSaves(tester);
+      semantics.dispose();
+    });
+  });
 }

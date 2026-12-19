@@ -51,11 +51,11 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → A floating panel closes and hands focus back | Escape during a drag on a floating edge | project_frame_test.dart | H6 Escape during a drag on a floating edge | green |
 | workbench-layout → A floating panel closes and hands focus back | Restart with a floating panel open | project_frame_test.dart | H7 restart with a floating panel open | green |
 | workbench-layout → A floating panel closes and hands focus back | Only one panel floats | project_frame_test.dart | H8 only one panel floats | green |
-| workbench-layout → Panel edges work from the keyboard | Step with arrow keys | project_frame_test.dart | K1 step with arrow keys | red |
-| workbench-layout → Panel edges work from the keyboard | Tab reaches the edge | project_frame_test.dart | K2 Tab reaches the edge | red |
-| workbench-layout → Panel edges work from the keyboard | Sessions grows to the left | project_frame_test.dart | K3 Sessions grows to the left | red |
-| workbench-layout → Panel edges work from the keyboard | Step past a limit | project_frame_test.dart | K4 step past a limit | red |
-| workbench-layout → Panel edges work from the keyboard | Edge of a rail | project_frame_test.dart | K5 edge of a rail | red |
+| workbench-layout → Panel edges work from the keyboard | Step with arrow keys | project_frame_test.dart | K1 step with arrow keys | green |
+| workbench-layout → Panel edges work from the keyboard | Tab reaches the edge | project_frame_test.dart | K2 Tab reaches the edge | green |
+| workbench-layout → Panel edges work from the keyboard | Sessions grows to the left | project_frame_test.dart | K3 Sessions grows to the left | green |
+| workbench-layout → Panel edges work from the keyboard | Step past a limit | project_frame_test.dart | K4 step past a limit | green |
+| workbench-layout → Panel edges work from the keyboard | Edge of a rail | project_frame_test.dart | K5 edge of a rail | green |
 | workbench-layout → Panel edges work from the keyboard | Screen reader value | panel_edge_test.dart | K6 screen reader value | green |
 | workbench-layout → Panel widths are saved with the workbench | Width restored on reopen | integration_test/project_frame_test.dart | S1 width restored on reopen | red |
 | workbench-layout → Panel widths are saved with the workbench | Switching folders keeps the widths | project_frame_test.dart | S2 switching folders keeps the widths | green |
@@ -113,8 +113,8 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 
 ## 8. Keyboard
 
-- [ ] 8.1 Write failing K1-K5 in `packages/desktop/test/project_frame_test.dart`, with Tab traversal from the panel's last control. Verify they fail.
-- [ ] 8.2 Wire Left, Right, Home, End and Enter on the edge through `setPanelWidth`, clamped like a drag, with Sessions growing to the left. Verify K1-K5 pass and flip them green.
+- [x] 8.1 Write failing K1-K5 in `packages/desktop/test/project_frame_test.dart`, with Tab traversal from the panel's last control. Verify they fail.
+- [x] 8.2 Wire Left, Right, Home, End and Enter on the edge through `setPanelWidth`, clamped like a drag, with Sessions growing to the left. Verify K1-K5 pass and flip them green.
 
 ## 9. Small-window rule in the page
 
