@@ -207,6 +207,12 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       width: width,
       max: resting.edgeMax(side, floating: floating),
       pastCollapse: dragging && drag!.pastCollapse,
+      releaseLabel:
+          floating || controller.notOpened != null && side == PanelSide.sessions
+          ? 'Release to close ${side == PanelSide.sidebar ? 'Projects' : 'Sessions'}'
+          : side == PanelSide.sidebar
+          ? 'Release to collapse Projects'
+          : 'Release to hide Sessions',
       onDragStart: () => _dragStart(side, width, floating: floating),
       onDragUpdate: _dragUpdate,
       onDragEnd: _dragEnd,
@@ -246,6 +252,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               !keyboard.isAltPressed &&
               !keyboard.isMetaPressed;
     if (!matches || controller.layout == null) return KeyEventResult.ignored;
+    // During a drag the chord does nothing: a new terminal would take focus
+    // from the edge, and Escape could no longer cancel the drag (D8).
+    if (_drag != null) return KeyEventResult.handled;
     // A dialog or other modal route above the workbench keeps the chord.
     if (ModalRoute.of(context)?.isCurrent == false ||
         _creation.currentState?.modal == true) {

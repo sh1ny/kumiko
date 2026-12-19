@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:domain/domain.dart';
 import 'package:desktop/src/layout_geometry.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart' show SemanticsAction;
@@ -1748,5 +1749,115 @@ void main() {
       await _settleSaves(tester);
       expect(rig.link.saves, isEmpty);
     });
+
+    uiTest('I4 the new-terminal chord during a drag keeps Escape working', (
+      tester,
+    ) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      final terminals = rig.link.terminals.length;
+      final edge = Focus.of(tester.element(key('sidebar-edge')));
+      final gesture = await _grab(tester, 'sidebar');
+      await gesture.moveBy(const Offset(88, 0));
+      await tester.pump();
+      final mac = defaultTargetPlatform == TargetPlatform.macOS;
+      final modifiers = mac
+          ? [LogicalKeyboardKey.metaLeft]
+          : [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.shiftLeft];
+      for (final key in modifiers) {
+        await tester.sendKeyDownEvent(key);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+      for (final key in modifiers.reversed) {
+        await tester.sendKeyUpEvent(key);
+      }
+      await flush(tester);
+      expect(rig.link.terminals.length, terminals);
+      expect(FocusManager.instance.primaryFocus, edge);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(_sidebarW, 272);
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+    });
   });
+
+  group('edge tip', () {
+    uiTest('T1 a drag shows the live width, and the maximum when reached', (
+      tester,
+    ) async {
+      await _panels(tester, const Size(1920, 900));
+      final gesture = await _grab(tester, 'sidebar');
+      expect(key('sidebar-edge-tip'), findsNothing);
+      await gesture.moveBy(const Offset(88, 0));
+      await tester.pump();
+      expect(_tip('sidebar'), '360 px');
+      await gesture.moveBy(const Offset(400, 0));
+      await tester.pump();
+      expect(_tip('sidebar'), '${_sidebarW.round()} px  max for this window');
+      await gesture.up();
+      await tester.pump();
+      expect(key('sidebar-edge-tip'), findsNothing);
+      await _settleSaves(tester);
+    });
+
+    uiTest('T2 past the collapse point the tip says what a release does', (
+      tester,
+    ) async {
+      await _panels(tester, const Size(1920, 900));
+      for (final (side, dx, says) in [
+        ('sidebar', -150.0, 'Release to collapse Projects'),
+        ('sessions', 250.0, 'Release to hide Sessions'),
+      ]) {
+        final gesture = await _grab(tester, side);
+        await gesture.moveBy(Offset(dx, 0));
+        await tester.pump();
+        expect(_tip(side), says);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(key('$side-edge-tip'), findsNothing);
+        await gesture.up();
+        await tester.pump();
+      }
+      await _resize(tester, const Size(1024, 640));
+      await _tap(tester, 'sessions-toggle');
+      final gesture = await _grab(tester, 'sessions');
+      await gesture.moveBy(const Offset(300, 0));
+      await tester.pump();
+      expect(_tip('sessions'), 'Release to close Sessions');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await gesture.up();
+      await tester.pump();
+      await _settleSaves(tester);
+    });
+
+    uiTest('T3 a focused edge shows its width and keys', (tester) async {
+      await _panels(tester, const Size(1920, 900));
+      final edge = Focus.of(tester.element(key('sidebar-edge')));
+      edge.requestFocus();
+      // The focus change lands after the frame; the tip shows on the next.
+      await tester.pump();
+      await tester.pump();
+      expect(_tip('sidebar'), '272 px  ← → 16 px · Home End · Enter resets');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(_tip('sidebar'), startsWith('288 px'));
+      edge.unfocus();
+      await tester.pump();
+      await tester.pump();
+      expect(key('sidebar-edge-tip'), findsNothing);
+      await _settleSaves(tester);
+    });
+  });
+}
+
+/// The text of [side]'s edge tip.
+String _tip(String side) {
+  final tip = find.descendant(
+    of: key('$side-edge-tip'),
+    matching: find.byType(RichText),
+  );
+  expect(tip, findsOneWidget);
+  return _panelTester.widget<RichText>(tip).text.toPlainText();
 }

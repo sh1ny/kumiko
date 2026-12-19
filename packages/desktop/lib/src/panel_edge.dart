@@ -19,6 +19,7 @@ class PanelEdge extends StatefulWidget {
     required this.width,
     required this.max,
     required this.pastCollapse,
+    required this.releaseLabel,
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
@@ -37,6 +38,10 @@ class PanelEdge extends StatefulWidget {
 
   /// A release now would collapse the panel.
   final bool pastCollapse;
+
+  /// What the tip says past the collapse point, such as
+  /// 'Release to collapse Projects'.
+  final String releaseLabel;
 
   /// Starts a drag; returns its id, which the other drag calls carry.
   final int Function() onDragStart;
@@ -61,6 +66,12 @@ class _PanelEdgeState extends State<PanelEdge> {
   double _startWidth = 0;
   double _startX = 0;
   FocusNode? _before;
+  final _tip = OverlayPortalController(debugLabel: 'panel edge tip');
+  final _anchor = LayerLink();
+
+  /// Where the pointer holds the edge, from its top; the tip sits beside
+  /// it. Null when the keyboard has the edge: the tip then sits mid-edge.
+  double? _pointerY;
 
   /// The width the last key asked for, until the page shows a new width:
   /// keys that arrive before the next frame step on from it.
@@ -75,7 +86,7 @@ class _PanelEdgeState extends State<PanelEdge> {
   @override
   void initState() {
     super.initState();
-    _focus.addListener(_repaint);
+    _focus.addListener(_focusChanged);
   }
 
   @override
@@ -90,7 +101,7 @@ class _PanelEdgeState extends State<PanelEdge> {
       before.requestFocus();
     }
     _focus
-      ..removeListener(_repaint)
+      ..removeListener(_focusChanged)
       ..dispose();
     super.dispose();
   }
@@ -103,7 +114,19 @@ class _PanelEdgeState extends State<PanelEdge> {
     }
   }
 
-  void _repaint() => setState(() {});
+  void _focusChanged() {
+    _showTip();
+    setState(() {});
+  }
+
+  /// The tip shows while a drag is on or the edge has focus.
+  void _showTip() {
+    if (_drag != null || _focus.hasFocus) {
+      _tip.show();
+    } else {
+      _tip.hide();
+    }
+  }
 
   /// Asks for [width] within the limits. A step that cannot move the edge
   /// saves nothing, so a width the window squeezed stays saved.
@@ -121,7 +144,9 @@ class _PanelEdgeState extends State<PanelEdge> {
       _drag = widget.onDragStart();
       _startWidth = widget.width;
       _startX = details.globalPosition.dx;
+      _pointerY = details.localPosition.dy;
     });
+    _showTip();
   }
 
   void _update(DragUpdateDetails details) {
@@ -131,12 +156,17 @@ class _PanelEdgeState extends State<PanelEdge> {
       id,
       _startWidth + _grow * (details.globalPosition.dx - _startX),
     );
+    setState(() => _pointerY = details.localPosition.dy);
   }
 
   void _finish(void Function(int id) report) {
     final id = _drag;
     if (id == null) return;
-    setState(() => _drag = null);
+    setState(() {
+      _drag = null;
+      _pointerY = null;
+    });
+    _showTip();
     report(id);
     final before = _before;
     _before = null;
@@ -221,37 +251,115 @@ class _PanelEdgeState extends State<PanelEdge> {
               onHorizontalDragEnd: (_) => _finish(widget.onDragEnd),
               onHorizontalDragCancel: () => _finish(widget.onDragCancel),
               onDoubleTap: widget.onReset,
-              child: SizedBox(
-                width: LayoutGeometry.splitDragTarget,
-                child: active
-                    ? Align(
-                        alignment: side == PanelSide.sidebar
-                            ? Alignment.centerRight
-                            : Alignment.centerLeft,
-                        child: Stack(
-                          key: Key('${side.name}-edge-line'),
-                          alignment: Alignment.center,
-                          clipBehavior: Clip.none,
-                          children: [
-                            SizedBox(
-                              width: space.tight,
-                              height: double.infinity,
-                              child: ColoredBox(color: colour),
-                            ),
-                            Container(
-                              width: space.xs,
-                              height: space.xxl,
-                              decoration: BoxDecoration(
-                                color: colour,
-                                borderRadius: BorderRadius.circular(
-                                  space.tight,
+              child: OverlayPortal(
+                controller: _tip,
+                overlayChildBuilder: _tipBox,
+                child: CompositedTransformTarget(
+                  link: _anchor,
+                  child: SizedBox(
+                    width: LayoutGeometry.splitDragTarget,
+                    child: active
+                        ? Align(
+                            alignment: side == PanelSide.sidebar
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: Stack(
+                              key: Key('${side.name}-edge-line'),
+                              alignment: Alignment.center,
+                              clipBehavior: Clip.none,
+                              children: [
+                                SizedBox(
+                                  width: space.tight,
+                                  height: double.infinity,
+                                  child: ColoredBox(color: colour),
                                 ),
-                              ),
+                                Container(
+                                  width: space.xs,
+                                  height: space.xxl,
+                                  decoration: BoxDecoration(
+                                    color: colour,
+                                    borderRadius: BorderRadius.circular(
+                                      space.tight,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The live width beside the pointer, with the window maximum when the
+  /// edge has reached it; past the collapse point, what a release does;
+  /// on a focused edge, its width and keys.
+  Widget _tipBox(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final space = theme.spacing;
+    final past = widget.pastCollapse && _drag != null;
+    final width = '${widget.width.round()} px';
+    final (String text, String? note) = past
+        ? (widget.releaseLabel, null)
+        : _drag != null
+        ? (width, widget.width >= widget.max ? 'max for this window' : null)
+        : (
+            width,
+            '← → ${PanelLimits.step.round()} px · Home End · Enter resets',
+          );
+    final ink = past ? theme.status.error.foreground : theme.text.primary;
+    final sidebar = side == PanelSide.sidebar;
+    final y = _pointerY;
+    return Align(
+      alignment: Alignment.topLeft,
+      child: CompositedTransformFollower(
+        link: _anchor,
+        targetAnchor: switch ((sidebar, y == null)) {
+          (true, true) => Alignment.centerRight,
+          (true, false) => Alignment.topRight,
+          (false, true) => Alignment.centerLeft,
+          (false, false) => Alignment.topLeft,
+        },
+        followerAnchor: sidebar ? Alignment.centerLeft : Alignment.centerRight,
+        offset: Offset(sidebar ? space.sm : -space.sm, y ?? 0),
+        child: IgnorePointer(
+          child: ExcludeSemantics(
+            child: Material(
+              key: Key('${side.name}-edge-tip'),
+              color: theme.surfaces.raised,
+              elevation: space.sm,
+              shape: RoundedRectangleBorder(
+                side: BorderSide(color: past ? ink : theme.edges.strong),
+                borderRadius: BorderRadius.circular(theme.radius.small),
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: space.sm,
+                  vertical: space.xs,
+                ),
+                child: Text.rich(
+                  TextSpan(
+                    text: text,
+                    style: theme.typography.mono.copyWith(color: ink),
+                    children: [
+                      if (note != null) ...[
+                        const TextSpan(text: '  '),
+                        TextSpan(
+                          text: note,
+                          style: theme.typography.material.bodySmall?.copyWith(
+                            color: theme.text.muted,
+                          ),
                         ),
-                      )
-                    : null,
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
