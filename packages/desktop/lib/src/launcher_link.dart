@@ -182,6 +182,7 @@ class SessionLink implements HostLink {
     int revision, {
     List<String> hiddenPanels = const [],
     bool dismissNotice = false,
+    PanelWidths? panelWidths,
   }) async => WorkbenchSaveResult.fromJson(
     await _request(
       Method.workbenchSave,
@@ -190,6 +191,7 @@ class SessionLink implements HostLink {
         revision: revision,
         hiddenPanels: hiddenPanels,
         dismissNotice: dismissNotice,
+        panelWidths: panelWidths,
       ).toJson(),
     ),
   );

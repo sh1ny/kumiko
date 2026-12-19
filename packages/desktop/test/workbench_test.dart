@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:desktop/src/cleanup_controller.dart';
 import 'package:desktop/src/folder_picker.dart';
+import 'package:desktop/src/layout_geometry.dart';
 import 'package:desktop/src/layout_saver.dart';
 import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
@@ -2202,6 +2203,93 @@ void main() {
       expect(second.saves.last.layout['sidebarCollapsed'], isFalse);
       expect(second.saves.last.layout['selected'], isNull);
       expect(second.saves.last.revision, greaterThan(1));
+    });
+  });
+
+  group('panel widths', () {
+    uiTest('S4 drag in progress at a failed save', (tester) async {
+      final link = linkWith(null);
+      link.saveAnswers.add(RpcException(ErrorCode.storeError, 'disk full'));
+      final c = await pumpWorkbench(tester, link);
+      c.setPanelWidth(PanelSide.sessions, 420);
+      await tester.pump(ms500);
+      await tester.pump();
+      expect(c.panelWidth(PanelSide.sessions), 420);
+      expect(find.textContaining('Layout not saved'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(find.textContaining('Layout not saved'), findsNothing);
+      expect(link.saves.last.panelWidths, const PanelWidths(sessions: 420));
+      expect(link.panelWidths, const PanelWidths(sessions: 420));
+    });
+
+    uiTest('S5 stale answer after a width change', (tester) async {
+      final link = linkWith(null);
+      final c = await pumpWorkbench(tester, link);
+      link.saveAnswers.add(staleRevision(7));
+      c.setPanelWidth(PanelSide.sessions, 420);
+      await tester.pump(ms500);
+      await tester.pump();
+      expect(link.saves, hasLength(2));
+      expect(link.saves[1].revision, greaterThan(7));
+      expect(link.saves[1].panelWidths, const PanelWidths(sessions: 420));
+      expect(link.panelWidths, const PanelWidths(sessions: 420));
+    });
+
+    uiTest('every save carries the current widths, and a reset clears one', (
+      tester,
+    ) async {
+      final link = linkWith(null)
+        ..panelWidths = const PanelWidths(sidebar: 360, sessions: 300);
+      final c = await pumpWorkbench(tester, link);
+      expect(c.panelWidth(PanelSide.sidebar), 360);
+      expect(c.panelWidth(PanelSide.sessions), 300);
+      await tester.tap(find.byTooltip('Collapse sidebar'));
+      await tester.pump(ms500);
+      await tester.pump();
+      expect(
+        link.saves.last.panelWidths,
+        const PanelWidths(sidebar: 360, sessions: 300),
+      );
+      c.setPanelWidth(PanelSide.sidebar, null);
+      await tester.pump(ms500);
+      await tester.pump();
+      expect(link.saves.last.panelWidths, const PanelWidths(sessions: 300));
+    });
+
+    uiTest('a preference answer keeps local edits and takes the rest', (
+      tester,
+    ) async {
+      // The answer arrives while a local edit is unsaved: the edited side
+      // keeps the local value (a reset counts as an edit), the other side
+      // takes the stored one.
+      final link = linkWith(null)
+        ..panelWidths = const PanelWidths(sidebar: 360, sessions: 300);
+      final c = await pumpWorkbench(tester, link);
+      link.saveGate = Completer<void>();
+      c.setPanelWidth(PanelSide.sidebar, null);
+      await tester.pump(ms500);
+      link.panelWidths = const PanelWidths(sidebar: 400, sessions: 420);
+      unawaited(c.attach(link));
+      await tester.pump();
+      expect(c.panelWidth(PanelSide.sidebar), isNull);
+      expect(c.panelWidth(PanelSide.sessions), 420);
+      link.saveGate!.complete();
+      await tester.pump();
+    });
+
+    uiTest('S3 layout from before this change stores no width', (tester) async {
+      final link = linkWith(null);
+      final c = await pumpWorkbench(tester, link);
+      expect(c.panelWidth(PanelSide.sidebar), isNull);
+      expect(c.panelWidth(PanelSide.sessions), isNull);
+      await tester.tap(find.byTooltip('Collapse sidebar'));
+      await tester.pump(ms500);
+      await tester.pump();
+      expect(link.saves.last.panelWidths, const PanelWidths());
+      expect(link.panelWidths?.sidebar, isNull);
+      expect(link.panelWidths?.sessions, isNull);
     });
   });
 }

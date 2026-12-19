@@ -16,6 +16,7 @@ import 'agent/omp_child_view.dart';
 import 'cleanup_controller.dart';
 import 'folder_picker.dart';
 import 'host_link.dart';
+import 'layout_geometry.dart';
 import 'layout_saver.dart';
 import 'project_status.dart';
 import 'terminal/terminal_controller.dart';
@@ -293,6 +294,15 @@ class WorkbenchController extends ChangeNotifier {
   List<WorkspaceRecord> _workspaces = const [];
   final Set<String> _hiddenPanels = {};
   final Set<String> _editedPanels = {};
+
+  /// The side panel widths, one for every folder (ADR 0023); null is the
+  /// window-size default. Kept beside the hidden panels and sent with every
+  /// save, so a stale resend carries them too.
+  final Map<PanelSide, double?> _panelWidths = {
+    PanelSide.sidebar: null,
+    PanelSide.sessions: null,
+  };
+  final Set<PanelSide> _editedWidths = {};
   final _pages = <(String, ProjectListKind), ProjectPages>{};
   final _checkingPlacement = <String, ProjectMembership>{};
   final _pendingChecks = <String>{};
@@ -480,6 +490,15 @@ class WorkbenchController extends ChangeNotifier {
       for (final id in preferences.hiddenPanels) {
         if (!_editedPanels.contains(id)) _hiddenPanels.add(id);
       }
+      // A width edited since the last acknowledged save keeps its local
+      // value; the other side takes the stored one.
+      final stored = preferences.panelWidths;
+      if (!_editedWidths.contains(PanelSide.sidebar)) {
+        _panelWidths[PanelSide.sidebar] = stored?.sidebar;
+      }
+      if (!_editedWidths.contains(PanelSide.sessions)) {
+        _panelWidths[PanelSide.sessions] = stored?.sessions;
+      }
     } else {
       _hiddenPanels.retainAll(known);
     }
@@ -622,7 +641,10 @@ class WorkbenchController extends ChangeNotifier {
   }
 
   void _onSaverChanged() {
-    if (!_saver.dirty) _editedPanels.clear();
+    if (!_saver.dirty) {
+      _editedPanels.clear();
+      _editedWidths.clear();
+    }
     notifyListeners();
   }
 
@@ -644,6 +666,10 @@ class WorkbenchController extends ChangeNotifier {
           ? const []
           : _hiddenPanels.toList(growable: false),
       dismissNotice: _noticeDismissed,
+      panelWidths: PanelWidths(
+        sidebar: _panelWidths[PanelSide.sidebar],
+        sessions: _panelWidths[PanelSide.sessions],
+      ),
     );
     if (!_stale(generation) && result.revision > _storedRevision) {
       _storedRevision = result.revision;
@@ -1624,6 +1650,34 @@ class WorkbenchController extends ChangeNotifier {
         : _hiddenPanels.remove(workspaceId);
     if (!changed) return;
     _editedPanels.add(workspaceId);
+    _saver.change(workbenchToJson(d));
+  }
+
+  /// Gives the keyboard back to the focused pane after a panel over the
+  /// centre closes; false when that pane takes no keyboard input.
+  bool focusKeyboard() {
+    final id = layout?.focusedPane;
+    final pane = id == null ? null : _doc?.pane(id);
+    if (pane == null ||
+        (pane.kind != agentChatKind && pane.kind != terminalKind)) {
+      return false;
+    }
+    _wantKeyboard(id);
+    return true;
+  }
+
+  /// The width [side] was set to, or null for the window-size default.
+  double? panelWidth(PanelSide side) => _panelWidths[side];
+
+  /// Sets [side]'s width, or with null resets it to the default, and saves
+  /// it with the workbench. Called once when a drag ends or a key moves an
+  /// edge, never during a drag.
+  void setPanelWidth(PanelSide side, double? width) {
+    final d = _doc;
+    if (_frozen || d == null || _panelWidths[side] == width) return;
+    _panelWidths[side] = width;
+    _editedWidths.add(side);
+    notifyListeners();
     _saver.change(workbenchToJson(d));
   }
 

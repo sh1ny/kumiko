@@ -60,8 +60,8 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → Panel widths are saved with the workbench | Width restored on reopen | integration_test/project_frame_test.dart | S1 width restored on reopen | red |
 | workbench-layout → Panel widths are saved with the workbench | Switching folders keeps the widths | project_frame_test.dart | S2 switching folders keeps the widths | red |
 | workbench-layout → Panel widths are saved with the workbench | Layout from before this change | project_frame_test.dart | S3 layout from before this change | red |
-| workbench-layout → Panel widths are saved with the workbench | Drag in progress at a failed save | workbench_test.dart | S4 drag in progress at a failed save | red |
-| workbench-layout → Panel widths are saved with the workbench | Stale answer after a width change | workbench_test.dart | S5 stale answer after a width change | red |
+| workbench-layout → Panel widths are saved with the workbench | Drag in progress at a failed save | workbench_test.dart | S4 drag in progress at a failed save | green |
+| workbench-layout → Panel widths are saved with the workbench | Stale answer after a width change | workbench_test.dart | S5 stale answer after a width change | green |
 | workbench-layout → Panel widths are saved with the workbench | Width change in a workbench at its size limit | it/project_protocol_test.dart | S6 width change in a workbench at its size limit | green |
 | workbench-layout → Panel widths are saved with the workbench | Out-of-range saved width | project_frame_test.dart | S7 out-of-range saved width | red |
 | workbench-layout → Each folder remembers its Sessions panel | Focus a split chat | project_frame_test.dart | W15 Focus a split chat | red |
@@ -97,8 +97,8 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 
 ## 5. Saved widths in the controller
 
-- [ ] 5.1 Write failing S4 and S5 in `packages/desktop/test/workbench_test.dart` with the saver's fake clock: a failed save during a drag sends the widths from before the drag on Retry; a stale answer after a width change resends the current widths. Add a reconciliation test for the preference answer with one side changed locally and the other unchanged, including a local reset as an edit (review S1). Verify they fail.
-- [ ] 5.2 Hold the two widths in `WorkbenchController` beside `_hiddenPanels`, add `setPanelWidth(side, width?)`, send `panelWidths` on every `workbench/save` including stale resends, and adopt the preference answer with the hidden-panel rule (D5). Verify 5.1's tests pass, flip S4 and S5 green, and run `mise run test:desktop`.
+- [x] 5.1 Write failing S4 and S5 in `packages/desktop/test/workbench_test.dart` with the saver's fake clock: a failed save during a drag sends the widths from before the drag on Retry; a stale answer after a width change resends the current widths. Add a reconciliation test for the preference answer with one side changed locally and the other unchanged, including a local reset as an edit (review S1). Verify they fail.
+- [x] 5.2 Hold the two widths in `WorkbenchController` beside `_hiddenPanels`, add `setPanelWidth(side, width?)`, send `panelWidths` on every `workbench/save` including stale resends, and adopt the preference answer with the hidden-panel rule (D5). Verify 5.1's tests pass, flip S4 and S5 green, and run `mise run test:desktop`.
 
 ## 6. Panel edge and live drag
 
