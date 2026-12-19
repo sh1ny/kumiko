@@ -110,12 +110,12 @@ Paths are under `packages/`. New files are marked *(new)*.
 
 ## 1. Settle the assumptions
 
-- [ ] 1.1 Verify A1: read one recorded Codex `commandExecution` completion (host fixtures or the owner's 0.179.0 rollouts) and confirm `exitCode` is an optional integer. Record the frame and the result in design.md A1.
-- [ ] 1.2 Verify A2: run the Claude ACP fixture with a tool call and confirm whether `rawInput` arrives as an object on `tool_call` or a later update. Record the result in design.md A2.
-- [ ] 1.3 Verify A3: read OMP's built-in tool schemas for `read`, `edit`, `write`, `bash`, `grep`, `find`, `glob`, `fetch`, `web_search` and `task` and confirm the argument names in D8. Correct the table in design.md D8 where they differ.
-- [ ] 1.4 Verify A5: search `packages/` for `'completed'` stop-reason comparisons outside OMP tests and confirm none reads OMP's root stop reason. Record the search in design.md A5.
-- [ ] 1.5 Verify A6: read recorded Codex `mcpToolCall` and `dynamicToolCall` items (or the 0.179.0 schema examples) and confirm `arguments` is a JSON value the conversion can walk. Record it in design.md A6.
-- [ ] 1.6 Verify A7: read recorded Codex `fileChange` items of kind `add`, `update` and `delete` from the owner's sessions and confirm whether each `diff` is unified. Record the result in design.md A7 and adjust D6's per-kind rule if needed.
+- [x] 1.1 Verify A1: read one recorded Codex `commandExecution` completion (host fixtures or the owner's 0.179.0 rollouts) and confirm `exitCode` is an optional integer. Record the frame and the result in design.md A1.
+- [x] 1.2 Verify A2: run the Claude ACP fixture with a tool call and confirm whether `rawInput` arrives as an object on `tool_call` or a later update. Record the result in design.md A2.
+- [x] 1.3 Verify A3: read OMP's built-in tool schemas for `read`, `edit`, `write`, `bash`, `grep`, `find`, `glob`, `fetch`, `web_search` and `task` and confirm the argument names in D8. Correct the table in design.md D8 where they differ.
+- [x] 1.4 Verify A5: search `packages/` for `'completed'` stop-reason comparisons outside OMP tests and confirm none reads OMP's root stop reason. Record the search in design.md A5.
+- [x] 1.5 Verify A6: read recorded Codex `mcpToolCall` and `dynamicToolCall` items (or the 0.179.0 schema examples) and confirm `arguments` is a JSON value the conversion can walk. Record it in design.md A6.
+- [x] 1.6 Verify A7: read recorded Codex `fileChange` items of kind `add`, `update` and `delete` from the owner's sessions and confirm whether each `diff` is unified. Record the result in design.md A7 and adjust D6's per-kind rule if needed.
 
 ## 2. Protocol fields and bounds
 

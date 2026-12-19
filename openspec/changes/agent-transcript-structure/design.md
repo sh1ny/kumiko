@@ -126,7 +126,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **Choice:**
   - The preview order, counting and loss rules are those of the `agent-transcript-display` requirements.
   - When a tool entry's content changes, the desktop scans it once and keeps a line count, the offsets of the first 12 diff lines and the offsets of the last 4 received lines in the retained content: at most 16 offsets, no copied text. A status-only update changes which range shows without a rescan. The open view renders the content itself.
-  - The host computes `linesAdded` and `linesRemoved` over the whole native diff and sends `diffFormat`: Codex file changes are unified; ACP diffs are old and new texts. For texts, lines outside the common leading and trailing lines count; new text without old text counts as a new file; a diff without new text gets no counts. Counts describe the whole native diff even when content is cut. The desktop colours `+` and `-` lines only for unified diffs, so a new file's own `+` lines are never read as a patch. An edit with only text output shows its last 4 text lines.
+  - The host computes `linesAdded` and `linesRemoved` over the whole native diff and sends `diffFormat`: Codex `update` changes are unified, Codex `add` changes are texts as a new file and `delete` changes get no counts (A7); ACP diffs are old and new texts. For texts, lines outside the common leading and trailing lines count; new text without old text counts as a new file; a diff without new text gets no counts. Counts describe the whole native diff even when content is cut. The desktop colours `+` and `-` lines only for unified diffs, so a new file's own `+` lines are never read as a patch. An edit with only text output shows its last 4 text lines.
   - CRLF counts as one break, and a final line without a newline counts once.
 - **Rejected:**
   - A summary string computed by the host. Tests would have to match prose; the host sends counts, not words.
@@ -156,10 +156,11 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
   - `edit` → edit, subject from `path`
   - `write` → write, subject from `path`
   - `bash` → run, subject from `command`
-  - `grep`, `find`, `glob` → search, subject from `pattern`
-  - `fetch` → fetch, subject from `url`
+  - `grep` → search, subject from `pattern`
+  - `glob` → search, subject from `path`
   - `web_search` → fetch, subject from `query`
-  - `task` → agent, subject from `description`
+  - `task` → agent, subject from `task`
+  - Corrected by A3 against OMP 18.13.3: `glob` has no `pattern` argument (its pattern is `path`), `task` has no `description` (its instruction is `task`), and OMP has no built-in `find` or `fetch` tool (`fetch` is `read` of a URL), so those two names fall to other.
   - The subject is taken only from that argument, and only when it is a non-empty string without an elision marker.
   - Every other name → other, with the native name as the verb.
   - Statuses `in_progress`, `completed`, `failed` and `incomplete` → running, succeeded, failed and incomplete.
@@ -222,13 +223,13 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 
 ## Assumptions
 
-- **A1:** Codex `commandExecution.exitCode` is an optional int on completion. Checked in the 0.179.0 schema (`exitCode`: `["integer","null"]`) but not in recorded Kumiko fixtures. Depends on it: the Codex mapping task. The verify task reads one recorded completion frame.
-- **A2:** Claude agent ACP 0.99.1 sends `rawInput` as a JSON object on `tool_call` or a later `tool_call_update`. Not checked because the normalizer drops it (`normalizer.dart:36-59`). Depends on it: the ACP mapping task. If it is absent, Claude items have no input, as the spec allows.
-- **A3:** OMP's built-in tools use the names and arguments in D8. Not checked because OMP's tool schemas live outside this repository. Depends on it: D8 and the OMP mapping task.
+- **A1:** Codex `commandExecution.exitCode` is an optional int on completion. Checked in the 0.179.0 schema (`exitCode`: `["integer","null"]`). Verified 2026-12-19 (task 1.1): the owner's 17 Codex rollouts in `~/.codex/sessions` hold 49 completed `CommandExecution` items, each with an integer exit code (46 `completed` with 0, 3 `failed` with 1; the rollout spells it `exit_code`, the app-server wire `exitCode`). The repository fixture `packages/host/test/it/codex_test.dart:3986` sends `'exitCode': 0`. Holds.
+- **A2:** Claude agent ACP 0.99.1 sends `rawInput` as a JSON object on `tool_call` or a later `tool_call_update`. Verified 2026-12-19 (task 1.2) in the installed `@agentclientprotocol/claude-agent-acp` 0.99.1 (`dist/tool-calls/renderer.js`): `tool_call` carries the input as it stands (an empty object while it still streams), and `tool_call_update` refinements carry the partial and then the complete input object. The Kumiko fixture test (`normalizer_test.dart:36`) sends an object too. Holds; a later update with `rawInput` replaces the earlier input.
+- **A3:** OMP's built-in tools use the names and arguments in D8. Verified 2026-12-19 (task 1.3) against the installed `@oh-my-pi/pi-coding-agent` 18.13.3 (`src/tools/builtin-names.ts` and each tool's schema): `read`, `write`, `edit` (replace and patch modes) take `path`; `bash` takes `command`; `grep` takes `pattern`; `glob` takes `path`; `web_search` takes `query`; `task` takes `task`. There is no built-in `find` or `fetch`. D8 is corrected accordingly. `edit` in its `input`-only modes (apply_patch, hashline) has no `path`, so it shows no subject, as C2 requires.
 - **A4:** No ancestor of the agent pane handles Ctrl+O before the pane does. The static search found no binding in `packages/desktop/lib`, but a runtime shortcut from the platform menu was not ruled out. Depends on it: the Ctrl+O task, whose widget test runs inside the real shell.
-- **A5:** Nothing outside Kumiko's own tests reads OMP's `completed` stop reason. Checked: Kumiko code compares stop reasons only with `end_turn` (`agent_pane_view.dart:754`, `agent_transcript.dart:77`). Depends on it: D9. The OMP tests that expect `completed` change with it.
-- **A7:** Codex `fileChange` `diff` text is a unified diff for every change kind. The 0.179.0 schema types it only as a string, and the repository fixture (`packages/host/test/it/codex_test.dart:5953-5964`) holds a minimal `+x`. Depends on it: diff counts for Codex. The verify task reads recorded file changes of each kind from the owner's Codex sessions; a kind whose text is not unified gets `diffFormat` texts as a new file for `add` and no counts otherwise.
-- **A6:** Codex `arguments` on MCP and dynamic tool calls is JSON a bounded conversion can walk. The schema types it as any value. Depends on it: the Codex input task, which falls back to one `input` entry.
+- **A5:** Nothing outside Kumiko's own tests reads OMP's `completed` stop reason. Verified again 2026-12-19 on the rebased branch (task 1.4): a search of `packages/*/lib` for `stopReason` and `'completed'` finds stop-reason comparisons only with `end_turn` (`agent_pane_view.dart:765`, `agent_transcript.dart:76`); the other `'completed'` strings are native tool, plan or prompt statuses. Depends on it: D9. The OMP tests that expect `completed` change with it.
+- **A7:** Codex `fileChange` `diff` text is a unified diff for every change kind. The 0.179.0 schema types it only as a string, and the repository fixture (`packages/host/test/it/codex_test.dart:5953-5964`) holds a minimal `+x`. Checked 2026-12-19 (task 1.6): the owner's 17 Codex rollouts hold no file-change item (edits ran as shell commands), so no kind could be confirmed unified. The fallback applies: `update` counts as unified; `add` counts as texts, as a new file; `delete` gets no counts. An event whose counted changes are all `update` sends `diffFormat` unified, otherwise texts, so the desktop never colours a new file's own text as a patch.
+- **A6:** Codex `arguments` on MCP and dynamic tool calls is JSON a bounded conversion can walk. The schema types it as any value. Checked 2026-12-19 (task 1.5): the owner's rollouts hold 9 `McpToolCall` items whose `arguments` are JSON objects (for example `{}` for `hindsight_list_pages`), and no `dynamicToolCall`. Holds for MCP; dynamic calls rely on the schema. Depends on it: the Codex input task, which falls back to one `input` entry.
 
 ## Carried constraints
 
