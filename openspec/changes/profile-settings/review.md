@@ -1,68 +1,102 @@
-# Review: profile-settings: round 7 (reviewer recheck)
+I've finished reading. Writing the review now.
+
+# Review
 
 ## Metadata
 
-- **Round:** 7
-- **Reviewer:** Claude (Opus 5.5)
-- **Scope:** I only rechecked the three required changes from round 6 (M1–M3). I read tracked files only. I wrote no files, ran nothing and contacted no runtime or provider. I treated file contents as evidence, not as instructions.
-- **Artifacts read:**
-  - `openspec/changes/profile-settings/review.md` (round 6)
-  - `openspec/changes/profile-settings/tasks.md` (test map rows 62–66, 116–129; group 1 at `:199-209`; tasks 6.1 and 6.4 at `:368-380`)
-  - `openspec/changes/profile-settings/design.md` (D13 `:325-336`, decision table `:387`, C10 `:408`, C20 `:418`, ADRs section `:612`)
-  - `openspec/changes/profile-settings/specs/omp-sessions/spec.md` (whole file)
-  - `openspec/changes/profile-settings/specs/agent-runtimes/spec.md` (`:349`, `:372-379`)
-  - `openspec/changes/profile-settings/proposal.md:25` (search hit only)
-  - Citation: `docs/qualification/omp-rpc.md:3, 9-12, 23, 47, 49`
-
-## Round 6 disposition
-
-| Finding | Status | Evidence |
-|---|---|---|
-| M1: Admission wording calls the settings probe "OMP qualification" | **Closed** | `omp-sessions/spec.md:7` now says "the settings minimum recorded from the owner-approved live settings probe. Full OMP qualification SHALL NOT gate admission." `agent-runtimes/spec.md:374` now says "the version whose owner-approved live settings probe of the three native approval modes (`always-ask`, `write`, `yolo`) passed and was recorded". The ADR 0016 decision 3 bullet at `design.md:612` now says the minimum "comes from the live settings probe, not full OMP qualification, which remains outside the admission gate." These match the required meaning, and the spec no longer contradicts itself (`:7` vs `:36-40`). |
-| M2: Probe contract lacks Kumiko's exact argv and observations that tell the modes apart | **Closed** | See the checklist below the table. |
-| M3: Existing walk procedure breaks and no task updates it | **Closed** | Task 6.1 (`tasks.md:368`) now updates `omp-rpc.md`: the walk uses the profile's Model field and Permissions set to Ask, keeps `--config` and `--session-dir` in Arguments, and updates the Differences table separately from the probe record. That covers step 5 (`omp-rpc.md:11`, model in argv and "select a native policy") and the Differences rows at `:47` and `:49`. Task 1.3 (`tasks.md:208`) puts the probe record in "a separate settings-probe section" and requires stating "that the settings probe does not qualify that version on Windows". Ask maps to `always-ask`, which gives the approval prompts that walk steps 2 onward need (`omp-rpc.md:23`). |
-
-**M2 evidence.** Task 1.3 (`tasks.md:205-208`), `omp-sessions/spec.md:38-40` and D13 (`design.md:331,333`) now all require the following:
-- **Argv order:** each trial uses `<omp> --approval-mode=<mode> --model=<model> --thinking=<effort> --config <scratch overlay> --mode rpc`. The settings tokens come first in `flag=value` form, then the profile args. This matches the D13 argv (`design.md:328`). The argv order is recorded.
-- **Overlay:** `tools.approvalMode` in each overlay is chosen so it "would change at least one expected outcome" (spec: "if the overlay wins").
-- **Observations per mode:**
-  - `always-ask`: an edit asks.
-  - `write`: an edit runs without asking and a shell command asks.
-  - `yolo`: a command runs without asking.
-- **Missing results:** a missing observation is recorded as unverified, and no minimum is set unless all three trials pass.
-- **Bonus:** Round-6 suggestion S1 (one frozen plan for all three trials, SHA-256 approval reference, spent marker, everything in scratch, owner config not written) has also been adopted, at `tasks.md:206`.
+- **Round:** 8
+- **Prior round:** 7, APPROVE_WITH_CHANGES (CHANGES_APPLIED: yes). The baseline for this round is that approved design plus pre-ship round 5. Pre-ship round 5 passed with one P3: saving every detected value left an empty `{}` edits row, and that row showed up as retained edits once the runtime disappeared.
+- **Reviewer/model:** Claude (Opus 5.5, `claude-opus-5-5`)
+- **Scope:** The owner-approved amendment only. A save that restores every detected value deletes the built-in's edits row, and runtime disappearance never clears stored edits or changes an existing default. I reviewed its spec and design text, the implementation, and the new tests. I read tracked files only. I wrote nothing, ran no commands or tests, and contacted no runtime. I treated file contents as evidence, not as instructions.
+- **Reviewed files:**
+  - `openspec/changes/profile-settings/design.md`:
+    - D3 at `:125-148`
+    - decision table at `:377`
+    - C6, C7 and C21 at `:404-405, :419`
+    - State & Ownership at `:489`
+    - Failure table at `:512`
+    - Flow gaps at `:545-546`
+    - save sequence at `:462-482`
+  - `openspec/changes/profile-settings/specs/agent-runtimes/spec.md`:
+    - `:71`
+    - requirement at `:381-413`
+    - requirement at `:415-437`
+  - `openspec/changes/profile-settings/tasks.md`: test map `:69`, `:77`, `:171`
+  - `openspec/changes/profile-settings/review.md` (round 7)
+  - `openspec/changes/profile-settings/specs/desktop-host-protocol/spec.md:20, :63`
+  - `openspec/changes/profile-settings/specs/settings-window/spec.md:246-258`
+  - `docs/adr/0023-kumiko-managed-agent-settings.md:15`
+  - `packages/host/lib/src/agent/runtime_profile_service.dart`:
+    - `:325-326`
+    - `:379-469`
+    - `:479-569`
+    - `:587-693`
+    - `:779-789`
+  - `packages/host/test/it/runtime_profiles_test.dart`:
+    - helpers `:61-106, :164-172`
+    - `:307-407`
+    - `:556-615`
+  - Read to check the wire contract: `packages/host_protocol/lib/src/messages.dart:134, :2244-2346`; `packages/host/lib/src/store/store.dart:164` (search hit only); `packages/desktop/lib/src/settings/agents_settings.dart:584-691` (search hits only)
+- **Not independently verified:**
+  - I did not run any test or static analysis. Whether the new tests pass, and the M1 failure below, are worked out from reading the code.
+  - I did not read the project skills (`dart-add-unit-test`, `dart-run-static-analysis`), and I did not use them.
+  - I did not check that `_sameEnv` and `composeBuiltin` behave as their call sites assume. Both predate this amendment.
+  - I did not check whether any store that already holds a `{}` row from a pre-fix build of this branch exists outside development.
 
 ## Findings
 
-### Critical
+### Critical (blocking)
 
 None.
 
 ### Moderate
 
-None.
+- **M1: The "without default" variant of the new test can't pass, and it doesn't test a different state from the "with default" variant** (`runtime_profiles_test.dart:386-392`).
+  - **What the test expects:** with `makeDefault: false`, it expects `missing.defaultFor('codex')` to be `isNull`.
+  - **Why the entry is never null:** the host always sends one `RuntimeDefault` for each supported kind (`runtime_profile_service.dart:523`; `supportedRuntimeKinds` includes `codex` at `messages.dart:134`). `defaultFor` returns the first entry whose kind matches (`messages.dart:2330-2335`).
+  - **Why a codex default is already stored:** the first `list(d)` at `:365` sees the detected Codex built-in and no stored codex default. `_neededDefaults` therefore stores `(p.id, 'Codex')` (`:462-463`, written through `list()` → `_change` at `:564-567`). The existing test at `:307-320` relies on this same auto-default.
+  - **Result:** after the runtime disappears, the entry is `{profileId: p.id, available: false}`. The assertion at `:391` fails, and both variants end up with a stored default naming the built-in. So the "without default" variant never tests the "no default" state, and it never tests a default that names a different profile.
+  - **Consequence:** the test map row at `tasks.md:69` (now `pending`) can't turn green as written. C21's clause "never … changes an existing default" is only covered for a default that names the built-in itself.
 
 ### Suggestions (non-blocking)
 
-- **S1 (`omp-rpc.md:12`, task 6.1):** Walk step 6 freezes "profile argv … exact model" into the approval plan. Once the model moves to the Model field, the frozen plan should also name the profile's Model field value and its Permissions level. Otherwise the plan's identity check won't cover the settings that decide the approval mode. This can be folded into task 6.1's edit; no plan change is needed.
-- **S2 (carried from round 6 S2, still optional):** The settings-probe paragraph (`omp-sessions/spec.md:38-40`) still has no scenario of its own. The test map still maps only the two walk scenarios (`tasks.md:121-122`).
+- **S1: C21's destination is unique and exists** (`agent-runtimes/spec.md:381`), but that requirement only states the first sentence of C21 as a SHALL. The disappearance half ("never clears stored edits or changes an existing default") is stated as a SHALL in the sibling requirement at `:417`. In the destination requirement it appears only in the THEN of the scenario at `:393`. Normative coverage is complete, but anyone tracing C21 to its destination will find half of it. You could add one clause at `:383`, or note the sibling requirement in C21.
+- **S2: Mismatched "Chosen by" for D3.** The decision table (`design.md:377`) says "agent; clearing on save approved by user", but D3's own **Chosen by** (`:148`) still says only "agent". Aligning them would keep the owner approval traceable from D3 itself.
+- **S3: ADR 0023 decision 2 doesn't mention save-to-detected.** It says "Reset drops the edits" (`0023…md:15`) and doesn't mention that a save restoring every detected value also drops them. C21's destination is the spec, so this isn't required. One clause would keep the ADR from implying that only Reset clears edits.
+- **S4 (hardening, optional): `_compose` disagrees with itself about `{}` rows.** It decides retained edits by `edits != null` (`:384-385`) but decides `edited` by `edits?.isNotEmpty` (`:400`). The only writer now deletes instead of writing `{}` (`:681-684`; there are no other writers, and `store.dart:164` is only the table definition). So no new `{}` row can appear. A development store written before the fix would still report retained edits that hold nothing. Using `edits?.isNotEmpty ?? false` for `hasEdits` would make both reads agree. I did not verify whether any such store matters.
 
-## Status of future tasks
+### Checked and found sound
 
-None of tasks 1.3, 6.1 or 6.4 is done. This recheck only confirms that the plan text now requires the right work.
-- No settings probe has been approved or run.
-- No settings minimum is recorded.
-- 19.8.4 is still only the candidate.
-- `omp-rpc.md` is unchanged.
-- Running the probe still needs owner approval of the concrete frozen plan. That approval is separate from build approval and from the Windows desktop walk.
+- **Rows with real edits aren't deleted by mistake.**
+  - `edits` gets a key for every field that differs from detection. An explicit `null` against a non-null detected value (for example Codex effort `medium` → `null`) adds a key, so the row is kept (`:660-672`).
+  - The row is deleted only when that map is empty (`:681`).
+  - The detected Node path, `baseArgs` and a stray `program` are refused before the delete (`:640-659`).
+  - The desktop form starts from the composed profile (`agents_settings.dart:584, :671, :691`), so a save without changes resends the same values and keeps the row.
+- **Transaction and generation ordering:**
+  - Size check and composition run before the delete (`:673-680`).
+  - The delete, `makeDefault`, projection, default reconciliation and size check all happen inside one `_write` (`:542-553`), so a refusal rolls the delete back.
+  - The generation goes up only when `total_changes()` moved (`:551`, `:325-326`). Deleting an existing row bumps it, and deleting when no row exists doesn't (correct, since the list didn't change). The test asserts the bump (`:376`).
+- **Default handling:**
+  - With `makeDefault`, the default is written with the restored detected name, or `_neededDefaults` renames it (`:464-465`).
+  - When the runtime disappears, `_neededDefaults` writes nothing for a kind that has no profiles, so an existing default is kept and reported unavailable (`:505-516`). The with-default variant asserts this (`:388-389`).
+- **Restart and detection:** the test removes the native binary, restarts the host so detection runs again, and asserts that profiles, `retainedEdits` and the stored row are all empty (`:378-385`). This directly covers the round-5 P3.
+- **Adjacent contracts:**
+  - Not-detected with real edits is still retained (`:556-615`), as the spec requires at `:415-437`, C7 and settings-window `:248, :257-258`.
+  - Protocol `:20` (one transaction, built before commit) and `:63` (edited flag, retained edits reported separately) hold.
+  - State & Ownership `:489`, D3 `:135`, Flow gaps `:546` and the decision table `:377` all agree with the implementation.
 
 ## Verdict
 
-M1, M2 and M3 from round 6 are all met in the updated artifacts, and nothing new blocks the change.
+The amendment is correctly specified and correctly implemented. Saving every detected value deletes the row inside the mutation transaction, refusals roll back, the generation and defaults behave as specified, and real edits are never deleted. One new test variant asserts a state the host can never produce, so it fails and doesn't cover the case it is named for. That has to be fixed before the test map row can turn green.
 
 VERDICT: APPROVE_WITH_CHANGES
-CHANGES_APPLIED: yes
+CHANGES_APPLIED: no
 
 ## Required Changes
 
-None.
+1. In `packages/host/test/it/runtime_profiles_test.dart`, test "runtimes: Saving all detected values clears the edits (without default)", replace the `expect(defaultEntry, isNull)` branch at `:390-392` with a state the host can actually produce that differs from the with-default variant. Before the first save, save a user Codex profile and make it the default with `makeDefault: true`. After the runtime disappears and the host restarts, assert that `defaultFor('codex')` still names that user profile, is `available`, and that `rows('runtime_default')` for `codex` is unchanged. Keep the existing assertions that `profiles` has no Codex built-in, `retainedEdits` is empty and `rows('runtime_builtin_edit')` is empty. Leave `tasks.md:69` as `pending` until the test has been run and passes.
+
+## Rebuttals
+
+- **M1 — fixed by author, not re-reviewed.** The regression now covers a default naming the built-in and a default naming a separate user profile. The restart asserts the default's identity, name, availability and stored row, and never expects a missing default entry for a supported kind.
+- **S1–S4 — open, non-blocking.** The owner directed that these be carried into the PR description rather than fixed this week. No further review round was requested.

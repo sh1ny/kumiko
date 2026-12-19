@@ -355,41 +355,54 @@ void main() {
     expect(rows('runtime_profile'), isEmpty);
   });
 
-  for (final makeDefault in [false, true]) {
-    final label = makeDefault ? 'with default' : 'without default';
+  for (final builtinDefault in [true, false]) {
+    final label = builtinDefault ? 'built-in default' : 'user profile default';
     test(
       'runtimes: Saving all detected values clears the edits ($label)',
       () async {
         final installed = installNative('codex');
         final d = await start();
         final p = (await list(d)).profiles.single;
+        final chosen = builtinDefault
+            ? p
+            : user(
+                'custom',
+                executable: Platform.resolvedExecutable,
+                kind: 'codex',
+              );
+        if (!builtinDefault) await save(d, chosen, makeDefault: true);
         final changed = await save(
           d,
           edited(p, name: 'Codex work', model: 'custom'),
-          makeDefault: makeDefault,
         );
         expect(changed.statuses[p.id]?.edited, isTrue);
 
         final restored = await save(d, p);
-        expect(restored.profiles.single.toJson(), p.toJson());
+        expect(entry(restored, p.id).toJson(), p.toJson());
         expect(restored.statuses[p.id]?.edited, isFalse);
         expect(restored.generation, greaterThan(changed.generation));
+        final storedDefault = rows('runtime_default')
+            .singleWhere((row) => row['runtime_kind'] == 'codex');
 
         await d.session.quit();
         installed.deleteSync();
         await d.restart();
         await d.waitState();
         final missing = await list(d);
-        expect(missing.profiles, isEmpty);
+        expect(missing.profiles.map((profile) => profile.id), [
+          if (!builtinDefault) chosen.id,
+        ]);
         expect(missing.retainedEdits, isEmpty);
         expect(rows('runtime_builtin_edit'), isEmpty);
         final defaultEntry = missing.defaultFor('codex');
-        if (makeDefault) {
-          expect(defaultEntry?.profileId, p.id);
-          expect(defaultEntry?.available, isFalse);
-        } else {
-          expect(defaultEntry, isNull);
-        }
+        expect(defaultEntry?.profileId, chosen.id);
+        expect(defaultEntry?.profileName, chosen.name);
+        expect(defaultEntry?.available, !builtinDefault);
+        expect(
+          rows('runtime_default')
+              .singleWhere((row) => row['runtime_kind'] == 'codex'),
+          storedDefault,
+        );
       },
     );
   }

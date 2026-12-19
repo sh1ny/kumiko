@@ -66,7 +66,7 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → OMP settings go on its command line | Continue of the OMP built-in | `packages/host/test/it/omp_test.dart` | runtimes: Continue of the OMP built-in | green |
 | agent-runtimes → OMP below the settings minimum is refused | OMP older than the settings minimum | `packages/host/test/it/omp_profiles_test.dart` | runtimes: OMP older than the settings minimum | green |
 | agent-runtimes → A built-in profile stores only the edits made to it | Detection moves the executable | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Detection moves the executable | green |
-| agent-runtimes → A built-in profile stores only the edits made to it | Saving all detected values clears the edits | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Saving all detected values clears the edits (with default / without default) | pending |
+| agent-runtimes → A built-in profile stores only the edits made to it | Saving all detected values clears the edits | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Saving all detected values clears the edits (built-in default / user profile default) | pending |
 | agent-runtimes → A built-in profile stores only the edits made to it | Reset | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Reset | green |
 | agent-runtimes → A built-in profile stores only the edits made to it | Limit reached | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Limit reached | green |
 | agent-runtimes → A built-in profile stores only the edits made to it | Edits too large | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Edits too large | green |
