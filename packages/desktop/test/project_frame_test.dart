@@ -1193,6 +1193,49 @@ void main() {
       await _settleSaves(tester);
     });
 
+    for (final escape in [false, true]) {
+      uiTest('C8 a drag from a typing composer gives it the keyboard back '
+          '(${escape ? 'Escape' : 'release'})', (tester) async {
+        final rig = await _panels(
+          tester,
+          const Size(1920, 900),
+          terminal: false,
+        );
+        final chat = await _chat(tester, rig, 'root');
+        final prompt = rig.controller.agents.linkOf(chat.pane)!.promptFocus;
+        await tester.tap(key('agent-prompt-${chat.pane}'));
+        await tester.pump();
+        expect(FocusManager.instance.primaryFocus, prompt);
+        final gesture = await _grab(tester, 'sidebar');
+        // A frame between pointer down and the move: tap-outside handling
+        // has run before the drag starts.
+        await tester.pump();
+        await gesture.moveBy(const Offset(60, 0));
+        await tester.pump();
+        expect(_sidebarW, 332);
+        if (escape) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+        }
+        await gesture.up();
+        await tester.pump();
+        await tester.pump();
+        expect(_sidebarW, escape ? 272 : 332);
+        expect(FocusManager.instance.primaryFocus, prompt);
+        // Text reaches only a field that holds the input connection.
+        tester.testTextInput.enterText('a');
+        await tester.pump();
+        expect(
+          tester
+              .widget<TextField>(key('agent-prompt-${chat.pane}'))
+              .controller
+              ?.text,
+          'a',
+        );
+        await _settleSaves(tester);
+      });
+    }
+
     uiTest('C6 panel removed mid-drag', (tester) async {
       final rig = await _panels(
         tester,

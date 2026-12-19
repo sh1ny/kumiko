@@ -70,6 +70,10 @@ class _PanelEdgeState extends State<PanelEdge> {
   double _startWidth = 0;
   double _startX = 0;
   FocusNode? _before;
+
+  /// The focus when the pointer went down on the edge, before tap-outside
+  /// handling (a text field's) could move it; a drag gives it back.
+  FocusNode? _down;
   final _tip = OverlayPortalController(debugLabel: 'panel edge tip');
 
   /// Where the pointer holds the edge, from its top; the tip sits beside
@@ -141,7 +145,8 @@ class _PanelEdgeState extends State<PanelEdge> {
   }
 
   void _start(DragStartDetails details) {
-    _before = FocusManager.instance.primaryFocus;
+    _before = _down ?? FocusManager.instance.primaryFocus;
+    _down = null;
     _focus.requestFocus();
     setState(() {
       _drag = widget.onDragStart();
@@ -243,7 +248,12 @@ class _PanelEdgeState extends State<PanelEdge> {
           // A cancelled pointer cancels the drag before the recogniser can
           // report it as ended, which would save it.
           child: Listener(
-            onPointerCancel: (_) => _finish(widget.onDragCancel),
+            onPointerDown: (_) => _down = FocusManager.instance.primaryFocus,
+            onPointerUp: (_) => _down = null,
+            onPointerCancel: (_) {
+              _down = null;
+              _finish(widget.onDragCancel);
+            },
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               excludeFromSemantics: true,
