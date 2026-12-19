@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'agent/agent_controller.dart';
 import 'layout_geometry.dart';
-import 'panel_edge.dart' show panelWithEdge;
+import 'panel_edge.dart' show keepsTextFocus, panelWithEdge;
 import 'theme/focus_outline.dart';
 import 'theme/kumiko_theme.dart';
 import 'workbench_controller.dart';
@@ -66,10 +66,12 @@ class ProjectSessions extends StatelessWidget {
       if (presentation == PanelPresentation.rail)
         TapRegion(
           groupId: railGroup,
-          child: _SessionsStrip(
-            open: railSelected,
-            toggle: onRail ?? () {},
-            focus: railFocus,
+          child: keepsTextFocus(
+            child: _SessionsStrip(
+              open: railSelected,
+              toggle: onRail ?? () {},
+              focus: railFocus,
+            ),
           ),
         ),
       if (presentation == PanelPresentation.beside)
@@ -103,15 +105,17 @@ class SessionsRestoreButton extends StatelessWidget {
         ?.restore;
     if (restore == null) return const SizedBox.shrink();
     final space = KumikoTheme.of(context).spacing;
-    return OutlinedButton.icon(
-      key: const Key('sessions-toggle'),
-      onPressed: restore,
-      icon: Icon(Icons.view_sidebar_outlined, size: space.indent),
-      label: const Text('Panel'),
-      style: OutlinedButton.styleFrom(
-        padding: EdgeInsets.symmetric(horizontal: space.inline),
-        minimumSize: const Size.square(LayoutGeometry.tabAction),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    return keepsTextFocus(
+      child: OutlinedButton.icon(
+        key: const Key('sessions-toggle'),
+        onPressed: restore,
+        icon: Icon(Icons.view_sidebar_outlined, size: space.indent),
+        label: const Text('Panel'),
+        style: OutlinedButton.styleFrom(
+          padding: EdgeInsets.symmetric(horizontal: space.inline),
+          minimumSize: const Size.square(LayoutGeometry.tabAction),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
       ),
     );
   }
@@ -230,15 +234,22 @@ class SessionsPanel extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  IconButton(
-                    key: const Key('sessions-toggle'),
-                    tooltip: 'Hide panel',
-                    icon: Icon(Icons.view_sidebar_outlined, size: space.indent),
-                    onPressed: onHide,
-                    style: IconButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size.square(LayoutGeometry.paneHeader),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  keepsTextFocus(
+                    child: IconButton(
+                      key: const Key('sessions-toggle'),
+                      tooltip: 'Hide panel',
+                      icon: Icon(
+                        Icons.view_sidebar_outlined,
+                        size: space.indent,
+                      ),
+                      onPressed: onHide,
+                      style: IconButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size.square(
+                          LayoutGeometry.paneHeader,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                     ),
                   ),
                 ],

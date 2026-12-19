@@ -225,7 +225,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     PanelSide side,
     double width, {
     required bool floating,
-    required PanelLayout resting,
+    required PanelLayout limits,
   }) {
     final drag = _drag;
     final dragging = drag?.side == side && drag?.floating == floating;
@@ -233,7 +233,8 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       key: ValueKey((side, floating)),
       side: side,
       width: width,
-      max: resting.edgeMax(side, floating: floating),
+      // The live layout during a drag, so the tip's maximum is the stop.
+      max: limits.edgeMax(side, floating: floating),
       pastCollapse: dragging && drag!.pastCollapse,
       releaseLabel:
           floating || controller.notOpened != null && side == PanelSide.sessions
@@ -363,24 +364,30 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                             children: [
                               TapRegion(
                                 groupId: _floatGroup,
-                                child: ProjectSidebar(
-                                  controller: controller,
-                                  rail:
+                                child: keepsTextFocus(
+                                  enabled:
                                       layout.sidebar !=
                                       PanelPresentation.beside,
-                                  width: layout.sidebarWidth,
-                                  onRail: _sidebarRailTap,
-                                  railFocus: _sidebarRail,
-                                  railSelected: floating == PanelSide.sidebar,
-                                  edge:
-                                      layout.sidebar == PanelPresentation.beside
-                                      ? _edge(
-                                          PanelSide.sidebar,
-                                          layout.sidebarWidth,
-                                          floating: false,
-                                          resting: resting,
-                                        )
-                                      : null,
+                                  child: ProjectSidebar(
+                                    controller: controller,
+                                    rail:
+                                        layout.sidebar !=
+                                        PanelPresentation.beside,
+                                    width: layout.sidebarWidth,
+                                    onRail: _sidebarRailTap,
+                                    railFocus: _sidebarRail,
+                                    railSelected: floating == PanelSide.sidebar,
+                                    edge:
+                                        layout.sidebar ==
+                                            PanelPresentation.beside
+                                        ? _edge(
+                                            PanelSide.sidebar,
+                                            layout.sidebarWidth,
+                                            floating: false,
+                                            limits: layout,
+                                          )
+                                        : null,
+                                  ),
                                 ),
                               ),
                               Expanded(
@@ -407,7 +414,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                                           PanelSide.sessions,
                                           layout.sessionsWidth,
                                           floating: false,
-                                          resting: resting,
+                                          limits: layout,
                                         )
                                       : null,
                                   // Tab from the centre node goes on to
@@ -494,7 +501,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     final width = drag != null && drag.floating && drag.side == side
         ? _clamped(side, drag.edge.asked, floating: true)
         : resting.floatWidth(side);
-    final edge = _edge(side, width, floating: true, resting: resting);
+    final edge = _edge(side, width, floating: true, limits: resting);
     return Positioned(
       key: const Key('panel-float'),
       top: 0,
@@ -505,24 +512,26 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       child: TapRegion(
         groupId: _floatGroup,
         onTapOutside: (_) => setState(() => _close(_Then.rail)),
-        child: Material(
-          elevation: KumikoTheme.of(context).spacing.sm,
-          child: side == PanelSide.sidebar
-              ? ProjectSidebar(
-                  controller: controller,
-                  rail: false,
-                  width: width,
-                  onCollapse: () => setState(() => _close(_Then.rail)),
-                  onChosen: () => setState(() => _close(_Then.choice)),
-                  edge: edge,
-                )
-              : SessionsPanel(
-                  controller: controller,
-                  width: width,
-                  hide: null,
-                  edge: edge,
-                  onChosen: () => setState(() => _close(_Then.choice)),
-                ),
+        child: keepsTextFocus(
+          child: Material(
+            elevation: KumikoTheme.of(context).spacing.sm,
+            child: side == PanelSide.sidebar
+                ? ProjectSidebar(
+                    controller: controller,
+                    rail: false,
+                    width: width,
+                    onCollapse: () => setState(() => _close(_Then.rail)),
+                    onChosen: () => setState(() => _close(_Then.choice)),
+                    edge: edge,
+                  )
+                : SessionsPanel(
+                    controller: controller,
+                    width: width,
+                    hide: null,
+                    edge: edge,
+                    onChosen: () => setState(() => _close(_Then.choice)),
+                  ),
+          ),
         ),
       ),
     );

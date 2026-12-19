@@ -176,6 +176,278 @@ Future<Rig> _panels(
   return rig;
 }
 
+/// A chat in root whose composer has focus and holds typed text.
+Future<({FocusNode prompt, String pane})> _typing(
+  WidgetTester tester,
+  Rig rig,
+) async {
+  final chat = await _chat(tester, rig, 'root');
+  await tester.tap(key('agent-prompt-${chat.pane}'));
+  await tester.pump();
+  tester.testTextInput.enterText('draft');
+  await tester.pump();
+  final prompt = rig.controller.agents.linkOf(chat.pane)!.promptFocus;
+  expect(FocusManager.instance.primaryFocus, prompt);
+  return (prompt: prompt, pane: chat.pane);
+}
+
+String _draft(WidgetTester tester, String pane) =>
+    tester.widget<TextField>(key('agent-prompt-$pane')).controller!.text;
+
+/// A mouse click on [finder], with a frame between pointer down and up.
+Future<void> _click(WidgetTester tester, Finder finder) =>
+    _clickAt(tester, tester.getCenter(finder));
+
+Future<void> _clickAt(WidgetTester tester, Offset at) async {
+  final gesture = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+  await tester.pump();
+  await gesture.up();
+  await tester.pump();
+  await tester.pump();
+}
+
+/// The first fold toggle inside the floating panel.
+Finder _floatFold() => find
+    .descendant(
+      of: key('panel-float'),
+      matching: find.byWidgetPredicate((w) {
+        final k = w.key;
+        return k is ValueKey<String> && k.value.startsWith('fold-');
+      }),
+    )
+    .first;
+
+/// Where focus goes after a press on a panel target (D7, D8).
+enum _After { composer, projectsRail, sessionsRail, centre }
+
+typedef _Press = ({
+  String name,
+  Size size,
+  PanelWidths? widths,
+  Future<void> Function(WidgetTester tester, Rig rig)? before,
+  Future<void> Function(WidgetTester tester, Rig rig) press,
+  _After after,
+});
+
+final List<_Press> _presses = [
+  (
+    name: 'drag the Projects edge',
+    size: const Size(1920, 900),
+    widths: null,
+    before: null,
+    press: (tester, rig) async {
+      final gesture = await _grab(tester, 'sidebar');
+      await tester.pump();
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      await tester.pump();
+      expect(_sidebarW, 312);
+    },
+    after: _After.composer,
+  ),
+  (
+    name: 'drag the Sessions edge',
+    size: const Size(1920, 900),
+    widths: null,
+    before: null,
+    press: (tester, rig) async {
+      final gesture = await _grab(tester, 'sessions');
+      await tester.pump();
+      await gesture.moveBy(const Offset(-40, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      await tester.pump();
+      expect(_sessionsW, 380);
+    },
+    after: _After.composer,
+  ),
+  (
+    name: 'double-click the Sessions edge',
+    size: const Size(1920, 900),
+    widths: const PanelWidths(sessions: 500),
+    before: null,
+    press: (tester, rig) async {
+      await _click(tester, key('sessions-edge'));
+      await tester.pump(kDoubleTapMinTime);
+      await _click(tester, key('sessions-edge'));
+      await tester.pump(kDoubleTapTimeout);
+      expect(_sessionsW, 340);
+    },
+    after: _After.composer,
+  ),
+  (
+    name: 'the Projects rail button floats Projects',
+    size: const Size(800, 600),
+    widths: null,
+    before: null,
+    press: (tester, rig) async {
+      await _click(tester, key('expand-sidebar'));
+      expect(key('panel-float'), findsOneWidget);
+    },
+    after: _After.composer,
+  ),
+  (
+    name: 'the Projects rail button expands a collapsed sidebar',
+    size: const Size(1920, 900),
+    widths: null,
+    before: (tester, rig) async {
+      rig.controller.setSidebarCollapsed(true);
+      await tester.pump();
+    },
+    press: (tester, rig) async {
+      await _click(tester, key('expand-sidebar'));
+      expect(rig.controller.document!.sidebarCollapsed, isFalse);
+    },
+    after: _After.composer,
+  ),
+  (
+    name: 'the Sessions rail button floats Sessions',
+    size: const Size(1024, 640),
+    widths: null,
+    before: null,
+    press: (tester, rig) async {
+      await _click(tester, key('sessions-toggle'));
+      expect(key('panel-float'), findsOneWidget);
+    },
+    after: _After.composer,
+  ),
+  (
+    name: 'the Sessions rail button again closes the float',
+    size: const Size(1024, 640),
+    widths: null,
+    before: (tester, rig) async {
+      await _click(tester, key('sessions-toggle'));
+    },
+    press: (tester, rig) async {
+      await _click(tester, key('sessions-toggle'));
+      expect(key('panel-float'), findsNothing);
+    },
+    after: _After.sessionsRail,
+  ),
+  (
+    name: "drag the floating Sessions panel's edge",
+    size: const Size(1024, 640),
+    widths: null,
+    before: (tester, rig) async {
+      await _click(tester, key('sessions-toggle'));
+    },
+    press: (tester, rig) async {
+      final gesture = await _grab(tester, 'sessions');
+      await tester.pump();
+      await gesture.moveBy(const Offset(-40, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      await tester.pump();
+      expect(key('panel-float'), findsOneWidget);
+    },
+    after: _After.composer,
+  ),
+  (
+    name: 'a fold toggle in the floating Projects panel',
+    size: const Size(800, 600),
+    widths: null,
+    before: (tester, rig) async {
+      await _click(tester, key('expand-sidebar'));
+    },
+    press: (tester, rig) async {
+      await _click(tester, _floatFold());
+      expect(key('panel-float'), findsOneWidget);
+    },
+    after: _After.composer,
+  ),
+  (
+    name: "the floating Projects panel's collapse button",
+    size: const Size(800, 600),
+    widths: null,
+    before: (tester, rig) async {
+      await _click(tester, key('expand-sidebar'));
+    },
+    press: (tester, rig) async {
+      await _click(
+        tester,
+        find.descendant(of: key('panel-float'), matching: key('collapse')),
+      );
+      expect(key('panel-float'), findsNothing);
+    },
+    after: _After.projectsRail,
+  ),
+  (
+    name: 'a folder chosen in the floating Projects panel',
+    size: const Size(800, 600),
+    widths: null,
+    before: (tester, rig) async {
+      await _click(tester, key('expand-sidebar'));
+    },
+    press: (tester, rig) async {
+      await _click(tester, key('ws-child'));
+      expect(key('panel-float'), findsNothing);
+      expect(rig.controller.selectedWorkspace, 'child');
+      // The draft stays with root's chat.
+      rig.controller.selectWorkspace('root');
+      await tester.pump();
+      await tester.pump();
+    },
+    after: _After.centre,
+  ),
+  (
+    name: 'the chat chosen in the floating Sessions panel',
+    size: const Size(1024, 640),
+    widths: null,
+    before: (tester, rig) async {
+      await _click(tester, key('sessions-toggle'));
+    },
+    press: (tester, rig) async {
+      await _click(tester, key('session-${rig.layout.focusedPane}'));
+      expect(key('panel-float'), findsNothing);
+    },
+    after: _After.composer,
+  ),
+  (
+    name: 'a press in the centre outside the float',
+    size: const Size(1024, 640),
+    widths: null,
+    before: (tester, rig) async {
+      await _click(tester, key('sessions-toggle'));
+    },
+    press: (tester, rig) async {
+      // The tab strip's empty end, left of the float.
+      final centre = tester.getRect(key('central-area'));
+      final float = tester.getRect(key('panel-float'));
+      await _clickAt(tester, Offset(float.left - 8, centre.top + 8));
+      expect(key('panel-float'), findsNothing);
+    },
+    after: _After.sessionsRail,
+  ),
+  (
+    name: "the Sessions panel's hide button",
+    size: const Size(1920, 900),
+    widths: null,
+    before: null,
+    press: (tester, rig) async {
+      await _click(tester, key('sessions-toggle'));
+      expect(key('sessions-panel'), findsNothing);
+    },
+    after: _After.composer,
+  ),
+  (
+    name: 'the Panel button that shows Sessions again',
+    size: const Size(1920, 900),
+    widths: null,
+    before: (tester, rig) async {
+      await _click(tester, key('sessions-toggle'));
+    },
+    press: (tester, rig) async {
+      await _click(tester, key('sessions-toggle'));
+      expect(key('sessions-panel'), findsOneWidget);
+    },
+    after: _After.composer,
+  ),
+];
+
 /// The centre's pane widget, to check it keeps its identity.
 Element _surface(WidgetTester tester) => tester.element(key('surface-box-1'));
 
@@ -1026,6 +1298,8 @@ void main() {
       await gesture.moveBy(const Offset(40, 0));
       await tester.pump();
       expect((_sidebarW, _sessionsW, _centreW), (220, 280, 600));
+      // The tip says the pointer is at this drag's stop.
+      expect(_tip('sidebar'), '220 px  max for this window');
       await gesture.moveBy(const Offset(-60, 0));
       await tester.pump();
       expect((_sidebarW, _sessionsW, _centreW), (200, 300, 600));
@@ -1235,6 +1509,41 @@ void main() {
         await _settleSaves(tester);
       });
     }
+
+    group('a press on a panel target and a typing composer', () {
+      for (final p in _presses) {
+        uiTest(p.name, (tester) async {
+          final rig = await _panels(
+            tester,
+            p.size,
+            widths: p.widths,
+            terminal: false,
+          );
+          final typing = await _typing(tester, rig);
+          await p.before?.call(tester, rig);
+          expect(FocusManager.instance.primaryFocus, typing.prompt);
+          await p.press(tester, rig);
+          final focus = FocusManager.instance.primaryFocus;
+          switch (p.after) {
+            case _After.composer:
+              expect(focus, typing.prompt);
+              // Text reaches only a field that holds the input connection.
+              tester.testTextInput.enterText('draft more');
+              await tester.pump();
+              expect(_draft(tester, typing.pane), 'draft more');
+            case _After.projectsRail:
+              expect(_buttonFocus('expand-sidebar')!.hasFocus, isTrue);
+              expect(_draft(tester, typing.pane), 'draft');
+            case _After.sessionsRail:
+              expect(focus?.debugLabel, 'Sessions rail');
+              expect(_draft(tester, typing.pane), 'draft');
+            case _After.centre:
+              expect(_draft(tester, typing.pane), 'draft');
+          }
+          await _settleSaves(tester);
+        });
+      }
+    });
 
     uiTest('C6 panel removed mid-drag', (tester) async {
       final rig = await _panels(

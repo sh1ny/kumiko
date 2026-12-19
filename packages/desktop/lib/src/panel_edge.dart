@@ -70,10 +70,6 @@ class _PanelEdgeState extends State<PanelEdge> {
   double _startWidth = 0;
   double _startX = 0;
   FocusNode? _before;
-
-  /// The focus when the pointer went down on the edge, before tap-outside
-  /// handling (a text field's) could move it; a drag gives it back.
-  FocusNode? _down;
   final _tip = OverlayPortalController(debugLabel: 'panel edge tip');
 
   /// Where the pointer holds the edge, from its top; the tip sits beside
@@ -145,8 +141,7 @@ class _PanelEdgeState extends State<PanelEdge> {
   }
 
   void _start(DragStartDetails details) {
-    _before = _down ?? FocusManager.instance.primaryFocus;
-    _down = null;
+    _before = FocusManager.instance.primaryFocus;
     _focus.requestFocus();
     setState(() {
       _drag = widget.onDragStart();
@@ -240,66 +235,63 @@ class _PanelEdgeState extends State<PanelEdge> {
       child: Focus(
         focusNode: _focus,
         onKeyEvent: _key,
-        child: MouseRegion(
-          key: Key('${side.name}-edge'),
-          cursor: SystemMouseCursors.resizeColumn,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          // A cancelled pointer cancels the drag before the recogniser can
-          // report it as ended, which would save it.
-          child: Listener(
-            onPointerDown: (_) => _down = FocusManager.instance.primaryFocus,
-            onPointerUp: (_) => _down = null,
-            onPointerCancel: (_) {
-              _down = null;
-              _finish(widget.onDragCancel);
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              dragStartBehavior: DragStartBehavior.down,
-              onHorizontalDragStart: _start,
-              onHorizontalDragUpdate: _update,
-              onHorizontalDragEnd: (details) {
-                final asked = _askedAt(details.globalPosition.dx);
-                _finish((id) => widget.onDragEnd(id, asked));
-              },
-              onHorizontalDragCancel: () => _finish(widget.onDragCancel),
-              onDoubleTap: widget.onReset,
-              child: OverlayPortal.overlayChildLayoutBuilder(
-                controller: _tip,
-                overlayChildBuilder: _tipBox,
-                child: SizedBox(
-                  width: LayoutGeometry.splitDragTarget,
-                  child: active
-                      ? Align(
-                          alignment: side == PanelSide.sidebar
-                              ? Alignment.centerRight
-                              : Alignment.centerLeft,
-                          child: Stack(
-                            key: Key('${side.name}-edge-line'),
-                            alignment: Alignment.center,
-                            clipBehavior: Clip.none,
-                            children: [
-                              SizedBox(
-                                width: space.tight,
-                                height: double.infinity,
-                                child: ColoredBox(color: colour),
-                              ),
-                              Container(
-                                width: space.xs,
-                                height: space.xxl,
-                                decoration: BoxDecoration(
-                                  color: colour,
-                                  borderRadius: BorderRadius.circular(
-                                    space.tight,
+        child: keepsTextFocus(
+          child: MouseRegion(
+            key: Key('${side.name}-edge'),
+            cursor: SystemMouseCursors.resizeColumn,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            // A cancelled pointer cancels the drag before the recogniser can
+            // report it as ended, which would save it.
+            child: Listener(
+              onPointerCancel: (_) => _finish(widget.onDragCancel),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                dragStartBehavior: DragStartBehavior.down,
+                onHorizontalDragStart: _start,
+                onHorizontalDragUpdate: _update,
+                onHorizontalDragEnd: (details) {
+                  final asked = _askedAt(details.globalPosition.dx);
+                  _finish((id) => widget.onDragEnd(id, asked));
+                },
+                onHorizontalDragCancel: () => _finish(widget.onDragCancel),
+                onDoubleTap: widget.onReset,
+                child: OverlayPortal.overlayChildLayoutBuilder(
+                  controller: _tip,
+                  overlayChildBuilder: _tipBox,
+                  child: SizedBox(
+                    width: LayoutGeometry.splitDragTarget,
+                    child: active
+                        ? Align(
+                            alignment: side == PanelSide.sidebar
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: Stack(
+                              key: Key('${side.name}-edge-line'),
+                              alignment: Alignment.center,
+                              clipBehavior: Clip.none,
+                              children: [
+                                SizedBox(
+                                  width: space.tight,
+                                  height: double.infinity,
+                                  child: ColoredBox(color: colour),
+                                ),
+                                Container(
+                                  width: space.xs,
+                                  height: space.xxl,
+                                  decoration: BoxDecoration(
+                                    color: colour,
+                                    borderRadius: BorderRadius.circular(
+                                      space.tight,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : null,
+                              ],
+                            ),
+                          )
+                        : null,
+                  ),
                 ),
               ),
             ),
@@ -448,3 +440,11 @@ class _TipPlacement extends SingleChildLayoutDelegate {
   bool shouldRelayout(_TipPlacement old) =>
       edge != old.edge || y != old.y || right != old.right || gap != old.gap;
 }
+
+/// Puts [child] inside the tap region of every text field in the default
+/// group, so pressing it does not take focus from the field the user was
+/// typing in, such as a chat composer. Every pointer target of the side
+/// panels goes through it; what the target then does decides where focus
+/// goes (D7, D8).
+Widget keepsTextFocus({bool enabled = true, required Widget child}) =>
+    TapRegion(groupId: EditableText, enabled: enabled, child: child);
