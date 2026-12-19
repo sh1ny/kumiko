@@ -268,6 +268,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
 
   Verify the remaining rows from task 3.1 pass and flip green. Write C7 and C12 into their spec destinations; verify `openspec validate profile-settings --strict`.
 - [x] 3.4 Re-run the green rows in `runtime_profiles_test.dart` and `codex_profiles_test.dart`, then `mise run test:host`. All green.
+  Evidence: [Ubuntu CI 50537776616](https://github.com/sh1ny/kumiko/actions/runs/50537776616/job/155938574451) passed the full test step, including the host runtime profile and Codex profile regressions.
 
 ## 4. Host agent service: checks, OMP and Claude settings
 
