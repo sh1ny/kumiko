@@ -405,4 +405,135 @@ void main() {
     expect(cleared.workbench, snapshot());
     expect((await desktop.preferences(cleared.revision)).hiddenPanels, isEmpty);
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  group('Panel widths', () {
+    // The snapshots bind panes to folder A, so the store must know it.
+    Future<void> addFolderA() => withStore(profile, (store) {
+      store.execute('INSERT INTO workspace VALUES (?, ?, ?, ?, ?)', [
+        'A',
+        '/work/a',
+        'identity-a',
+        'folder-a',
+        'x',
+      ]);
+    });
+
+    Matcher invalid() => throwsA(
+      isA<RpcException>().having(
+        (e) => e.reason,
+        'reason',
+        ErrorCode.invalidParams,
+      ),
+    );
+
+    test('PW1 widths round trip through save and preferences', () async {
+      final desktop = await start();
+      final initial = await desktop.loadWorkbench();
+      final revision = initial.revision + 1;
+      await desktop.saveWorkbench(
+        snapshot(),
+        revision,
+        panelWidths: const PanelWidths(sidebar: 360, sessions: 420),
+      );
+      expect(
+        (await desktop.preferences(revision)).panelWidths,
+        const PanelWidths(sidebar: 360, sessions: 420),
+      );
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test(
+      'PW3 and PS5 malformed widths are refused and store nothing',
+      () async {
+        await addFolderA();
+        final desktop = await start();
+        final initial = await desktop.loadWorkbench();
+        final stored = initial.revision + 1;
+        await desktop.saveWorkbench(
+          snapshot(),
+          stored,
+          panelWidths: const PanelWidths(sidebar: 300),
+        );
+        for (final bad in <Object?>[
+          {'sidebar': '360'},
+          {'sessions': -1},
+          {'sidebar': 360, 'centre': 600},
+        ]) {
+          await expectLater(
+            desktop.connection.request(Method.workbenchSave, {
+              'workbench': snapshot(tabs: 1),
+              'revision': stored + 1,
+              'hiddenPanels': <String>[],
+              'panelWidths': bad,
+            }),
+            invalid(),
+          );
+        }
+        final after = await desktop.loadWorkbench();
+        expect(after.revision, stored);
+        expect(after.workbench, snapshot());
+        expect(
+          (await desktop.preferences(stored)).panelWidths,
+          const PanelWidths(sidebar: 300),
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+
+    test('PW4 a save without panelWidths keeps working', () async {
+      await addFolderA();
+      final desktop = await start();
+      final initial = await desktop.loadWorkbench();
+      await desktop.saveWorkbench(
+        snapshot(),
+        initial.revision + 1,
+        panelWidths: const PanelWidths(sidebar: 360, sessions: 420),
+      );
+      // An older desktop sends no field: the save works and keeps the widths.
+      final revision = initial.revision + 2;
+      await desktop.connection.request(Method.workbenchSave, {
+        'workbench': snapshot(tabs: 1),
+        'revision': revision,
+        'hiddenPanels': <String>[],
+      });
+      final loaded = await desktop.loadWorkbench();
+      expect(loaded.revision, revision);
+      expect(loaded.workbench, snapshot(tabs: 1));
+      expect(
+        (await desktop.preferences(revision)).panelWidths,
+        const PanelWidths(sidebar: 360, sessions: 420),
+      );
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('S6 width change in a workbench at its size limit', () async {
+      await addFolderA();
+      final desktop = await start();
+      final initial = await desktop.loadWorkbench();
+      final overhead = _bytes(snapshot(tabs: 100));
+      final full = snapshot(tabs: 100, padding: maxWorkbenchBytes - overhead);
+      expect(_bytes(full), maxWorkbenchBytes);
+      await desktop.saveWorkbench(full, initial.revision + 1);
+      final without = await desktop.loadWorkbench();
+      final revision = without.revision + 1;
+      await desktop.saveWorkbench(
+        full,
+        revision,
+        panelWidths: const PanelWidths(
+          sidebar: double.maxFinite,
+          sessions: double.maxFinite,
+        ),
+      );
+      final withWidths = await desktop.loadWorkbench();
+      expect(withWidths.revision, revision);
+      expect(withWidths.workbench, without.workbench);
+      expect(withWidths.unreadable, without.unreadable);
+      expect(withWidths.upgradeNotice, without.upgradeNotice);
+      expect(
+        (await desktop.preferences(revision)).panelWidths,
+        const PanelWidths(
+          sidebar: double.maxFinite,
+          sessions: double.maxFinite,
+        ),
+      );
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  });
 }

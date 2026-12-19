@@ -6,17 +6,17 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| desktop-host-protocol → Panel widths travel beside the workbench save | Widths round trip | it/project_protocol_test.dart | PW1 widths round trip through save and preferences | red |
+| desktop-host-protocol → Panel widths travel beside the workbench save | Widths round trip | it/project_protocol_test.dart | PW1 widths round trip through save and preferences | green |
 | desktop-host-protocol → Panel widths travel beside the workbench save | Widths beside a full hidden-panel list | workbench_messages_test.dart | PW2 widths decode beside a 16 KiB hidden-panel list | green |
-| desktop-host-protocol → Panel widths travel beside the workbench save | Malformed widths | workbench_messages_test.dart; it/project_protocol_test.dart | PW3 malformed widths are invalid parameters | red |
-| desktop-host-protocol → Panel widths travel beside the workbench save | Older desktop | it/project_protocol_test.dart | PW4 a save without panelWidths keeps working | red |
-| local-store → Panel widths are stored with the workbench revision | Widths saved and loaded | store/panel_widths_test.dart | PS1 widths saved and loaded at the revision | red |
-| local-store → Panel widths are stored with the workbench revision | Reset clears a width | store/panel_widths_test.dart | PS2 a reset clears one width | red |
-| local-store → Panel widths are stored with the workbench revision | Save from a desktop without widths | store/panel_widths_test.dart | PS3 a save without widths leaves the stored widths | red |
-| local-store → Panel widths are stored with the workbench revision | Stale snapshot | store/panel_widths_test.dart | PS4 a stale snapshot stores no widths | red |
-| local-store → Panel widths are stored with the workbench revision | Invalid width | it/project_protocol_test.dart | PS5 an invalid width stores nothing | red |
-| local-store → Panel widths are stored with the workbench revision | Workbench at its size limit | store/panel_widths_test.dart | PS6 widths add no holdback at the size limit | red |
-| local-store → Panel widths are stored with the workbench revision | Store opened by an older host | store/panel_widths_test.dart | PS7 an older host opens a store with width rows | red |
+| desktop-host-protocol → Panel widths travel beside the workbench save | Malformed widths | workbench_messages_test.dart; it/project_protocol_test.dart | PW3 malformed widths are invalid parameters | green |
+| desktop-host-protocol → Panel widths travel beside the workbench save | Older desktop | it/project_protocol_test.dart | PW4 a save without panelWidths keeps working | green |
+| local-store → Panel widths are stored with the workbench revision | Widths saved and loaded | store/panel_widths_test.dart | PS1 widths saved and loaded at the revision | green |
+| local-store → Panel widths are stored with the workbench revision | Reset clears a width | store/panel_widths_test.dart | PS2 a reset clears one width | green |
+| local-store → Panel widths are stored with the workbench revision | Save from a desktop without widths | store/panel_widths_test.dart | PS3 a save without widths leaves the stored widths | green |
+| local-store → Panel widths are stored with the workbench revision | Stale snapshot | store/panel_widths_test.dart | PS4 a stale snapshot stores no widths | green |
+| local-store → Panel widths are stored with the workbench revision | Invalid width | it/project_protocol_test.dart | PS5 an invalid width stores nothing | green |
+| local-store → Panel widths are stored with the workbench revision | Workbench at its size limit | store/panel_widths_test.dart | PS6 widths add no holdback at the size limit | green |
+| local-store → Panel widths are stored with the workbench revision | Store opened by an older host | store/panel_widths_test.dart | PS7 an older host opens a store with width rows | green |
 | workbench-layout → Side panels resize from their inner edge | Drag the sidebar wider | project_frame_test.dart | R1 drag the sidebar wider | red |
 | workbench-layout → Side panels resize from their inner edge | Pointer over an edge | panel_edge_test.dart | R2 pointer over an edge | red |
 | workbench-layout → Side panels resize from their inner edge | Drag stopped by the centre minimum | panel_layout_test.dart; project_frame_test.dart | R3 drag stopped by the centre minimum | red |
@@ -62,7 +62,7 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → Panel widths are saved with the workbench | Layout from before this change | project_frame_test.dart | S3 layout from before this change | red |
 | workbench-layout → Panel widths are saved with the workbench | Drag in progress at a failed save | workbench_test.dart | S4 drag in progress at a failed save | red |
 | workbench-layout → Panel widths are saved with the workbench | Stale answer after a width change | workbench_test.dart | S5 stale answer after a width change | red |
-| workbench-layout → Panel widths are saved with the workbench | Width change in a workbench at its size limit | it/project_protocol_test.dart | S6 width change in a workbench at its size limit | red |
+| workbench-layout → Panel widths are saved with the workbench | Width change in a workbench at its size limit | it/project_protocol_test.dart | S6 width change in a workbench at its size limit | green |
 | workbench-layout → Panel widths are saved with the workbench | Out-of-range saved width | project_frame_test.dart | S7 out-of-range saved width | red |
 | workbench-layout → Each folder remembers its Sessions panel | Focus a split chat | project_frame_test.dart | W15 Focus a split chat | red |
 | workbench-layout → Each folder remembers its Sessions panel | Small window with mixed chat states | project_frame_test.dart | W16 Small window with mixed chat states | red |
@@ -86,9 +86,9 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 
 ## 3. Host storage
 
-- [ ] 3.1 Write failing PS1-PS4, PS6 and PS7 in `packages/host/test/store/panel_widths_test.dart`. PS6 saves an exactly 384 KiB snapshot, hidden panels for 64 saved folders created through the folder-opening path, and both widths at `double.maxFinite`, then compares the load's held-back surfaces with the same store saved without widths. Verify they fail for the missing rows.
-- [ ] 3.2 Store `workbench.sidebarWidth` and `workbench.sessionsWidth` as `setting` rows in the save's ledger transaction, matched to the revision; a save with `panelWidths` replaces both (an absent side clears its row) and a save without it leaves them; return them from `project/preferences` for the matching revision. Verify PS1-PS4, PS6 and PS7 pass and flip them green.
-- [ ] 3.3 Write PW1, PW3 (wire), PW4, PS5 and S6 in `packages/host/test/it/project_protocol_test.dart` against the test host; make them pass. Verify with `mise run test:host` (required for a host or protocol change) and flip the rows green.
+- [x] 3.1 Write failing PS1-PS4, PS6 and PS7 in `packages/host/test/store/panel_widths_test.dart`. PS6 saves an exactly 384 KiB snapshot, hidden panels for 64 saved folders created through the folder-opening path, and both widths at `double.maxFinite`, then compares the load's held-back surfaces with the same store saved without widths. Verify they fail for the missing rows.
+- [x] 3.2 Store `workbench.sidebarWidth` and `workbench.sessionsWidth` as `setting` rows in the save's ledger transaction, matched to the revision; a save with `panelWidths` replaces both (an absent side clears its row) and a save without it leaves them; return them from `project/preferences` for the matching revision. Verify PS1-PS4, PS6 and PS7 pass and flip them green.
+- [x] 3.3 Write PW1, PW3 (wire), PW4, PS5 and S6 in `packages/host/test/it/project_protocol_test.dart` against the test host; make them pass. Verify with `mise run test:host` (required for a host or protocol change) and flip the rows green.
 
 ## 4. Panel layout rule
 
