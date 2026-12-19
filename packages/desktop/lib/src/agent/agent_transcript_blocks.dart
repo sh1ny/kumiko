@@ -231,16 +231,17 @@ class AgentToolBlock extends StatelessWidget {
     required bool output,
   }) {
     final muted = TextStyle(color: theme.text.muted);
-    // The runtime's own tool name, when the line shows another one. A title
-    // that only repeats the verb, the subject or the whole line is left out,
-    // unless the line shows the title itself as its subject: the header
-    // ellipsizes it, so the full title is kept here to read and copy.
+    // The runtime's own tool name, whenever the line's verb is another one.
+    // A title that only repeats the verb or the whole line is left out. A
+    // title equal to the subject is still a name the verb differs from, such
+    // as OMP's `bash` running `bash`. When the line shows the title itself as
+    // its subject, the header ellipsizes it, so the full title is kept here
+    // to read and copy.
     final name = title.toLowerCase();
     final shown =
         title.isNotEmpty &&
         ((fields['subject'] == null && subject.isNotEmpty) ||
-            (name != subject.toLowerCase() &&
-                name != verb?.toLowerCase() &&
+            (name != verb?.toLowerCase() &&
                 name != '$verb $subject'.toLowerCase()));
     return [
       if (shown)

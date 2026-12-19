@@ -752,6 +752,38 @@ void main() {
       );
     });
 
+    uiTest('open OMP card shows a native name equal to its subject', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        // OMP's bash running the command `bash`: the line reads Run bash.
+        AgentEvent.tool(
+          toolCallId: 'bash',
+          title: 'bash',
+          category: AgentToolCategory.run,
+          subject: 'bash',
+          state: AgentToolState.succeeded,
+          input: const [AgentToolInput('command', 'bash')],
+          content: text('done'),
+        ),
+      ]);
+      expect(c.headerText('bash'), startsWith('Run bash'));
+      await tester.tap(c.header(c.tool('bash')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<SelectableText>(
+              find.descendant(
+                of: c.block('bash'),
+                matching: find.byKey(const Key('agent-tool-native-name')),
+              ),
+            )
+            .data,
+        'bash',
+      );
+    });
+
     uiTest('open card hides a native name that repeats its line', (
       tester,
     ) async {

@@ -3990,7 +3990,10 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     'Codex: a run secret in an id stays mapped while the run drains',
     () async {
       // No revoked secret is kept, so only the run's own mapping can know it.
-      // The relay holds the run's records until the test releases it.
+      // The relay holds the run's records until the test releases it. No id
+      // holds the secret before the held item, so the mapping first meets it
+      // after the grant is revoked: a secret kept from an earlier match
+      // cannot stand in for the run's own.
       final f = await fixture(const {}, const {
         'KUMIKO_TEST_REVOKED_SECRETS_KEPT': '0',
       });

@@ -1750,6 +1750,7 @@ class AgentService {
     // can still drain after native exit (D10).
     a.ids = DesktopIds(
       () => _secretsFor(grant),
+      keepMatched: true,
       remember: true,
       markCutItems: () => _transcriptFields,
     );

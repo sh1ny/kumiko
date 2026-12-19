@@ -237,7 +237,7 @@ void main() {
       // leaves the run's secret set between the call's start and its end.
       const other = 'KUMIKO-OTHER-GRANT-SECRET-42';
       var secrets = const [secret, other];
-      final run = DesktopIds(() => secrets);
+      final run = DesktopIds(() => secrets, keepMatched: true);
       String sent(AgentEvent event) {
         final line = run.record(TranscriptRecord.project(event).single).single;
         return (jsonDecode(utf8.decode(line.encode())) as Json)['toolCallId']!
@@ -263,6 +263,48 @@ void main() {
       expect(start, startsWith(DesktopIds.prefix));
       expect(end, start);
       expect(run.toDesktop('call-$other'), start);
+    });
+
+    test('a secret that matched no id is not kept once it leaves', () {
+      const other = 'KUMIKO-OTHER-GRANT-SECRET-42';
+      var secrets = const [secret, other];
+      final run = DesktopIds(() => secrets, keepMatched: true);
+      // Seen in the set, never in an id, while the grant lived.
+      expect(run.toDesktop('call-1'), 'call-1');
+      secrets = const [secret];
+      expect(run.toDesktop('call-$other'), 'call-$other');
+    });
+
+    test('the service mapper keeps no secret past its set', () {
+      const other = 'KUMIKO-OTHER-GRANT-SECRET-42';
+      var secrets = const [other];
+      final service = DesktopIds(() => secrets);
+      expect(service.toDesktop('call-$other'), startsWith(DesktopIds.prefix));
+      secrets = const [];
+      expect(service.toDesktop('call-$other'), 'call-$other');
+    });
+
+    test('kept secrets are bounded, least recently matched dropped', () {
+      String grant(int i) => 'KUMIKO-GRANT-$i-SECRET';
+      var secrets = [
+        for (var i = 0; i <= DesktopIds.maxKeptSecrets; i++) grant(i),
+      ];
+      final run = DesktopIds(() => secrets, keepMatched: true);
+      for (var i = 0; i <= DesktopIds.maxKeptSecrets; i++) {
+        expect(
+          run.toDesktop('call-${grant(i)}'),
+          startsWith(DesktopIds.prefix),
+        );
+      }
+      secrets = const [];
+      // The first match was dropped for the newest one; the rest are kept.
+      expect(run.toDesktop('call-${grant(0)}'), 'call-${grant(0)}');
+      for (var i = 1; i <= DesktopIds.maxKeptSecrets; i++) {
+        expect(
+          run.toDesktop('call-${grant(i)}'),
+          startsWith(DesktopIds.prefix),
+        );
+      }
     });
 
     test('without remember, no stand-in is kept', () {

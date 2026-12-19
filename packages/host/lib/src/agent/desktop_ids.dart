@@ -23,10 +23,12 @@ import 'transcript_record.dart';
 /// if two SHA-256 digests share 128 bits. Any other id is sent unchanged.
 ///
 /// Each run has its own instance, whose [_secrets] keep the run's own secret
-/// for the run's whole life, revoked or not. Every secret [_secrets] has
-/// given is kept by the instance for the run's life too, so an id that once
-/// needed a stand-in keeps it after another grant's secret leaves the set:
-/// a call's start and completion reach the desktop under one id. With [remember], the instance
+/// for the run's whole life, revoked or not. With [keepMatched] (a run's
+/// instance), a secret that put a stand-in on an id is kept after it leaves
+/// [_secrets], up to [maxKeptSecrets] such secrets, the least recently matched
+/// dropped first. So an id holding another grant's secret keeps its stand-in
+/// after that grant's retention ends: a call's start and completion reach the
+/// desktop under one id. Secrets that matched no id are never kept. With [remember], the instance
 /// keeps the native id of each stand-in it sent in a notification or result,
 /// with no cap, so a desktop request naming it reaches the runtime with the
 /// native id; it is dropped with the run. Transcript records are never
@@ -35,6 +37,7 @@ final class DesktopIds {
   DesktopIds(
     this._secrets, {
     this.remember = false,
+    this.keepMatched = false,
     bool Function()? markCutItems,
   }) : _markCutItems = markCutItems ?? _never;
 
@@ -49,14 +52,21 @@ final class DesktopIds {
 
   final Iterable<String> Function() _secrets;
 
-  /// Every non-empty secret [_secrets] has given during this run.
-  final _known = <String>{};
+  /// Whether secrets that put a stand-in on an id are kept once they leave
+  /// [_secrets].
+  final bool keepMatched;
 
-  Set<String> _allSecrets() {
-    for (final secret in _secrets()) {
-      if (secret.isNotEmpty) _known.add(secret);
-    }
-    return _known;
+  /// Most secrets kept by [keepMatched].
+  static const maxKeptSecrets = 64;
+
+  /// Kept secrets, least recently matched first, each with its UTF-8 bytes.
+  final _kept = <String, List<int>>{};
+
+  void _keep(String secret) {
+    if (!keepMatched) return;
+    final bytes = _kept.remove(secret) ?? utf8.encode(secret);
+    _kept[secret] = bytes;
+    if (_kept.length > maxKeptSecrets) _kept.remove(_kept.keys.first);
   }
 
   /// Whether stand-ins sent through [json] are kept for [fromDesktop].
@@ -78,8 +88,17 @@ final class DesktopIds {
 
   bool _needsStandIn(String id) {
     if (id.startsWith(prefix)) return true;
-    for (final secret in _allSecrets()) {
-      if (id.contains(secret)) return true;
+    for (final secret in _secrets()) {
+      if (secret.isNotEmpty && id.contains(secret)) {
+        _keep(secret);
+        return true;
+      }
+    }
+    for (final secret in _kept.keys) {
+      if (id.contains(secret)) {
+        _keep(secret);
+        return true;
+      }
     }
     return false;
   }
@@ -178,10 +197,13 @@ final class DesktopIds {
 
   bool _mayHoldId(Uint8List line) {
     if (_contains(line, _prefixBytes)) return true;
-    for (final secret in _allSecrets()) {
-      if (_contains(line, utf8.encode(secret))) {
+    for (final secret in _secrets()) {
+      if (secret.isNotEmpty && _contains(line, utf8.encode(secret))) {
         return true;
       }
+    }
+    for (final bytes in _kept.values) {
+      if (_contains(line, bytes)) return true;
     }
     return false;
   }
