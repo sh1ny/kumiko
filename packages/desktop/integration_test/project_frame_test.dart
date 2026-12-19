@@ -33,7 +33,27 @@ void main() {
     final saved = c.agents.linkOf(chat)!;
     final session = saved.sessionId!;
     final link = h.link! as SessionLink;
-    await link.closeAgent(session);
+    AgentExitedParams? exit;
+    AgentCloseFailedParams? failure;
+    final exits = link.agentExits
+        .where((event) => event.sessionId == session)
+        .listen((event) => exit = event);
+    final failures = link.agentCloseFailures
+        .where((event) => event.sessionId == session)
+        .listen((event) => failure = event);
+    try {
+      await link.closeAgent(session);
+      await h.until(
+        tester,
+        () => exit != null || failure != null,
+        'agent close settled',
+      );
+      expect(failure, isNull, reason: 'agent/closeFailed: ${failure?.reason}');
+      expect(exit?.reason, AgentExitReason.closed);
+    } finally {
+      await exits.cancel();
+      await failures.cancel();
+    }
     await h.until(tester, () => saved.canContinue, 'saved chat released');
     final shell = await h.shell();
     await h.writeFrom(shell, h.workspace, 'before');
