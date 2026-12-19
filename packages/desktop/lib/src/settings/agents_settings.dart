@@ -1,0 +1,1068 @@
+import 'dart:async';
+
+import 'package:domain/domain.dart'
+    show
+        RuntimeProfileDefinition,
+        ManagedArgumentMatch,
+        matchManagedArguments,
+        runtimePermissionLevel,
+        maxProfileNameBytes;
+import 'package:host_protocol/host_protocol.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../agent/runtime_profiles_dialog.dart' show runtimeInstallGuidance;
+import '../theme/kumiko_theme.dart';
+import '../workbench_controller.dart';
+
+enum _RowAction { start, setDefault, edit, copy, reset, remove }
+
+const _labels = {
+  _RowAction.start: 'Start',
+  _RowAction.setDefault: 'Set default',
+  _RowAction.edit: 'Edit',
+  _RowAction.copy: 'Copy as new profile',
+  _RowAction.reset: 'Reset',
+  _RowAction.remove: 'Remove',
+};
+
+const _keys = {
+  _RowAction.start: 'start',
+  _RowAction.setDefault: 'set-default',
+  _RowAction.edit: 'edit',
+  _RowAction.copy: 'copy',
+  _RowAction.reset: 'reset',
+  _RowAction.remove: 'remove',
+};
+
+Key _actionKey(_RowAction action, String id) =>
+    Key('runtime-${_keys[action]}-$id');
+
+class AgentsSettings extends StatefulWidget {
+  const AgentsSettings({
+    super.key,
+    required this.controller,
+    required this.narrow,
+    this.profileId,
+    this.newKind,
+    this.makeDefault = false,
+    required this.onPicked,
+    required this.onStart,
+  });
+
+  final WorkbenchController controller;
+  final bool narrow;
+  final String? profileId;
+  final String? newKind;
+  final bool makeDefault;
+  final ValueChanged<RuntimeProfile?> onPicked;
+  final ValueChanged<RuntimeProfile> onStart;
+
+  @override
+  State<AgentsSettings> createState() => AgentsSettingsState();
+}
+
+class AgentsSettingsState extends State<AgentsSettings> {
+  WorkbenchController get _controller => widget.controller;
+  GlobalKey<_ProfileFormState> _editor = GlobalKey();
+  _ProfileDraft? _draft;
+  String? _error;
+  bool _busy = false;
+  bool _confirming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final kind = widget.newKind;
+    if (kind != null) {
+      _draft = _ProfileDraft(
+        _controller.newProfileId(),
+        kind: kind,
+        lockKind: true,
+        makeDefault: widget.makeDefault,
+      );
+    }
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    await _controller.refreshRuntimes();
+    if (!mounted || widget.profileId == null || _draft != null) return;
+    final id = widget.profileId!;
+    final list = _controller.runtimes;
+    if (list == null) return;
+    final profile = list.profiles.where((p) => p.id == id).firstOrNull;
+    if (profile == null) {
+      setState(() => _error = 'Runtime profile $id no longer exists.');
+    } else {
+      _openDraft(profile.runtimeKind, profile: profile);
+    }
+  }
+
+  Future<bool> confirmDiscard() async {
+    if (_confirming) return false;
+    if (_editor.currentState?.dirty != true) return true;
+    _confirming = true;
+    try {
+      return await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Discard changes?'),
+              content: const Text(
+                'Changes to this profile have not been saved.',
+              ),
+              actions: [
+                TextButton(
+                  autofocus: true,
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Keep editing'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Discard'),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+    } finally {
+      _confirming = false;
+    }
+  }
+
+  Future<void> returnToList() async {
+    if (_draft == null || !await confirmDiscard() || !mounted) return;
+    if (widget.newKind != null) {
+      widget.onPicked(null);
+      return;
+    }
+    setState(() => _draft = null);
+  }
+
+  void _openDraft(
+    String kind, {
+    RuntimeProfile? profile,
+    bool copy = false,
+    bool lockKind = false,
+  }) {
+    final existing = profile != null && !copy;
+    setState(() {
+      _error = null;
+      _editor = GlobalKey();
+      _draft = _ProfileDraft(
+        existing ? profile.id : _controller.newProfileId(),
+        kind: kind,
+        profile: profile,
+        copy: copy,
+        lockKind: existing || lockKind,
+      );
+    });
+  }
+
+  void _saved(RuntimeProfile profile) {
+    if (widget.newKind != null) {
+      widget.onPicked(profile);
+    } else {
+      setState(() => _draft = null);
+    }
+  }
+
+  Future<void> _mutate(Future<RuntimeListResult> Function() operation) async {
+    if (_busy || !_controller.connected) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await operation();
+    } on RpcException catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error.message.isEmpty ? error.reason : error.message,
+        );
+      }
+    } on ConnectionClosedException {
+      if (mounted) setState(() => _error = 'The host is not connected.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _controller,
+    builder: (context, _) {
+      final spacing = KumikoTheme.of(context).spacing;
+      final draft = _draft;
+      if (draft != null) {
+        return _ProfileForm(
+          key: _editor,
+          draft: draft,
+          controller: _controller,
+          onCancel: returnToList,
+          onSaved: _saved,
+          onCopy: (profile) =>
+              _openDraft(profile.runtimeKind, profile: profile, copy: true),
+        );
+      }
+      final list = _controller.runtimes;
+      final unavailable = _controller.agentsUnavailableReason;
+      if (unavailable != null || list == null) {
+        return Padding(
+          padding: EdgeInsets.all(spacing.lg),
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: Text(
+              !_controller.connected
+                  ? 'The host is needed to show and edit agent settings.'
+                  : unavailable ??
+                        _controller.runtimeListError ??
+                        'Loading agent settings…',
+            ),
+          ),
+        );
+      }
+      final kinds = <String>{
+        ...supportedRuntimeKinds,
+        ...list.profiles.map((profile) => profile.runtimeKind),
+      };
+      return ListView(
+        padding: EdgeInsets.all(spacing.lg),
+        children: [
+          _levelPicker(list.level),
+          if ((_error ?? _controller.runtimeListError) case final error?)
+            _ErrorText(error),
+          for (final kind in kinds) _group(context, list, kind),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton(
+              key: const Key('add-runtime-profile'),
+              onPressed: _busy ? null : () => _openDraft('claude-code'),
+              child: const Text('Add profile'),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _levelPicker(PermissionLevel active) => Row(
+    children: [
+      const Expanded(child: Text('Permissions for all agents')),
+      PopupMenuButton<PermissionLevel>(
+        key: const Key('agents-permissions'),
+        tooltip: 'Permissions for all agents',
+        initialValue: active,
+        enabled: !_busy,
+        onSelected: (level) {
+          if (level != active) {
+            unawaited(
+              _mutate(() => _controller.setAgentsPermissionLevel(level)),
+            );
+          }
+        },
+        constraints: const BoxConstraints(minWidth: 260, maxWidth: 360),
+        itemBuilder: (_) => [
+          for (final level in PermissionLevel.values)
+            PopupMenuItem(
+              key: Key('agents-permission-${level.name}'),
+              value: level,
+              child: Semantics(
+                selected: level == active,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 28,
+                        child: level == active ? const Icon(Icons.check) : null,
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(level.label),
+                            for (final kind in supportedRuntimeKinds)
+                              Text(_levelLabel(kind, level)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [Text(active.label), const Icon(Icons.arrow_drop_down)],
+          ),
+        ),
+      ),
+    ],
+  );
+
+  static String _levelLabel(String kind, PermissionLevel requested) {
+    final label = WorkbenchController.runtimeLabel(kind);
+    final actual = runtimePermissionLevel(kind, requested);
+    if (actual == null) return '$label: from your Codex config';
+    if (actual != requested) return '$label uses ${actual.label} instead';
+    return '$label: ${actual.label}';
+  }
+
+  Widget _group(BuildContext context, RuntimeListResult list, String kind) {
+    final supported = supportedRuntimeKinds.contains(kind);
+    final label = supported ? WorkbenchController.runtimeLabel(kind) : kind;
+    final entry = list.defaultFor(kind);
+    final name = entry?.profileName ?? entry?.profileId;
+    final profiles = list.profiles
+        .where((profile) => profile.runtimeKind == kind)
+        .toList();
+    return Column(
+      key: Key('runtime-group-$kind'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(),
+        Text(label, style: Theme.of(context).textTheme.titleMedium),
+        if (!supported)
+          Text('This version cannot run $kind. Stored profiles are read-only.'),
+        if (supported && entry?.available != true)
+          Text(name == null ? 'No default profile' : 'Default missing: $name'),
+        for (final profile in profiles)
+          _profileRow(list, profile, entry, supported),
+        for (final row in list.retainedEdits)
+          if (row.runtimeKind == kind)
+            ListTile(
+              title: Text(row.name),
+              subtitle: Text(
+                row.reason == RuntimeRetainedEditReason.notDetected
+                    ? 'Not detected in this host run; edits are kept.'
+                    : 'Detected profile is over the limit; edits are kept.',
+              ),
+              trailing: TextButton(
+                key: _actionKey(_RowAction.reset, row.id),
+                onPressed: _busy
+                    ? null
+                    : () => _mutate(
+                        () => _controller.resetRuntimeProfile(row.id),
+                      ),
+                child: const Text('Reset'),
+              ),
+            ),
+        if (supported && profiles.isEmpty) Text(runtimeInstallGuidance(kind)),
+        if (supported)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: Key('add-runtime-$kind'),
+              onPressed: _busy ? null : () => _openDraft(kind, lockKind: true),
+              child: Text('Add $label profile'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _profileRow(
+    RuntimeListResult list,
+    RuntimeProfile profile,
+    RuntimeDefault? entry,
+    bool supported,
+  ) {
+    final status = list.statuses[profile.id];
+    final effective = status?.settings;
+    final requested = profile.permissions ?? list.level;
+    final actual = effective is RuntimeSettingsApplied
+        ? effective.level
+        : runtimePermissionLevel(profile.runtimeKind, requested);
+    final replaced = effective is RuntimeSettingsApplied
+        ? effective.inPlaceOf
+        : requested;
+    final flags =
+        status?.managedArguments.map((flag) => flag.flag).toList() ??
+        matchManagedArguments(
+          profile.runtimeKind,
+          launchArgs(profile),
+        ).map((m) => m.argument.flag).toList();
+    final isDefault =
+        entry?.available == true && entry?.profileId == profile.id;
+    final startUnavailable = _controller.selectedWorkspace == null
+        ? 'Select a project folder to start a chat.'
+        : _controller.launchBlockedReason(_controller.selectedWorkspace) ??
+              _controller.runtimeUnavailableReason(profile.runtimeKind) ??
+              (flags.isEmpty
+                  ? null
+                  : 'Edit this profile to resolve managed arguments.');
+    final actions = <_RowAction>[
+      if (!isDefault && flags.isEmpty) _RowAction.setDefault,
+      _RowAction.edit,
+      _RowAction.copy,
+      if (profile.isBuiltin) ...[
+        if (status?.edited == true) _RowAction.reset,
+      ] else
+        _RowAction.remove,
+    ];
+    final space = KumikoTheme.of(context).spacing;
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: space.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${profile.name}${isDefault ? ' (default)' : ''}'),
+                Text(
+                  profile.executable,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (supported)
+                  Text(
+                    actual == null
+                        ? 'Codex’s own config decides'
+                        : '${actual.label}${replaced == null || replaced == actual ? '' : ' in place of ${replaced.label}'}',
+                  ),
+                if (flags.isNotEmpty)
+                  _ErrorText('Managed arguments: ${flags.join(', ')}'),
+              ],
+            ),
+          ),
+          if (supported) ...[
+            Tooltip(
+              message: startUnavailable ?? 'Start with ${profile.name}',
+              child: TextButton(
+                key: _actionKey(_RowAction.start, profile.id),
+                onPressed: _busy || startUnavailable != null
+                    ? null
+                    : () => widget.onStart(profile),
+                child: const Text('Start'),
+              ),
+            ),
+            if (widget.narrow)
+              PopupMenuButton<_RowAction>(
+                key: Key('runtime-more-${profile.id}'),
+                tooltip: 'More',
+                enabled: !_busy,
+                onSelected: (action) => _action(profile, action),
+                itemBuilder: (_) => [
+                  for (final action in actions)
+                    PopupMenuItem(
+                      key: _actionKey(action, profile.id),
+                      value: action,
+                      child: Text(_labels[action]!),
+                    ),
+                ],
+                child: const Padding(
+                  padding: EdgeInsets.all(10),
+                  child: Text('More'),
+                ),
+              )
+            else
+              for (final action in actions)
+                TextButton(
+                  key: _actionKey(action, profile.id),
+                  onPressed: _busy ? null : () => _action(profile, action),
+                  child: Text(_labels[action]!),
+                ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _action(RuntimeProfile profile, _RowAction action) {
+    switch (action) {
+      case _RowAction.start:
+        widget.onStart(profile);
+      case _RowAction.edit:
+        _openDraft(profile.runtimeKind, profile: profile);
+      case _RowAction.copy:
+        _openDraft(profile.runtimeKind, profile: profile, copy: true);
+      case _RowAction.reset:
+        unawaited(_mutate(() => _controller.resetRuntimeProfile(profile.id)));
+      case _RowAction.remove:
+        unawaited(_mutate(() => _controller.removeRuntimeProfile(profile.id)));
+      case _RowAction.setDefault:
+        unawaited(
+          _mutate(
+            () => _controller.setDefaultRuntimeProfile(
+              profile.id,
+              profile.runtimeKind,
+            ),
+          ),
+        );
+    }
+  }
+}
+
+final class _ProfileDraft {
+  _ProfileDraft(
+    this.id, {
+    required this.kind,
+    this.profile,
+    this.copy = false,
+    this.lockKind = false,
+    this.makeDefault = false,
+  });
+
+  final String id;
+  final String kind;
+  final RuntimeProfile? profile;
+  final bool copy;
+  final bool lockKind;
+  final bool makeDefault;
+
+  bool get builtin => !copy && (profile?.isBuiltin ?? false);
+  bool get claudeBuiltin => builtin && kind == 'claude-code';
+  List<String> get baseArgs =>
+      builtin ? profile!.baseArgs ?? const [] : const [];
+  List<String> get args =>
+      copy ? launchArgs(profile!) : profile?.args ?? const [];
+  Map<String, String> get env =>
+      copy ? launchEnv(profile!) : profile?.env ?? const {};
+  String get name => copy
+      ? '${clampUtf8(profile!.name, maxProfileNameBytes - 5)} copy'
+      : profile?.name ?? '';
+  String get command =>
+      claudeBuiltin ? profile!.program ?? '' : profile?.executable ?? '';
+}
+
+enum _ModelChoice { agent, other }
+
+class _ProfileForm extends StatefulWidget {
+  const _ProfileForm({
+    super.key,
+    required this.draft,
+    required this.controller,
+    required this.onCancel,
+    required this.onSaved,
+    required this.onCopy,
+  });
+  final _ProfileDraft draft;
+  final WorkbenchController controller;
+  final VoidCallback onCancel;
+  final ValueChanged<RuntimeProfile> onSaved;
+  final ValueChanged<RuntimeProfile> onCopy;
+
+  @override
+  State<_ProfileForm> createState() => _ProfileFormState();
+}
+
+class _ProfileFormState extends State<_ProfileForm> {
+  _ProfileDraft get _draft => widget.draft;
+  WorkbenchController get _controller => widget.controller;
+  late String _kind = _draft.kind;
+  late PermissionLevel? _level = _draft.profile?.permissions;
+  late ReasoningEffort? _effort = _draft.profile?.reasoningEffort;
+  late bool _makeDefault = _draft.makeDefault;
+  late final _name = TextEditingController(text: _draft.name);
+  late final _command = TextEditingController(text: _draft.command);
+  late final _args = TextEditingController(text: _draft.args.join('\n'));
+  late final _env = TextEditingController(text: _envText(_draft.env));
+  late final _model = TextEditingController(text: _draft.profile?.model ?? '');
+  late List<String>? _keptArgs =
+      _draft.args.any((arg) => arg.isEmpty || _breaksLine(arg))
+      ? _draft.args
+      : null;
+  late final Map<String, String>? _keptEnv =
+      _draft.env.entries.any(
+        (entry) => _breaksLine(entry.key) || _breaksLine(entry.value),
+      )
+      ? _draft.env
+      : null;
+  bool _otherModel = false;
+  Object? _saveAttempt;
+  int? _saveGeneration;
+  String? _error;
+  Map<String, String> _errors = const {};
+
+  bool get dirty =>
+      _name.text != _draft.name ||
+      _command.text != _draft.command ||
+      _args.text != _draft.args.join('\n') ||
+      _env.text != _envText(_draft.env) ||
+      _model.text != (_draft.profile?.model ?? '') ||
+      _level != _draft.profile?.permissions ||
+      _effort != _draft.profile?.reasoningEffort ||
+      _makeDefault != _draft.makeDefault ||
+      _kind != _draft.kind;
+
+  static bool _breaksLine(String value) =>
+      value.contains('\n') || value.contains('\r');
+  static String _envText(Map<String, String> env) =>
+      env.entries.map((entry) => '${entry.key}=${entry.value}').join('\n');
+
+  bool get _appliesSettings =>
+      runtimePermissionLevel(_kind, PermissionLevel.ask) != null;
+  bool get _currentAttempt =>
+      _saveAttempt != null &&
+      _saveGeneration == _controller.runtimeHostGeneration;
+  bool get _outcomeUnknown => _saveAttempt != null && !_currentAttempt;
+  List<String> get _editableArgs =>
+      _keptArgs ??
+      _args.text.split('\n').where((arg) => arg.isNotEmpty).toList();
+
+  @override
+  void dispose() {
+    for (final field in [_name, _command, _args, _env, _model]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  void _changed() => setState(() {
+    _error = null;
+    _errors = const {};
+  });
+
+  RuntimeProfile? _validate() {
+    final errors = <String, String>{};
+    final env = <String, String>{...?_keptEnv};
+    if (_keptEnv == null) {
+      for (final line in _env.text.split('\n')) {
+        if (line.trim().isEmpty) continue;
+        final separator = line.indexOf('=');
+        if (separator <= 0) {
+          errors['env'] =
+              'Environment must be NAME=value, with a nonempty name.';
+        } else {
+          env[line.substring(0, separator)] = line.substring(separator + 1);
+        }
+      }
+    }
+    final command = _command.text.trim();
+    final model = _model.text.isEmpty ? null : _model.text;
+    final definition = RuntimeProfileDefinition(
+      id: _draft.id,
+      name: _name.text.trim(),
+      runtimeKind: _kind,
+      executable: _draft.claudeBuiltin ? _draft.profile!.executable : command,
+      args: _editableArgs,
+      env: env,
+      model: model,
+      reasoningEffort: _effort,
+      permissions: _level,
+    );
+    for (final issue in definition.validate()) {
+      errors[issue.field] = issue.message;
+    }
+    if (errors.isNotEmpty) {
+      setState(() => _errors = errors);
+      return null;
+    }
+    return RuntimeProfile(
+      id: definition.id,
+      name: definition.name,
+      runtimeKind: _kind,
+      executable: definition.executable,
+      args: definition.args,
+      env: env,
+      baseArgs: _draft.builtin ? _draft.baseArgs : null,
+      program: _draft.claudeBuiltin && command.isNotEmpty ? command : null,
+      model: model,
+      reasoningEffort: _effort,
+      permissions: _level,
+    );
+  }
+
+  Future<void> _save() async {
+    final profile = _validate();
+    if (profile == null) return;
+    final attempt = Object();
+    setState(() {
+      _saveAttempt = attempt;
+      _saveGeneration = _controller.runtimeHostGeneration;
+      _error = null;
+      _errors = const {};
+    });
+    try {
+      final saved = await _controller.saveRuntimeProfile(
+        profile,
+        makeDefault: _makeDefault,
+      );
+      if (mounted && identical(_saveAttempt, attempt)) widget.onSaved(saved);
+    } on RpcException catch (error) {
+      if (!mounted || !identical(_saveAttempt, attempt)) return;
+      final message = error.message.isEmpty ? error.reason : error.message;
+      setState(() {
+        final field = error.data['field'];
+        if (field is String &&
+            const {
+              'name',
+              'executable',
+              'program',
+              'args',
+              'env',
+              'model',
+            }.contains(field)) {
+          _errors = {
+            if (field == 'program') 'executable': message else field: message,
+          };
+        } else {
+          _error = message;
+        }
+      });
+    } on ConnectionClosedException {
+      if (mounted && identical(_saveAttempt, attempt)) {
+        setState(
+          () => _error =
+              'The host did not answer. The save may or may not have happened.',
+        );
+      }
+    } finally {
+      if (mounted && identical(_saveAttempt, attempt)) {
+        setState(() => _saveAttempt = null);
+      }
+    }
+  }
+
+  void _fix(List<ManagedArgumentMatch> matches, {String? value}) {
+    final baseLength = _draft.baseArgs.length;
+    final args = _editableArgs;
+    final remaining = <String>[];
+    var start = 0;
+    for (final match in matches) {
+      final index = match.start - baseLength;
+      remaining.addAll(args.getRange(start, index));
+      start = match.end - baseLength;
+    }
+    remaining.addAll(args.getRange(start, args.length));
+    setState(() {
+      _keptArgs = remaining.any((arg) => arg.isEmpty || _breaksLine(arg))
+          ? remaining
+          : null;
+      _args.text = remaining.join('\n');
+      _errors = const {};
+      if (value != null) {
+        switch (matches.first.argument.field) {
+          case ManagedProfileField.model:
+            _model.text = value;
+            _otherModel =
+                !(_controller.runtimes?.models[_kind]?.contains(value) ??
+                    false);
+          case ManagedProfileField.reasoningEffort:
+            _effort = ReasoningEffort.values.byName(value);
+          case ManagedProfileField.permissions:
+            _level = PermissionLevel.values.byName(value);
+        }
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = KumikoTheme.of(context).spacing;
+    final list = _controller.runtimes;
+    final isDefault = list?.defaultFor(_kind)?.profileId == _draft.id;
+    final enabled = _controller.connected && !_currentAttempt;
+    final args = _editableArgs;
+    final composed = _draft.baseArgs.isEmpty
+        ? args
+        : [..._draft.baseArgs, ...args];
+    final matches = matchManagedArguments(_kind, composed).toList();
+    final models = list?.models[_kind] ?? const <String>[];
+    final chooseModel = _appliesSettings && models.isNotEmpty;
+    final otherModel =
+        _otherModel ||
+        (_model.text.isNotEmpty && !models.contains(_model.text));
+    final fieldError = _errors['profile'] ?? _errors['runtimeKind'];
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(spacing.lg),
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 780),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Runtime profile',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              DropdownButtonFormField<String>(
+                key: const Key('runtime-kind'),
+                initialValue: _kind,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Runtime kind'),
+                items: [
+                  for (final kind in supportedRuntimeKinds)
+                    DropdownMenuItem(
+                      value: kind,
+                      child: Text(switch (kind) {
+                        'omp' => 'OMP native RPC',
+                        'codex' => 'Codex native App Server',
+                        _ => 'Claude Code · ACP adapter',
+                      }),
+                    ),
+                ],
+                onChanged: !enabled || _draft.lockKind
+                    ? null
+                    : (kind) => setState(() {
+                        _kind = kind!;
+                        _errors = const {};
+                      }),
+              ),
+              if (_draft.claudeBuiltin)
+                Text('Detected adapter: ${_draft.profile!.executable}'),
+              if (_kind == 'claude-code' && !_draft.builtin)
+                const Text(
+                  'Example adapter argument: @agentclientprotocol/claude-agent-acp@<version>',
+                ),
+              _field('name', 'Name', _name, enabled),
+              _field(
+                'executable',
+                'Command',
+                _command,
+                enabled,
+                helper: _draft.claudeBuiltin
+                    ? 'Leave blank to use the detected Claude Code command.'
+                    : null,
+              ),
+              if (_draft.baseArgs.isNotEmpty)
+                Text(
+                  'Detected arguments (read-only): ${_draft.baseArgs.join(' ')}',
+                ),
+              _field(
+                'args',
+                _draft.builtin
+                    ? 'Arguments (after detected arguments)'
+                    : 'Arguments, one per line',
+                _args,
+                enabled,
+                multiline: true,
+                kept: _keptArgs != null,
+              ),
+              if (matches.isNotEmpty) ...[
+                for (final match in matches)
+                  _ErrorText(
+                    '${composed.getRange(match.start, match.end).join(' ')} sets ${match.argument.field.label}.',
+                  ),
+                Wrap(
+                  spacing: spacing.sm,
+                  children: [
+                    for (final field in ManagedProfileField.values)
+                      if (matches
+                              .where((match) => match.argument.field == field)
+                              .toList()
+                          case final group when group.isNotEmpty)
+                        if (group.first.conversion case final value?
+                            when group.every(
+                              (m) =>
+                                  m.conversion == value &&
+                                  m.start >= _draft.baseArgs.length,
+                            ))
+                          TextButton(
+                            onPressed: enabled
+                                ? () => _fix(group, value: value)
+                                : null,
+                            child: Text(
+                              'Use ${field == ManagedProfileField.permissions ? PermissionLevel.values.byName(value).label : value} for this profile',
+                            ),
+                          ),
+                    TextButton(
+                      onPressed:
+                          enabled &&
+                              matches.every(
+                                (m) => m.start >= _draft.baseArgs.length,
+                              )
+                          ? () => _fix(matches)
+                          : null,
+                      child: const Text('Remove the argument'),
+                    ),
+                  ],
+                ),
+              ],
+              _field(
+                'env',
+                'Environment, NAME=value per line',
+                _env,
+                enabled,
+                multiline: true,
+                kept: _keptEnv != null,
+              ),
+              if (chooseModel)
+                DropdownButtonFormField<Object>(
+                  key: const Key('runtime-model-choice'),
+                  initialValue: otherModel
+                      ? _ModelChoice.other
+                      : _model.text.isEmpty
+                      ? _ModelChoice.agent
+                      : _model.text,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Model'),
+                  items: [
+                    const DropdownMenuItem(
+                      value: _ModelChoice.agent,
+                      child: Text('Agent’s choice'),
+                    ),
+                    for (final model in models)
+                      DropdownMenuItem(value: model, child: Text(model)),
+                    const DropdownMenuItem(
+                      value: _ModelChoice.other,
+                      child: Text('Other...'),
+                    ),
+                  ],
+                  onChanged: !enabled
+                      ? null
+                      : (value) => setState(() {
+                          _otherModel = value == _ModelChoice.other;
+                          if (!_otherModel) {
+                            _model.text = value is String ? value : '';
+                          }
+                          _errors = const {};
+                        }),
+                ),
+              if (!chooseModel || otherModel)
+                _field('model', 'Model', _model, enabled && _appliesSettings),
+              if (!_appliesSettings)
+                const Text(
+                  'Codex uses its own config for Model, Reasoning effort and Permissions.',
+                ),
+              DropdownButtonFormField<String>(
+                key: ValueKey(
+                  'runtime-profile-effort-${_effort?.name ?? 'agent'}',
+                ),
+                initialValue: _effort?.name ?? '',
+                decoration: const InputDecoration(
+                  labelText: 'Reasoning effort',
+                ),
+                items: [
+                  const DropdownMenuItem(
+                    value: '',
+                    child: Text('Agent’s choice'),
+                  ),
+                  for (final effort in ReasoningEffort.values)
+                    DropdownMenuItem(
+                      value: effort.name,
+                      child: Text(effort.name),
+                    ),
+                ],
+                onChanged: enabled && _appliesSettings
+                    ? (value) => setState(
+                        () => _effort = value == ''
+                            ? null
+                            : ReasoningEffort.values.byName(value!),
+                      )
+                    : null,
+              ),
+              DropdownButtonFormField<String>(
+                key: ValueKey(
+                  'runtime-profile-permissions-${_level?.name ?? 'follow'}',
+                ),
+                initialValue: _level?.name ?? '',
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Permissions'),
+                items: [
+                  DropdownMenuItem(
+                    value: '',
+                    child: Text(
+                      'Follow all agents (${list?.level.label ?? 'unavailable'})',
+                    ),
+                  ),
+                  for (final level in PermissionLevel.values)
+                    DropdownMenuItem(
+                      value: level.name,
+                      child: Text(level.label),
+                    ),
+                ],
+                onChanged: enabled && _appliesSettings
+                    ? (value) => setState(
+                        () => _level = value == ''
+                            ? null
+                            : PermissionLevel.values.byName(value!),
+                      )
+                    : null,
+              ),
+              CheckboxListTile(
+                key: const Key('make-runtime-default'),
+                title: const Text('Make it the default'),
+                value: isDefault || _makeDefault,
+                onChanged: !enabled || isDefault
+                    ? null
+                    : (value) => setState(() => _makeDefault = value!),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+              if (fieldError != null) _ErrorText(fieldError),
+              if (_outcomeUnknown)
+                const _ErrorText(
+                  'The host did not answer. The save may or may not have happened.',
+                ),
+              if (_error case final error?) _ErrorText(error),
+              if (!_controller.connected)
+                const _ErrorText(
+                  'Save is disabled because the host is not connected.',
+                ),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: spacing.sm,
+                children: [
+                  if (_draft.lockKind && _draft.profile != null)
+                    TextButton(
+                      key: const Key('runtime-copy-editing'),
+                      onPressed: enabled && matches.isEmpty
+                          ? () {
+                              if (_validate() case final profile?) {
+                                widget.onCopy(profile);
+                              }
+                            }
+                          : null,
+                      child: const Text('Copy as new profile'),
+                    ),
+                  TextButton(
+                    key: const Key('runtime-profile-cancel'),
+                    onPressed: widget.onCancel,
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    key: const Key('runtime-profile-save'),
+                    onPressed: enabled && matches.isEmpty ? _save : null,
+                    child: const Text('Save'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _field(
+    String id,
+    String label,
+    TextEditingController controller,
+    bool enabled, {
+    bool multiline = false,
+    bool kept = false,
+    String? helper,
+  }) => Padding(
+    padding: EdgeInsets.only(top: KumikoTheme.of(context).spacing.sm),
+    child: TextField(
+      key: Key('runtime-profile-$id'),
+      controller: controller,
+      enabled: enabled,
+      onChanged: (_) => _changed(),
+      readOnly: kept,
+      minLines: multiline ? 2 : 1,
+      maxLines: multiline ? null : 1,
+      decoration: InputDecoration(
+        labelText: label,
+        errorText: _errors[id],
+        helperText: kept
+            ? 'Holds an empty entry or a line break; kept unchanged.'
+            : helper,
+      ),
+    ),
+  );
+}
+
+class _ErrorText extends StatelessWidget {
+  const _ErrorText(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: TextStyle(color: Theme.of(context).colorScheme.error));
+}

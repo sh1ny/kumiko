@@ -93,7 +93,7 @@ void main() {
   uiTest('OMP: Runtime profiles offer the native RPC kind', (tester) async {
     await pumpRig(tester, _host());
     await _menu(tester);
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
     await tester.tap(key('add-runtime-profile'));
     await flush(tester);

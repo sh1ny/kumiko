@@ -122,6 +122,19 @@ enum PermissionLevel {
   final String label;
 }
 
+/// The level this runtime can apply, or null when its own config decides.
+PermissionLevel? runtimePermissionLevel(
+  String kind,
+  PermissionLevel requested,
+) => switch (kind) {
+  'claude-code' => requested,
+  'omp' =>
+    requested == PermissionLevel.approveForMe
+        ? PermissionLevel.acceptEdits
+        : requested,
+  _ => null,
+};
+
 /// Fields whose values Kumiko applies independently of the profile arguments.
 enum ManagedProfileField {
   model('Model'),

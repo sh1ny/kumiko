@@ -1979,6 +1979,22 @@ class RuntimeProfile {
   };
 }
 
+/// Composes the detected base and editable argv for launching or copying.
+List<String> launchArgs(RuntimeProfile profile) {
+  final base = profile.baseArgs;
+  if (base == null || base.isEmpty) return profile.args;
+  if (profile.args.isEmpty) return base;
+  return [...base, ...profile.args];
+}
+
+/// The adapter-owned override for a built-in Claude Code command.
+const claudeProgramEnvKey = 'CLAUDE_CODE_EXECUTABLE';
+
+/// Stored overrides only; never the inherited environment or constructed PATH.
+Map<String, String> launchEnv(RuntimeProfile profile) => profile.program == null
+    ? profile.env
+    : {...profile.env, claudeProgramEnvKey: profile.program!};
+
 T? _optEnum<T extends Enum>(List<T> values, Json json, String key) =>
     json[key] == null ? null : _enum(values, json, key);
 

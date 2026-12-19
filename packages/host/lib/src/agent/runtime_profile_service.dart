@@ -14,25 +14,12 @@ import '../store/store.dart';
 import 'adapter_detector.dart';
 
 const _permissionsKey = 'agents.permissions';
-const _claudeProgramKey = 'CLAUDE_CODE_EXECUTABLE';
 const _maxBuiltinEditsBytes = 8 * 1024;
 const _maxComposedProfileBytes = maxProfileBytes - 256;
 // Leave room for the JSON-RPC envelope, including its request id.
 const _listBudget = maxControlMessage - 1024;
 final _reportedModelControls = RegExp(r'[\x00-\x1f\x7f-\x9f]');
 final _jsonBytes = JsonUtf8Encoder();
-
-List<String> launchArgs(RuntimeProfile profile) {
-  final base = profile.baseArgs;
-  if (base == null || base.isEmpty) return profile.args;
-  if (profile.args.isEmpty) return base;
-  return [...base, ...profile.args];
-}
-
-/// The stored overrides only, never the parent's copy or a constructed PATH.
-Map<String, String> launchEnv(RuntimeProfile profile) => profile.program == null
-    ? profile.env
-    : {...profile.env, _claudeProgramKey: profile.program!};
 
 RpcException _invalidProfile(String field, String message) =>
     RpcException(ErrorCode.invalidProfile, message, {'field': field});
@@ -72,7 +59,7 @@ RuntimeProfile composeBuiltin(
   if (composed.program != null && composed.env.keys.any(_isClaudeProgramKey)) {
     throw _invalidProfile(
       'env',
-      'Command and $_claudeProgramKey cannot both be set.',
+      'Command and $claudeProgramEnvKey cannot both be set.',
     );
   }
   _validateProfile(composed, allowManaged: allowManaged);
@@ -86,7 +73,7 @@ RuntimeProfile composeBuiltin(
 }
 
 bool _isClaudeProgramKey(String key) =>
-    (Platform.isWindows ? key.toUpperCase() : key) == _claudeProgramKey;
+    (Platform.isWindows ? key.toUpperCase() : key) == claudeProgramEnvKey;
 
 void _validateProfile(RuntimeProfile profile, {bool allowManaged = false}) {
   final issues = RuntimeProfileDefinition(
@@ -131,19 +118,12 @@ RuntimeSettings effectiveSettings(
   RuntimeProfile profile,
   PermissionLevel allAgents,
 ) {
-  final modes = switch (profile.runtimeKind) {
-    'claude-code' => _claudeModes,
-    'omp' => _ompModes,
-    _ => null,
-  };
-  if (modes == null) {
+  final requested = profile.permissions ?? allAgents;
+  final level = runtimePermissionLevel(profile.runtimeKind, requested);
+  if (level == null) {
     return const RuntimeSettingsNotApplied(reason: 'agent-config');
   }
-  final requested = profile.permissions ?? allAgents;
-  var level = requested;
-  while (!modes.containsKey(level)) {
-    level = PermissionLevel.values[level.index - 1];
-  }
+  final modes = profile.runtimeKind == 'omp' ? _ompModes : _claudeModes;
   return RuntimeSettingsApplied(
     level: level,
     inPlaceOf: level == requested ? null : requested,

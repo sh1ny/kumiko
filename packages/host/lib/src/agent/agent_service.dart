@@ -1138,7 +1138,7 @@ class AgentService {
     }
     final overrides = program == null || program == profile.program
         ? plan.env
-        : {...plan.env, 'CLAUDE_CODE_EXECUTABLE': program};
+        : {...plan.env, claudeProgramEnvKey: program};
     if (profile.runtimeKind != 'claude-code') return overrides;
     final windows = Platform.isWindows;
     final name = executable.substring(

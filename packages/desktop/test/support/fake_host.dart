@@ -771,41 +771,86 @@ class FakeHostLink implements HostLink {
   @override
   Future<RuntimeListResult> runtimeList() async {
     calls.add('runtime/list');
+    final snapshot = runtimes;
     await runtimeListGate?.future;
-    return runtimes;
+    return snapshot;
   }
 
+  Completer<void>? runtimeSaveReply;
+  Object? runtimeSaveError;
+  Object? runtimeLevelError;
+  final _builtinOriginals = <String, RuntimeProfile>{};
+
+  RuntimeListResult _runtimeUpdate({
+    List<RuntimeProfile>? profiles,
+    List<RuntimeDefault>? defaults,
+    PermissionLevel? level,
+    List<RuntimeRetainedEdit>? retainedEdits,
+    Map<String, RuntimeProfileStatus>? statuses,
+  }) => runtimes = RuntimeListResult(
+    generation: runtimes.generation + 1,
+    profiles: profiles ?? runtimes.profiles,
+    defaults: defaults ?? runtimes.defaults,
+    level: level ?? runtimes.level,
+    models: runtimes.models,
+    retainedEdits: retainedEdits ?? runtimes.retainedEdits,
+    statuses: statuses ?? runtimes.statuses,
+  );
+
+  List<RuntimeDefault> _defaultWith(RuntimeProfile profile) => [
+    for (final entry in runtimes.defaults)
+      if (entry.runtimeKind != profile.runtimeKind) entry,
+    RuntimeDefault(
+      runtimeKind: profile.runtimeKind,
+      available: true,
+      profileId: profile.id,
+      profileName: profile.name,
+    ),
+  ];
+
   @override
-  Future<RuntimeProfile> saveRuntimeProfile(RuntimeProfile profile) async {
+  Future<RuntimeListResult> saveRuntimeProfile(
+    RuntimeProfile profile, {
+    bool makeDefault = false,
+  }) async {
     calls.add('runtime/save ${profile.id}');
-    if (profile.isBuiltin) throw RpcException(ErrorCode.profileLocked);
-    runtimes = RuntimeListResult(
+    if (runtimeSaveError case final error?) throw error;
+    if (profile.isBuiltin && !_builtinOriginals.containsKey(profile.id)) {
+      _builtinOriginals[profile.id] = runtimes.profiles.firstWhere(
+        (p) => p.id == profile.id,
+      );
+    }
+    final defaultId = runtimes.defaultFor(profile.runtimeKind)?.profileId;
+    final snapshot = _runtimeUpdate(
       profiles: [
         for (final p in runtimes.profiles)
           if (p.id != profile.id) p,
         profile,
       ],
-      defaults: [
-        for (final entry in runtimes.defaults)
-          if (entry.runtimeKind != profile.runtimeKind ||
-              entry.profileId != null)
-            entry,
-        if (runtimes.defaultFor(profile.runtimeKind)?.profileId == null)
-          RuntimeDefault(
-            runtimeKind: profile.runtimeKind,
-            available: true,
-            profileId: profile.id,
-            profileName: profile.name,
-          ),
-      ],
+      statuses: profile.isBuiltin
+          ? {
+              ...runtimes.statuses,
+              profile.id: RuntimeProfileStatus(
+                settings: const RuntimeSettingsNotApplied(
+                  reason: 'agent-config',
+                ),
+                edited: true,
+                fingerprint: '0' * 64,
+              ),
+            }
+          : null,
+      defaults: makeDefault || defaultId == null || defaultId == profile.id
+          ? _defaultWith(profile)
+          : null,
     );
-    return profile;
+    await runtimeSaveReply?.future;
+    return snapshot;
   }
 
   @override
-  Future<void> removeRuntimeProfile(String id) async {
+  Future<RuntimeListResult> removeRuntimeProfile(String id) async {
     calls.add('runtime/remove $id');
-    runtimes = RuntimeListResult(
+    return _runtimeUpdate(
       profiles: [
         for (final p in runtimes.profiles)
           if (p.id != id) p,
@@ -826,25 +871,44 @@ class FakeHostLink implements HostLink {
   }
 
   @override
-  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) async {
+  Future<RuntimeListResult> setDefaultRuntimeProfile(
+    String id,
+    String runtimeKind,
+  ) async {
     calls.add('runtime/setDefault $id');
     final profile = runtimes.profiles
         .where((p) => p.id == id && p.runtimeKind == runtimeKind)
         .firstOrNull;
     if (profile == null) throw RpcException(ErrorCode.invalidProfile);
-    runtimes = RuntimeListResult(
-      profiles: runtimes.profiles,
-      defaults: [
-        for (final entry in runtimes.defaults)
-          if (entry.runtimeKind != runtimeKind) entry,
-        RuntimeDefault(
-          runtimeKind: runtimeKind,
-          available: true,
-          profileId: id,
-          profileName: profile.name,
-        ),
+    return _runtimeUpdate(defaults: _defaultWith(profile));
+  }
+
+  @override
+  Future<RuntimeListResult> resetRuntimeProfile(String id) async {
+    calls.add('runtime/reset $id');
+    final original = _builtinOriginals.remove(id);
+    return _runtimeUpdate(
+      statuses: {...runtimes.statuses}..remove(id),
+      profiles: original == null
+          ? null
+          : [
+              for (final p in runtimes.profiles)
+                if (p.id == id) original else p,
+            ],
+      retainedEdits: [
+        for (final row in runtimes.retainedEdits)
+          if (row.id != id) row,
       ],
     );
+  }
+
+  @override
+  Future<RuntimeListResult> setAgentsPermissionLevel(
+    PermissionLevel level,
+  ) async {
+    calls.add('runtime/setLevel ${level.name}');
+    if (runtimeLevelError case final error?) throw error;
+    return _runtimeUpdate(level: level);
   }
 
   @override

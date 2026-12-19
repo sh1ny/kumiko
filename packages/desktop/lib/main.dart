@@ -169,15 +169,29 @@ class _KumikoAppState extends State<KumikoApp> {
       theme: latticeMaterialTheme,
       home: ListenableBuilder(
         listenable: _controller,
-        builder: (context, _) => _controller.phase == HostPhase.connected
-            ? WorkbenchPage(
-                controller: _workbench,
-                cleanup: _controller.cleanup,
-              )
-            : HostStatusPage(
-                controller: _controller,
-                hostPath: widget.hostPath,
-              ),
+        builder: (context, _) {
+          final connected = _controller.phase == HostPhase.connected;
+          if (!connected && _workbench.document == null) {
+            return HostStatusPage(
+              controller: _controller,
+              hostPath: widget.hostPath,
+            );
+          }
+          return WorkbenchPage(
+            controller: _workbench,
+            cleanup: _controller.cleanup,
+            restartHost: connected || _controller.phase == HostPhase.starting
+                ? null
+                : _controller.start,
+            hostStatus: connected
+                ? null
+                : HostStatusPage(
+                    controller: _controller,
+                    hostPath: widget.hostPath,
+                    embedded: true,
+                  ),
+          );
+        },
       ),
     );
   }

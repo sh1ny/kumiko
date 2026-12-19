@@ -257,8 +257,9 @@ class WorkbenchController extends ChangeNotifier {
   late final TerminalController terminals;
   late final AgentController agents;
   RuntimeListResult? _runtimes;
-  int _runtimeListRequest = 0;
   RuntimeListResult? get runtimes => _runtimes;
+  String? _runtimeListError;
+  String? get runtimeListError => _runtimeListError;
 
   final FolderPicker _picker;
   final String Function(String prefix) _newId;
@@ -424,6 +425,7 @@ class WorkbenchController extends ChangeNotifier {
     terminals.attach(link);
     agents.attach(link);
     _runtimes = null;
+    _runtimeListError = null;
     _profiles = null;
     _loadError = null;
     _loading = _doc == null;
@@ -588,6 +590,7 @@ class WorkbenchController extends ChangeNotifier {
     terminals.detach();
     agents.detach();
     _runtimes = null;
+    _runtimeListError = null;
     _link = null;
     _profiles = null;
     _loading = false;
@@ -1118,20 +1121,16 @@ class WorkbenchController extends ChangeNotifier {
     final link = _link;
     if (link == null || agentsUnavailableReason != null) return null;
     final generation = _generation;
-    final request = ++_runtimeListRequest;
     try {
       final result = await link.runtimeList();
       if (_stale(generation)) return null;
-      if (request == _runtimeListRequest) {
-        _runtimes = result;
-        notifyListeners();
-      }
-      return result;
+      _applyRuntimeList(result);
+      return _runtimes;
     } on RpcException catch (e) {
-      if (!_stale(generation) && request == _runtimeListRequest) {
-        _runtimes = null;
-        _message =
+      if (!_stale(generation)) {
+        _runtimeListError =
             'Could not list runtime profiles: ${e.message.isEmpty ? e.reason : e.message}';
+        _message = _runtimeListError;
         notifyListeners();
       }
       return null;
@@ -1140,21 +1139,53 @@ class WorkbenchController extends ChangeNotifier {
     }
   }
 
-  Future<RuntimeProfile> saveRuntimeProfile(RuntimeProfile profile) async {
-    final result = await _profileLink().saveRuntimeProfile(profile);
-    await refreshRuntimes();
+  void _applyRuntimeList(RuntimeListResult result) {
+    if (result.generation < (_runtimes?.generation ?? 0)) return;
+    _runtimes = result;
+    if (_message == _runtimeListError) _message = null;
+    _runtimeListError = null;
+    notifyListeners();
+  }
+
+  Future<RuntimeListResult> _runtimeMutation(
+    Future<RuntimeListResult> Function(HostLink link) mutate,
+  ) async {
+    final generation = _generation;
+    final result = await mutate(_profileLink());
+    if (_stale(generation)) {
+      throw ConnectionClosedException(
+        const CloseReason(CloseReason.closedLocally),
+      );
+    }
+    _applyRuntimeList(result);
     return result;
   }
 
-  Future<void> removeRuntimeProfile(String id) async {
-    await _profileLink().removeRuntimeProfile(id);
-    await refreshRuntimes();
+  Future<RuntimeProfile> saveRuntimeProfile(
+    RuntimeProfile profile, {
+    bool makeDefault = false,
+  }) async {
+    final result = await _runtimeMutation(
+      (link) => link.saveRuntimeProfile(profile, makeDefault: makeDefault),
+    );
+    return result.profiles.firstWhere((entry) => entry.id == profile.id);
   }
 
-  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) async {
-    await _profileLink().setDefaultRuntimeProfile(id, runtimeKind);
-    await refreshRuntimes();
-  }
+  Future<RuntimeListResult> removeRuntimeProfile(String id) =>
+      _runtimeMutation((link) => link.removeRuntimeProfile(id));
+
+  Future<RuntimeListResult> setDefaultRuntimeProfile(
+    String id,
+    String runtimeKind,
+  ) => _runtimeMutation(
+    (link) => link.setDefaultRuntimeProfile(id, runtimeKind),
+  );
+
+  Future<RuntimeListResult> resetRuntimeProfile(String id) =>
+      _runtimeMutation((link) => link.resetRuntimeProfile(id));
+
+  Future<RuntimeListResult> setAgentsPermissionLevel(PermissionLevel level) =>
+      _runtimeMutation((link) => link.setAgentsPermissionLevel(level));
 
   String? get codexUnavailableReason {
     final reason = agentsUnavailableReason;

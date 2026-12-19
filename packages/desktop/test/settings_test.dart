@@ -489,6 +489,146 @@ void main() {
     },
   );
 
+  uiTest(
+    'choosing a level uses the mutation snapshot and a refused level is not shown',
+    (tester) async {
+      final host = _host();
+      final rig = await pumpRig(tester, host);
+      await _settings(tester);
+      final listRequests = host.calls
+          .where((call) => call == 'runtime/list')
+          .length;
+      await _tap(tester, key('agents-permissions'));
+      await _tap(tester, key('agents-permission-acceptEdits'));
+      expect(rig.controller.runtimes?.level, PermissionLevel.acceptEdits);
+      expect(
+        host.calls.where((call) => call == 'runtime/list'),
+        hasLength(listRequests),
+      );
+      expect(
+        inside('runtime-group-claude-code', find.text('Accept edits')),
+        findsOneWidget,
+      );
+      expect(
+        inside('runtime-group-omp', find.text('Accept edits')),
+        findsOneWidget,
+      );
+      expect(
+        inside(
+          'runtime-group-codex',
+          find.textContaining('own config decides'),
+        ),
+        findsOneWidget,
+      );
+      host.runtimeLevelError = RpcException(
+        ErrorCode.storeError,
+        'level write refused',
+      );
+      await _tap(tester, key('agents-permissions'));
+      await _tap(tester, key('agents-permission-ask'));
+      expect(rig.controller.runtimes?.level, PermissionLevel.acceptEdits);
+      expect(find.text('level write refused'), findsOneWidget);
+    },
+  );
+
+  uiTest(
+    'Save and make default is one mutation and a refused save stays in the form',
+    (tester) async {
+      final host = _host();
+      await pumpRig(tester, host);
+      await _settings(tester);
+      await _tap(tester, key('add-runtime-claude-code'));
+      await tester.enterText(key('runtime-profile-name'), 'Claude long run');
+      await tester.enterText(key('runtime-profile-executable'), '/adapter');
+      await _tap(tester, key('make-runtime-default'));
+      host.runtimeSaveError = RpcException(
+        ErrorCode.invalidProfile,
+        'Environment name cannot contain =.',
+        {'field': 'env'},
+      );
+      await _tap(tester, _save);
+      expect(find.text('Environment name cannot contain =.'), findsOneWidget);
+      expect(_field(tester, key('runtime-profile-name')), 'Claude long run');
+      expect(host.runtimes.profiles, hasLength(3));
+      host.runtimeSaveError = null;
+      await _tap(tester, _save);
+      final added = host.runtimes.profiles.singleWhere(
+        (p) => p.name == 'Claude long run',
+      );
+      expect(host.runtimes.defaultFor('claude-code')?.profileId, added.id);
+      expect(
+        host.calls.where((c) => c.startsWith('runtime/setDefault')),
+        isEmpty,
+      );
+      expect(find.text('Claude long run (default)'), findsOneWidget);
+    },
+  );
+
+  uiTest(
+    'unknown Save outcome preserves the form and Save after reconnect uses its original id',
+    (tester) async {
+      final first = _host();
+      final rig = await pumpRig(tester, first);
+      await _settings(tester);
+      await _tap(tester, key('add-runtime-claude-code'));
+      await tester.enterText(key('runtime-profile-name'), 'Lost answer');
+      await tester.enterText(key('runtime-profile-executable'), '/adapter');
+      final reply = Completer<void>();
+      first.runtimeSaveReply = reply;
+      await _tap(tester, _save);
+      final committed = first.runtimes.profiles.singleWhere(
+        (p) => p.name == 'Lost answer',
+      );
+      first.lose();
+      rig.controller.detach();
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('save may or may not have happened'),
+        findsOneWidget,
+      );
+      expect(_field(tester, key('runtime-profile-name')), 'Lost answer');
+      expect(tester.widget<FilledButton>(_save).onPressed, isNull);
+      final replacement = _host()..runtimes = first.runtimes;
+      await rig.controller.attach(replacement);
+      await tester.pumpAndSettle();
+      await _tap(tester, _save);
+      reply.complete();
+      await tester.pumpAndSettle();
+      expect(
+        replacement.runtimes.profiles
+            .where((p) => p.name == 'Lost answer')
+            .map((p) => p.id),
+        [committed.id],
+      );
+    },
+  );
+
+  uiTest(
+    'built-in Edit and Reset keep the detected adapter and discard the edited model',
+    (tester) async {
+      const builtin = RuntimeProfile(
+        id: 'builtin:claude-code',
+        name: 'Claude (built-in)',
+        runtimeKind: 'claude-code',
+        executable: '/node',
+        baseArgs: ['/acp.js'],
+      );
+      final host = _host(profiles: [builtin]);
+      await pumpRig(tester, host);
+      await _settings(tester);
+      await _edit(tester, builtin.id);
+      expect(_field(tester, key('runtime-profile-executable')), isEmpty);
+      await tester.enterText(_model, 'opus');
+      await _tap(tester, _save);
+      expect(host.runtimes.profiles.single.model, 'opus');
+      expect(host.runtimes.profiles.single.executable, '/node');
+      await _tap(tester, key('runtime-reset-${builtin.id}'));
+      expect(host.runtimes.profiles.single.model, isNull);
+      expect(key('runtime-reset-${builtin.id}'), findsNothing);
+      expect(key('runtime-edit-${builtin.id}'), findsOneWidget);
+    },
+  );
+
   uiTest('retained built-in edits offer only Reset', (tester) async {
     await pumpRig(
       tester,
@@ -506,7 +646,7 @@ void main() {
     );
     await _settings(tester);
     expect(
-      inside('runtime-group-codex', find.textContaining('not detected')),
+      inside('runtime-group-codex', find.textContaining('Not detected')),
       findsOneWidget,
     );
     expect(key('runtime-reset-builtin:codex'), findsOneWidget);

@@ -182,9 +182,13 @@ class _ContinueDefaultHost extends FakeHostLink {
   bool stored = false;
 
   @override
-  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) async {
-    await super.setDefaultRuntimeProfile(id, runtimeKind);
+  Future<RuntimeListResult> setDefaultRuntimeProfile(
+    String id,
+    String runtimeKind,
+  ) async {
+    final result = await super.setDefaultRuntimeProfile(id, runtimeKind);
     stored = true;
+    return result;
   }
 
   @override
@@ -227,7 +231,12 @@ void main() {
         expect(chat(rig).id, pane);
         expect(host.agentStarts, hasLength(1));
         expect(host.runtimes.defaultFor('codex')?.profileId, 'replacement');
-        if (failRefresh) expect(rig.controller.runtimes, isNull);
+        if (failRefresh) {
+          expect(
+            rig.controller.runtimes?.defaultFor('codex')?.profileId,
+            'replacement',
+          );
+        }
       },
     );
   }
@@ -1110,7 +1119,7 @@ void main() {
     await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
     await tester.tap(key('add-runtime-profile'));
     await flush(tester);
@@ -1370,14 +1379,17 @@ void main() {
     await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
-    expect(find.text('This version cannot run future-native.'), findsOneWidget);
+    expect(
+      find.textContaining('This version cannot run future-native.'),
+      findsOneWidget,
+    );
     expect(key('runtime-edit-future'), findsNothing);
     expect(key('runtime-start-future'), findsNothing);
     expect(key('runtime-set-default-future'), findsNothing);
-    expect(key('runtime-copy-future'), findsOneWidget);
-    expect(key('runtime-remove-future'), findsOneWidget);
+    expect(key('runtime-copy-future'), findsNothing);
+    expect(key('runtime-remove-future'), findsNothing);
     expect(host.runtimes.profiles.single.runtimeKind, 'future-native');
     expect(host.calls.where((c) => c.startsWith('runtime/save')), isEmpty);
   });
@@ -1584,7 +1596,7 @@ void main() {
     await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
     await tester.tap(key('runtime-edit-native'));
     await flush(tester);

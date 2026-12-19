@@ -312,21 +312,42 @@ class SessionLink implements HostLink {
       RuntimeListResult.fromJson(await _request(Method.runtimeList, {}));
 
   @override
-  Future<RuntimeProfile> saveRuntimeProfile(RuntimeProfile profile) async {
-    await _request(Method.runtimeSave, RuntimeSaveParams(profile).toJson());
-    return profile;
-  }
+  Future<RuntimeListResult> saveRuntimeProfile(
+    RuntimeProfile profile, {
+    bool makeDefault = false,
+  }) => _runtimeMutation(
+    Method.runtimeSave,
+    RuntimeSaveParams(profile, makeDefault: makeDefault).toJson(),
+  );
 
   @override
-  Future<void> removeRuntimeProfile(String id) =>
-      _request(Method.runtimeRemove, RuntimeRemoveParams(id).toJson());
+  Future<RuntimeListResult> removeRuntimeProfile(String id) =>
+      _runtimeMutation(Method.runtimeRemove, RuntimeRemoveParams(id).toJson());
 
   @override
-  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) =>
-      _request(
-        Method.runtimeSetDefault,
-        RuntimeSetDefaultParams(id, runtimeKind).toJson(),
+  Future<RuntimeListResult> setDefaultRuntimeProfile(
+    String id,
+    String runtimeKind,
+  ) => _runtimeMutation(
+    Method.runtimeSetDefault,
+    RuntimeSetDefaultParams(id, runtimeKind).toJson(),
+  );
+
+  @override
+  Future<RuntimeListResult> resetRuntimeProfile(String id) =>
+      _runtimeMutation(Method.runtimeReset, RuntimeResetParams(id).toJson());
+
+  @override
+  Future<RuntimeListResult> setAgentsPermissionLevel(PermissionLevel level) =>
+      _runtimeMutation(
+        Method.runtimeSetLevel,
+        RuntimeSetLevelParams(level).toJson(),
       );
+
+  Future<RuntimeListResult> _runtimeMutation(
+    String method,
+    Json params,
+  ) async => RuntimeListResult.fromJson(await _request(method, params));
 
   @override
   Future<AgentStartResult> startAgent(AgentStartParams params) async {
