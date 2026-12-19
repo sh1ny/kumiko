@@ -44,6 +44,7 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → A panel opened from its rail floats over the centre | Open a collapsed sidebar that cannot expand | project_frame_test.dart | F5 open a collapsed sidebar that cannot expand | green |
 | workbench-layout → A panel opened from its rail floats over the centre | Expand a collapsed sidebar that fits | project_frame_test.dart | F6 expand a collapsed sidebar that fits | green |
 | workbench-layout → A floating panel closes and hands focus back | Escape closes the floating panel | project_frame_test.dart | H1 Escape closes the floating panel | green |
+| workbench-layout → A centre click on a control also acts on it | Click a tab while a panel floats | project_frame_test.dart | H10 click a tab while a panel floats | green |
 | workbench-layout → A floating panel closes and hands focus back | Window grows while a panel floats | project_frame_test.dart | H2 window grows while a panel floats | green |
 | workbench-layout → A floating panel closes and hands focus back | Choose an empty folder from the floating sidebar | project_frame_test.dart | H3 choose an empty folder from the floating sidebar | green |
 | workbench-layout → A floating panel closes and hands focus back | Window grows while an empty folder's Sessions floats | project_frame_test.dart | H4 window grows while an empty folder's Sessions floats | green |
@@ -71,6 +72,8 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → Each folder remembers its Sessions panel | Left, right and both hidden | integration_test/project_frame_test.dart | W19 Left, right and both hidden | green |
 | workbench-layout → Each folder remembers its Sessions panel | Width boundary | project_frame_test.dart | W20 Width boundary | green |
 | workbench-layout → Each folder remembers its Sessions panel | No rail beside an open panel | project_frame_test.dart | W21 No rail beside an open panel | green |
+
+**Centre click on a control.** Pre-ship review 13 found that a click on a centre control while a float is open closes the float and also acts on the control. The owner decided on 2026-12-19 to keep that: the new requirement "A centre click on a control also acts on it" says so, with the scenario "Click a tab while a panel floats", which H10 tests.
 
 **PS7 scope.** The owner decided on 2026-12-19 that this change runs no check with a host built before it. The scenario was amended that day from "Store opened by an older host" to "Store keeps its version", which PS7 tests. The waivers of pre-ship reviews 3 to 6 on the old wording are superseded by that amendment.
 

@@ -153,6 +153,13 @@ A floating panel SHALL close on Escape when no drag is active, a centre click, i
 - **WHEN** Projects floats over the centre in an 800 px window and the user chooses the Sessions rail icon
 - **THEN** Projects closes and Sessions floats
 
+### Requirement: A centre click on a control also acts on it
+A click on a control in the centre while a panel floats SHALL close the float and act on that control in one click. Focus SHALL go where that control puts it, not to the rail button. Source: owner's decision of 2026-12-19.
+
+#### Scenario: Click a tab while a panel floats
+- **WHEN** Sessions floats over the centre in a 1024 px window and the user clicks another tab of the centre
+- **THEN** the float closes, that tab is active, and focus is where the tab switch puts it, on its chat's prompt
+
 ### Requirement: Panel edges work from the keyboard
 Each edge SHALL be reachable with Tab after the last control of its panel while the panel is shown beside or over the centre. Left and Right SHALL move it 16 px, Home and End SHALL set the minimum and the current maximum, and Enter SHALL reset the default. Screen readers SHALL get a slider named "Resize Projects" or "Resize Sessions" with its value in pixels and increase and decrease actions. Source: owner-approved drawing 2026-12-19.
 
