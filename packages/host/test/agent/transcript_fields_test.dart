@@ -209,6 +209,55 @@ void main() {
     expect(lineCount('\n'), 1);
   });
 
+  test('line counts match a split of every short text', () {
+    // The rule written plainly: split on LF, drop the CR of a CRLF, and the
+    // part after a final LF is no line.
+    List<String> split(String text) {
+      if (text.isEmpty) return const [];
+      final parts = text.split('\n');
+      final last = parts.removeLast();
+      return [
+        for (final p in parts)
+          p.endsWith('\r') ? p.substring(0, p.length - 1) : p,
+        if (last.isNotEmpty) last,
+      ];
+    }
+
+    ({int added, int removed}) diff(String old, String next) {
+      final a = split(old), b = split(next);
+      var head = 0;
+      while (head < a.length && head < b.length && a[head] == b[head]) {
+        head++;
+      }
+      var tail = 0;
+      while (tail < a.length - head &&
+          tail < b.length - head &&
+          a[a.length - 1 - tail] == b[b.length - 1 - tail]) {
+        tail++;
+      }
+      return (added: b.length - head - tail, removed: a.length - head - tail);
+    }
+
+    final texts = <String>[''];
+    for (var length = 1; length <= 4; length++) {
+      for (final text in texts.where((t) => t.length == length - 1).toList()) {
+        for (final c in const ['a', 'b', '\r', '\n']) {
+          texts.add(text + c);
+        }
+      }
+    }
+    for (final old in texts) {
+      expect(lineCount(old), split(old).length, reason: jsonEncode(old));
+      for (final next in texts) {
+        expect(
+          textDiffCounts(old, next),
+          diff(old, next),
+          reason: '${jsonEncode(old)} -> ${jsonEncode(next)}',
+        );
+      }
+    }
+  });
+
   test('text items join without invented blank lines', () {
     expect(joinTextItems(['first\n', 'second\n']), 'first\nsecond\n');
     expect(joinTextItems(['first', 'second']), 'first\nsecond');

@@ -421,17 +421,67 @@ Map<String, Object?> diffFields(Iterable<Json> content) {
 /// only LF breaks a line, a CR right before an LF is part of the break
 /// (CRLF counts as one break), any other CR is text, and a final line
 /// without a newline counts once.
-List<String> _lines(String text) {
-  if (text.isEmpty) return const [];
-  final lines = text.split('\n');
-  // The last part follows the last LF: empty after a final newline, else an
-  // unterminated line whose CR ends no line.
-  final last = lines.removeLast();
-  return [
-    for (final line in lines)
-      line.endsWith('\r') ? line.substring(0, line.length - 1) : line,
-    if (last.isNotEmpty) last,
-  ];
+///
+/// Lines are spans of [text], read forwards or backwards, so counting a
+/// native diff builds no line strings or lists whatever its size.
+final class _Lines {
+  _Lines(this.text) : _end = text.length;
+
+  final String text;
+  int _next = 0, _end;
+
+  /// The start and end of the next line from the front, or null.
+  (int, int)? forward() {
+    if (_next >= _end) return null;
+    final start = _next;
+    final nl = text.indexOf('\n', start);
+    if (nl < 0 || nl >= _end) {
+      _next = _end;
+      return (start, _end);
+    }
+    _next = nl + 1;
+    return (start, _stripCr(start, nl));
+  }
+
+  /// The start and end of the next line from the back, or null.
+  (int, int)? backward() {
+    if (_end <= _next) return null;
+    final last = _end - 1;
+    if (text.codeUnitAt(last) == 0x0A) {
+      // A terminated line: it starts after the LF before its own.
+      final start = last == _next ? _next : _after(last - 1);
+      _end = start;
+      return (start, _stripCr(start, last));
+    }
+    // The unterminated final line keeps a CR it ends with.
+    final start = _after(last);
+    final end = _end;
+    _end = start;
+    return (start, end);
+  }
+
+  int _after(int from) {
+    final nl = text.lastIndexOf('\n', from);
+    return nl < _next ? _next : nl + 1;
+  }
+
+  int _stripCr(int start, int lf) =>
+      lf > start && text.codeUnitAt(lf - 1) == 0x0D ? lf - 1 : lf;
+
+  /// Whether the line at [start] begins with [prefix].
+  bool startsWith(int start, int end, String prefix) =>
+      end - start >= prefix.length && text.startsWith(prefix, start);
+}
+
+/// Whether two spans hold the same text.
+bool _sameLine(String a, (int, int) x, String b, (int, int) y) {
+  final (aStart, aEnd) = x;
+  final (bStart, bEnd) = y;
+  if (aEnd - aStart != bEnd - bStart) return false;
+  for (var i = 0; i < aEnd - aStart; i++) {
+    if (a.codeUnitAt(aStart + i) != b.codeUnitAt(bStart + i)) return false;
+  }
+  return true;
 }
 
 /// The text of a call's reported text items, in order. An item that ends
@@ -450,26 +500,36 @@ String joinTextItems(Iterable<String> items) {
   return out.toString();
 }
 
-/// The number of lines in [text], as [_lines] counts them.
-int lineCount(String text) => _lines(text).length;
+/// The number of lines in [text], as [_Lines] reads them.
+int lineCount(String text) {
+  final lines = _Lines(text);
+  var n = 0;
+  while (lines.forward() != null) {
+    n++;
+  }
+  return n;
+}
 
 /// Added and removed lines between two texts, or null without new text.
 ({int added, int removed})? textDiffCounts(Object? oldText, Object? newText) {
   if (newText is! String) return null;
-  final next = _lines(newText);
-  if (oldText is! String) return (added: next.length, removed: 0);
-  final old = _lines(oldText);
+  final nextCount = lineCount(newText);
+  if (oldText is! String) return (added: nextCount, removed: 0);
+  final oldCount = lineCount(oldText);
+  final shorter = oldCount < nextCount ? oldCount : nextCount;
   var head = 0;
-  while (head < old.length && head < next.length && old[head] == next[head]) {
+  final oldFront = _Lines(oldText), nextFront = _Lines(newText);
+  while (head < shorter &&
+      _sameLine(oldText, oldFront.forward()!, newText, nextFront.forward()!)) {
     head++;
   }
   var tail = 0;
-  while (tail < old.length - head &&
-      tail < next.length - head &&
-      old[old.length - 1 - tail] == next[next.length - 1 - tail]) {
+  final oldBack = _Lines(oldText), nextBack = _Lines(newText);
+  while (tail < shorter - head &&
+      _sameLine(oldText, oldBack.backward()!, newText, nextBack.backward()!)) {
     tail++;
   }
-  return (added: next.length - head - tail, removed: old.length - head - tail);
+  return (added: nextCount - head - tail, removed: oldCount - head - tail);
 }
 
 /// Added and removed lines of a unified diff. With hunk headers, only the
@@ -477,33 +537,47 @@ int lineCount(String text) => _lines(text).length;
 /// line starting with `+++` or `---` counts and the next file's headers do
 /// not; a header it cannot read, or with a count over 2^30, starts no hunk.
 /// Without any hunk header, `+++ ` and `--- ` lines are taken as headers.
+/// The diff is read line by line in place, twice at most.
 ({int added, int removed}) unifiedDiffCounts(String diff) {
-  final lines = _lines(diff);
   var added = 0, removed = 0;
-  if (!lines.any((l) => l.startsWith('@@'))) {
-    for (final line in lines) {
-      if (line.startsWith('+++ ') || line.startsWith('--- ')) continue;
-      if (line.startsWith('+')) added++;
-      if (line.startsWith('-')) removed++;
+  var hunks = false;
+  for (final lines = _Lines(diff); !hunks;) {
+    final line = lines.forward();
+    if (line == null) break;
+    hunks = lines.startsWith(line.$1, line.$2, '@@');
+  }
+  final lines = _Lines(diff);
+  if (!hunks) {
+    for (var line = lines.forward(); line != null; line = lines.forward()) {
+      final (start, end) = line;
+      if (lines.startsWith(start, end, '+++ ') ||
+          lines.startsWith(start, end, '--- ')) {
+        continue;
+      }
+      if (lines.startsWith(start, end, '+')) added++;
+      if (lines.startsWith(start, end, '-')) removed++;
     }
     return (added: added, removed: removed);
   }
   var old = 0, next = 0;
-  for (final line in lines) {
+  for (var line = lines.forward(); line != null; line = lines.forward()) {
+    final (start, end) = line;
     if (old > 0 || next > 0) {
-      if (line.startsWith('+')) {
+      if (lines.startsWith(start, end, '+')) {
         added++;
         next--;
-      } else if (line.startsWith('-')) {
+      } else if (lines.startsWith(start, end, '-')) {
         removed++;
         old--;
-      } else if (!line.startsWith(r'\')) {
+      } else if (!lines.startsWith(start, end, r'\')) {
         old--;
         next--;
       }
       continue;
     }
-    if (_hunkHeader.firstMatch(line) case final m?) {
+    // The header pattern matches no line break, so it stays in this line.
+    if (_hunkHeader.matchAsPrefix(diff, start) case final m?
+        when m.end <= end) {
       final counts = [m[2], m[4]].map((c) => c == null ? 1 : int.tryParse(c));
       if (counts.every((c) => c != null && c <= _maxHunkLines)) {
         (old, next) = (counts.first!, counts.last!);
@@ -513,7 +587,7 @@ int lineCount(String text) => _lines(text).length;
   return (added: added, removed: removed);
 }
 
-final _hunkHeader = RegExp(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@');
+final _hunkHeader = RegExp(r'@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@');
 const _maxHunkLines = 1 << 30;
 
 /// OMP built-in tools by native name: the shared category and the one
