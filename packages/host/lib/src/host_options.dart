@@ -140,8 +140,9 @@ class HostOptions {
   /// Gates the first draft worker's open until it is released (tests only).
   final bool draftOpenHeld;
 
-  /// Holds every run's records before they are mapped and queued, until
-  /// `test/agent.releaseRelay` (tests only).
+  /// Holds every run's runtime deliveries before their records are mapped
+  /// and queued, until `test/agent.releaseRelay` (tests only). Records the
+  /// host makes itself, such as the prompt echo, pass.
   final bool relayHeld;
 
   /// Whether `hello` offers the `lifecycle` capability; a test build turns it

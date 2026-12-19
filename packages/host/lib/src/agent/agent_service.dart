@@ -268,7 +268,8 @@ class AgentEventRelay {
     }
   }
 
-  /// Holds records before they are mapped and queued, until
+  /// Holds runtime deliveries ([enqueueReserved]) before their records are
+  /// mapped and queued, until
   /// [releaseForTesting]; null unless a test host holds the relay.
   Completer<void>? _testHold;
 
@@ -302,7 +303,6 @@ class AgentEventRelay {
   }
 
   Future<void> _admit() async {
-    await _held();
     while (!_closed && !_sealed && _bytes + _reserved >= _queueLimit) {
       _pause(true);
       await (_space ??= Completer<void>()).future;

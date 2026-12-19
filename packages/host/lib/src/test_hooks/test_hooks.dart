@@ -66,8 +66,8 @@ class TestHostExtension implements HostExtension {
   /// `KUMIKO_TEST_AGENT_STOP_HELD=1` holds the Stop deadline so a native
   /// fixture can release a completion barrier after its control ACK.
   /// `KUMIKO_TEST_NO_AGENT_STREAM_ORDER=1` plays an older host in Hello.
-  /// `KUMIKO_TEST_HOLD_RELAY=1` holds each run's records before they are
-  /// mapped and queued, until `test/agent.releaseRelay`;
+  /// `KUMIKO_TEST_HOLD_RELAY=1` holds each run's runtime deliveries before
+  /// their records are mapped and queued, until `test/agent.releaseRelay`;
   /// `test/agent.waitRelayHeld` waits until a runtime delivery with records
   /// waits in that hold.
   ///

@@ -366,15 +366,20 @@ void main() {
     };
     relay.holdForTesting();
     var queued = false;
+    final records = TranscriptRecord.project(AgentEvent.notice('held'))
+        .toList();
     final enqueued = relay
-        .enqueue(TranscriptRecord.project(AgentEvent.notice('held')))
+        .enqueueReserved(
+          RuntimeDelivery(records, records.first.bytes, null, null),
+        )
         .then((_) => queued = true);
-    await Future<void>.delayed(Duration.zero);
-    expect(mapped, isEmpty);
+    // A record the host makes itself, such as the prompt echo, passes.
+    await relay.enqueue(TranscriptRecord.project(AgentEvent.notice('echo')));
+    expect(mapped, hasLength(1));
     expect(queued, false);
     relay.releaseForTesting();
     await enqueued;
-    expect(mapped, hasLength(1));
+    expect(mapped, hasLength(2));
     relay.close();
   });
 
@@ -403,8 +408,10 @@ void main() {
 
   test('closing a held relay releases its waiting records', () async {
     final relay = AgentEventRelay()..holdForTesting();
-    final enqueued = relay.enqueue(
-      TranscriptRecord.project(AgentEvent.notice('held')),
+    final records = TranscriptRecord.project(AgentEvent.notice('held'))
+        .toList();
+    final enqueued = relay.enqueueReserved(
+      RuntimeDelivery(records, records.first.bytes, null, null),
     );
     relay.close();
     await enqueued;
