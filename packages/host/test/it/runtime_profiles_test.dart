@@ -161,6 +161,16 @@ void main() {
     }
   }
 
+  File installNative(String kind, {Directory? into}) {
+    final path = joinPath(
+      (into ?? bin).path,
+      Platform.isWindows ? '$kind.exe' : kind,
+    );
+    final file = File(path)..writeAsStringSync('');
+    if (!Platform.isWindows) chmodPath(path, 0x1c0);
+    return file;
+  }
+
   test("a profile's executable and args reach the adapter unchanged (fixture agent reports its argv)", () async {
     final d = await start();
     final w = await d.openWorkspace(bin.path);
@@ -345,6 +355,45 @@ void main() {
     expect(rows('runtime_profile'), isEmpty);
   });
 
+  for (final makeDefault in [false, true]) {
+    final label = makeDefault ? 'with default' : 'without default';
+    test(
+      'runtimes: Saving all detected values clears the edits ($label)',
+      () async {
+        final installed = installNative('codex');
+        final d = await start();
+        final p = (await list(d)).profiles.single;
+        final changed = await save(
+          d,
+          edited(p, name: 'Codex work', model: 'custom'),
+          makeDefault: makeDefault,
+        );
+        expect(changed.statuses[p.id]?.edited, isTrue);
+
+        final restored = await save(d, p);
+        expect(restored.profiles.single.toJson(), p.toJson());
+        expect(restored.statuses[p.id]?.edited, isFalse);
+        expect(restored.generation, greaterThan(changed.generation));
+
+        await d.session.quit();
+        installed.deleteSync();
+        await d.restart();
+        await d.waitState();
+        final missing = await list(d);
+        expect(missing.profiles, isEmpty);
+        expect(missing.retainedEdits, isEmpty);
+        expect(rows('runtime_builtin_edit'), isEmpty);
+        final defaultEntry = missing.defaultFor('codex');
+        if (makeDefault) {
+          expect(defaultEntry?.profileId, p.id);
+          expect(defaultEntry?.available, isFalse);
+        } else {
+          expect(defaultEntry, isNull);
+        }
+      },
+    );
+  }
+
   test('runtimes: Reset', () async {
     install();
     final d = await start();
@@ -440,16 +489,6 @@ void main() {
     expect(rows('runtime_profile'), before);
     expect(rows('runtime_default'), defaults);
   });
-  File installNative(String kind, {Directory? into}) {
-    final path = joinPath(
-      (into ?? bin).path,
-      Platform.isWindows ? '$kind.exe' : kind,
-    );
-    final file = File(path)..writeAsStringSync('');
-    if (!Platform.isWindows) chmodPath(path, 0x1c0);
-    return file;
-  }
-
   test('runtimes: Detection moves the executable', () async {
     final old = installNative('omp');
     final d = await start();

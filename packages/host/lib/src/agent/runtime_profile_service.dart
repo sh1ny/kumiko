@@ -679,11 +679,9 @@ class RuntimeProfileService {
     }
     composeBuiltin(detected, edits, allowManaged: false);
     if (edits.isEmpty) {
-      _store.execute(
-        'UPDATE runtime_builtin_edit SET edits_json = ?, updated_at = ? '
-        'WHERE id = ? AND edits_json <> ?',
-        [encoded, _now(), profile.id, encoded],
-      );
+      _store.execute('DELETE FROM runtime_builtin_edit WHERE id = ?', [
+        profile.id,
+      ]);
     } else {
       _store.execute(
         'INSERT INTO runtime_builtin_edit VALUES (?, ?, ?, ?) '
