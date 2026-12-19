@@ -1228,41 +1228,41 @@ void main() {
       expect(agentRows(profile).single['id'], id);
     },
   );
-  test(
-    'Codex: Prior run sends a late answer and steer without native writes',
-    () async {
-      final d = await desktop(_codexCaps);
-      final w = await d.openWorkspace(work.path);
-      final report = await saveAgentFixture(
-        d,
-        work,
-        id: 'claude',
-        script: {'reportLaunch': true},
+  test('Codex: Prior run sends a late answer and steer without native writes', () async {
+    final d = await desktop(_codexCaps);
+    final w = await d.openWorkspace(work.path);
+    final report = await saveAgentFixture(
+      d,
+      work,
+      id: 'claude',
+      script: {'reportLaunch': true},
+    );
+    final a = AgentPeer(d);
+    await a.start(w.workspace.id, runtime: 'claude');
+    await a.attach();
+    // Attach acknowledges the channel before the ACP settings requests finish.
+    await a.wait(Method.agentState, where: (p) => p['state'] == 'idle');
+    final before = fixtureReports(report).length;
+    for (final method in [Method.agentSteer, Method.agentQuestionAnswer]) {
+      final error = await rpcFailure(
+        d.connection.request(method, {
+          'sessionId': a.id,
+          'runId': 'previous-run',
+          'expectedTurnId': 'previous-turn',
+          'turnId': 'previous-turn',
+          'requestId': 'retired',
+          'text': 'do not send',
+          'answers': const <Json>[],
+        }),
       );
-      final a = AgentPeer(d);
-      await a.start(w.workspace.id, runtime: 'claude');
-      await a.attach();
-      final before = fixtureReports(report).length;
-      for (final method in [Method.agentSteer, Method.agentQuestionAnswer]) {
-        final error = await rpcFailure(
-          d.connection.request(method, {
-            'sessionId': a.id,
-            'runId': 'previous-run',
-            'expectedTurnId': 'previous-turn',
-            'turnId': 'previous-turn',
-            'requestId': 'retired',
-            'text': 'do not send',
-            'answers': const <Json>[],
-          }),
-        );
-        expect(error.reason, 'stale-run');
-      }
-      expect(fixtureReports(report).length, before);
-      await a.prompt('Claude still works');
-      await a.wait(Method.agentTurnEnded);
-      await a.close();
-    },
-  );
+      expect(error.reason, 'stale-run');
+    }
+    expect(fixtureReports(report).length, before);
+    await a.prompt('Claude still works');
+    await a.wait(Method.agentTurnEnded);
+    expect(promptTexts(report), ['Claude still works']);
+    await a.close();
+  });
   nativeCases(() => profile, () => work);
 }
 
