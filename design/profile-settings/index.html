@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kumiko - profile-settings: the Settings window and agent profiles (drawing)</title>
+<style>
+:root{
+--surface-base:#16130F;--surface-sunken:#13100C;--surface-raised:#1D1914;--surface-selected:#2A231B;
+--border-subtle:#2E2820;--border-strong:#7D705F;--text-primary:#EDE6DA;
+--text-secondary:#CFC6B8;--text-muted:#A89F90;--accent:#E2B26C;--accent-on:#1A140C;--status-ok:#7FCB8A;
+--status-error:#E8907A;--status-warn:#E2B26C;
+--accent-soft:color-mix(in srgb,var(--accent) 14%,transparent);
+--error-soft:color-mix(in srgb,var(--status-error) 14%,transparent);
+--hover:color-mix(in srgb,var(--surface-selected) 60%,transparent);
+--font-body:"Inter",system-ui,"Segoe UI",sans-serif;--font-mono:"JetBrains Mono",Consolas,ui-monospace,monospace;
+--font-title:Georgia,"Times New Roman",serif;
+--radius-sm:6px;--radius-md:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-sunken);color:var(--text-primary);font:14px/1.45 var(--font-body);padding:28px 36px 80px}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:17px;margin:44px 0 4px;color:var(--accent)}
+p.lead,p.note{color:var(--text-secondary);max-width:1000px;margin:6px 0}
+p.note{font-size:13px;color:var(--text-muted)}
+code{font:12px var(--font-mono);color:var(--text-secondary)}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin-top:14px}
+.side{max-width:300px}
+.cap{font-size:12px;color:var(--text-muted);margin:0 0 8px;text-transform:uppercase;letter-spacing:.06em}
+
+/* App window */
+.win{width:1100px;height:660px;background:var(--surface-base);border:1px solid var(--border-subtle);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.win.small{width:600px;height:640px}
+.tb{height:32px;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;border-bottom:1px solid var(--border-subtle);font-size:13px;flex:none}
+.tb .t{flex:1}
+.tb .cap-btn{width:40px;text-align:center;color:var(--text-muted)}
+.tb .gear{width:28px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--radius-sm);color:var(--text-secondary)}
+.tb .gear.on{background:var(--surface-selected);color:var(--accent)}
+.body{flex:1;display:flex;min-height:0}
+.sb{width:210px;border-right:1px solid var(--border-subtle);padding:10px 8px;font-size:13px;flex:none}
+.sb .h{font-size:11px;color:var(--text-muted);margin:4px 6px 6px}
+.sb .it{padding:5px 8px;border-radius:var(--radius-sm)}
+.sb .it.cur{background:var(--surface-selected)}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.ph{height:40px;display:flex;align-items:center;gap:14px;padding:0 14px;border-bottom:1px solid var(--border-subtle);font-size:12px;color:var(--text-muted)}
+.ph b{font:16px var(--font-title);color:var(--text-primary);font-weight:400}
+.lattice{flex:1;background:repeating-linear-gradient(45deg,#17140f 0 6px,#15120e 6px 12px);display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
+.status{height:24px;border-top:1px solid var(--border-subtle);font-size:11px;color:var(--text-muted);display:flex;gap:18px;align-items:center;padding:0 12px;flex:none}
+.status .dot{color:var(--status-ok)}
+
+/* Settings view */
+.set{flex:1;display:flex;min-height:0}
+.nav{width:210px;border-right:1px solid var(--border-subtle);padding:14px 8px;flex:none;display:flex;flex-direction:column;gap:2px}
+.nav .title{font:18px var(--font-title);margin:0 8px 12px}
+.nav .it{padding:6px 10px;border-radius:var(--radius-sm);font-size:13px;display:flex;justify-content:space-between}
+.nav .it.cur{background:var(--surface-selected);box-shadow:inset 2px 0 0 var(--accent)}
+.nav .it.later{color:var(--text-muted);opacity:.55;font-style:italic}
+.nav .back{margin-top:auto;font-size:12px;color:var(--text-muted);padding:6px 10px}
+.content{flex:1;overflow:hidden;padding:18px 26px;min-width:0;position:relative}
+.content .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.content h3{font:20px var(--font-title);font-weight:400;margin:0}
+.crumb{font-size:13px;color:var(--text-muted)}
+.crumb b{color:var(--text-primary);font-weight:500}
+.x{font-size:12px;color:var(--text-secondary);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:3px 10px}
+.card{background:var(--surface-raised);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:12px 14px;margin-bottom:14px}
+.card .hd{display:flex;justify-content:space-between;align-items:center}
+.card .hd .k{font-weight:600}
+.card .sub{font-size:12px;color:var(--text-muted);margin-top:4px}
+.effect{display:flex;gap:16px;font-size:12px;color:var(--text-secondary);margin-top:8px;flex-wrap:wrap}
+.effect span b{font-weight:500;color:var(--text-primary)}
+.group{border-top:1px solid var(--border-subtle);padding:8px 0 4px}
+.gh{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:2px;font-size:13px}
+.gh .sub{font-weight:400;font-size:12px;color:var(--text-muted)}
+.prof{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:var(--radius-sm)}
+.prof.hl{background:var(--hover)}
+.prof .name{flex:1;min-width:0;font-size:13px}
+.prof .exe{font:12px var(--font-mono);color:var(--text-muted);margin-left:6px}
+.summary{display:block;font-size:12px;color:var(--text-muted)}
+.summary b{font-weight:500;color:var(--text-secondary)}
+.chip{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.chip.err{background:var(--error-soft);color:var(--status-error)}
+.chip.mute{background:var(--surface-selected);color:var(--text-muted)}
+.btn{font:12px var(--font-body);padding:3px 9px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);background:transparent;color:var(--text-primary);white-space:nowrap}
+.btn.primary{background:var(--accent);color:var(--accent-on);border-color:var(--accent)}
+.btn.ghost{border-color:transparent;color:var(--text-secondary)}
+.btn.dis{opacity:.45}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.sel{display:inline-flex;gap:8px;align-items:center;font-size:13px;background:var(--surface-sunken);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:4px 10px}
+.sel::after{content:"\25BE";color:var(--text-muted)}
+.sel.dis{opacity:.5}
+.warnmark{color:var(--status-warn)}
+.errtext{color:var(--status-error)}
+.pop{position:absolute;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-sm);width:400px;padding:4px 0;box-shadow:0 8px 24px #0008;z-index:2}
+.mi{display:flex;justify-content:space-between;align-items:baseline;padding:6px 12px;gap:12px;font-size:13px}
+.mi.hl{background:var(--hover)}
+.mi small{display:block;font-size:11px;color:var(--text-muted)}
+.mi.dis{opacity:.55}
+.mi .note{font-size:11px;color:var(--text-muted);text-align:right;max-width:170px}
+.sep{height:1px;background:var(--border-subtle);margin:4px 0}
+
+.form{display:grid;grid-template-columns:150px 1fr;gap:9px 14px;align-items:center;max-width:640px}
+.form .lbl{font-size:13px;color:var(--text-secondary)}
+.form .lbl small{display:block;font-size:11px;color:var(--text-muted)}
+.inp{font:13px var(--font-mono);background:var(--surface-sunken);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:5px 9px;color:var(--text-primary)}
+.inp.ph{color:var(--text-muted)}
+.inp.bad{border-color:var(--status-error)}
+.fieldnote{grid-column:2;font-size:12px;color:var(--text-muted);margin-top:-4px}
+.fieldnote.err{color:var(--status-error)}
+.argchip{display:inline-flex;gap:6px;align-items:center;font:12px var(--font-mono);background:var(--surface-selected);border-radius:var(--radius-sm);padding:2px 8px;margin-right:6px}
+.argchip.bad{background:var(--error-soft);color:var(--status-error)}
+.adv{grid-column:1/-1;border-top:1px solid var(--border-subtle);padding-top:8px;font-size:13px;color:var(--text-secondary)}
+.adv .k{color:var(--text-muted);font-size:12px}
+.ro{font:12px var(--font-mono);color:var(--text-muted)}
+label.cb{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text-secondary);margin-top:10px}
+.cbox{width:14px;height:14px;border:1px solid var(--border-strong);border-radius:3px;display:inline-block;position:relative}
+.cbox.on{background:var(--accent);border-color:var(--accent)}
+.cbox.on::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--accent-on);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.cbox.dis{opacity:.5}
+.banner{border-radius:var(--radius-sm);padding:8px 12px;font-size:13px;margin-bottom:12px}
+.banner.err{background:var(--error-soft);color:var(--status-error)}
+.banner.warn{background:var(--accent-soft);color:var(--status-warn)}
+.modal{position:absolute;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:3}
+.dialog{background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-md);padding:18px;width:420px}
+.dialog h4{margin:0 0 8px;font:17px var(--font-title);font-weight:400}
+.dialog p{margin:0 0 6px;font-size:13px;color:var(--text-secondary)}
+.pane{width:560px;background:var(--surface-base);border:1px solid var(--border-subtle);border-radius:var(--radius-md)}
+.pane .hd{display:flex;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border-subtle);font-size:13px}
+.pane .bd{padding:14px 12px;font-size:13px}
+.errbox{font:12px var(--font-mono);color:var(--status-error);background:var(--error-soft);padding:8px 10px;border-radius:var(--radius-sm);margin-bottom:10px}
+.started{font-size:12px;color:var(--text-muted);border-left:2px solid var(--border-strong);padding:4px 10px;margin:8px 0}
+.started b{color:var(--text-secondary);font-weight:500}
+table.dec{border-collapse:collapse;margin-top:10px;max-width:1100px}
+table.dec td,table.dec th{border:1px solid var(--border-subtle);padding:6px 10px;vertical-align:top;font-size:13px;text-align:left}
+table.dec th{color:var(--text-muted);font-weight:600}
+.q{border:1px solid var(--accent);border-radius:var(--radius-md);padding:12px 16px;max-width:1100px;margin-top:12px}
+.q h3{margin:0 0 6px;font-size:15px;color:var(--accent)}
+.q ol{margin:6px 0 0 18px;padding:0}
+.q li{margin-bottom:8px;color:var(--text-secondary)}
+.only-mode section.state{display:none}
+.only-mode section.state.show{display:block}
+.only-mode > h1,.only-mode > p.lead,.only-mode > .tail{display:none}
+section.state{scroll-margin-top:20px}
+</style>
+</head>
+<body>
+<h1>profile-settings: the Settings window, with agent profiles as its first section</h1>
+<p class="lead">Drawing for the owner gate, 2026-12-19. It replaces <code>design/per-agent-default-profiles/profile-settings.html</code> (approved 2026-12-18) for this change and keeps its decisions: every profile editable, one form for every agent, the command shown as you would type it, one Permissions level for all agents. What is new: the Settings window, and answers to the round-3 review of that drawing (a stored argument can no longer override the level shown; Claude settings need a qualified adapter and are confirmed by it). Sample names and paths are illustrative.</p>
+
+<!-- S1 -->
+<section class="state" id="s1">
+<h2>1. Opening Settings</h2>
+<p class="lead">A gear at the right of the title bar, <code>Ctrl+,</code> (<code>Cmd+,</code> on macOS), and the + menu's "Agent settings..." (it replaces "Runtime profiles..."). Places that edit a profile today (a failed pane's Edit profile, the picker's Add profile) open Settings at that profile's form.</p>
+<div class="row">
+<div class="win">
+  <div class="tb"><span>&#9776;</span><span class="t">Kumiko</span><span class="gear" title="Settings (Ctrl+,)">&#9881;</span><span class="cap-btn">&#8211;</span><span class="cap-btn">&#9633;</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body">
+    <div class="sb"><div class="h">Projects</div><div class="it cur">&#128193; kumiko</div><div class="it">&#160;&#160;&#8627; profile-settings</div><div class="h" style="margin-top:12px">Outside projects</div><div class="it">Scratch</div></div>
+    <div class="main">
+      <div class="ph"><b>kumiko</b><span>F:\Dev\kumiko</span><span>main</span><span>No agents working</span></div>
+      <div class="ph" style="height:34px">+</div>
+      <div class="lattice" style="position:relative">
+        <div class="pop" style="left:12px;top:6px;width:300px">
+          <div class="mi">Workspace overview</div>
+          <div class="mi">Claude Code<small>Claude Code</small></div>
+          <div class="mi">Codex<small>Codex</small></div>
+          <div class="mi">OMP<small>OMP</small></div>
+          <div class="mi">Start with another profile...</div>
+          <div class="mi hl">Agent settings...<span class="note">Ctrl+,</span></div>
+          <div class="sep"></div>
+          <div class="mi">Terminal</div><div class="mi">Terminal with profile...</div><div class="mi">Shell profiles...</div>
+          <div class="sep"></div><div class="mi">Open folder...</div>
+        </div>
+        Nothing open here yet.
+      </div>
+    </div>
+  </div>
+  <div class="status"><span class="dot">&#9679;</span><span>Host connected</span><span>Protocol version 5</span></div>
+</div>
+<div class="side">
+  <p class="cap">Notes</p>
+  <p class="note">Shell profiles keep their dialog in this change. They move into a Terminal section later.</p>
+  <p class="note">The gear stays at the right of the title bar, clear of the Projects / Agents switch that <code>mode-switch-and-needs-you</code> puts in the centre.</p>
+</div>
+</div>
+</section>
+
+<!-- S2 -->
+<section class="state" id="s2">
+<h2>2. The Settings window: Agents section</h2>
+<p class="lead">Settings fills Kumiko's window: the title bar and status bar stay, the sidebar and workbench are covered. Nothing behind it stops: terminals and chats keep running, and closing Settings returns to the same tab and pane. Close with the X, <code>Esc</code> or <code>Ctrl+,</code> again. Sections are listed on the left; this change builds Agents only.</p>
+<div class="row">
+<div class="win">
+  <div class="tb"><span>&#9776;</span><span class="t">Kumiko &#8212; Settings</span><span class="gear on">&#9881;</span><span class="cap-btn">&#8211;</span><span class="cap-btn">&#9633;</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body">
+    <div class="set">
+      <div class="nav">
+        <div class="title">Settings</div>
+        <div class="it cur">Agents</div>
+        <div class="back">&#8592; Back to workbench <span style="float:right">Esc</span></div>
+      </div>
+      <div class="content">
+        <div class="top"><h3>Agents</h3><span class="x">&#10005; Close</span></div>
+        <div class="card">
+          <div class="hd"><span class="k">Permissions for all agents</span><span class="sel">Accept edits</span></div>
+          <div class="sub">What an agent may do without asking. A profile can set its own level instead.</div>
+          <div class="effect"><span>Claude Code: <b>Accept edits</b></span><span>OMP: <b>Accept edits</b></span><span>Codex: <b>its own config</b> <span class="ro">(Kumiko applies Codex permissions in codex-session-speed)</span></span></div>
+        </div>
+        <div style="font-weight:600;margin:6px 0 4px">Runtime profiles</div>
+        <div class="group">
+          <div class="gh">Claude Code <span class="sub">default: Claude Code</span></div>
+          <div class="prof"><span class="name">Claude Code<span class="exe">claude</span><span class="summary">Model <b>agent default</b> · Effort <b>default</b> · Permissions <b>all agents (Accept edits)</b></span></span><span class="chip">default</span><button class="btn">Start</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button></div>
+          <div class="prof hl"><span class="name">claude-opus-long<span class="exe">claude</span><span class="summary">Model <b>opus</b> · Effort <b>high</b> · Permissions <b>Ask</b></span></span><button class="btn">Start</button><button class="btn ghost">Set default</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button><button class="btn ghost">Remove</button></div>
+        </div>
+        <div class="group">
+          <div class="gh">Codex <span class="sub">default: Codex</span></div>
+          <div class="prof"><span class="name">Codex<span class="exe">codex</span><span class="summary">Model, Effort, Permissions <b>from your Codex config</b></span></span><span class="chip">default</span><button class="btn">Start</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button></div>
+        </div>
+        <div class="group">
+          <div class="gh">OMP <span class="sub">default: OMP</span></div>
+          <div class="prof"><span class="name">OMP<span class="exe">omp</span><span class="summary">Model <b>agent default</b> · Effort <b>medium</b> · Permissions <b class="warnmark">Full access</b></span></span><span class="chip">default</span><span class="chip mute">changed</span><button class="btn">Start</button><button class="btn ghost">Edit</button><button class="btn ghost">Copy</button><button class="btn ghost">Reset</button></div>
+        </div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn">Add profile</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="status"><span class="dot">&#9679;</span><span>Host connected</span><span>Protocol version 5</span></div>
+</div>
+<div class="side">
+  <p class="cap">Notes</p>
+  <p class="note">Later sections (roadmap, not built here): General, Appearance, Terminal (shell profiles), Projects and Git, Shortcuts, Host and storage. The nav takes them as they are built; a search box joins it once there are several.</p>
+  <p class="note">The row summary is what takes effect: the level shown is the level Kumiko applies, or says the agent's own config decides.</p>
+  <p class="note">"changed" and Reset show only on a built-in you have edited.</p>
+  <p class="note">Full access shows in the warning colour everywhere.</p>
+</div>
+</div>
+</section>
+
+<!-- S3 -->
+<section class="state" id="s3">
+<h2>3. Choosing the level for all agents</h2>
+<p class="lead">Each level says what it allows. When an agent cannot do a level, the list says what that agent uses instead: always the nearest stricter level it can do, never a looser one.</p>
+<div class="row">
+<div class="win" style="height:470px">
+  <div class="tb"><span>&#9776;</span><span class="t">Kumiko &#8212; Settings</span><span class="gear on">&#9881;</span><span class="cap-btn">&#8211;</span><span class="cap-btn">&#9633;</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body"><div class="set">
+    <div class="nav"><div class="title">Settings</div><div class="it cur">Agents</div></div>
+    <div class="content">
+      <div class="top"><h3>Agents</h3><span class="x">&#10005; Close</span></div>
+      <div class="card"><div class="hd"><span class="k">Permissions for all agents</span><span class="sel">Approve for me</span></div><div class="sub">What an agent may do without asking. A profile can set its own level instead.</div></div>
+      <div class="pop" style="right:40px;top:104px;width:470px">
+        <div class="mi"><span>Ask<small>asks before edits and commands</small></span></div>
+        <div class="mi"><span>Accept edits<small>edits files in the project without asking; asks before commands</small></span></div>
+        <div class="mi hl"><span>Approve for me<small>the agent's own reviewer decides what needs you</small></span><span class="note">OMP cannot: uses Accept edits</span></div>
+        <div class="mi"><span class="warnmark">&#9888; Full access<small>no questions, no sandbox</small></span></div>
+        <div class="sep"></div>
+        <div class="mi" style="font-size:12px;color:var(--text-muted)">Codex uses its own config until Kumiko applies Codex permissions (codex-session-speed).</div>
+      </div>
+    </div>
+  </div></div>
+  <div class="status"><span class="dot">&#9679;</span><span>Host connected</span></div>
+</div>
+<div class="side">
+  <p class="cap">What each level becomes</p>
+  <table class="dec" style="font-size:12px">
+  <tr><th>Level</th><th>Claude Code</th><th>OMP</th></tr>
+  <tr><td>Ask</td><td>mode <code>default</code></td><td><code>--approval-mode always-ask</code></td></tr>
+  <tr><td>Accept edits</td><td><code>acceptEdits</code></td><td><code>write</code></td></tr>
+  <tr><td>Approve for me</td><td><code>auto</code></td><td>unavailable &#8594; <code>write</code></td></tr>
+  <tr><td>Full access</td><td><code>bypassPermissions</code></td><td><code>yolo</code></td></tr>
+  </table>
+  <p class="note">Claude modes were read from the qualified adapter 0.99.1 on 2026-12-19. OMP's meanings come from OMP 19.8.4's own descriptions; a recorded run confirms each one before it is enabled.</p>
+</div>
+</div>
+</section>
+
+<!-- S4 -->
+<section class="state" id="s4">
+<h2>4. Editing a profile, inside Settings</h2>
+<p class="lead">Edit opens the form in the same section, not a dialog over it. The form is the one approved on 2026-12-18. Save stores the profile and, if ticked, makes it the default in one step.</p>
+<div class="row">
+<div class="win" style="height:620px">
+  <div class="tb"><span>&#9776;</span><span class="t">Kumiko &#8212; Settings</span><span class="gear on">&#9881;</span><span class="cap-btn">&#8211;</span><span class="cap-btn">&#9633;</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body"><div class="set">
+    <div class="nav"><div class="title">Settings</div><div class="it cur">Agents</div></div>
+    <div class="content">
+      <div class="top"><span class="crumb">Agents &#8250; <b>Claude Code</b></span><span class="x">&#10005; Close</span></div>
+      <p class="note" style="margin:0 0 10px">Built-in profile. Your changes are kept when Claude Code is detected again.</p>
+      <div class="form">
+        <span class="lbl">Name</span><span class="inp">Claude Code</span>
+        <span class="lbl">Command<small>name or path</small></span><span class="inp">claude</span>
+        <span class="lbl">Model</span><span class="sel" style="justify-self:start">opus</span>
+        <span class="lbl">Reasoning effort</span><span class="sel" style="justify-self:start">High</span>
+        <span class="lbl">Permissions</span><span class="sel" style="justify-self:start">Same as all agents (now Accept edits)</span>
+        <span class="lbl">Arguments<small>extra, after Kumiko's own</small></span><span class="inp ph">None</span>
+        <span class="lbl">Environment</span><span class="inp"><span class="argchip">CLAUDE_CONFIG_DIR=F:\claude-work &#215;</span></span>
+        <div class="adv">&#9662; Advanced: how Kumiko launches it
+          <div class="form" style="margin-top:8px">
+            <span class="lbl k">Runs with</span><span class="ro">F:\scoop\apps\nodejs-lts\current\node.exe</span>
+            <span class="lbl k">Adapter</span><span class="ro">...\@agentclientprotocol\claude-agent-acp\dist\index.js (0.99.1)</span>
+          </div>
+          <p class="note">Detected; Copy makes a profile where these can change.</p>
+        </div>
+      </div>
+      <label class="cb"><span class="cbox on dis"></span>Default for Claude Code <span class="ro" style="margin-left:6px">(it is the default; set another profile as default to change it)</span></label>
+      <div class="actions" style="justify-content:flex-start"><button class="btn primary">Save</button><button class="btn">Cancel</button></div>
+    </div>
+  </div></div>
+  <div class="status"><span class="dot">&#9679;</span><span>Host connected</span></div>
+</div>
+<div class="side">
+  <p class="cap">Lists</p>
+  <p class="note">Model lists the models the agent reported in its last chat in this session of Kumiko, then Other... to type a name. Before any chat it shows Agent default and Other... only.</p>
+  <p class="note">Command for Claude Code is the Claude program the adapter runs. Left as <code>claude</code>, the adapter's own choice applies.</p>
+  <p class="note">Save is one host request (profile and default together), so it never half-happens.</p>
+</div>
+</div>
+</section>
+
+<!-- S5 -->
+<section class="state" id="s5">
+<h2>5. Codex form, before Codex applies these settings</h2>
+<p class="lead">Until <code>codex-session-speed</code> lands, Kumiko passes no model, effort or permissions to Codex. The fields say so and cannot be set, so nothing stored can claim a level Codex is not using.</p>
+<div class="row">
+<div class="win" style="height:430px;width:820px">
+  <div class="tb"><span>&#9776;</span><span class="t">Kumiko &#8212; Settings</span><span class="gear on">&#9881;</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body"><div class="set">
+    <div class="nav" style="width:150px"><div class="title">Settings</div><div class="it cur">Agents</div></div>
+    <div class="content">
+      <div class="top"><span class="crumb">Agents &#8250; <b>Codex</b></span><span class="x">&#10005; Close</span></div>
+      <div class="form">
+        <span class="lbl">Name</span><span class="inp">Codex</span>
+        <span class="lbl">Command</span><span class="inp">codex</span>
+        <span class="lbl">Model</span><span class="sel dis" style="justify-self:start">From your Codex config</span>
+        <span class="lbl">Reasoning effort</span><span class="sel dis" style="justify-self:start">From your Codex config</span>
+        <span class="lbl">Permissions</span><span class="sel dis" style="justify-self:start">From your Codex config</span>
+        <span class="fieldnote">Kumiko does not set these for Codex yet; Codex reads <code>~/.codex/config.toml</code>.</span>
+        <span class="lbl">Arguments</span><span class="inp ph">None</span>
+      </div>
+    </div>
+  </div></div>
+</div>
+</div>
+</section>
+
+<!-- S6 -->
+<section class="state" id="s6">
+<h2>6. A stored argument that would override Permissions</h2>
+<p class="lead">Arguments can never set Model, Effort or Permissions, in either spelling (<code>--approval-mode yolo</code> or <code>--approval-mode=yolo</code>). A profile saved before this change that still has one is not rewritten: its row says what is wrong, Start and Continue refuse it before anything runs, and the form offers the fix.</p>
+<div class="row">
+<div class="win" style="height:560px">
+  <div class="tb"><span>&#9776;</span><span class="t">Kumiko &#8212; Settings</span><span class="gear on">&#9881;</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body"><div class="set">
+    <div class="nav"><div class="title">Settings</div><div class="it cur">Agents</div></div>
+    <div class="content">
+      <div class="top"><h3>Agents</h3><span class="x">&#10005; Close</span></div>
+      <div class="group">
+        <div class="gh">OMP <span class="sub">default: OMP</span></div>
+        <div class="prof"><span class="name">omp-fast<span class="exe">omp</span><span class="summary errtext">Arguments set Permissions (<code>--approval-mode yolo</code>). Fix it in Edit before starting.</span></span><span class="chip err">needs a fix</span><button class="btn dis">Start</button><button class="btn ghost">Set default</button><button class="btn ghost">Edit</button><button class="btn ghost">Remove</button></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="crumb" style="margin-bottom:8px">Agents &#8250; <b>omp-fast</b></div>
+        <div class="form">
+          <span class="lbl">Permissions</span><span class="sel" style="justify-self:start">Same as all agents (now Accept edits)</span>
+          <span class="lbl">Arguments</span><span class="inp bad"><span class="argchip">--mode rpc</span><span class="argchip bad">--approval-mode yolo &#215;</span></span>
+          <span class="fieldnote err">Permissions are set above, not in Arguments. <button class="btn">Use Full access for this profile</button> <button class="btn ghost">Remove the argument</button></span>
+        </div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn primary dis">Save</button><button class="btn">Cancel</button></div>
+      </div>
+    </div>
+  </div></div>
+</div>
+<div class="side">
+  <p class="cap">Notes</p>
+  <p class="note">The fix buttons change the form only; nothing is stored until Save.</p>
+  <p class="note">Managed arguments, OMP: <code>--approval-mode</code>, <code>--auto-approve</code>, <code>--model</code>, <code>--provider</code>, <code>--thinking</code>, <code>--preset</code>, <code>--plan-yolo</code>. Codex's list arrives with <code>codex-session-speed</code>. Claude Code's settings are set through the adapter and confirmed, so its arguments cannot override them.</p>
+</div>
+</div>
+</section>
+
+<!-- S7 -->
+<section class="state" id="s7">
+<h2>7. In the chat: what the session started with, or why it did not start</h2>
+<p class="lead">A chat shows the settings the agent confirmed. If Kumiko cannot apply or confirm them, the chat does not start: the pane says why and offers the same ways out as any failed start.</p>
+<div class="row">
+<div class="pane">
+  <div class="hd"><span>Claude Code</span><span style="color:var(--status-ok)">Ready</span></div>
+  <div class="bd"><div class="started">Started with <b>Accept edits</b> · model <b>opus</b> · effort <b>high</b>, confirmed by Claude Code</div><div style="color:var(--text-muted)">Type a message...</div></div>
+</div>
+<div class="pane">
+  <div class="hd"><span>claude-old-adapter</span><span class="status-failed errtext">Failed</span></div>
+  <div class="bd">
+    <div class="errbox">Kumiko cannot apply Permissions with this Claude Code adapter: @agentclientprotocol/claude-agent-acp 0.80.0 is not qualified for settings. Nothing was started.</div>
+    <button class="btn">Start with another profile</button> <button class="btn ghost">Edit profile</button>
+  </div>
+</div>
+<div class="pane">
+  <div class="hd"><span>OMP</span><span class="errtext">Failed</span></div>
+  <div class="bd">
+    <div class="errbox">The profile "omp-fast" sets Permissions in its arguments (--approval-mode yolo). Nothing was started.</div>
+    <button class="btn">Start with another profile</button> <button class="btn ghost">Edit profile</button>
+  </div>
+</div>
+</div>
+</section>
+
+<!-- S8 -->
+<section class="state" id="s8">
+<h2>8. Saving fails, or the host goes away mid-save</h2>
+<p class="lead">The form stays open with what you typed. A refusal names the field. If the host connection drops before the answer, Kumiko says the save may or may not have happened and shows the stored profile once the host is back; saving again cannot make a duplicate.</p>
+<div class="row">
+<div class="win" style="height:300px;width:760px">
+  <div class="tb"><span class="t">Kumiko &#8212; Settings</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body"><div class="set">
+    <div class="content">
+      <div class="top"><span class="crumb">Agents &#8250; <b>claude-opus-long</b></span><span class="x">&#10005; Close</span></div>
+      <div class="banner err">Could not save: the name is longer than 256 bytes.</div>
+      <div class="banner warn">The host connection was lost before it answered. Your changes may have been saved. When the host is back, this form shows what is stored; Save again is safe.</div>
+      <div class="form"><span class="lbl">Name</span><span class="inp bad">claude-opus-long-...</span></div>
+    </div>
+  </div></div>
+  <div class="status"><span style="color:var(--status-error)">&#9679;</span><span>Host disconnected, reconnecting</span></div>
+</div>
+</div>
+</section>
+
+<!-- S9 -->
+<section class="state" id="s9">
+<h2>9. Closing Settings with unsaved changes</h2>
+<div class="row">
+<div class="win" style="height:340px;width:760px">
+  <div class="tb"><span class="t">Kumiko &#8212; Settings</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body"><div class="set"><div class="content">
+    <div class="top"><span class="crumb">Agents &#8250; <b>Claude Code</b></span><span class="x">&#10005; Close</span></div>
+    <div class="modal"><div class="dialog"><h4>Discard changes to Claude Code?</h4><p>You changed Model and Permissions. Closing Settings drops them.</p><div class="actions"><button class="btn">Keep editing</button><button class="btn primary">Discard</button></div></div></div>
+  </div></div></div>
+</div>
+<div class="side"><p class="note">The same question comes from Esc, the X, the shortcut, choosing another section and Back to workbench. Closing the whole app follows the existing exit flow.</p></div>
+</div>
+</section>
+
+<!-- S10 -->
+<section class="state" id="s10">
+<h2>10. A small window</h2>
+<p class="lead">Below about 720 px wide the section list becomes a menu at the top, and each row's actions fold into Start plus a &#8943; menu. The form becomes one column.</p>
+<div class="row">
+<div class="win small">
+  <div class="tb"><span class="t">Kumiko &#8212; Settings</span><span class="gear on">&#9881;</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body"><div class="set"><div class="content" style="padding:14px 16px">
+    <div class="top"><span class="sel">Agents</span><span class="x">&#10005;</span></div>
+    <div class="card"><div class="hd"><span class="k">Permissions for all agents</span></div><div style="margin-top:6px"><span class="sel">Accept edits</span></div><div class="effect"><span>Claude Code: <b>Accept edits</b></span><span>OMP: <b>Accept edits</b></span><span>Codex: <b>its own config</b></span></div></div>
+    <div class="group"><div class="gh">Claude Code <span class="sub">default: Claude Code</span></div>
+      <div class="prof"><span class="name">Claude Code<span class="exe">claude</span><span class="summary">Model <b>agent default</b> · Permissions <b>all agents</b></span></span><span class="chip">default</span><button class="btn">Start</button><button class="btn ghost">&#8943;</button></div>
+      <div class="prof"><span class="name">claude-opus-long<span class="exe">claude</span><span class="summary">Model <b>opus</b> · Effort <b>high</b> · Permissions <b>Ask</b></span></span><button class="btn">Start</button><button class="btn ghost">&#8943;</button></div>
+    </div>
+    <div class="group"><div class="gh">Codex <span class="sub">default: Codex</span></div>
+      <div class="prof"><span class="name">Codex<span class="exe">codex</span><span class="summary">From your Codex config</span></span><span class="chip">default</span><button class="btn">Start</button><button class="btn ghost">&#8943;</button></div>
+    </div>
+  </div></div></div>
+</div>
+</div>
+</section>
+
+<!-- S11 -->
+<section class="state" id="s11">
+<h2>11. No host, a built-in no longer detected</h2>
+<div class="row">
+<div class="win" style="height:300px;width:760px">
+  <div class="tb"><span class="t">Kumiko &#8212; Settings</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body"><div class="set"><div class="nav" style="width:150px"><div class="title">Settings</div><div class="it cur">Agents</div></div><div class="content">
+    <div class="top"><h3>Agents</h3><span class="x">&#10005; Close</span></div>
+    <div class="banner err">Agent settings need the host. Host disconnected, reconnecting...</div>
+    <p class="note">Nothing in this section can be changed until the host is back; what was shown before is not kept, so nothing stale is shown.</p>
+  </div></div></div>
+  <div class="status"><span style="color:var(--status-error)">&#9679;</span><span>Host disconnected</span></div>
+</div>
+<div class="win" style="height:300px;width:760px">
+  <div class="tb"><span class="t">Kumiko &#8212; Settings</span><span class="cap-btn">&#10005;</span></div>
+  <div class="body"><div class="set"><div class="content">
+    <div class="group"><div class="gh">OMP <span class="sub errtext">default OMP is unavailable</span></div>
+      <div class="prof"><span class="name">OMP<span class="exe">omp</span><span class="summary errtext">OMP was not detected. Your changes to it are kept and apply when it is found again.</span></span><span class="chip err">not detected</span><button class="btn dis">Start</button><button class="btn ghost">Copy</button><button class="btn ghost">Reset</button></div>
+    </div>
+  </div></div></div>
+</div>
+</div>
+</section>
+
+<div class="tail">
+<h2>Decisions these screens rest on</h2>
+<table class="dec">
+<tr><th>Question</th><th>Shown here</th></tr>
+<tr><td>Is Settings its own window?</td><td>It fills Kumiko's window, over the workbench, with its own section list and close. A separate OS window needs Flutter's multi-window API, which is still experimental (main channel and a feature flag) in the pinned Flutter 3.50.3. Moving it into its own OS window later changes nothing inside it; that move is a roadmap note.</td></tr>
+<tr><td>Which sections are built?</td><td>Agents only. The section list and the window frame are built for more; later sections are on the roadmap.</td></tr>
+<tr><td>Is the level shown the level that applies?</td><td>Yes. Arguments can never set Model, Effort or Permissions (refused on save, on start and on Continue). Claude Code settings are set through the adapter and the session starts only when the adapter reports the values asked for. Where Kumiko cannot apply a level (Codex until <code>codex-session-speed</code>), the row says the agent's own config decides instead of showing a level.</td></tr>
+<tr><td>What does Claude Code need?</td><td>An adapter version qualified for settings (today 0.99.1). Any other version refuses to start while a Permissions level applies to it, with the reason in the pane.</td></tr>
+<tr><td>What if an agent cannot do the chosen level?</td><td>It uses the nearest stricter level it can do, and the level list, the row and the chat all say so. Never a looser one.</td></tr>
+<tr><td>Does editing a profile change a running chat?</td><td>No. A chat keeps the settings it started with; the next start or Continue uses the new ones.</td></tr>
+</table>
+
+<div class="q">
+<h3>For the owner</h3>
+<ol>
+<li><b>The window.</b> Settings covers Kumiko's window (drawn above) rather than opening a separate OS window, because Flutter's multi-window support is experimental in our pinned version. Is that acceptable, with the separate window as a later roadmap note?</li>
+<li><b>Permissions for all agents is always set.</b> So every agent always runs with a level Kumiko applies and can show. Today Claude Code asks (Manual), OMP uses its own setting (its default is Yolo), and Codex uses its config (you chose Full access for Codex in <code>codex-session-speed</code>). Which level should Kumiko start with? Recommended: <b>Full access</b>, matching your Codex choice and OMP's default; Claude Code then stops asking until you change it. The alternative is <b>Accept edits</b>, which makes OMP and later Codex ask before commands.</li>
+<li><b>Claude Code needs a qualified adapter.</b> A Claude Code profile whose adapter is not a version qualified for settings will not start while a level applies to it. Today only 0.99.1 is qualified. Accept?</li>
+</ol>
+</div>
+</div>
+
+<script>
+const q=new URLSearchParams(location.search).get('only');
+if(q){document.body.classList.add('only-mode');const s=document.getElementById(q);if(s)s.classList.add('show');if(q==='tail')document.querySelector('.tail').style.display='block';}
+</script>
+</body>
+</html>
