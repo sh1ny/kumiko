@@ -202,6 +202,7 @@ class AgentEventRelay {
   }
 
   Future<void> enqueueReserved(RuntimeDelivery delivery) async {
+    await _held();
     if (_closed || _sealed) {
       delivery.release();
       return;
@@ -261,7 +262,24 @@ class AgentEventRelay {
     }
   }
 
+  /// Holds records before they are mapped and queued, until
+  /// [releaseForTesting]; null unless a test host holds the relay.
+  Completer<void>? _testHold;
+
+  void holdForTesting() => _testHold ??= Completer<void>();
+
+  void releaseForTesting() {
+    if (_testHold case final hold? when !hold.isCompleted) hold.complete();
+  }
+
+  Future<void> _held() async {
+    if (_testHold case final hold? when !_closed && !_sealed) {
+      await hold.future;
+    }
+  }
+
   Future<void> _admit() async {
+    await _held();
     while (!_closed && !_sealed && _bytes + _reserved >= _queueLimit) {
       _pause(true);
       await (_space ??= Completer<void>()).future;
@@ -413,6 +431,7 @@ class AgentEventRelay {
   void seal() {
     flushText();
     _sealed = true;
+    releaseForTesting();
     _endTestPauseWait();
     _pause(false);
     _wake();
@@ -420,6 +439,7 @@ class AgentEventRelay {
 
   void close() {
     _closed = true;
+    releaseForTesting();
     _endTestPauseWait();
     _textDeadline?.cancel();
     _textDeadline = null;
@@ -588,6 +608,13 @@ class AgentService {
   };
 
   /// The test entry point can observe backpressure without polling or sleeping.
+  /// Lets a held relay map and queue its records (tests only).
+  void releaseRelayForTesting(String sessionId) {
+    final a = _agents[sessionId];
+    if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
+    a.relay.releaseForTesting();
+  }
+
   Future<void> waitForRelayPauseForTesting(String sessionId) {
     final a = _agents[sessionId];
     if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
@@ -1681,6 +1708,7 @@ class AgentService {
     if (record.runtimeKind != 'codex' || mode == null) grant?.bind(record.id);
     a.relay.onFailure = (error) => _fail(a, error);
     a.relay.toDesktop = a.ids.record;
+    if (options.relayHeld) a.relay.holdForTesting();
     final nativeTools = switch (io.client) {
       final OmpRuntimeDriver driver when driver.hostToolsRegistered => driver,
       _ => null,

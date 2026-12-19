@@ -3908,57 +3908,49 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     'Codex: a run secret in an id stays mapped while the run drains',
     () async {
       // No revoked secret is kept, so only the run's own mapping can know it.
+      // The relay holds the run's records until the test releases it.
       final f = await fixture(const {}, const {
         'KUMIKO_TEST_REVOKED_SECRETS_KEPT': '0',
-      });
-      Json command(String id, String output) => nativeEvent('item/completed', {
-        'threadId': r'$thread',
-        'turnId': r'$turn',
-        'item': {
-          'id': id,
-          'type': 'commandExecution',
-          'command': 'ls',
-          'cwd': '/fixture',
-          'commandActions': <Object?>[],
-          'status': 'completed',
-          'aggregatedOutput': output,
-        },
+        'KUMIKO_TEST_HOLD_RELAY': '1',
       });
       final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
-      final filler = List.filled(1024, 'x').join();
       script['turns'] = [
         {
           'actions': [
-            // Over 1 MiB of small records fills the relay queue while the
-            // desktop grants no credit, so the records after it wait. They
-            // are small, so they fit the pipe and the fixture can exit.
-            for (var i = 0; i < 1100; i++) command('filler-$i', filler),
-            // The item id is the run's own tool secret.
-            command(r'$ownSecret', 'done'),
+            nativeEvent('item/completed', {
+              'threadId': r'$thread',
+              'turnId': r'$turn',
+              'item': {
+                // The item id is the run's own tool secret.
+                'id': r'$ownSecret',
+                'type': 'commandExecution',
+                'command': 'ls',
+                'cwd': '/fixture',
+                'commandActions': <Object?>[],
+                'status': 'completed',
+                'aggregatedOutput': 'done',
+              },
+            }),
             terminalEvent('completed'),
             {'exit': 0},
           ],
         },
       ];
       f.scriptFile.writeAsStringSync(jsonEncode(script));
-      final a = AgentPeer(f.desktop);
-      await a.start(f.workspace, runtime: 'native');
-      await a.attach(credit: false);
+      final a = await f.start();
       await a.prompt();
-      // The native exit revokes the grant, then the queue drains.
+      // The native exit revokes the grant while the record is still held.
       await a.wait(
         Method.agentState,
         where: (p) => p['state'] == AgentState.failed.name,
       );
-      f.desktop.connection.grantInitial(a.started.eventChannel);
-      bool secretTool(Json e) =>
-          (e['kind'] == 'tool' || e['kind'] == 'toolUpdate') &&
-          !(e['toolCallId']! as String).contains('filler-');
-      await eventually(() => a.events.any(secretTool));
+      await a.call('test/agent.releaseRelay');
+      bool tool(Json e) => e['kind'] == 'tool' || e['kind'] == 'toolUpdate';
+      await eventually(() => a.events.any(tool));
       // A secret the mapping no longer knew would reach the desktop as the
       // raw id; a known one reaches it only as its stand-in.
       expect([
-        for (final e in a.events.where(secretTool))
+        for (final e in a.events.where(tool))
           (e['toolCallId']! as String).startsWith('redacted-'),
       ], everyElement(true));
     },

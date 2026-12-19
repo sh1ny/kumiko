@@ -355,4 +355,35 @@ void main() {
     expect(relay.isPaused, isFalse);
     decoder.close();
   });
+
+  test('a held relay maps no record until it is released', () async {
+    final relay = AgentEventRelay();
+    final mapped = <TranscriptRecord>[];
+    relay.toDesktop = (record) {
+      mapped.add(record);
+      return [record];
+    };
+    relay.holdForTesting();
+    var queued = false;
+    final enqueued = relay
+        .enqueue(TranscriptRecord.project(AgentEvent.notice('held')))
+        .then((_) => queued = true);
+    await Future<void>.delayed(Duration.zero);
+    expect(mapped, isEmpty);
+    expect(queued, false);
+    relay.releaseForTesting();
+    await enqueued;
+    expect(mapped, hasLength(1));
+    relay.close();
+  });
+
+  test('closing a held relay releases its waiting records', () async {
+    final relay = AgentEventRelay()..holdForTesting();
+    final enqueued = relay.enqueue(
+      TranscriptRecord.project(AgentEvent.notice('held')),
+    );
+    relay.close();
+    await enqueued;
+    expect(relay.eventCount, 0);
+  });
 }
