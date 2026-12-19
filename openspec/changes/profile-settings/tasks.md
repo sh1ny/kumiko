@@ -11,7 +11,7 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → A runtime profile is an argv launch description for an ACP adapter | Override does not leak | `packages/host/test/it/runtime_profiles_test.dart` | profile env override reaches only its own sessions, not a terminal or another profile's session | green |
 | agent-runtimes → A runtime profile is an argv launch description for an ACP adapter | Codex argv profile | `packages/host/test/it/codex_profiles_test.dart` | Codex: Codex argv profile | green |
 | agent-runtimes → A runtime profile is an argv launch description for an ACP adapter | Unsupported runtime kind | `packages/host/test/it/codex_profiles_test.dart` | Codex: Unsupported runtime kind | green |
-| agent-runtimes → A runtime profile is an argv launch description for an ACP adapter | OMP argv profile | `packages/host/test/it/omp_profiles_test.dart` | OMP: OMP argv profile | red |
+| agent-runtimes → A runtime profile is an argv launch description for an ACP adapter | OMP argv profile | `packages/host/test/it/omp_profiles_test.dart` | OMP: OMP argv profile | green |
 | agent-runtimes → An installed adapter is detected as a built-in profile | Adapter installed with npm on Windows | `packages/host/test/agent/adapter_detector_test.dart` | Windows npm layout (fixture dir with claude-agent-acp.cmd, node_modules/.../dist/index.js, node.exe) yields node.exe + absolute index.js | green |
 | agent-runtimes → An installed adapter is detected as a built-in profile | Adapter on PATH on macOS | `packages/host/test/agent/adapter_detector_test.dart` | POSIX npm layout (bin symlink to dist/index.js, node beside it) yields absolute node + absolute index.js | green |
 | agent-runtimes → An installed adapter is detected as a built-in profile | Desktop started from the Dock | `packages/host/test/agent/adapter_detector_test.dart; tool/check_qualification.dart` | PATH without the install dir still finds the adapter in a well-known directory (fixture home); qualification check > the macOS Finder/Dock item is recorded pass or unproven (user-verified) | green |
@@ -21,8 +21,8 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → An installed adapter is detected as a built-in profile | Only Codex is installed | `packages/host/test/it/codex_profiles_test.dart; packages/desktop/test/agent_test.dart` | Codex: Codex is installed on PATH; focused agent UI launcher with no runtime profile offers Add profile naming package and Node >= 22 | green |
 | agent-runtimes → Runtime capabilities are claimed only from evidence | Qualified version | `packages/host/test/agent/qualification_test.dart` | listed (name, version) advertising loadSession claims load | green |
 | agent-runtimes → Runtime capabilities are claimed only from evidence | Unqualified version | `packages/host/test/it/agent_continue_test.dart` | same exact unlisted fixture without override is not-qualified; records remain known and read-only | green |
-| agent-runtimes → Runtime capabilities are claimed only from evidence | Unqualified version in a new session | `packages/host/test/it/agent_test.dart` | runtimes: Unqualified version in a new session | red |
-| agent-runtimes → Runtime capabilities are claimed only from evidence | Qualified version does not advertise an option | `packages/host/test/it/agent_test.dart` | runtimes: Qualified version does not advertise an option | red |
+| agent-runtimes → Runtime capabilities are claimed only from evidence | Unqualified version in a new session | `packages/host/test/it/agent_test.dart` | runtimes: Unqualified version in a new session | green |
+| agent-runtimes → Runtime capabilities are claimed only from evidence | Qualified version does not advertise an option | `packages/host/test/it/agent_test.dart` | runtimes: Qualified version does not advertise an option | green |
 | agent-runtimes → Runtime capabilities are claimed only from evidence | Advertised feature missing | `packages/host/test/it/agent_continue_test.dart` | qualified fixture version advertising neither load nor resume answers not-advertised | green |
 | agent-runtimes → Runtime capabilities are claimed only from evidence | Adapter speaks another protocol version | `packages/host/test/it/agent_test.dart` | fixture answering protocolVersion 2 fails the start with unsupported ACP protocol version and leaves no process | green |
 | agent-runtimes → Runtime capabilities are claimed only from evidence | Codex follows minimum-version compatibility | `packages/host/test/it/codex_profiles_test.dart` | Codex: Codex follows minimum-version compatibility | green |
@@ -35,36 +35,36 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → Native OMP detection never borrows another application's private installation | Only a private copy exists | `packages/host/test/agent/adapter_detector_test.dart; packages/host/test/it/omp_profiles_test.dart` | OMP: Only a private copy exists | green |
 | agent-runtimes → A profile carries Model, Reasoning effort and Permissions | Upgrade keeps a profile's meaning | `packages/host/test/store/migrations_test.dart` | Upgrade keeps a profile's meaning | green |
 | agent-runtimes → A profile carries Model, Reasoning effort and Permissions | Invalid value refused | `packages/domain/test/runtime_profile_test.dart` | runtimes: Invalid value refused | green |
-| agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | First start after the upgrade | `packages/host/test/it/agent_test.dart` | runtimes: First start after the upgrade | red |
-| agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | Profile overrides the level | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Profile overrides the level | red |
+| agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | First start after the upgrade | `packages/host/test/it/agent_runtime_environment_test.dart` | runtimes: Command set; runtimes: First start after the upgrade | green |
+| agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | Profile overrides the level | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Profile overrides the level | green |
 | agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | Unknown level refused | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Unknown level refused | green |
-| agent-runtimes → An agent that cannot do a level uses the nearest stricter one | OMP asked to approve for the user | `packages/host/test/it/omp_profiles_test.dart` | runtimes: OMP asked to approve for the user | red |
-| agent-runtimes → An agent that cannot do a level uses the nearest stricter one | Claude Code at Full access | `packages/host/test/it/agent_test.dart` | runtimes: Claude Code at Full access | red |
-| agent-runtimes → An agent that cannot do a level uses the nearest stricter one | Codex levels not applied by Kumiko | `packages/host/test/it/codex_profiles_test.dart` | runtimes: Codex levels not applied by Kumiko | red |
+| agent-runtimes → An agent that cannot do a level uses the nearest stricter one | OMP asked to approve for the user | `packages/host/test/it/omp_profiles_test.dart` | runtimes: OMP asked to approve for the user | green |
+| agent-runtimes → An agent that cannot do a level uses the nearest stricter one | Claude Code at Full access | `packages/host/test/it/agent_test.dart` | runtimes: Claude Code at Full access | green |
+| agent-runtimes → An agent that cannot do a level uses the nearest stricter one | Codex levels not applied by Kumiko | `packages/host/test/it/codex_profiles_test.dart` | runtimes: Codex levels not applied by Kumiko | green |
 | agent-runtimes → Arguments never set what Kumiko manages | Save refused | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Save refused | green |
-| agent-runtimes → Arguments never set what Kumiko manages | Stored profile flagged and refused at start | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Stored profile flagged and refused at start | red |
-| agent-runtimes → Arguments never set what Kumiko manages | Continue refused | `packages/host/test/it/omp_test.dart` | runtimes: Continue refused | red |
+| agent-runtimes → Arguments never set what Kumiko manages | Stored profile flagged and refused at start | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Stored profile flagged and refused at start | green |
+| agent-runtimes → Arguments never set what Kumiko manages | Continue refused | `packages/host/test/it/omp_test.dart` | runtimes: Continue refused | green |
 | agent-runtimes → A managed argument is matched with the value it takes | Flag without a value | `packages/domain/test/runtime_profile_test.dart` | runtimes: Flag without a value | green |
 | agent-runtimes → A managed argument is matched with the value it takes | Inline value before a positional argument | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Inline value before a positional argument | green |
-| agent-runtimes → Claude Code settings are set and confirmed before the chat starts | Settings confirmed | `packages/host/test/it/agent_test.dart` | runtimes: Settings confirmed | red |
-| agent-runtimes → Claude Code settings are set and confirmed before the chat starts | Continue applies settings after restoration | `packages/host/test/it/agent_continue_test.dart` | runtimes: Continue applies settings after restoration | red |
-| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Model not offered | `packages/host/test/it/agent_test.dart` | runtimes: Model not offered | red |
-| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Adapter reports another value | `packages/host/test/it/agent_test.dart` | runtimes: Adapter reports another value | red |
-| agent-runtimes → A Claude Code session whose settings fail never becomes ready | A later request resets an earlier value | `packages/host/test/it/agent_test.dart` | runtimes: A later request resets an earlier value | red |
-| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Adapter exits while settings are applied | `packages/host/test/it/agent_test.dart` | runtimes: Adapter exits while settings are applied | red |
-| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Credit withheld while settings apply | `packages/host/test/it/agent_test.dart` | runtimes: Credit withheld while settings apply | red |
-| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Settings request not answered | `packages/host/test/it/agent_test.dart` | runtimes: Settings request not answered | red |
-| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Continue keeps the saved record | `packages/host/test/it/agent_continue_test.dart` | runtimes: Continue keeps the saved record | red |
-| agent-runtimes → An unqualified Claude Code adapter starts only on request | Refused by default | `packages/host/test/it/agent_test.dart` | runtimes: Refused by default | red |
-| agent-runtimes → An unqualified Claude Code adapter starts only on request | Start anyway | `packages/host/test/it/agent_test.dart` | runtimes: Start anyway | red |
-| agent-runtimes → An unqualified Claude Code adapter starts only on request | Start anyway with a qualified adapter | `packages/host/test/it/agent_test.dart` | runtimes: Start anyway with a qualified adapter | red |
-| agent-runtimes → An unqualified Claude Code adapter starts only on request | Start anyway is not remembered | `packages/host/test/it/agent_test.dart` | runtimes: Start anyway is not remembered | red |
-| agent-runtimes → OMP settings go on its command line | Settings first | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Settings first | red |
-| agent-runtimes → OMP settings go on its command line | Profile arguments cannot take the settings | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Profile arguments cannot take the settings | red |
-| agent-runtimes → OMP settings go on its command line | Continue keeps the session selector | `packages/host/test/it/omp_test.dart` | runtimes: Continue keeps the session selector | red |
-| agent-runtimes → OMP settings go on its command line | Continue with a start-only argument | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Continue with a start-only argument | red |
-| agent-runtimes → OMP settings go on its command line | Continue of the OMP built-in | `packages/host/test/it/omp_test.dart` | runtimes: Continue of the OMP built-in | red |
-| agent-runtimes → OMP below the settings minimum is refused | OMP older than the settings minimum | `packages/host/test/it/omp_profiles_test.dart` | runtimes: OMP older than the settings minimum | red |
+| agent-runtimes → Claude Code settings are set and confirmed before the chat starts | Settings confirmed | `packages/host/test/it/agent_test.dart` | runtimes: Settings confirmed | green |
+| agent-runtimes → Claude Code settings are set and confirmed before the chat starts | Continue applies settings after restoration | `packages/host/test/it/agent_continue_test.dart` | runtimes: Continue applies settings after restoration | green |
+| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Model not offered | `packages/host/test/it/agent_test.dart` | runtimes: Model not offered | green |
+| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Adapter reports another value | `packages/host/test/it/agent_test.dart` | runtimes: Adapter reports another value | green |
+| agent-runtimes → A Claude Code session whose settings fail never becomes ready | A later request resets an earlier value | `packages/host/test/it/agent_test.dart` | runtimes: A later request resets an earlier value | green |
+| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Adapter exits while settings are applied | `packages/host/test/it/agent_test.dart; packages/host/test/it/agent_continue_test.dart` | runtimes: Adapter exits while settings are applied (process exit; stdout EOF; new and Continue) | green |
+| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Credit withheld while settings apply | `packages/host/test/it/agent_test.dart` | runtimes: Credit withheld while settings apply | green |
+| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Settings request not answered | `packages/host/test/it/agent_test.dart` | runtimes: Settings request not answered | green |
+| agent-runtimes → A Claude Code session whose settings fail never becomes ready | Continue keeps the saved record | `packages/host/test/it/agent_continue_test.dart` | runtimes: Continue keeps the saved record | green |
+| agent-runtimes → An unqualified Claude Code adapter starts only on request | Refused by default | `packages/host/test/it/agent_test.dart` | runtimes: Refused by default | green |
+| agent-runtimes → An unqualified Claude Code adapter starts only on request | Start anyway | `packages/host/test/it/agent_test.dart` | runtimes: Start anyway | green |
+| agent-runtimes → An unqualified Claude Code adapter starts only on request | Start anyway with a qualified adapter | `packages/host/test/it/agent_test.dart` | runtimes: Start anyway with a qualified adapter | green |
+| agent-runtimes → An unqualified Claude Code adapter starts only on request | Start anyway is not remembered | `packages/host/test/it/agent_test.dart` | runtimes: Start anyway is not remembered | green |
+| agent-runtimes → OMP settings go on its command line | Settings first | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Settings first | green |
+| agent-runtimes → OMP settings go on its command line | Profile arguments cannot take the settings | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Profile arguments cannot take the settings | green |
+| agent-runtimes → OMP settings go on its command line | Continue keeps the session selector | `packages/host/test/it/omp_test.dart` | runtimes: Continue keeps the session selector | green |
+| agent-runtimes → OMP settings go on its command line | Continue with a start-only argument | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Continue with a start-only argument | green |
+| agent-runtimes → OMP settings go on its command line | Continue of the OMP built-in | `packages/host/test/it/omp_test.dart` | runtimes: Continue of the OMP built-in | green |
+| agent-runtimes → OMP below the settings minimum is refused | OMP older than the settings minimum | `packages/host/test/it/omp_profiles_test.dart` | runtimes: OMP older than the settings minimum | green |
 | agent-runtimes → A built-in profile stores only the edits made to it | Detection moves the executable | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Detection moves the executable | green |
 | agent-runtimes → A built-in profile stores only the edits made to it | Reset | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Reset | green |
 | agent-runtimes → A built-in profile stores only the edits made to it | Limit reached | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Limit reached | green |
@@ -78,16 +78,16 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → A copy of a built-in holds its complete launch | Copy keeps an edited Command | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Copy keeps an edited Command | green |
 | agent-runtimes → A copy of a built-in holds its complete launch | Copy of a built-in with the longest name | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Copy of a built-in with the longest name | green |
 | agent-runtimes → A copy of a built-in holds its complete launch | Copy of an edited Claude Code built-in | `packages/desktop/test/settings_test.dart` | runtimes: Copy of an edited Claude Code built-in | green |
-| agent-runtimes → The Claude Code built-in's Command is the Claude Code program | Command set | `packages/host/test/it/agent_runtime_environment_test.dart` | runtimes: Command set | red |
-| agent-runtimes → The Claude Code built-in's Command is the Claude Code program | Command not found | `packages/host/test/it/agent_test.dart` | runtimes: Command not found | red |
-| agent-runtimes → A start or Continue captures its launch once | Edit before the desktop attaches | `packages/host/test/it/agent_test.dart` | runtimes: Edit before the desktop attaches | red |
+| agent-runtimes → The Claude Code built-in's Command is the Claude Code program | Command set | `packages/host/test/it/agent_runtime_environment_test.dart` | runtimes: Command set | green |
+| agent-runtimes → The Claude Code built-in's Command is the Claude Code program | Command not found | `packages/host/test/it/agent_test.dart` | runtimes: Command not found | green |
+| agent-runtimes → A start or Continue captures its launch once | Edit before the desktop attaches | `packages/host/test/it/agent_test.dart` | runtimes: Edit before the desktop attaches | green |
 | agent-sessions → A chat shows the settings it started with | Claude Code confirmed | `packages/desktop/test/agent_test.dart` | sessions: Claude Code confirmed | green |
 | agent-sessions → A chat shows the settings it started with | OMP with a stricter level | `packages/desktop/test/omp_agent_test.dart` | sessions: OMP with a stricter level | green |
 | agent-sessions → A chat shows the settings it started with | Start anyway | `packages/desktop/test/agent_test.dart` | sessions: Start anyway | green |
 | agent-sessions → A chat shows the settings it started with | Codex chat | `packages/desktop/test/codex_agent_test.dart` | sessions: Codex chat | green |
 | agent-sessions → A chat shows the settings it started with | Continue shows the settings of this run | `packages/desktop/test/agent_test.dart` | sessions: Continue shows the settings of this run | green |
-| agent-sessions → A running chat keeps the settings it started with | Level changed while a chat runs | `packages/host/test/it/agent_test.dart` | sessions: Level changed while a chat runs | red |
-| agent-sessions → A running chat keeps the settings it started with | Profile removed while a chat runs | `packages/host/test/it/agent_test.dart` | sessions: Profile removed while a chat runs | red |
+| agent-sessions → A running chat keeps the settings it started with | Level changed while a chat runs | `packages/host/test/it/agent_test.dart` | sessions: Level changed while a chat runs | green |
+| agent-sessions → A running chat keeps the settings it started with | Profile removed while a chat runs | `packages/host/test/it/agent_test.dart` | sessions: Profile removed while a chat runs | green |
 | agent-sessions → A chat accepts prompts only after showing its settings | Ready arrives before the settings | `packages/desktop/test/agent_test.dart` | sessions: Ready arrives before the settings | green |
 | agent-sessions → A chat accepts prompts only after showing its settings | Continue replay fills the channel | `packages/desktop/test/agent_test.dart` | sessions: Continue replay fills the channel | green |
 | agent-sessions → A chat accepts prompts only after showing its settings | OMP and Codex sessions | `packages/desktop/test/omp_agent_test.dart; packages/desktop/test/codex_agent_test.dart` | sessions: OMP and Codex sessions | green |
@@ -110,14 +110,14 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | desktop-host-protocol → Each profile carries a fingerprint of its launch | Codex fingerprint ignores the level | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Codex fingerprint ignores the level | green |
 | desktop-host-protocol → Each profile carries a fingerprint of its launch | Start anyway fingerprints the launch without settings | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Start anyway fingerprints the launch without settings | green |
 | desktop-host-protocol → Each run reports its applied settings once on its event channel | Ready arrives first | `packages/desktop/test/agent_test.dart` | protocol: Ready arrives first | green |
-| desktop-host-protocol → Each run reports its applied settings once on its event channel | Desktop attaches late | `packages/host/test/it/agent_test.dart` | protocol: Desktop attaches late | red |
-| desktop-host-protocol → Each run reports its applied settings once on its event channel | Failure while applying | `packages/host/test/it/agent_test.dart` | protocol: Failure while applying | red |
-| desktop-host-protocol → Each run reports its applied settings once on its event channel | Two runs of one saved chat | `packages/host/test/it/agent_test.dart` | protocol: Two runs of one saved chat | red |
-| omp-sessions → OMP versions below the minimum are refused before spawn | Supported version | `packages/host/test/it/omp_test.dart; packages/host/test/agent/version_probe_test.dart` | OMP: Supported version (extended: settings minimum and a newer unrecorded version) | red |
+| desktop-host-protocol → Each run reports its applied settings once on its event channel | Desktop attaches late | `packages/host/test/it/agent_test.dart` | protocol: Desktop attaches late | green |
+| desktop-host-protocol → Each run reports its applied settings once on its event channel | Failure while applying | `packages/host/test/it/agent_test.dart` | protocol: Failure while applying | green |
+| desktop-host-protocol → Each run reports its applied settings once on its event channel | Two runs of one saved chat | `packages/host/test/it/agent_continue_test.dart` | protocol: Two runs of one saved chat | green |
+| omp-sessions → OMP versions below the minimum are refused before spawn | Supported version | `packages/host/test/it/omp_test.dart; packages/host/test/agent/version_probe_test.dart` | OMP: Supported version (extended: settings minimum and a newer unrecorded version) | green |
 | omp-sessions → OMP versions below the minimum are refused before spawn | Version too old | `packages/host/test/it/omp_test.dart; packages/host/test/agent/version_probe_test.dart` | OMP: Version too old (below 18.20.1) | green |
 | omp-sessions → OMP versions below the minimum are refused before spawn | Probe fails | `packages/host/test/it/omp_test.dart; packages/host/test/agent/version_probe_test.dart` | OMP: Probe fails | green |
 | omp-sessions → OMP versions below the minimum are refused before spawn | Executable replaced after the probe | `packages/host/test/it/omp_test.dart` | OMP: Executable replaced after the probe | green |
-| omp-sessions → OMP versions below the minimum are refused before spawn | Version below the settings minimum | `packages/host/test/it/omp_test.dart` | OMP: Version below the settings minimum | red |
+| omp-sessions → OMP versions below the minimum are refused before spawn | Version below the settings minimum | `packages/host/test/it/omp_test.dart` | OMP: Version below the settings minimum | green |
 | omp-sessions → Real OMP qualification is recorded separately from regression tests | Approved Windows desktop walk completes | `tool/test/check_qualification_test.dart` | reports a complete Windows attempt for its exact version | green |
 | omp-sessions → Real OMP qualification is recorded separately from regression tests | A required observation fails or does not occur | `tool/test/check_qualification_test.dart` | does not combine failed and incomplete attempts | green |
 | omp-sessions → OMP interactive requests are declined until supported | Tool approval requested | `packages/host/test/agent/omp_driver_test.dart` | OMP: Tool approval requested before admission is declined | green |
@@ -126,7 +126,7 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | omp-sessions → OMP interactive requests are declined until supported | Request after the turn | `packages/host/test/it/omp_test.dart` | OMP: Withdrawal and turn end retire the exact approval | green |
 | omp-sessions → OMP interactive requests are declined until supported | Non-approval dialogs remain unavailable | `packages/host/test/agent/omp_driver_test.dart` | OMP: Non-approval dialogs cancel without accepting defaults | green |
 | omp-sessions → OMP interactive requests are declined until supported | Native policy remains in force | `packages/desktop/test/omp_agent_test.dart` | OMP: Approval guidance states native policy and limits (changed: names the chosen approval mode) | green |
-| omp-sessions → OMP interactive requests are declined until supported | Model and effort alongside the approval mode | `packages/host/test/it/omp_test.dart` | OMP: Model and effort alongside the approval mode | red |
+| omp-sessions → OMP interactive requests are declined until supported | Model and effort alongside the approval mode | `packages/host/test/it/omp_test.dart` | OMP: Model and effort alongside the approval mode | green |
 | omp-sessions → OMP configuration and sign-in stay native | User-configured provider | `packages/host/test/it/omp_test.dart` | OMP: User-configured provider | green |
 | omp-sessions → OMP configuration and sign-in stay native | Profile override does not leak | `packages/host/test/it/omp_profiles_test.dart` | OMP: Profile override does not leak | green |
 | settings-window → Settings opens from the status bar, a shortcut and the launcher | Shortcut while a terminal is focused | `packages/desktop/test/settings_test.dart` | settings: Shortcut while a terminal is focused | green |
@@ -272,7 +272,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
 
 ## 4. Host agent service: checks, OMP and Claude settings
 
-- [ ] 4.1 Write failing tests in `packages/host/test/it/omp_profiles_test.dart` and `omp_test.dart` for every OMP row:
+- [x] 4.1 Write failing tests in `packages/host/test/it/omp_profiles_test.dart` and `omp_test.dart` for every OMP row:
   - "OMP settings go on its command line";
   - the OMP rows of the managed-argument and level requirements;
   - "OMP argv profile";
@@ -280,14 +280,14 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - the omp-sessions rows: the three admission scenarios, the approval-mode and model-and-effort scenarios, and the qualification and native-configuration rows.
 
   The fixture OMP reports its argv and a configurable version. Verify they fail.
-- [ ] 4.2 Implement in `packages/host/lib/src/agent/agent_service.dart`:
+- [x] 4.2 Implement in `packages/host/lib/src/agent/agent_service.dart`:
   - the managed-argument check in `_open`, before the version probe;
   - OMP settings first in argv, with the C14 doc comment on `_open`;
   - one effective OMP minimum after the probe (the higher of 18.20.1 and the recorded settings minimum), refused as `settings-version-unsupported` with no **Start anyway**;
   - the Continue allowlist on the settings arguments followed by `launchArgs`.
 
   Verify task 4.1's tests pass and flip green.
-- [ ] 4.3 Extend the fixture Claude adapter under `packages/host/test/it/fixtures/`. It answers `session/new`, `session/load` and `session/resume` with `configOptions` and answers `session/set_config_option`. It can be scripted to:
+- [x] 4.3 Extend the fixture Claude adapter under `packages/host/test/it/fixtures/`. It answers `session/new`, `session/load` and `session/resume` with `configOptions` and answers `session/set_config_option`. It can be scripted to:
   - refuse a value;
   - report another value;
   - reset an earlier option on a later answer;
@@ -299,7 +299,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - send notifications while a request is pending, for credit-stall tests.
 
   Verify by a fixture self-test in `fixture_support_test.dart`.
-- [ ] 4.4 Write failing tests for every Claude row:
+- [x] 4.4 Write failing tests for every Claude row:
   - in `packages/host/test/it/agent_test.dart`: "Claude Code settings are set and confirmed before the chat starts", "A Claude Code session whose settings fail never becomes ready", "An unqualified Claude Code adapter starts only on request", "Qualified version does not advertise an option", "Unqualified version in a new session", "Claude Code at Full access", "First start after the upgrade", "The applied settings reach the chat before the session is ready", "A running chat keeps the settings it started with" and "Command not found";
   - the Continue rows in `agent_continue_test.dart`;
   - "Command set" in `agent_runtime_environment_test.dart`.
@@ -309,7 +309,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - "Adapter exits while settings are applied" in both orders, for a new start and Continue.
 
   "Settings request not answered" fires the injected deadline after the fixture acknowledges the mode request. "Desktop attaches late" attaches only after the start answer is received. Each Claude test asserts the host confirms settings before `ready()` and that a prompt before ready is refused. Verify they fail.
-- [ ] 4.5 Implement D7, D8, D9 and D11:
+- [x] 4.5 Implement D7, D8, D9 and D11:
   - D15: one immutable `LaunchPlan` resolved at `_open` entry and read by every later step, with the C17 doc comment;
   - `_applySettings` after attach, beside `_restore`, with the combined confirmation and the explicit `settingsTimeout`;
   - the run's `settingsPhase` and the typed `SettingsFailure`, mapped in `_finishFailure` before its restoring branch to `settings-not-applied` or an exit while applying the field;
@@ -319,7 +319,8 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - one `settings` event per run on its event channel, from Claude, OMP and Codex.
 
   Add `settings` to 0.99.1 in `qualified_adapters.dart` with the C4 doc comment and the checker rule, and write the C3 doc comment on `_applySettings`. Verify task 4.4's tests pass and flip green. Re-run the green capability and detection rows in `agent_test.dart`, `agent_continue_test.dart`, `adapter_detector_test.dart`, `codex_profiles_test.dart` and `omp_test.dart`.
-- [ ] 4.6 Write C5 and C9 into their spec destinations; verify `openspec validate profile-settings --strict`. Run `mise run test:host`; all green.
+- [x] 4.6 Write C5 and C9 into their spec destinations; verify `openspec validate profile-settings --strict`. Run `mise run test:host`; all green.
+  Evidence: [Ubuntu CI 50539889147](https://github.com/sh1ny/kumiko/actions/runs/50539889147/job/155945104772) passed all 1,545 host tests (13 skipped), including both exit paths for new and continued Claude chats.
 
 ## 5. Desktop Settings
 
