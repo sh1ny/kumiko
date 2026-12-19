@@ -207,7 +207,7 @@ void main() {
       for (final entry in result.defaults) {
         expect(entry.available, isFalse);
         expect(entry.profileId, isNull);
-        expect(entry.reason, contains(entry.runtimeKind));
+        expect(entry.reason, contains('or add a runtime profile'));
       }
     },
   );
@@ -303,7 +303,7 @@ void main() {
     final entry = result.defaultFor('claude-code')!;
     expect(entry.profileId, id);
     expect(entry.available, isFalse);
-    expect(entry.reason, contains('claude-code'));
+    expect(entry.reason, contains('@agentclientprotocol/claude-agent-acp'));
     expect(result.profiles.single.id, 'fallback');
   });
   test('per-kind default: Default user profile removed', () async {
@@ -581,7 +581,9 @@ void main() {
   test('automatic default: Kind with no profile', () async {
     final d = await start();
     await save(d, user('only'));
-    expect((await list(d)).defaultFor('codex')?.profileId, isNull);
+    final entry = (await list(d)).defaultFor('omp')!;
+    expect(entry.profileId, isNull);
+    expect(entry.reason, contains('Install the native OMP CLI'));
     expect(rows('runtime_default').map((row) => row['runtime_kind']), [
       'claude-code',
     ]);

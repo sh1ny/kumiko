@@ -473,7 +473,7 @@ void _pickerCases() {
         expect(host.agentStarts, isEmpty);
         expect(
           find.textContaining(
-            close ? 'Host lost' : 'no longer a Codex profile',
+            close ? 'Host lost' : 'Codex other is no longer a Codex profile',
           ),
           findsOneWidget,
         );

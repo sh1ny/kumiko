@@ -1229,9 +1229,13 @@ class WorkbenchController extends ChangeNotifier {
     bool choose = false,
     String? workspaceId,
     String runtimeKind = 'claude-code',
-    RuntimeProfile? checkedProfile,
+    RuntimeSelection? selection,
   }) async {
     final reason = runtimeUnavailableReason(runtimeKind);
+    final checkedProfile = selection?.checked == true
+        ? selection?.profile
+        : null;
+    final requestedId = selection?.profile.id ?? profileId;
     final link = _link;
     // Fixed before the first wait: a switch meanwhile changes nothing (D8).
     final target = workspaceId ?? _doc?.selected;
@@ -1272,16 +1276,17 @@ class WorkbenchController extends ChangeNotifier {
             ? 'The default profile $name is missing.'
             : selectedDefault?.reason;
         final wanted =
-            profileId ??
+            requestedId ??
             (selectedDefault?.available == true
                 ? selectedDefault?.profileId
                 : null);
         final match = compatible.where((p) => p.id == wanted).firstOrNull;
-        if (profileId != null && match == null) {
+        if (requestedId != null && match == null) {
+          final name = selection?.profile.name ?? requestedId;
           return AgentLaunch(
             AgentLaunchKind.failed,
             message:
-                '$profileId is no longer a ${runtimeLabel(runtimeKind)} profile.',
+                '$name is no longer a ${runtimeLabel(runtimeKind)} profile.',
           );
         }
         if (compatible.isEmpty) {

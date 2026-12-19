@@ -104,7 +104,10 @@ void main() {
     File(p.join(bin.path, 'omp.ps1')).createSync();
     final result = await list(await start());
     expect(result.profiles, isEmpty);
-    expect(result.defaultFor('omp')?.reason, contains('omp'));
+    expect(
+      result.defaultFor('omp')?.reason,
+      contains('Install the native OMP CLI'),
+    );
     expect(LedgerView(profile).units(), isEmpty);
   });
 

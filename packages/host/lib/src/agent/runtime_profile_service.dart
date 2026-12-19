@@ -164,9 +164,7 @@ class RuntimeProfileService {
         available: available,
         reason: available
             ? null
-            : entry == null
-            ? 'No runtime profile is configured for $kind.'
-            : 'The default runtime profile for $kind is unavailable.',
+            : _unavailableReason(kind, entry?.$1, detection),
       );
     }
 
@@ -174,6 +172,27 @@ class RuntimeProfileService {
       profiles: profiles,
       defaults: [for (final kind in supportedRuntimeKinds) describe(kind)],
     );
+  }
+
+  static String _unavailableReason(
+    String kind,
+    String? id,
+    AdapterDetectionResult detection,
+  ) {
+    if (id != null && !isBuiltinProfileId(id)) {
+      return 'The default runtime profile for $kind is unavailable. '
+          'Choose or add a runtime profile.';
+    }
+    return switch (kind) {
+      'claude-code' => detection.reason ?? adapterInstallReason,
+      'codex' =>
+        'Codex was not detected. Install the native Codex CLI '
+            'or add a runtime profile.',
+      'omp' =>
+        'OMP was not detected. Install the native OMP CLI '
+            'or add a runtime profile.',
+      _ => 'No runtime profile is available for $kind.',
+    };
   }
 
   /// The exact stored/detected profile, or null.

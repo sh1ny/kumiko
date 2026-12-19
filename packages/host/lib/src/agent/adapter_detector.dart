@@ -170,8 +170,8 @@ AdapterDetectionResult detectAdapter(AdapterDetectionConfig config) {
             ).absolute.path;
     }
     if (!File(script).existsSync()) {
-      return AdapterDetectionResult(
-        reason: 'Adapter script not found: "$script". $adapterInstallReason',
+      return const AdapterDetectionResult(
+        reason: 'Adapter script not found. $adapterInstallReason',
       );
     }
     final resolver = ExecutableResolver(
@@ -190,13 +190,13 @@ AdapterDetectionResult detectAdapter(AdapterDetectionConfig config) {
         args: [File(script).absolute.path],
       ),
     );
-  } on RpcException catch (error) {
-    return AdapterDetectionResult(
-      reason: '${error.message} $adapterInstallReason',
+  } on RpcException {
+    return const AdapterDetectionResult(
+      reason: 'Node executable unavailable. $adapterInstallReason',
     );
-  } on FileSystemException catch (error) {
-    return AdapterDetectionResult(
-      reason: 'Adapter files unavailable: ${error.path}. $adapterInstallReason',
+  } on FileSystemException {
+    return const AdapterDetectionResult(
+      reason: 'Adapter files unavailable. $adapterInstallReason',
     );
   }
 }

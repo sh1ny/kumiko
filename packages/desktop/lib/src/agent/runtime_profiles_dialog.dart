@@ -338,28 +338,23 @@ Future<void> launchAnyRuntimeProfile(
     controller,
     workspaceId: workspace,
     runtimeKind: selected.profile.runtimeKind,
-    profileId: selected.profile.id,
-    checkedProfile: selected.checked ? selected.profile : null,
+    selection: selected,
   );
 }
 
 Future<void> launchAgentFlow(
   BuildContext context,
   WorkbenchController controller, {
-  bool choose = false,
-  String? profileId,
   String? workspaceId,
   String runtimeKind = 'claude-code',
-  RuntimeProfile? checkedProfile,
+  RuntimeSelection? selection,
 }) async {
   context = workbenchContextOf(context);
   final generation = controller.runtimeHostGeneration;
   final result = await controller.launchAgent(
-    choose: choose,
-    profileId: profileId,
     workspaceId: workspaceId,
     runtimeKind: runtimeKind,
-    checkedProfile: checkedProfile,
+    selection: selection,
   );
   if (!context.mounted || generation != controller.runtimeHostGeneration) {
     return;
@@ -378,10 +373,9 @@ Future<void> launchAgentFlow(
       await launchAgentFlow(
         context,
         controller,
-        profileId: picked.profile.id,
         workspaceId: result.workspaceId,
         runtimeKind: runtimeKind,
-        checkedProfile: picked.checked ? picked.profile : null,
+        selection: picked,
       );
     case AgentLaunchKind.noProfile:
       final added = await _configureMissingRuntime(
@@ -399,7 +393,7 @@ Future<void> launchAgentFlow(
       await launchAgentFlow(
         context,
         controller,
-        profileId: added.id,
+        selection: (profile: added, checked: false),
         workspaceId: result.workspaceId,
         runtimeKind: runtimeKind,
       );
@@ -459,7 +453,7 @@ Future<RuntimeProfile?> showRuntimeProfilesDialog(
       context,
       controller,
       workspaceId: workspace,
-      profileId: profile.id,
+      selection: (profile: profile, checked: false),
       runtimeKind: profile.runtimeKind,
     ),
   ),
