@@ -414,10 +414,13 @@ class Host {
         await _agents!.prompt(AgentPromptParams.fromJson(params));
         return <String, Object?>{};
       case Method.agentSteer:
-        await _agents!.steer(AgentSteerParams.fromJson(params));
+        // Bounded on the desktop's form before its ids were restored.
+        await _agents!.steer(AgentSteerParams.fromJson(params, bounded: false));
         return <String, Object?>{};
       case Method.agentQuestionAnswer:
-        _agents!.questionAnswer(AgentQuestionAnswerParams.fromJson(params));
+        _agents!.questionAnswer(
+          AgentQuestionAnswerParams.fromJson(params, bounded: false),
+        );
         return <String, Object?>{};
       case Method.agentDraftSave:
         return (await _agents!.draftSave(AgentDraftSaveParams.fromJson(params)))
@@ -556,6 +559,15 @@ class Host {
       // Every agent request and result crosses its run's desktop id
       // mapping; a start names its run only in its result.
       final inbound = agents.idsFor(params['sessionId']);
+      // A bounded control is checked as the desktop sent it: a restored
+      // native id can be longer than its stand-in, and an answer the desktop
+      // validated must still reach the runtime.
+      switch (method) {
+        case Method.agentSteer:
+          AgentSteerParams.fromJson(params);
+        case Method.agentQuestionAnswer:
+          AgentQuestionAnswerParams.fromJson(params);
+      }
       final result = await _onAgentRequest(method, inbound.fromDesktop(params));
       if (!identical(result, _notAgentMethod)) {
         final run = result is Json ? result['sessionId'] : null;

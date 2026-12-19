@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:host_protocol/host_protocol.dart';
 
-const maxTranscriptEntries = 2000;
+const maxTranscriptEntries = maxAgentTranscriptEntries;
 const maxTranscriptBytes = 8 * 1024 * 1024;
 
 int transcriptTextBytes(String text) {

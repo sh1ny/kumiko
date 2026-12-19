@@ -11,6 +11,11 @@ const int maxAgentLocations = 64;
 const int maxAgentPlanEntries = 256;
 const int maxAgentPlanEntryBytes = 1024;
 const int maxAgentEventFrameBytes = 64 * 1024;
+
+/// The most transcript entries a desktop keeps for one session. The host
+/// remembers at least as many of a session's tool calls, so a sparse update
+/// of a call the desktop still shows is never taken for its first event.
+const int maxAgentTranscriptEntries = 2000;
 const int maxAgentEventReassemblyBytes =
     maxAgentEventBytes + maxAgentEventFrameBytes;
 

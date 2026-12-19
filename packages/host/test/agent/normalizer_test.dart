@@ -89,6 +89,45 @@ void main() {
     expect(route.isSeen(id), false);
   });
 
+  test('a call the desktop still holds keeps its category', () {
+    final route = TranscriptFieldsRoute(
+      redact: (text) => text,
+      firstOmission: () => true,
+    );
+    mapped({
+      'sessionUpdate': 'tool_call',
+      'toolCallId': 'read',
+      'title': 'Read a',
+      'kind': 'read',
+    }, route: route);
+    // The desktop keeps maxAgentTranscriptEntries entries: the read call's
+    // and those of the later calls.
+    for (var i = 1; i < maxAgentTranscriptEntries; i++) {
+      mapped({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'o$i',
+        'title': 'Other $i',
+      }, route: route);
+    }
+    final late = mapped({
+      'sessionUpdate': 'tool_call_update',
+      'toolCallId': 'read',
+      'status': 'completed',
+    }, route: route).single;
+    expect(late.category, isNull);
+    expect(late.verb, isNull);
+    expect(late.state, AgentToolState.succeeded);
+    // One more call: the desktop has dropped the read call's entry, so its
+    // next update is a first event again.
+    mapped({
+      'sessionUpdate': 'tool_call',
+      'toolCallId': 'last',
+      'title': 'Last',
+    }, route: route);
+    expect(route.isSeen('read'), false);
+    expect(route.isSeen('o1'), true);
+  });
+
   test('a first-seen update without a kind gets the defaults', () {
     final route = TranscriptFieldsRoute(
       redact: (text) => text,

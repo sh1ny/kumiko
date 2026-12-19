@@ -3910,6 +3910,83 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     await a.close();
   });
   test(
+    'Codex: an answer that fits the desktop bound reaches the runtime',
+    () async {
+      // A native turn id that looks like a stand-in is mapped to a 41-byte
+      // one, so the answer the desktop sends is about 4 KiB smaller than the
+      // same answer with the native id restored.
+      final turn = 'redacted-${'x' * 4000}';
+      final f = await fixture();
+      final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
+      script['turns'] = [
+        {
+          'turnId': turn,
+          'actions': [
+            {
+              'send': {
+                'id': 'question',
+                'method': 'item/tool/requestUserInput',
+                'params': {
+                  'threadId': r'$thread',
+                  'turnId': r'$turn',
+                  'itemId': 'item',
+                  'isBlocking': true,
+                  'questions': [
+                    {
+                      'id': 'choice',
+                      'header': 'Choice',
+                      'question': 'Which?',
+                      'isOther': true,
+                      'options': [
+                        {'label': 'One', 'description': 'First'},
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+            {'waitReply': 'question'},
+            terminalEvent('completed'),
+          ],
+        },
+      ];
+      f.scriptFile.writeAsStringSync(jsonEncode(script));
+      final a = await f.start();
+      await a.prompt();
+      final q = await a.wait(Method.agentQuestionRequested);
+      final question = (q['questions'] as List).single as Json;
+      Json answer(String other) => {
+        'sessionId': a.id,
+        'runId': q['runId'],
+        'turnId': q['turnId'],
+        'requestId': q['requestId'],
+        'answers': [
+          {'questionId': question['id'], 'values': <String>[], 'other': other},
+        ],
+      };
+      // Free text that puts the desktop's envelope 16 bytes under the bound.
+      final other =
+          'a' * (64 * 1024 - 16 - utf8.encode(jsonEncode(answer(''))).length);
+      await a.call(Method.agentQuestionAnswer, answer(other));
+      await a.wait(Method.agentTurnEnded);
+      final reply = f.requests
+          .where((m) => m['id'] == 'question')
+          .single['result'];
+      expect(
+        jsonEncode(reply) ==
+            jsonEncode({
+              'answers': {
+                'choice': {
+                  'answers': [other],
+                },
+              },
+            }),
+        true,
+      );
+      await a.close();
+    },
+  );
+  test(
     'Codex: a run secret in an id stays mapped while the run drains',
     () async {
       // No revoked secret is kept, so only the run's own mapping can know it.

@@ -568,12 +568,16 @@ const omittedToolNotice =
 class TranscriptFieldsRoute {
   TranscriptFieldsRoute({required this.redact, required this.firstOmission});
 
-  /// The most recently sent ACP calls, oldest first, each with whether its
-  /// category is other (at most [_callsKept]). A call not here is unseen: its
+  /// The session's sent ACP calls in the order they were first sent, each
+  /// with whether its category is other. A call not here is unseen: its
   /// first event, whichever update kind, gets the default category, and a
   /// title-only update of an other call sends the verb its title gives.
+  ///
+  /// Each call is one desktop entry, made when it is first sent, so keeping
+  /// the last [maxAgentTranscriptEntries] first-sent calls keeps every call
+  /// the desktop still holds. An update does not refresh a call's place:
+  /// updates of calls the desktop dropped must not push out ones it shows.
   final _calls = <String, bool>{};
-  static const _callsKept = 1024;
 
   /// Whether an earlier event of call [id] was sent.
   bool isSeen(String id) => _calls.containsKey(id);
@@ -586,9 +590,11 @@ class TranscriptFieldsRoute {
     final other = category == null
         ? _calls[id] ?? false
         : category == AgentToolCategory.other.name;
-    _calls.remove(id);
+    // Assigning a known key keeps its place.
     _calls[id] = other;
-    if (_calls.length > _callsKept) _calls.remove(_calls.keys.first);
+    if (_calls.length > maxAgentTranscriptEntries) {
+      _calls.remove(_calls.keys.first);
+    }
   }
 
   /// The run-secret redaction of this route.
