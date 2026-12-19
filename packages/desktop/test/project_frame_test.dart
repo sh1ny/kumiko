@@ -1678,4 +1678,45 @@ void main() {
       semantics.dispose();
     });
   });
+
+  group('interrupted drags', () {
+    uiTest('I1 a cancelled pointer saves nothing', (tester) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      for (final dx in [88.0, -150.0]) {
+        // 272 + 88 resizes; 272 - 150 is past the collapse point.
+        final gesture = await _grab(tester, 'sidebar');
+        await gesture.moveBy(Offset(dx, 0));
+        await tester.pump();
+        expect(_sidebarW, isNot(272));
+        await gesture.cancel();
+        await tester.pump();
+        expect(_sidebarW, 272);
+        expect(rig.controller.panelWidth(PanelSide.sidebar), isNull);
+        expect(rig.controller.document!.sidebarCollapsed, isFalse);
+      }
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+    });
+
+    uiTest('I2 Tab during a drag keeps Escape working', (tester) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      final edge = Focus.of(tester.element(key('sidebar-edge')));
+      final gesture = await _grab(tester, 'sidebar');
+      await gesture.moveBy(const Offset(88, 0));
+      await tester.pump();
+      expect(_sidebarW, 360);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus, edge);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(_sidebarW, 272);
+      await gesture.up();
+      await tester.pump();
+      expect(_sidebarW, 272);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), isNull);
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+    });
+  });
 }

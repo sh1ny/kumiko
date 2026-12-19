@@ -180,9 +180,11 @@ void main() {
     );
   });
 
-  test('PS7 an older host opens a store with width rows', () {
-    // The host before this change reads store version 9 and refuses a
-    // newer one: open the store as that reader.
+  test('PS7 the store stays at version 9 and the version-9 migration set '
+      'opens it', () {
+    // The host before this change supports store version 9 and refuses a
+    // newer one. This checks the schema side only: the store is reopened
+    // with the first nine migrations, through the current reader code.
     const older = 9;
     expect(store.userVersion, older);
     save(1, snapshot(), widths: const PanelWidths(sidebar: 360, sessions: 420));

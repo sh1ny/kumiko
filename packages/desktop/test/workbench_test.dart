@@ -9,6 +9,7 @@ import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:desktop/src/workbench_page.dart';
 import 'package:domain/domain.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -2211,17 +2212,42 @@ void main() {
       final link = linkWith(null);
       link.saveAnswers.add(RpcException(ErrorCode.storeError, 'disk full'));
       final c = await pumpWorkbench(tester, link);
-      c.setPanelWidth(PanelSide.sessions, 420);
+      double shown() => tester.getSize(key('sidebar')).width;
+      Future<TestGesture> grab() => tester.startGesture(
+        tester.getCenter(key('sidebar-edge')),
+        kind: PointerDeviceKind.mouse,
+      );
+      final start = shown();
+
+      // A finished drag whose save fails.
+      var gesture = await grab();
+      await gesture.moveBy(const Offset(48, 0));
+      await tester.pump();
+      await gesture.up();
       await tester.pump(ms500);
       await tester.pump();
-      expect(c.panelWidth(PanelSide.sessions), 420);
+      final committed = start + 48;
+      expect(c.panelWidth(PanelSide.sidebar), committed);
+      expect(shown(), committed);
       expect(find.textContaining('Layout not saved'), findsOneWidget);
 
+      // A second drag is still held when the user chooses Retry: Retry
+      // saves the committed width, not the live one.
+      gesture = await grab();
+      await gesture.moveBy(const Offset(32, 0));
+      await tester.pump();
+      expect(shown(), committed + 32);
       await tester.tap(find.text('Retry'));
       await tester.pump();
       expect(find.textContaining('Layout not saved'), findsNothing);
-      expect(link.saves.last.panelWidths, const PanelWidths(sessions: 420));
-      expect(link.panelWidths, const PanelWidths(sessions: 420));
+      expect(link.saves.last.panelWidths, PanelWidths(sidebar: committed));
+      expect(link.panelWidths, PanelWidths(sidebar: committed));
+      expect(shown(), committed + 32);
+
+      await gesture.up();
+      await tester.pump(ms500);
+      await tester.pump();
+      expect(link.panelWidths, PanelWidths(sidebar: committed + 32));
     });
 
     uiTest('S5 stale answer after a width change', (tester) async {

@@ -16,7 +16,7 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | local-store → Panel widths are stored with the workbench revision | Stale snapshot | store/panel_widths_test.dart | PS4 a stale snapshot stores no widths | green |
 | local-store → Panel widths are stored with the workbench revision | Invalid width | it/project_protocol_test.dart | PS5 an invalid width stores nothing | green |
 | local-store → Panel widths are stored with the workbench revision | Workbench at its size limit | store/panel_widths_test.dart | PS6 widths add no holdback at the size limit | green |
-| local-store → Panel widths are stored with the workbench revision | Store opened by an older host | store/panel_widths_test.dart | PS7 an older host opens a store with width rows | green |
+| local-store → Panel widths are stored with the workbench revision | Store opened by an older host | store/panel_widths_test.dart | PS7 the store stays at version 9 and the version-9 migration set opens it | green |
 | workbench-layout → Side panels resize from their inner edge | Drag the sidebar wider | project_frame_test.dart | R1 drag the sidebar wider | green |
 | workbench-layout → Side panels resize from their inner edge | Pointer over an edge | panel_edge_test.dart | R2 pointer over an edge | green |
 | workbench-layout → Side panels resize from their inner edge | Drag stopped by the centre minimum | panel_layout_test.dart; project_frame_test.dart | R3 drag stopped by the centre minimum | green |

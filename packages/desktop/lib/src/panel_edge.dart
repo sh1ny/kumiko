@@ -147,7 +147,9 @@ class _PanelEdgeState extends State<PanelEdge> {
       _finish(widget.onDragCancel);
       return KeyEventResult.handled;
     }
-    if (_drag != null) return KeyEventResult.ignored;
+    // Other keys, Tab included, wait for the drag: focus stays on the edge
+    // so Escape can still cancel it.
+    if (_drag != null) return KeyEventResult.handled;
     final step = PanelLimits.step;
     final from = _asked ?? widget.width;
     final width = switch (key) {
@@ -197,44 +199,51 @@ class _PanelEdgeState extends State<PanelEdge> {
           cursor: SystemMouseCursors.resizeColumn,
           onEnter: (_) => setState(() => _hovered = true),
           onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            dragStartBehavior: DragStartBehavior.down,
-            onHorizontalDragStart: _start,
-            onHorizontalDragUpdate: _update,
-            onHorizontalDragEnd: (_) => _finish(widget.onDragEnd),
-            onHorizontalDragCancel: () => _finish(widget.onDragCancel),
-            onDoubleTap: widget.onReset,
-            child: SizedBox(
-              width: LayoutGeometry.splitDragTarget,
-              child: active
-                  ? Align(
-                      alignment: side == PanelSide.sidebar
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: Stack(
-                        key: Key('${side.name}-edge-line'),
-                        alignment: Alignment.center,
-                        clipBehavior: Clip.none,
-                        children: [
-                          SizedBox(
-                            width: space.tight,
-                            height: double.infinity,
-                            child: ColoredBox(color: colour),
-                          ),
-                          Container(
-                            width: space.xs,
-                            height: space.xxl,
-                            decoration: BoxDecoration(
-                              color: colour,
-                              borderRadius: BorderRadius.circular(space.tight),
+          // A cancelled pointer cancels the drag before the recogniser can
+          // report it as ended, which would save it.
+          child: Listener(
+            onPointerCancel: (_) => _finish(widget.onDragCancel),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              dragStartBehavior: DragStartBehavior.down,
+              onHorizontalDragStart: _start,
+              onHorizontalDragUpdate: _update,
+              onHorizontalDragEnd: (_) => _finish(widget.onDragEnd),
+              onHorizontalDragCancel: () => _finish(widget.onDragCancel),
+              onDoubleTap: widget.onReset,
+              child: SizedBox(
+                width: LayoutGeometry.splitDragTarget,
+                child: active
+                    ? Align(
+                        alignment: side == PanelSide.sidebar
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        child: Stack(
+                          key: Key('${side.name}-edge-line'),
+                          alignment: Alignment.center,
+                          clipBehavior: Clip.none,
+                          children: [
+                            SizedBox(
+                              width: space.tight,
+                              height: double.infinity,
+                              child: ColoredBox(color: colour),
                             ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : null,
+                            Container(
+                              width: space.xs,
+                              height: space.xxl,
+                              decoration: BoxDecoration(
+                                color: colour,
+                                borderRadius: BorderRadius.circular(
+                                  space.tight,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : null,
+              ),
             ),
           ),
         ),
