@@ -1020,9 +1020,20 @@ void main() {
       await gesture.moveBy(const Offset(-40, 0));
       await tester.pump();
       expect((_sidebarW, _sessionsW, _centreW), (220, 280, 600));
+      // Going back never narrows Sessions again: Projects stops where
+      // Sessions' widest width in this drag leaves the centre its minimum.
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+      expect((_sidebarW, _sessionsW, _centreW), (220, 280, 600));
+      await gesture.moveBy(const Offset(-60, 0));
+      await tester.pump();
+      expect((_sidebarW, _sessionsW, _centreW), (200, 300, 600));
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+      expect((_sidebarW, _sessionsW, _centreW), (200, 300, 600));
       await gesture.up();
       await tester.pump();
-      expect(rig.controller.panelWidth(PanelSide.sidebar), 220);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), 200);
       expect(rig.controller.panelWidth(PanelSide.sessions), 500);
       expect(_surface(tester), same(surface));
       await _settleSaves(tester);
@@ -1847,6 +1858,32 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(key('sidebar-edge-tip'), findsNothing);
+      await _settleSaves(tester);
+    });
+
+    uiTest('T4 the tip stays inside a small window', (tester) async {
+      await _panels(tester, const Size(400, 640));
+      await _tap(tester, 'sessions-toggle');
+      expect(key('panel-float'), findsOneWidget);
+      final edge = Focus.of(tester.element(key('sessions-edge')));
+      edge.requestFocus();
+      await tester.pump();
+      await tester.pump();
+      void inside(String says) {
+        expect(_tip('sessions'), startsWith(says));
+        final tip = tester.getRect(key('sessions-edge-tip'));
+        expect(tip.left, greaterThanOrEqualTo(0), reason: says);
+        expect(tip.right, lessThanOrEqualTo(400), reason: says);
+      }
+
+      inside('240 px');
+      final gesture = await _grab(tester, 'sessions');
+      await gesture.moveBy(const Offset(300, 0));
+      await tester.pump();
+      inside('Release to close Sessions');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await gesture.up();
+      await tester.pump();
       await _settleSaves(tester);
     });
   });

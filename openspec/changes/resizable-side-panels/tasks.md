@@ -16,7 +16,7 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | local-store → Panel widths are stored with the workbench revision | Stale snapshot | store/panel_widths_test.dart | PS4 a stale snapshot stores no widths | green |
 | local-store → Panel widths are stored with the workbench revision | Invalid width | it/project_protocol_test.dart | PS5 an invalid width stores nothing | green |
 | local-store → Panel widths are stored with the workbench revision | Workbench at its size limit | store/panel_widths_test.dart | PS6 widths add no holdback at the size limit | green |
-| local-store → Panel widths are stored with the workbench revision | Store opened by an older host | store/panel_widths_test.dart | PS7 the store stays at version 9 and the version-9 migration set opens it | green |
+| local-store → Panel widths are stored with the workbench revision | Store opened by an older host | store/panel_widths_test.dart | PS7 the store stays at version 9 and the version-9 migration set opens it | green; old-host reader check waived by the owner |
 | workbench-layout → Side panels resize from their inner edge | Drag the sidebar wider | project_frame_test.dart | R1 drag the sidebar wider | green |
 | workbench-layout → Side panels resize from their inner edge | Pointer over an edge | panel_edge_test.dart | R2 pointer over an edge | green |
 | workbench-layout → Side panels resize from their inner edge | Drag stopped by the centre minimum | panel_layout_test.dart; project_frame_test.dart | R3 drag stopped by the centre minimum | green |
@@ -71,6 +71,8 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → Each folder remembers its Sessions panel | Left, right and both hidden | integration_test/project_frame_test.dart | W19 Left, right and both hidden | green |
 | workbench-layout → Each folder remembers its Sessions panel | Width boundary | project_frame_test.dart | W20 Width boundary | green |
 | workbench-layout → Each folder remembers its Sessions panel | No rail beside an open panel | project_frame_test.dart | W21 No rail beside an open panel | green |
+
+**PS7 scope (owner-waived).** PS7 checks only that the store stays at schema version 9 and that the version-9 migration set opens it. It does not run a host built before this change. The owner decided on 2026-12-19: "no old-host reader check; PS7 checks the schema version only." Pre-ship reviews 3 to 6 raised this, and each finding is waived on the review record with that reason. A finding that asks PS7 to exercise the previous host or its reader is out of scope for this change.
 
 W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requirement moves them to the fit rule, so each starts `red` until it is rewritten for the new window sizes.
 

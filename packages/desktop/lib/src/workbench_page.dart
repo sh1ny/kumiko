@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:domain/domain.dart';
 import 'package:flutter/foundation.dart';
@@ -181,7 +182,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       if (!drag.pastCollapse) {
         // A drag that leaves the edge where it was saves nothing, so a
         // width the window squeezed stays saved (D6).
-        final width = _clamped(side, drag.asked, floating: drag.floating);
+        final width = drag.floating
+            ? _clamped(side, drag.asked, floating: true)
+            : drag.laidOut ?? _clamped(side, drag.asked, floating: false);
         if (width != drag.shown) controller.setPanelWidth(side, width);
       } else if (drag.floating) {
         _close(_Then.rail);
@@ -432,9 +435,14 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
           ? SessionsState.hidden
           : SessionsState.shown;
     }
+    final drag = _drag;
     double? want(PanelSide s) {
       if (s != side) return controller.panelWidth(s);
-      return _clamped(s, width!, floating: false);
+      final clamped = _clamped(s, width!, floating: false);
+      final cap = drag?.cap(bodyWidth);
+      return cap == null
+          ? clamped
+          : math.max(PanelLimits.min(s), math.min(clamped, cap));
     }
 
     final layout = resolvePanels(
@@ -445,7 +453,18 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       sessions: _sessionsState,
       active: side,
     );
-    if (side != null) return layout;
+    if (side != null) {
+      // A panel the drag let grow back keeps that width until the drag
+      // ends: the dragged edge stops short of narrowing it again.
+      if (drag != null && drag.side == side) {
+        final other = side == PanelSide.sidebar
+            ? PanelSide.sessions
+            : PanelSide.sidebar;
+        drag.otherWidest = math.max(drag.otherWidest, layout.width(other));
+        drag.laidOut = layout.width(side);
+      }
+      return layout;
+    }
     _resting = layout;
     if (_floating case final floating?) {
       if (layout.presentation(floating) != PanelPresentation.rail) {
@@ -1946,6 +1965,17 @@ class _PanelDrag {
 
   /// The width shown when the drag started.
   final double shown;
+
+  /// The widest the other panel has shown during this drag (inline only).
+  double otherWidest = 0;
+
+  /// The dragged panel's width as last laid out (inline only).
+  double? laidOut;
+
+  /// The widest the dragged panel may be in [bodyWidth] without narrowing
+  /// the other panel below [otherWidest]; null before the first layout.
+  double? cap(double bodyWidth) =>
+      otherWidest == 0 ? null : bodyWidth - PanelLimits.centreMin - otherWidest;
 
   bool get pastCollapse =>
       asked < PanelLimits.min(side) - PanelLimits.collapseBelow;

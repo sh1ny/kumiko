@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
@@ -67,7 +69,6 @@ class _PanelEdgeState extends State<PanelEdge> {
   double _startX = 0;
   FocusNode? _before;
   final _tip = OverlayPortalController(debugLabel: 'panel edge tip');
-  final _anchor = LayerLink();
 
   /// Where the pointer holds the edge, from its top; the tip sits beside
   /// it. Null when the keyboard has the edge: the tip then sits mid-edge.
@@ -251,43 +252,40 @@ class _PanelEdgeState extends State<PanelEdge> {
               onHorizontalDragEnd: (_) => _finish(widget.onDragEnd),
               onHorizontalDragCancel: () => _finish(widget.onDragCancel),
               onDoubleTap: widget.onReset,
-              child: OverlayPortal(
+              child: OverlayPortal.overlayChildLayoutBuilder(
                 controller: _tip,
                 overlayChildBuilder: _tipBox,
-                child: CompositedTransformTarget(
-                  link: _anchor,
-                  child: SizedBox(
-                    width: LayoutGeometry.splitDragTarget,
-                    child: active
-                        ? Align(
-                            alignment: side == PanelSide.sidebar
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Stack(
-                              key: Key('${side.name}-edge-line'),
-                              alignment: Alignment.center,
-                              clipBehavior: Clip.none,
-                              children: [
-                                SizedBox(
-                                  width: space.tight,
-                                  height: double.infinity,
-                                  child: ColoredBox(color: colour),
-                                ),
-                                Container(
-                                  width: space.xs,
-                                  height: space.xxl,
-                                  decoration: BoxDecoration(
-                                    color: colour,
-                                    borderRadius: BorderRadius.circular(
-                                      space.tight,
-                                    ),
+                child: SizedBox(
+                  width: LayoutGeometry.splitDragTarget,
+                  child: active
+                      ? Align(
+                          alignment: side == PanelSide.sidebar
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: Stack(
+                            key: Key('${side.name}-edge-line'),
+                            alignment: Alignment.center,
+                            clipBehavior: Clip.none,
+                            children: [
+                              SizedBox(
+                                width: space.tight,
+                                height: double.infinity,
+                                child: ColoredBox(color: colour),
+                              ),
+                              Container(
+                                width: space.xs,
+                                height: space.xxl,
+                                decoration: BoxDecoration(
+                                  color: colour,
+                                  borderRadius: BorderRadius.circular(
+                                    space.tight,
                                   ),
                                 ),
-                              ],
-                            ),
-                          )
-                        : null,
-                  ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : null,
                 ),
               ),
             ),
@@ -300,7 +298,7 @@ class _PanelEdgeState extends State<PanelEdge> {
   /// The live width beside the pointer, with the window maximum when the
   /// edge has reached it; past the collapse point, what a release does;
   /// on a focused edge, its width and keys.
-  Widget _tipBox(BuildContext context) {
+  Widget _tipBox(BuildContext context, OverlayChildLayoutInfo info) {
     final theme = KumikoTheme.of(context);
     final space = theme.spacing;
     final past = widget.pastCollapse && _drag != null;
@@ -314,51 +312,47 @@ class _PanelEdgeState extends State<PanelEdge> {
             '← → ${PanelLimits.step.round()} px · Home End · Enter resets',
           );
     final ink = past ? theme.status.error.foreground : theme.text.primary;
-    final sidebar = side == PanelSide.sidebar;
-    final y = _pointerY;
-    return Align(
-      alignment: Alignment.topLeft,
-      child: CompositedTransformFollower(
-        link: _anchor,
-        targetAnchor: switch ((sidebar, y == null)) {
-          (true, true) => Alignment.centerRight,
-          (true, false) => Alignment.topRight,
-          (false, true) => Alignment.centerLeft,
-          (false, false) => Alignment.topLeft,
-        },
-        followerAnchor: sidebar ? Alignment.centerLeft : Alignment.centerRight,
-        offset: Offset(sidebar ? space.sm : -space.sm, y ?? 0),
-        child: IgnorePointer(
-          child: ExcludeSemantics(
-            child: Material(
-              key: Key('${side.name}-edge-tip'),
-              color: theme.surfaces.raised,
-              elevation: space.sm,
-              shape: RoundedRectangleBorder(
-                side: BorderSide(color: past ? ink : theme.edges.strong),
-                borderRadius: BorderRadius.circular(theme.radius.small),
+    final edge = MatrixUtils.transformRect(
+      info.childPaintTransform,
+      Offset.zero & info.childSize,
+    );
+    return CustomSingleChildLayout(
+      delegate: _TipPlacement(
+        edge: edge,
+        y: edge.top + (_pointerY ?? info.childSize.height / 2),
+        right: side == PanelSide.sidebar,
+        gap: space.sm,
+      ),
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: Material(
+            key: Key('${side.name}-edge-tip'),
+            color: theme.surfaces.raised,
+            elevation: space.sm,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: past ? ink : theme.edges.strong),
+              borderRadius: BorderRadius.circular(theme.radius.small),
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: space.sm,
+                vertical: space.xs,
               ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: space.sm,
-                  vertical: space.xs,
-                ),
-                child: Text.rich(
-                  TextSpan(
-                    text: text,
-                    style: theme.typography.mono.copyWith(color: ink),
-                    children: [
-                      if (note != null) ...[
-                        const TextSpan(text: '  '),
-                        TextSpan(
-                          text: note,
-                          style: theme.typography.material.bodySmall?.copyWith(
-                            color: theme.text.muted,
-                          ),
+              child: Text.rich(
+                TextSpan(
+                  text: text,
+                  style: theme.typography.mono.copyWith(color: ink),
+                  children: [
+                    if (note != null) ...[
+                      const TextSpan(text: '  '),
+                      TextSpan(
+                        text: note,
+                        style: theme.typography.material.bodySmall?.copyWith(
+                          color: theme.text.muted,
                         ),
-                      ],
+                      ),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -398,3 +392,45 @@ Widget panelWithEdge({
     ],
   ),
 );
+
+/// Puts the tip beside the edge, toward the centre when it fits there,
+/// else on the panel side, and always inside the window.
+class _TipPlacement extends SingleChildLayoutDelegate {
+  _TipPlacement({
+    required this.edge,
+    required this.y,
+    required this.right,
+    required this.gap,
+  });
+
+  final Rect edge;
+  final double y;
+  final bool right;
+  final double gap;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final after = edge.right + gap;
+    final before = edge.left - gap - child.width;
+    bool fits(double x) => x >= 0 && x + child.width <= size.width;
+    final (first, second) = right ? (after, before) : (before, after);
+    final x = fits(first)
+        ? first
+        : fits(second)
+        ? second
+        : first.clamp(0.0, math.max(0.0, size.width - child.width)).toDouble();
+    final double top = (y - child.height / 2).clamp(
+      0.0,
+      math.max(0.0, size.height - child.height),
+    );
+    return Offset(x, top);
+  }
+
+  @override
+  bool shouldRelayout(_TipPlacement old) =>
+      edge != old.edge || y != old.y || right != old.right || gap != old.gap;
+}
