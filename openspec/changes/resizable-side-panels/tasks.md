@@ -37,20 +37,20 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → Side panels give way in a small window | Saved widths survive a small window | project_frame_test.dart | G4 saved widths survive a small window | red |
 | workbench-layout → Side panels give way in a small window | Scratch in a small window | panel_layout_test.dart; project_frame_test.dart | G5 Scratch in a small window | red |
 | workbench-layout → Side panels give way in a small window | Window narrower than both rails and the centre minimum | panel_layout_test.dart | G6 window narrower than both rails and the centre minimum | green |
-| workbench-layout → A panel opened from its rail floats over the centre | Open Sessions over the chat | project_frame_test.dart | F1 open Sessions over the chat | red |
-| workbench-layout → A panel opened from its rail floats over the centre | Choose a chat from the floating panel | project_frame_test.dart | F2 choose a chat from the floating panel | red |
+| workbench-layout → A panel opened from its rail floats over the centre | Open Sessions over the chat | project_frame_test.dart | F1 open Sessions over the chat | green |
+| workbench-layout → A panel opened from its rail floats over the centre | Choose a chat from the floating panel | project_frame_test.dart | F2 choose a chat from the floating panel | green |
 | workbench-layout → A panel opened from its rail floats over the centre | Floating width in a very small window | panel_layout_test.dart | F3 floating width in a very small window | green |
-| workbench-layout → A panel opened from its rail floats over the centre | Resize a floating panel | panel_layout_test.dart; project_frame_test.dart | F4 resize a floating panel | red |
-| workbench-layout → A panel opened from its rail floats over the centre | Open a collapsed sidebar that cannot expand | project_frame_test.dart | F5 open a collapsed sidebar that cannot expand | red |
-| workbench-layout → A panel opened from its rail floats over the centre | Expand a collapsed sidebar that fits | project_frame_test.dart | F6 expand a collapsed sidebar that fits | red |
-| workbench-layout → A floating panel closes and hands focus back | Escape closes the floating panel | project_frame_test.dart | H1 Escape closes the floating panel | red |
-| workbench-layout → A floating panel closes and hands focus back | Window grows while a panel floats | project_frame_test.dart | H2 window grows while a panel floats | red |
-| workbench-layout → A floating panel closes and hands focus back | Choose an empty folder from the floating sidebar | project_frame_test.dart | H3 choose an empty folder from the floating sidebar | red |
-| workbench-layout → A floating panel closes and hands focus back | Window grows while an empty folder's Sessions floats | project_frame_test.dart | H4 window grows while an empty folder's Sessions floats | red |
-| workbench-layout → A floating panel closes and hands focus back | Window grows while a collapsed sidebar floats | project_frame_test.dart | H5 window grows while a collapsed sidebar floats | red |
-| workbench-layout → A floating panel closes and hands focus back | Escape during a drag on a floating edge | project_frame_test.dart | H6 Escape during a drag on a floating edge | red |
-| workbench-layout → A floating panel closes and hands focus back | Restart with a floating panel open | project_frame_test.dart | H7 restart with a floating panel open | red |
-| workbench-layout → A floating panel closes and hands focus back | Only one panel floats | project_frame_test.dart | H8 only one panel floats | red |
+| workbench-layout → A panel opened from its rail floats over the centre | Resize a floating panel | panel_layout_test.dart; project_frame_test.dart | F4 resize a floating panel | green |
+| workbench-layout → A panel opened from its rail floats over the centre | Open a collapsed sidebar that cannot expand | project_frame_test.dart | F5 open a collapsed sidebar that cannot expand | green |
+| workbench-layout → A panel opened from its rail floats over the centre | Expand a collapsed sidebar that fits | project_frame_test.dart | F6 expand a collapsed sidebar that fits | green |
+| workbench-layout → A floating panel closes and hands focus back | Escape closes the floating panel | project_frame_test.dart | H1 Escape closes the floating panel | green |
+| workbench-layout → A floating panel closes and hands focus back | Window grows while a panel floats | project_frame_test.dart | H2 window grows while a panel floats | green |
+| workbench-layout → A floating panel closes and hands focus back | Choose an empty folder from the floating sidebar | project_frame_test.dart | H3 choose an empty folder from the floating sidebar | green |
+| workbench-layout → A floating panel closes and hands focus back | Window grows while an empty folder's Sessions floats | project_frame_test.dart | H4 window grows while an empty folder's Sessions floats | green |
+| workbench-layout → A floating panel closes and hands focus back | Window grows while a collapsed sidebar floats | project_frame_test.dart | H5 window grows while a collapsed sidebar floats | green |
+| workbench-layout → A floating panel closes and hands focus back | Escape during a drag on a floating edge | project_frame_test.dart | H6 Escape during a drag on a floating edge | green |
+| workbench-layout → A floating panel closes and hands focus back | Restart with a floating panel open | project_frame_test.dart | H7 restart with a floating panel open | green |
+| workbench-layout → A floating panel closes and hands focus back | Only one panel floats | project_frame_test.dart | H8 only one panel floats | green |
 | workbench-layout → Panel edges work from the keyboard | Step with arrow keys | project_frame_test.dart | K1 step with arrow keys | red |
 | workbench-layout → Panel edges work from the keyboard | Tab reaches the edge | project_frame_test.dart | K2 Tab reaches the edge | red |
 | workbench-layout → Panel edges work from the keyboard | Sessions grows to the left | project_frame_test.dart | K3 Sessions grows to the left | red |
@@ -108,8 +108,8 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 
 ## 7. Floating panels and focus
 
-- [ ] 7.1 Write failing F1, F2, F4 (page part), F5, F6 and H1-H8 in `packages/desktop/test/project_frame_test.dart`. Focus checks use real Tab traversal and `FocusManager.instance.primaryFocus` (review S2). Verify they fail.
-- [ ] 7.2 Implement floating panels (D7): one floating side in page state, the floating width and edge maximum from D1, the close triggers including `canExpand` for a collapsed sidebar, focus back to the rail button or to the chosen target, and the centre `Focus` fallback for an empty folder or preview. Implement D8: during a drag, Escape cancels only the drag. Verify F1-F6 and H1-H8 pass and flip them green.
+- [x] 7.1 Write failing F1, F2, F4 (page part), F5, F6 and H1-H8 in `packages/desktop/test/project_frame_test.dart`. Focus checks use real Tab traversal and `FocusManager.instance.primaryFocus` (review S2). Verify they fail.
+- [x] 7.2 Implement floating panels (D7): one floating side in page state, the floating width and edge maximum from D1, the close triggers including `canExpand` for a collapsed sidebar, focus back to the rail button or to the chosen target, and the centre `Focus` fallback for an empty folder or preview. Implement D8: during a drag, Escape cancels only the drag. Verify F1-F6 and H1-H8 pass and flip them green.
 
 ## 8. Keyboard
 

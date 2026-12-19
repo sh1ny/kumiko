@@ -207,6 +207,29 @@ Future<void> _resize(WidgetTester tester, Size size) async {
   await tester.pump();
 }
 
+/// Whether keyboard focus is inside the widget keyed [id].
+bool _focusInside(String id) {
+  final target = _panelTester.element(key(id));
+  final focused = FocusManager.instance.primaryFocus?.context;
+  if (focused == null) return false;
+  if (focused == target) return true;
+  var found = false;
+  focused.visitAncestorElements((e) {
+    found = e == target;
+    return !found;
+  });
+  return found;
+}
+
+FocusNode? _buttonFocus(String id) =>
+    _panelTester.widget<IconButton>(key(id)).focusNode;
+
+/// Gives [side]'s edge keyboard focus.
+Future<void> _focusEdge(WidgetTester tester, String side) async {
+  Focus.of(tester.element(key('$side-edge'))).requestFocus();
+  await tester.pump();
+}
+
 void main() {
   uiTest('W6 Hidden failure', (tester) async {
     final rig = await pumpRig(tester, _host(), size: _wide);
@@ -1166,6 +1189,258 @@ void main() {
       await _settleSaves(tester);
       expect(rig.controller.panelWidth(PanelSide.sidebar), 900);
       expect(rig.link.saves, isEmpty);
+      await _settleSaves(tester);
+    });
+  });
+
+  group('floating panels', () {
+    uiTest('F1 open Sessions over the chat', (tester) async {
+      final rig = await _panels(tester, const Size(1024, 640));
+      final surface = _surface(tester);
+      expect(_centreW, 740);
+      await _tap(tester, 'sessions-toggle');
+      expect(key('panel-float'), findsOneWidget);
+      expect(_sessionsW, 292);
+      expect(_centreW, 740);
+      expect(
+        tester.widget<IconButton>(key('sessions-toggle')).isSelected,
+        isTrue,
+      );
+      expect(rig.controller.panelHidden('root'), isFalse);
+      expect(_surface(tester), same(surface));
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+    });
+
+    uiTest('F2 choose a chat from the floating panel', (tester) async {
+      final rig = await _panels(tester, const Size(1024, 640));
+      final first = await _chat(tester, rig, 'root');
+      await _chat(tester, rig, 'root');
+      await _tap(tester, 'sessions-toggle');
+      await _tap(tester, 'session-${first.pane}');
+      await tester.pump();
+      expect(key('panel-float'), findsNothing);
+      expect(rig.layout.focusedPane, first.pane);
+      expect(
+        tester
+            .widget<TextField>(key('agent-prompt-${first.pane}'))
+            .focusNode!
+            .hasFocus,
+        isTrue,
+      );
+      await _settleSaves(tester);
+    });
+
+    uiTest('F4 resize a floating panel', (tester) async {
+      final rig = await _panels(tester, const Size(1024, 640));
+      await _tap(tester, 'sessions-toggle');
+      await _focusEdge(tester, 'sessions');
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pump();
+      expect(_sessionsW, 560);
+      expect(rig.controller.panelWidth(PanelSide.sessions), 560);
+      await _resize(tester, const Size(800, 600));
+      for (final (side, toggle, max) in [
+        ('sidebar', 'expand-sidebar', 480.0),
+        ('sessions', 'sessions-toggle', 552.0),
+      ]) {
+        rig.controller.setPanelWidth(PanelSide.values.byName(side), null);
+        await _tap(tester, toggle);
+        expect(key('panel-float'), findsOneWidget);
+        await _focusEdge(tester, side);
+        await tester.sendKeyEvent(LogicalKeyboardKey.end);
+        await tester.pump();
+        expect(tester.getSize(key('panel-float')).width, max);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+      }
+      await _resize(tester, const Size(400, 600));
+      await _tap(tester, 'sessions-toggle');
+      await _focusEdge(tester, 'sessions');
+      for (final k in [
+        LogicalKeyboardKey.end,
+        LogicalKeyboardKey.arrowLeft,
+        LogicalKeyboardKey.arrowRight,
+        LogicalKeyboardKey.home,
+      ]) {
+        await tester.sendKeyEvent(k);
+        await tester.pump();
+        expect(tester.getSize(key('panel-float')).width, 240);
+      }
+      await _settleSaves(tester);
+    });
+
+    uiTest('F5 open a collapsed sidebar that cannot expand', (tester) async {
+      final rig = await _panels(tester, const Size(800, 600));
+      rig.controller.setSidebarCollapsed(true);
+      await tester.pump();
+      await _tap(tester, 'expand-sidebar');
+      expect(key('panel-float'), findsOneWidget);
+      expect(inside('panel-float', key('sidebar')), findsOneWidget);
+      expect(rig.controller.document!.sidebarCollapsed, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(key('panel-float'), findsNothing);
+      await _resize(tester, const Size(1920, 900));
+      expect(rig.controller.document!.sidebarCollapsed, isTrue);
+      expect(key('sidebar'), findsNothing);
+      await _settleSaves(tester);
+    });
+
+    uiTest('F6 expand a collapsed sidebar that fits', (tester) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      rig.controller.setSidebarCollapsed(true);
+      await tester.pump();
+      final centre = _centreW;
+      await _tap(tester, 'expand-sidebar');
+      expect(key('panel-float'), findsNothing);
+      expect(_sidebarW, 272);
+      expect(_centreW, centre - 272 + 44);
+      expect(rig.controller.document!.sidebarCollapsed, isFalse);
+      await _settleSaves(tester);
+      expect(rig.link.saves.last.layout['sidebarCollapsed'], isFalse);
+    });
+  });
+
+  group('floating panel close and focus', () {
+    uiTest('H1 Escape closes the floating panel', (tester) async {
+      final rig = await _panels(tester, const Size(800, 600));
+      await _tap(tester, 'expand-sidebar');
+      expect(key('panel-float'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(key('panel-float'), findsNothing);
+      expect(_buttonFocus('expand-sidebar')!.hasFocus, isTrue);
+      expect(rig.controller.selectedWorkspace, 'root');
+      await _settleSaves(tester);
+    });
+
+    uiTest('H2 window grows while a panel floats', (tester) async {
+      final rig = await _panels(tester, const Size(1024, 640));
+      final shell = rig.link.lastTerminal;
+      await _tap(tester, 'sessions-toggle');
+      await _resize(tester, const Size(1920, 900));
+      expect(key('panel-float'), findsNothing);
+      expect(key('sessions-heading'), findsOneWidget);
+      await flush(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.pump();
+      expect(shell.written.last, utf8.encode('key:A'));
+      await _settleSaves(tester);
+    });
+
+    uiTest('H3 choose an empty folder from the floating sidebar', (
+      tester,
+    ) async {
+      final rig = await _panels(tester, const Size(800, 600));
+      await _tap(tester, 'expand-sidebar');
+      await _tap(tester, 'ws-child');
+      await tester.pump();
+      expect(key('panel-float'), findsNothing);
+      expect(rig.controller.selectedWorkspace, 'child');
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'centre');
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(_focusInside('central-area'), isTrue);
+      await _settleSaves(tester);
+    });
+
+    uiTest("H4 window grows while an empty folder's Sessions floats", (
+      tester,
+    ) async {
+      await _panels(
+        tester,
+        const Size(1024, 640),
+        selected: 'child',
+        terminal: false,
+      );
+      await _tap(tester, 'sessions-toggle');
+      await _resize(tester, const Size(1920, 900));
+      expect(key('panel-float'), findsNothing);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'centre');
+      await _settleSaves(tester);
+    });
+
+    uiTest('H5 window grows while a collapsed sidebar floats', (tester) async {
+      for (final dragging in [false, true]) {
+        final rig = await _panels(tester, const Size(800, 600));
+        rig.controller.setSidebarCollapsed(true);
+        await _settleSaves(tester);
+        rig.link.saves.clear();
+        await _tap(tester, 'expand-sidebar');
+        TestGesture? gesture;
+        if (dragging) {
+          gesture = await _grab(tester, 'sidebar');
+          await gesture.moveBy(const Offset(60, 0));
+          await tester.pump();
+        }
+        await _resize(tester, const Size(1920, 900));
+        expect(key('panel-float'), findsNothing);
+        expect(key('sidebar'), findsNothing);
+        expect(rig.controller.document!.sidebarCollapsed, isTrue);
+        await tester.pump();
+        expect(_buttonFocus('expand-sidebar')!.hasFocus, isTrue);
+        if (gesture != null) {
+          await gesture.up();
+          await tester.pump();
+        }
+        expect(rig.controller.panelWidth(PanelSide.sidebar), isNull);
+        await _settleSaves(tester);
+        expect(rig.link.saves, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    uiTest('H6 Escape during a drag on a floating edge', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1024, 640),
+        widths: const PanelWidths(sessions: 340),
+      );
+      await _tap(tester, 'sessions-toggle');
+      final gesture = await _grab(tester, 'sessions');
+      await gesture.moveBy(const Offset(-80, 0));
+      await tester.pump();
+      expect(_sessionsW, 420);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(key('panel-float'), findsOneWidget);
+      expect(_sessionsW, 340);
+      await gesture.up();
+      await tester.pump();
+      expect(_sessionsW, 340);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(key('panel-float'), findsNothing);
+      expect(_buttonFocus('sessions-toggle')!.hasFocus, isTrue);
+      expect(rig.controller.panelWidth(PanelSide.sessions), 340);
+      await _settleSaves(tester);
+    });
+
+    uiTest('H7 restart with a floating panel open', (tester) async {
+      final rig = await _panels(tester, const Size(1024, 640));
+      await _tap(tester, 'sessions-toggle');
+      expect(key('panel-float'), findsOneWidget);
+      await _settleSaves(tester);
+      await tester.pumpWidget(const SizedBox());
+      await pumpRig(tester, rig.link, size: const Size(1024, 640));
+      expect(key('panel-float'), findsNothing);
+      expect(key('sessions-strip'), findsOneWidget);
+      expect(
+        tester.widget<IconButton>(key('sessions-toggle')).isSelected,
+        isFalse,
+      );
+      await _settleSaves(tester);
+    });
+
+    uiTest('H8 only one panel floats', (tester) async {
+      await _panels(tester, const Size(800, 600));
+      await _tap(tester, 'expand-sidebar');
+      expect(inside('panel-float', key('sidebar')), findsOneWidget);
+      await _tap(tester, 'sessions-toggle');
+      expect(key('panel-float'), findsOneWidget);
+      expect(inside('panel-float', key('sidebar')), findsNothing);
+      expect(inside('panel-float', key('sessions-panel')), findsOneWidget);
       await _settleSaves(tester);
     });
   });
