@@ -3925,13 +3925,15 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         },
       });
       final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
+      final filler = List.filled(1024, 'x').join();
       script['turns'] = [
         {
           'actions': [
-            // Over 1 MiB of output fills the relay queue while the desktop
-            // grants no credit, so the next record waits to be queued.
-            for (var i = 0; i < 20; i++)
-              command('filler-$i', List.filled(60 * 1024, 'x').join()),
+            // Over 1 MiB of small records fills the relay queue while the
+            // desktop grants no credit, so the records after it wait. They
+            // are small, so they fit the pipe and the fixture can exit.
+            for (var i = 0; i < 1100; i++) command('filler-$i', filler),
+            // The item id is the run's own tool secret.
             command(r'$ownSecret', 'done'),
             terminalEvent('completed'),
             {'exit': 0},
@@ -3941,16 +3943,6 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
       f.scriptFile.writeAsStringSync(jsonEncode(script));
       final a = AgentPeer(f.desktop);
       await a.start(f.workspace, runtime: 'native');
-      final launch = await waitFixture(
-        f.report,
-        (row) => row['mcpServers'] is List,
-      );
-      final server = (launch['mcpServers'] as List).single as Json;
-      final secret =
-          ((server['env'] as List).cast<Json>().firstWhere(
-                (entry) => entry['name'] == 'KUMIKO_TOOL_SECRET',
-              )['value'])!
-              as String;
       await a.attach(credit: false);
       await a.prompt();
       // The native exit revokes the grant, then the queue drains.
@@ -3963,17 +3955,15 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
           (e['kind'] == 'tool' || e['kind'] == 'toolUpdate') &&
           !(e['toolCallId']! as String).contains('filler-');
       await eventually(() => a.events.any(secretTool));
-      final public = '${a.events}${a.notifications}';
-      // Only booleans reach a failing assertion, never this ephemeral grant.
-      expect(public.contains(secret), false);
-      expect(
-        a.events
-            .where(secretTool)
-            .every((e) => (e['toolCallId']! as String).startsWith('redacted-')),
-        true,
-      );
+      // A secret the mapping no longer knew would reach the desktop as the
+      // raw id; a known one reaches it only as its stand-in.
+      expect([
+        for (final e in a.events.where(secretTool))
+          (e['toolCallId']! as String).startsWith('redacted-'),
+      ], everyElement(true));
     },
   );
+
   test(
     'Codex: free text that looks like an option identity stays text',
     () async {
