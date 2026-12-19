@@ -33,10 +33,10 @@ Each test is a case in the group "a press on a panel target and a typing compose
 | Collapse button in the floating Projects panel | Projects rail button (spec: dismissal) | the floating Projects panel's collapse button |
 | Folder in the floating Projects panel | the chosen folder's centre (spec: choice) | a folder chosen in the floating Projects panel |
 | Chat in the floating Sessions panel | the chosen chat's composer (spec: choice) | the chat chosen in the floating Sessions panel |
-| Press on empty centre space outside the float | composer, where focus was before the float opened (spec: centre click) | a press in the centre outside the float |
+| Press on empty centre space outside the float | composer, where the user last put focus (spec: centre click) | a press in the centre outside the float |
 | Sessions hide button | composer (unchanged) | the Sessions panel's hide button |
 | Panel button that shows Sessions | composer (unchanged) | the Panel button that shows Sessions again |
 
-H10, H11 and H12 cover centre clicks on a tab, on the focused terminal, and on empty space after focus moved into the float. C8 also drags the Projects edge from a typing composer, with a release and with Escape. C9 drags the Projects edge while Sessions floats and widens the window until the float closes: focus stays on the edge, so Escape still cancels the drag and nothing is saved.
+H10 to H13 cover centre clicks on a tab, on the focused terminal, and on empty space after focus moved into the float or to another control. C8 also drags the Projects edge from a typing composer, with a release and with Escape. C9 drags the Projects edge while Sessions floats and widens the window until the float closes: focus stays on the edge, so Escape still cancels the drag and nothing is saved.
 
 Against the round 9 code, 13 of the 15 cases failed. The two edge drags passed because of round 9's pointer-down fix, which this wrapper replaces.

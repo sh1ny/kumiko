@@ -2057,6 +2057,28 @@ void main() {
       await _settleSaves(tester);
     });
 
+    uiTest('H13 click empty centre space after moving to another control', (
+      tester,
+    ) async {
+      final rig = await _panels(tester, const Size(1024, 640), terminal: false);
+      final typing = await _typing(tester, rig);
+      await _click(tester, key('sessions-toggle'));
+      expect(FocusManager.instance.primaryFocus, typing.prompt);
+      // The user moves focus to the Projects edge beside the centre, as
+      // Tab would; it stays mounted when the float closes.
+      await _focusEdge(tester, 'sidebar');
+      final edge = Focus.of(tester.element(key('sidebar-edge')));
+      expect(FocusManager.instance.primaryFocus, edge);
+      final centre = tester.getRect(key('central-area'));
+      final float = tester.getRect(key('panel-float'));
+      await _clickAt(tester, Offset(float.left - 8, centre.top + 8));
+      expect(key('panel-float'), findsNothing);
+      // Focus stays where the user put it; the draft is untouched.
+      expect(FocusManager.instance.primaryFocus, edge);
+      expect(_draft(tester, typing.pane), 'draft');
+      await _settleSaves(tester);
+    });
+
     uiTest('H9 choose the current folder or Scratch again', (tester) async {
       for (final (selected, tile, wide) in [
         ('root', 'ws-root', 800.0),

@@ -154,7 +154,7 @@ A floating panel SHALL close on Escape when no drag is active, a centre click, i
 - **THEN** Projects closes and Sessions floats
 
 ### Requirement: A centre click on a control also acts on it
-A click in the centre while a panel floats SHALL close the float and act on what it hits in one click. Focus SHALL go where the click puts it, a terminal included, not to the rail button. A click on empty centre space SHALL leave focus where it was before the float opened. Source: owner's decisions of 2026-12-19.
+A click in the centre while a panel floats SHALL close the float and act on what it hits in one click. Focus SHALL go where the click puts it, a terminal included, not to the rail button. A click on empty centre space SHALL leave focus where the user last put it; only when focus was lost, as when it sat in the float, SHALL it return to where it was before the float opened. Source: owner's decisions of 2026-12-19.
 
 #### Scenario: Click a tab while a panel floats
 - **WHEN** Sessions floats over the centre in a 1024 px window and the user clicks another tab of the centre
@@ -167,6 +167,10 @@ A click in the centre while a panel floats SHALL close the float and act on what
 #### Scenario: Click empty centre space after moving into the float
 - **WHEN** a chat prompt holding typed text has focus, the user opens Sessions floating, moves focus into it, and clicks empty centre space
 - **THEN** the float closes, focus is back on the chat prompt, and its text is unchanged
+
+#### Scenario: Click empty centre space after moving to another control
+- **WHEN** a chat prompt holding typed text has focus, the user opens Sessions floating in a 1024 px window, moves focus to the Projects edge beside the centre, and clicks empty centre space
+- **THEN** the float closes, focus stays on the Projects edge, and the prompt's text is unchanged
 
 ### Requirement: Panel edges work from the keyboard
 Each edge SHALL be reachable with Tab after the last control of its panel while the panel is shown beside or over the centre. Left and Right SHALL move it 16 px, Home and End SHALL set the minimum and the current maximum, and Enter SHALL reset the default. Screen readers SHALL get a slider named "Resize Projects" or "Resize Sessions" with its value in pixels and increase and decrease actions. Source: owner-approved drawing 2026-12-19.
