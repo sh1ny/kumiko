@@ -2,122 +2,119 @@
 
 ## Metadata
 
-- **Round:** 1
-- **Prior round:** none
-- **Reviewer:** Cross-model CLI (OMP), fresh context
-- **Reviewed:** `resizable-side-panels` proposal, design, both spec deltas and change metadata; approved drawing and preview; main `workbench-layout` and `local-store` specs; architecture and ADRs 0017, 0020, 0021 and 0022; cited desktop, domain and host source ranges; desktop widget and integration `project_frame_test.dart`; installed `flutter-build-responsive-layout`, `flutter-add-widget-test` and `dart-add-unit-test` skills. Tracking and regular-file status came from the requester's HEAD `git ls-files -s` list.
+- **Round:** 2
+- **Prior round:** REVISE — three Critical and seven Moderate findings concerning persistence, layout resolution, interaction and supporting evidence.
+- **Reviewer:** Cross-model CLI (OMP), fresh context.
+- **Reviewed:** `resizable-side-panels` proposal, design, change metadata, all three spec deltas and round 1 review with rebuttals; approved drawing and preview; main `workbench-layout` and `local-store` specs; architecture and ADRs 0017, 0020, 0021 and 0022; cited desktop, domain, host and host-protocol sources; desktop widget and integration `project_frame_test.dart`; installed `flutter-build-responsive-layout`, `flutter-add-widget-test` and `dart-add-unit-test` skills. Tracking and regular-file status came from the requester's HEAD `git ls-files -s` list. No referenced external store was identified.
 
 ## Findings
 
 ### Critical (blocking)
 
-**C1. The proposed stale-save recovery contradicts the saver.**
+**C1. D1 gives floating edges an inline maximum that makes them impossible to resize.**
 
-The Failure & Visibility table says stale handling reloads the workbench and the newer stored widths win. `packages/desktop/lib/src/layout_saver.dart:243-264` instead raises the revision counter and dispatches the latest local snapshot again, up to three times. `workbench_controller.dart:629-657` sends that snapshot without reloading it.
+D1 defines an edge's maximum as the smaller of its panel maximum and the body width minus the opposite panel's shown width and 600. D4 applies that maximum to drag updates and keyboard steps. Neither decision gives floating edges a different maximum.
 
-For example, a local snapshot without widths refused at revision 11 against stored revision 12 can be resent at revision 13. Under D5, that successful resend deletes both width rows. The assertion in Flow & State Gaps that an older snapshot without widths cannot lose an existing preference does not establish otherwise.
+At 1024 px with Projects at 240, this gives a floating Sessions edge a maximum of 184 px, below its 240 px minimum and its 292 px default. At 800 px with both rails, it gives either floating edge a maximum of 156 px, below both minimums. A direct clamp has an invalid interval; raising the maximum to the minimum still makes the floating panel unresizable.
 
-Distinguish the host's rejection of an individual stale request from the desktop's subsequent higher-revision replacement. Specify which snapshot wins, align the failure table and recovery claims with that decision, and cover the resend with a deterministic saver test. If the intended policy is the existing complete-snapshot replacement, no new reload mechanism is necessary.
+The approved drawing distinguishes inline and floating maxima explicitly in `design/resizable-side-panels/index.html:258-261`. Its `setWidth()` at `:436-438` also ensures the upper bound cannot fall below the minimum. The revised design correctly describes the floating *display* width but does not carry that distinction into the edge maximum.
 
-**C2. The layout rule lacks the distinction between unavailable Sessions and hidden Sessions.**
+Define separate inline and floating maxima. A floating edge's maximum must be the greater of its minimum and the smaller of its panel maximum and `bodyWidth − 88 − 160`. Use it for pointer, keyboard and accessibility actions. Add scenarios for resizing floating Sessions at 1024 px and both floating sides at 800 px, including End and a window where the minimum wins.
 
-D1 takes the folder's Sessions visibility, but `project_sessions.dart:50-80` distinguishes three cases: a saved folder, a temporary capacity preview, and Scratch with no panel at all. ADR 0022 decision 2 and the main workbench-layout first-launch scenario prohibit a Sessions panel on Scratch.
+**C2. The active-edge clamp does not guarantee that only the dragged edge moves.**
 
-The drawing's `resolve()` at `index.html:248-254` assigns a 44 px rail whenever Sessions does not fit, even when `seHidden` is true. Passing a hidden flag for Scratch therefore reserves a nonexistent rail. At 820 px, Scratch has room for a 200 px Projects sidebar and a 620 px centre, but the drawing's two-panel calculation puts Projects on its rail unnecessarily. At larger widths the calculated edge maximum can likewise disagree with the actual row.
+The revised D4 fixes the original widening example. It does not fix a drag that releases space while the opposite panel is already compressed.
 
-The preview also has a distinct ownership rule: its toggle must not modify the saved folder behind it. D4's unconditional use of the folder collapse path does not preserve that distinction.
+Take the new “Saved widths survive a small window” scenario: Projects saved at 400 and Sessions at 500 in an 1100 px window. D1 correctly shows 260 and 240. Now drag Projects from 260 to 220. Its current maximum is 260, so D4 accepts 220. Resolving that override against the unchanged Sessions preference of 500 produces Projects 220, Sessions 280 and centre 600. The Sessions edge moves 40 px even though the requirement says a drag shall move only the dragged edge.
 
-Give D1 an explicit unavailable state, preserve temporary preview visibility, and define the corresponding collapse and maximum-width rules. Add scenarios for Scratch and a capacity preview, including a preview over a folder whose Sessions preference is visible.
+The drawing's `resolve()` at `index.html:248-257` produces that same redistribution. Clamping the active input before resolution prevents the opposite panel from becoming narrower; it does not prevent it from becoming wider. D4's claim that the other panel never moves is therefore false.
 
-**C3. The snapshot budget can turn a panel resize into a permanently failing layout save.**
-
-D5 adds widths to the bounded snapshot. Resource Bounds says the keys take under 40 bytes, but even `,"sidebarWidth":360.0,"sessionsWidth":420.0` exceeds that estimate. D6 also accepts arbitrary finite positive doubles.
-
-More importantly, an existing valid snapshot can already occupy the full 384 KiB. `workbench_store.dart:185-198` refuses oversized incoming and canonical snapshots. Its load path at `:141-178` removes and marks readable surfaces when the combined answer exceeds its bounds. ADR 0022 decision 3 specifically keeps frame preferences from displacing layouts.
-
-The design provides no outcome for a previously valid near-limit workbench gaining its first width. The saver would retry the same oversized document; unrelated subsequent layout changes could remain unsaved. A mixed-version host that retains the setting rows while saving a full-size snapshot also creates a load-time displacement case.
-
-Define how the existing layout capacity and readable surfaces are protected when widths are present. Cover both the first resize at the snapshot limit and reopening a near-limit snapshot with existing width rows. The design must not rely on Retry to resolve a deterministic size refusal.
+Resolve the conflict between the approved drawing and the stronger requirement. If the intended guarantee is that a drag never **narrows** the opposite panel, state that precisely and allow it to recover toward its saved width. If both edges must remain independently stationary, specify how the opposite shown width is held during the drag and what happens on release, subsequent rebuilds and window resize without overwriting its saved preference. Add the compressed-panel example as a deterministic geometry test. A change to the owner's approved behaviour requires the owner's decision under the review rules.
 
 ### Moderate
 
-**M1. D1 and D4 do not specify the drawing's active-edge clamp.**
+**M1. A floating edge can disappear while D4 still considers the drag valid.**
 
-The drawing's `setWidth()` clamps the active edge against the current opposite panel's shown width before rendering. D4 instead feeds the asked width into D1, whose shrink priority is always Sessions first.
+D4 checks whether the dragged **side** still has an edge, beside or floating. That is not equivalent to checking whether the edge that began the gesture still exists.
 
-At 1300 px with Projects at 272 and Sessions at 340, the Projects edge's current maximum is 360. Feeding a raw Projects request of 480 into the ordinary shrink rule instead yields Projects 460 and Sessions 240. The other panel moves even though the drawing stops the active edge at 360.
+Start dragging floating Sessions at 1024 px with Sessions visible for the folder. Grow the window to 1040 px. D7 closes the float and D3 replaces the floating layer's edge with a different edge inside the row. The side still has an edge, so D4's cancellation check passes. The original gesture target has nevertheless been removed. The page can retain the transient override or accept a late release from the removed floating edge, contrary to the cancellation requirement.
 
-Specify that the raw pointer width drives the collapse indication, while the active override is constrained by the current edge maximum before ordinary resolution. Test both drag directions and End with the opposite panel above its minimum.
+Include the originating presentation or edge identity in drag validity. Cancel when that originating edge leaves the layout, even if a replacement edge is immediately available on the same side. Test the floating-to-beside transition with a held pointer, a late release and an unchanged saved width.
 
-**M2. Floating-panel collapse and focus have contradictory acceptance criteria.**
+**M2. D7 has no reliable focus destination for an empty folder or capacity preview.**
 
-The workbench-layout delta requires releasing Sessions past the threshold to hide it for the folder. Flow & State Gaps and the drawing's `endDrag()` instead close a floating Sessions panel without changing folder visibility. The delta also requires focus to return to the opener on every close, while its chat-selection scenario requires the chosen pane to gain focus. D7 repeats the unconditional focus return, including when a growing window removes the opener.
+D7 says a choice leaves focus on the chosen pane or selection, which existing selection code already focuses. It also directs focus to the centre's focused pane when the opener disappears. The claim about existing focus behaviour has no citation and does not cover every supported selection.
 
-The same delta says every rail opens floating, whereas D7 and the drawing expand a manually collapsed Projects sidebar in place when it fits.
+`project_sidebar.dart:85,522` selects a workspace. `workbench_controller.dart:753-783` requires a pane and an appropriate input target to request keyboard focus. A non-input view explicitly relinquishes focus. The main workbench-layout requirement at `openspec/specs/workbench-layout/spec.md:118` permits a selected surface without a tab. ADR 0022 also preserves folders without layouts. Such a folder has no focused pane to receive focus when the floating sidebar disappears.
 
-Separate automatic and manual rails, inline and floating collapse, and dismissal versus selection. Specify a focus destination for each, including when the opener disappears. Add assertions for the floating collapse and manual expansion cases.
+Define a mounted fallback for empty surfaces and previews, such as the centre's primary available action or a focusable centre container. Cite the existing selection and keyboard-focus paths, and add widget scenarios for selecting an empty folder from floating Projects and growing the window while an empty folder's Sessions panel floats.
 
-**M3. The floating-width guarantee is not achievable at every supported window size.**
+**M3. The claimed wire bound is false for values D5 and D6 explicitly accept.**
 
-D1 caps floating widths at the window minus two rails and 160 px. At 400 px that leaves 152 px, below both panel minimums. The drawing's `resolve()` at `index.html:258-261` gives the panel minimum precedence instead. The specification makes both bounds mandatory, and S5 explicitly excludes a native minimum window size.
+Resource Bounds says the `panelWidths` object is under 64 bytes and a larger object is refused. The new protocol requirement accepts any two finite positive numbers with the permitted keys. For example, `{"sidebar":1.7976931348623157e+308,"sessions":1.7976931348623157e+308}` exceeds 64 bytes before the enclosing field name is counted. Neither D5 nor the protocol delta defines the advertised byte refusal.
 
-There is also a separate overstatement in Risks: at 1024 px with Projects at 380 and Sessions on its rail, the centre is 600 px. A floating Sessions panel at its allowed 560 px leaves only 40 px of the centre exposed, not 160.
+The existing `hiddenPanels` budget is real: `project_messages.dart:5,46-57` counts encoded bytes and refuses excess. The architecture's project-frame row at `openspec/architecture.md:250` describes a 16 KiB preference budget. Adding a separately budgeted field also needs an explicit accounting rule for that existing budget.
 
-State the precedence at very small widths and distinguish the drawing's window-based cap from a guarantee about exposed centre width. Give an assertable example for each boundary.
+Replace the unsupported byte claim with a correct bound on the canonical representation, distinguish it from the incoming control-message bound, and state whether the new field is additional to the 16 KiB hidden-panel allowance. Do not silently reduce the existing allowance. Align the architecture's resource row and cover a full hidden-panel allowance with both widths, including large but valid finite values.
 
-**M4. Edge removal during a drag relies on an unverified cancellation callback.**
+**M4. The preview toggle's ownership does not match the proposed layout data flow.**
 
-A2 assumes that removing the drag target delivers a cancellation callback. D8 needs that event to clear an override owned by the page, which outlives the edge. The current split handle at `workbench_page.dart:1199-1222` establishes no such guarantee.
+D1 says the page resolves the layout once per build and gives the result to the sidebar, Sessions slot and floating layer. The ownership table leaves the preview toggle in `ProjectSessions` local state. The components diagram supplies Sessions state directly to the page's resolver without identifying how that child-owned toggle reaches it.
 
-Make the page invalidate the active drag when resolution removes its edge, independently of gesture callbacks. Ensure a late release cannot commit the cancelled width. The existing “Panel removed mid-drag” scenario is a deterministic widget test: start a gesture, change the surface size, pump, release, grow the window and inspect the shown width and save count. It should not depend on the `[user]` walk described in A2.
+Today `project_sessions.dart:33-62` changes `_toggled` with local `setState`, and `:64-82` constructs the affected widgets in that same state object. Under D1 and D3 the sidebar width and the floating layer depend on that toggle too. A child-only rebuild cannot update the parent's resolved geometry. For example, hiding a preview's inline Sessions at 1100 px must allow a compressed Projects sidebar to recover its wanted width.
 
-**M5. The save-rate claim contradicts the dirty-age timer.**
+Put the temporary preview toggle in the page state alongside the other inputs to resolution, or name an explicit single-owner notification path that rebuilds the resolver. Preserve invalidation on a changed preview or folder and keep the saved folder's preference untouched. Add a widget test that checks both panel visibility and recovered sidebar width.
 
-Resource Bounds says holding an arrow key ten times longer still sends one save after release. `layout_saver.dart:93-100` restarts the quiet timer but retains the original dirty-age timer. `_expired()` and `_dispatch()` at `:147-180` send during continuous input, subject to the in-flight and unanswered limits. This is also the architecture's maximum-dirty-age contract.
+**M5. Two acceptance scenarios assume that the full snapshot alone guarantees a full load.**
 
-Distinguish one controller change per completed drag from repeated keyboard changes coalesced by the existing saver. Cite the dispatch path and describe the actual bound. Use a fake clock for any timing coverage, as required by ADR 0017.
+The new local-store “Workbench at its size limit” and workbench-layout “Width change in a workbench at its size limit” scenarios require every surface to load. That conclusion does not follow from the snapshot fitting 384 KiB.
 
-**M6. Several existing-behaviour claims need narrower or corrected evidence.**
+`workbench_store.dart:153-177` separately checks the encoded load answer and holds back surfaces when the combined answer exceeds its budget. ADR 0021 decision 7 requires that behaviour even for a valid snapshot. A large workspace list can therefore make these scenarios fail independently of widths.
 
-- The split-handle citation starts at `workbench_page.dart:1199`, after the `MouseRegion` and resize cursor at `:1196-1198`.
-- The saver citations `layout_saver.dart:16` and `:93-100` do not establish notice persistence, Retry or stale recovery. The relevant paths include `:109-117` and `:203-264`.
-- D5 describes `hiddenPanels` as a separate protocol message. `workbench_controller.dart:640-647` sends it as a separate argument in the same `workbenchSave` call. ADR 0022 distinguishes the separate **read**, not a separate save revision. This matters because the rejected alternative is presented as necessarily losing transactional consistency.
-- A1 assumes serial handling of all host requests. The relevant `workbench_store.dart:85-178` load is synchronous, with no asynchronous suspension between its reads. The design can establish the narrower property it needs without making an unchecked claim about the entire dispatcher.
+Constrain the fixtures to a snapshot whose complete load answer also fits, or compare the returned surfaces with the same store before widths are added. Assert that widths cause no **additional** holdback. Preserve the existing load-answer protection.
 
-Correct these claims and reassess D5's rejected alternative against the actual save contract.
+**M6. D7 does not define the result of expanding a manually collapsed sidebar when it cannot fit.**
 
-**M7. The carried constraints omit two decisions that future changes could silently break.**
+The revised design distinguishes automatic rails from a manually collapsed sidebar that fits. It omits the remaining combination: a manually collapsed sidebar in a window too small to expand it.
 
-D4 deliberately separates the page's transient drag from the controller's durable document. D7 deliberately keeps floating presentation temporary and exclusive to one side. Neither invariant appears in Carried constraints. C5 covers window resize, not intermediate drag updates or saving an open overlay.
+At 800 px with both rails, the sidebar can be manually collapsed from a previous wide window. Expanding it beside the centre is impossible. D7 permits floating only when the panel is on its rail because it does not fit, while this sidebar is on its rail because the user collapsed it. The drawing's click handler at `index.html:493-502` opens it temporarily when expansion cannot fit.
 
-Record each with one destination. D4 could point to the panel-width persistence requirement, explicitly covering cancellation and no intermediate writes. D7 could point to the floating-panel requirement, with the one-open-side rule made explicit.
+Define the action using the layout that would result from expanding the sidebar, not just its current rail reason. When expansion cannot fit, open it floating and preserve the saved collapsed state. Test opening and dismissing it at 800 px, then widening the window and confirming that it remains manually collapsed.
 
 ### Suggestions
 
-**S1. Preserve the existing identity checks when updating the breakpoint tests.**
+**S1. Exercise preference reconciliation with a changed and an unchanged side.**
 
-`packages/desktop/test/project_frame_test.dart:729-761` already checks surface identity, terminal focus, session identity and both folder visibility states across a breakpoint. `packages/desktop/integration_test/project_frame_test.dart:283-306` also checks the running terminal and mounted pane. Move the relevant assertions to the new fit boundary and add the unchanged centre-width assertion while floating. These are stronger regression checks than testing only for the presence of the rail.
+D5's adoption rule follows `workbench_controller.dart:474-485`. A useful regression test would change Projects locally during replacement-host attachment, then supply a newer matched preference read containing both widths. Assert that the locally edited Projects width survives while Sessions adopts the host value. Include a reset as a local edit so that `null` cannot be mistaken for an untouched side.
 
-**S2. Make keyboard traversal an observable test outcome.**
+**S2. Preserve the existing identity assertions and observe real focus traversal.**
 
-D2 relies on the edge being the last child of a `Stack` to put it after the panel controls in traversal order. Test actual Tab traversal from the last control on each side, including floating panels, rather than only requesting focus directly on the slider.
+The round 1 suggestions remain appropriate. `packages/desktop/test/project_frame_test.dart:729-761` and the integration test at `:283-306` establish useful surface, terminal and session identity checks. Keep them at the new fit boundary. Exercise actual Tab traversal rather than requesting focus directly on the edge; placing an edge last in a `Stack` is not itself a traversal test.
+
+**Round 1 rebuttal dispositions**
+
+| Finding | Disposition | Evidence |
+|---|---|---|
+| C1 — stale resend | Accepted by reviewer | D5 sends current controller widths on every dispatch. This matches `layout_saver.dart:246-276` and the controller's existing save path at `:640-647`. |
+| C2 — unavailable Sessions and preview | Accepted by reviewer | D1 distinguishes unavailable Sessions and D4 preserves the preview's temporary visibility. The new Scratch and preview scenarios cover the original cases. Round 2 M4 concerns the new cross-widget ownership problem. |
+| C3 — snapshot capacity | Accepted by reviewer | The separate protocol field and transactional setting rows keep widths outside the snapshot checked at `workbench_store.dart:185-198`. Round 2 M3 and M5 concern the remaining byte accounting and load-answer assertions. |
+| M1 — active-edge clamp | Not accepted | The original widening example is fixed, but D4's unrestricted claim that the opposite edge never moves fails when a compressed panel recovers space. See round 2 C2. |
+| M2 — floating collapse and focus | Not accepted | Floating collapse and ordinary manual expansion are corrected. Empty selections and manually collapsed panels that cannot fit remain unspecified. See round 2 M2 and M6. |
+| M3 — floating minimum | Accepted by reviewer | D1 now gives the minimum precedence and the risk description correctly allows only 40 px of exposed centre. Round 2 C1 concerns the separate interaction maximum. |
+| M4 — removed gesture target | Not accepted | The drag ID handles disappearance into a closed rail, but the side-only validity check misses replacement of one edge by another. See round 2 M1. |
+| M5 — save rate | Accepted by reviewer | The revised resource table matches the quiet timer, dirty-age timer and unanswered cap in `layout_saver.dart:40-46,93-100,151-187`. |
+| M6 — evidence and assumptions | Accepted by reviewer | The cited saver, split-handle, revision-matched read and transactional save paths now support the corrected round 1 claims. The separate uncited D7 focus claim is addressed in round 2 M2. |
+| M7 — carried constraints | Accepted by reviewer | C6 and C7 each identify one destination covering transient drag writes and exclusive, unsaved floating state. |
+| S1, S2 — identity and traversal tests | Accepted by reviewer as planned coverage | Both are appropriate automated checks. The referenced `tasks.md` was not in the supplied tracked-file list, so its contents were not independently verified. |
 
 ## Verdict
 
 VERDICT: REVISE
 
+This is the second consecutive REVISE. Escalate to the user before another revision round. In particular, the owner needs to settle whether a compressed opposite panel may recover space during a drag, because the approved drawing and the revised requirement disagree.
+
 ## Required Changes
 
 CHANGES_APPLIED: n/a
 
-## Rebuttals- **C1:** fixed. D5 keeps widths in the controller and sends them with every save, so a stale resend carries the current widths; Failure & Visibility and Flow & State Gaps say the desktop's latest widths win. Spec scenario "Stale answer after a width change".
-- **C2:** fixed. D1 takes `unavailable`, `shown` or `hidden` Sessions; unavailable takes no rail. D4 collapses a preview's Sessions through its local toggle. Scenarios "Scratch in a small window" and "Release to close a preview's Sessions".
-- **C3:** fixed by moving the widths out of the snapshot: D5 sends `panelWidths` beside it, as `hiddenPanels` is sent, with its own bound. New desktop-host-protocol delta; local-store scenario "Workbench at its size limit".
-- **M1:** fixed. D4 clamps the asked width to the current edge maximum before D1; the raw width only drives the past-collapse state. Scenario "Drag does not push the other panel".
-- **M2:** fixed. D7 separates manual and automatic rails and names a focus target per close; the floating collapse closes only the float. New requirement "A floating panel closes and hands focus back" and scenarios.
-- **M3:** fixed. The panel minimum wins over the cap (D1); the Risks entry no longer claims an exposed-centre guarantee. Scenario "Floating width in a very small window".
-- **M4:** fixed. D4 drops the drag when its edge leaves the layout and ignores a late end by drag id; A2 removed. The scenario is a widget test.
-- **M5:** fixed. Resource Bounds describes the dirty-age dispatch with its citations.
-- **M6:** fixed. Citations corrected; D5's rejected alternative now matches the save contract; A1 removed, the read is revision-matched.
-- **M7:** fixed. C6 and C7 added.
-- **S1, S2:** taken into tasks.md (identity assertions moved to the fit boundary; Tab traversal test).
+## Rebuttals
