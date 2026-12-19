@@ -27,7 +27,7 @@ void main() {
   testWidgets('E9 Git fails with a shell running', (tester) async {
     final h = _Projects(tester);
     addTearDown(h.dispose);
-    final c = await h.openRepository();
+    final c = await h.openWideRepository();
     final id = c.selectedWorkspace!;
     final path = c.workspace(id)!.path;
     final chat = await h.newChat(tester);
@@ -129,7 +129,7 @@ void main() {
   testWidgets('E10 Root and saved subfolder', (tester) async {
     final h = _Projects(tester);
     addTearDown(h.dispose);
-    final c = await h.openRepository();
+    final c = await h.openWideRepository();
     final root = c.selectedWorkspace!;
     c.openView(workspaceOverviewKind);
     final overview = c.layout!.focusedPane!;
@@ -376,7 +376,7 @@ void main() {
     final h = _Projects(tester);
     addTearDown(h.dispose);
     final linked = Directory(p.join(h.root.path, 'linked'));
-    final c = await h.openRepository(worktree: linked);
+    final c = await h.openWideRepository(worktree: linked);
     final main = c.selectedWorkspace!;
     final note = File(p.join(linked.path, 'unsaved.txt'))
       ..writeAsStringSync('keep this work');
@@ -516,10 +516,12 @@ class _Projects extends AgentHarness implements FolderPicker {
     'GIT_TERMINAL_PROMPT': '0',
   };
 
-  Future<WorkbenchController> openWideRepository() async {
+  /// Opens the repository in a window wide enough for Projects to show
+  /// beside the centre. The macOS runner's 800 px window shows only its rail.
+  Future<WorkbenchController> openWideRepository({Directory? worktree}) async {
     await tester.binding.setSurfaceSize(_wide);
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    return openRepository();
+    return openRepository(worktree: worktree);
   }
 
   Future<void> tap(String key) async {
