@@ -69,6 +69,9 @@ class AgentToolBlock extends StatelessWidget {
       );
     }
 
+    // Whether the header gives the received-line count: diff counts take
+    // its place, and the folded body then says what it hides.
+    var counted = false;
     if (declined) {
       part('Declined');
     } else {
@@ -83,6 +86,7 @@ class AgentToolBlock extends StatelessWidget {
           ].join(' '),
         );
       } else if (state != 'running' || preview.lines > 0) {
+        counted = true;
         part(preview.lines == 1 ? '1 line' : '${preview.lines} lines');
       }
       final files = entry.files;
@@ -146,7 +150,7 @@ class AgentToolBlock extends StatelessWidget {
           body.add(_line(theme, entry, line, unified));
         }
         final hidden = preview.lines - lines.length;
-        if (lines.isNotEmpty && hidden > 0) {
+        if (hidden > 0 && (lines.isNotEmpty || !counted)) {
           body.add(
             Text(
               hidden == 1 ? '1 more line hidden' : '$hidden more lines hidden',

@@ -1,5 +1,6 @@
 import 'package:desktop/src/agent/agent_controller.dart';
 import 'package:desktop/src/agent/agent_transcript_blocks.dart';
+import 'package:desktop/src/agent/agent_transcript_list.dart';
 import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -1146,6 +1147,48 @@ void main() {
       );
     });
 
+    uiTest('folded read with diff counts says how many lines it hides', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'r',
+          title: 'Read',
+          category: AgentToolCategory.read,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+          content: [
+            ...text(lines(5)),
+            {
+              'type': 'diff',
+              'path': 'lib/a.dart',
+              'oldText': 'a\n',
+              'newText': 'b\n',
+            },
+          ],
+          linesAdded: 1,
+          linesRemoved: 1,
+          diffFormat: AgentDiffFormat.texts,
+        ),
+      ]);
+      // The header gives the diff counts, not the 7 received lines: 5 of
+      // text and the changed region's removed and added line.
+      expect(c.headerText('r'), 'Read lib/a.dart  +1 −1');
+      expect(c.inBlock('r', 'line 0'), findsNothing);
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: c.block('r'),
+                matching: find.byKey(const Key('agent-tool-hidden')),
+              ),
+            )
+            .data,
+        '7 more lines hidden',
+      );
+    });
+
     uiTest('folded run shows last 4 lines and 42 hidden', (tester) async {
       final c = await openChat(tester);
       await c.emit([run('r', output: lines(46), exitCode: 0)]);
@@ -1662,6 +1705,87 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(c.position.pixels, settled);
+    });
+
+    uiTest('Ctrl+O keeps a keyed widget row at the top in place', (
+      tester,
+    ) async {
+      // A heading supplied as a widget, such as a subagent's Live activity
+      // heading, is the topmost visible row; the tool above it crosses the
+      // top edge and opens.
+      final transcript = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'above',
+            title: 'Run',
+            category: AgentToolCategory.run,
+            subject: 'ls',
+            state: AgentToolState.succeeded,
+            content: text(lines(100)),
+          ),
+        );
+      final folds = AgentFoldState();
+      addTearDown(folds.dispose);
+      const heading = Key('heading');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: latticeMaterialTheme,
+          home: Scaffold(
+            body: AgentTranscriptList(
+              listKey: const Key('agent-transcript-demo'),
+              folds: folds,
+              logicalLines: transcript.logicalLines,
+              visible: true,
+              rows: [
+                ...transcript.entries,
+                const SizedBox(
+                  key: heading,
+                  height: 40,
+                  child: Text('Live activity'),
+                ),
+                for (var i = 0; i < 10; i++) const SizedBox(height: 200),
+              ],
+              literal: (entry) => AgentToolBlock(
+                key: ValueKey(entry),
+                entry: entry,
+                folds: folds,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final list = find.byKey(const Key('agent-transcript-demo'));
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)),
+          )
+          .position;
+      Future<void> drag(double by) async {
+        await tester.drag(list, Offset(0, by));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      // A user's drag to the start, so the list stops following the end.
+      for (var drags = 0; position.pixels > position.minScrollExtent; drags++) {
+        if (drags == 100) fail('the view never reached the start');
+        await drag(3000);
+      }
+      final top = tester.getTopLeft(list).dy;
+      // The heading's top just inside the top edge, the tool above it cut.
+      await drag(top + 4 - tester.getTopLeft(find.byKey(heading)).dy);
+      final before = tester.getTopLeft(find.byKey(heading)).dy;
+      expect(before - top, moreOrLessEquals(4));
+      expect(tester.getTopLeft(find.byType(AgentToolBlock)).dy, lessThan(top));
+      folds.toggleAll(transcript.entries);
+      await tester.pumpAndSettle();
+      expect(folds.isOpen(transcript.entries.single), isTrue);
+      // Within the list's own correction tolerance.
+      expect(
+        tester.getTopLeft(find.byKey(heading)).dy,
+        moreOrLessEquals(before, epsilon: 1),
+      );
     });
 
     uiTest('moving the pane keeps opened items open', (tester) async {

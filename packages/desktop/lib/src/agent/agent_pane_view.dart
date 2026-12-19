@@ -223,6 +223,10 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                     if (_shownInRoot(entry)) entry else const SizedBox.shrink(),
                   for (final approval in link.hiddenPendingPermissions)
                     Column(
+                      key: ValueKey((
+                        'agent-pending-approval',
+                        approval.request.requestId,
+                      )),
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -697,11 +701,21 @@ class OmpChildPaneView extends StatelessWidget {
         final hidden =
             (view.history?.hiddenEntries ?? 0) + view.live.hiddenEntries;
         final headings = <Widget>[
-          if (view.status.isNotEmpty) Text(_ompChildStatus(view.status)),
-          if (view.availability case final label?) Text(label),
-          if (hidden != 0) Text('Earlier messages hidden ($hidden entries)'),
-          const Text('Earlier history'),
-          if (view.historyStatus case final label?) Text(label),
+          if (view.status.isNotEmpty)
+            Text(
+              _ompChildStatus(view.status),
+              key: const Key('agent-child-status'),
+            ),
+          if (view.availability case final label?)
+            Text(label, key: const Key('agent-child-availability')),
+          if (hidden != 0)
+            Text(
+              'Earlier messages hidden ($hidden entries)',
+              key: const Key('agent-child-hidden'),
+            ),
+          const Text('Earlier history', key: Key('agent-child-history')),
+          if (view.historyStatus case final label?)
+            Text(label, key: const Key('agent-child-history-status')),
         ];
         return AgentFoldShortcut(
           onToggleAll: () => view.folds.toggleAll(view.entries),
@@ -713,7 +727,7 @@ class OmpChildPaneView extends StatelessWidget {
             rows: [
               ...headings,
               ...?view.history?.entries,
-              const Text('Live activity'),
+              const Text('Live activity', key: Key('agent-child-live-heading')),
               ...view.live.entries,
             ],
             literal: (entry) =>

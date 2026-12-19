@@ -69,6 +69,9 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
   );
   final _activeRows = <Key, BuildContext>{};
   Map<AgentTranscriptEntry, int> _positions = {};
+
+  /// List indexes of the keyed widget rows in the last build.
+  Map<Key, int> _widgetRows = {};
   (Key, double)? _anchor;
   bool _pinned = true, _reading = false, _capture = false, _afterLayout = false;
   int _seen = 0;
@@ -115,6 +118,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     final groups = <(int, Object)>[];
     final positions = <AgentTranscriptEntry, int>{};
     final replies = <AgentTranscriptEntry, _Reply>{};
+    final widgetRows = <Key, int>{};
     var count = 0;
     for (var index = 0; index < rows.length;) {
       final row = rows[index];
@@ -138,12 +142,14 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
         count += reply.rowCount;
       } else {
         if (row is AgentTranscriptEntry) positions[row] = count;
+        if (row is Widget && row.key != null) widgetRows[row.key!] = count;
         groups.add((count++, row));
         index++;
       }
     }
     _replies = replies;
     _positions = positions;
+    _widgetRows = widgetRows;
     if (widget.visible) {
       _schedule();
       _afterTranscriptLayout();
@@ -266,7 +272,16 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
           child: widget.literal(row),
         );
       }
-      return row as Widget;
+      // A keyed row is one the reading anchor can hold, like an entry.
+      final built = row as Widget;
+      if (built.key case final key?) {
+        return _ActiveReplyRow(
+          key: _WidgetRowKey(key),
+          owner: this,
+          child: built,
+        );
+      }
+      return built;
     },
   );
 
@@ -469,6 +484,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     _BlockKey(:final value) => _replies.containsKey(value.reply.first),
     _SourceKey(:final value) => _replies.containsKey(value.$1.first),
     _ReplyStatusKey(:final value) => _replies.containsKey(value.first),
+    _WidgetRowKey(:final value) => _widgetRows.containsKey(value),
     _ => false,
   };
 
@@ -490,6 +506,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
           ? _positions[value.first]! + value.rowCount - 1
           : null,
     _EntryKey(:final value) => _positions[value],
+    _WidgetRowKey(:final value) => _widgetRows[value],
     _ => null,
   };
 
@@ -729,6 +746,11 @@ final class _SourceKey extends ValueKey<(_Reply, int)> {
 
 final class _ReplyStatusKey extends ValueKey<_Reply> {
   const _ReplyStatusKey(super.value);
+}
+
+/// A row supplied as a widget with its own key.
+final class _WidgetRowKey extends ValueKey<Key> {
+  const _WidgetRowKey(super.value);
 }
 
 final class _EntryKey extends ValueKey<AgentTranscriptEntry> {
