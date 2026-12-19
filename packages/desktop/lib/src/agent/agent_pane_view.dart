@@ -175,8 +175,8 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: space.sm),
               child: const Text(
-                'OMP settings decide when tools ask. Kumiko only answers '
-                'supported one-shot approvals and does not sandbox OMP.',
+                'The approval mode Kumiko chose for this session decides when OMP asks. '
+                'Kumiko only answers supported one-shot approvals and does not sandbox OMP.',
               ),
             ),
           if (link.transcript.hiddenEntries > 0)

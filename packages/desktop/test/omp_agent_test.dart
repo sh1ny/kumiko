@@ -272,7 +272,9 @@ void main() {
   ) async {
     await _chat(tester, _host());
     expect(
-      find.textContaining('OMP settings decide when tools ask'),
+      find.textContaining(
+        'The approval mode Kumiko chose for this session decides when OMP asks.',
+      ),
       findsOneWidget,
     );
     expect(find.textContaining('does not sandbox OMP'), findsOneWidget);
