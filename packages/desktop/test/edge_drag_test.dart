@@ -162,6 +162,20 @@ final _cases = [
     ],
   ),
   const _Case(
+    'a resize during a Sessions drag never narrows Projects',
+    window: 1920,
+    sidebar: 400,
+    sessions: 500,
+    side: _se,
+    steps: [
+      _Move(510),
+      _Shows(400, 510, 1010),
+      _Resize(1100),
+      _Shows(260, 240, 600),
+      _Release(EdgeRelease.save(240)),
+    ],
+  ),
+  const _Case(
     'R6 a drag less than 64 px under the minimum keeps the minimum',
     window: 1920,
     side: _sb,

@@ -91,9 +91,13 @@ class _ProjectSidebarState extends State<ProjectSidebar> {
   final _folded = <_Fold>{};
   final _target = GlobalKey();
 
-  void _chose(void Function() choose) {
-    choose();
-    widget.onChosen?.call();
+  /// Runs [choose], then reports the choice once it has finished: a folder
+  /// that still has to be opened reports when the host has answered, so
+  /// the floating panel hands focus to the view the open produced.
+  Future<void> _chose(FutureOr<void> Function() choose) async {
+    final done = choose();
+    if (done is Future<void>) await done;
+    if (mounted) widget.onChosen?.call();
   }
 
   String? _revealing;

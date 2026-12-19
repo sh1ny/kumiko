@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:domain/domain.dart';
@@ -1442,6 +1443,57 @@ void main() {
       expect(_focusInside('central-area'), isTrue);
       await _settleSaves(tester);
     });
+
+    for (final capacity in [false, true]) {
+      uiTest('H9 a discovered folder that opens late from the floating sidebar '
+          '(${capacity ? 'capacity preview' : 'empty folder'})', (
+        tester,
+      ) async {
+        final rig = await _panels(
+          tester,
+          const Size(800, 600),
+          discovery: const [
+            ProjectListEntry(handle: 'checkout-new', path: '/work/new'),
+          ],
+        );
+        await rig.controller.projectPages('root')!.load(0);
+        await _tap(tester, 'expand-sidebar');
+        expect(key('panel-float'), findsOneWidget);
+        final gate = rig.link.projectOpenGate = Completer<void>();
+        rig.link.projectOpenAnswers.add(
+          capacity
+              ? RpcException(ErrorCode.workspaceCap, 'At capacity')
+              : ProjectOpenResult(
+                  workspace: workspaceRecord(
+                    'new',
+                    membership: const ProjectMembership(
+                      group: 'root',
+                      repository: 'root',
+                      checkout: 'checkout-new',
+                      kind: ProjectRowKind.worktree,
+                      branch: 'new',
+                    ),
+                  ),
+                  existing: false,
+                  cleanupRevision: 1,
+                ),
+        );
+        await _tap(tester, 'discovery-checkout-new');
+        // The host answers frames later.
+        await tester.pump();
+        await tester.pump();
+        gate.complete();
+        await flush(tester);
+        expect(key('panel-float'), findsNothing);
+        if (capacity) {
+          expect(rig.controller.notOpened, isNotNull);
+        } else {
+          expect(rig.controller.selectedWorkspace, 'new');
+        }
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'centre');
+        await _settleSaves(tester);
+      });
+    }
 
     uiTest("H4 window grows while an empty folder's Sessions floats", (
       tester,

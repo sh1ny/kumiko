@@ -329,7 +329,8 @@ final class EdgeDrag {
   /// The other panel gives way first, so a squeezed one grows back as the
   /// dragged panel narrows. It never narrows again in the same drag: the
   /// dragged edge stops where the centre would drop below its minimum
-  /// beside the width the other panel shows at [narrowest].
+  /// beside the width the other panel would show at rest in this window
+  /// with the dragged panel at [narrowest].
   PanelLayout layout({
     required double bodyWidth,
     required double? sidebarWidth,
@@ -348,7 +349,13 @@ final class EdgeDrag {
     final other = side == PanelSide.sidebar
         ? PanelSide.sessions
         : PanelSide.sidebar;
-    final low = at(narrowest);
+    final low = resolvePanels(
+      bodyWidth: bodyWidth,
+      sidebarWidth: side == PanelSide.sidebar ? narrowest : sidebarWidth,
+      sessionsWidth: side == PanelSide.sessions ? narrowest : sessionsWidth,
+      sidebarCollapsed: sidebarCollapsed,
+      sessions: sessions,
+    );
     var width = asked;
     if (low.presentation(other) == PanelPresentation.beside) {
       final cap = bodyWidth - PanelLimits.centreMin - low.width(other);
