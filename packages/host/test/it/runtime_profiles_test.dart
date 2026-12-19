@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -37,12 +38,12 @@ void main() {
     await deleteTree(bin);
     await deleteTree(profile);
   });
-  Future<Desktop> start({bool agent = true}) async {
+  Future<Desktop> start({bool agent = true, Directory? search}) async {
     final d = await Desktop.start(
       profile,
       capabilities: {...testCapabilities, if (agent) Capability.agent},
       environment: {
-        'KUMIKO_TEST_RUNTIME_PATH': bin.path,
+        'KUMIKO_TEST_RUNTIME_PATH': (search ?? bin).path,
         'KUMIKO_TEST_SHELL_PATH': '',
       },
     );
@@ -61,9 +62,57 @@ void main() {
     (await d.connection.request(Method.runtimeList, const EmptyParams()))
         as Json,
   );
-  Future<void> save(Desktop d, RuntimeProfile p) async {
-    await d.connection.request(Method.runtimeSave, RuntimeSaveParams(p));
-  }
+  Future<RuntimeListResult> snapshot(
+    Desktop d,
+    String method,
+    Object args,
+  ) async => RuntimeListResult.fromJson(
+    (await d.connection.request(method, args)) as Json,
+  );
+
+  Future<RuntimeListResult> save(
+    Desktop d,
+    RuntimeProfile p, {
+    bool makeDefault = false,
+  }) => snapshot(
+    d,
+    Method.runtimeSave,
+    RuntimeSaveParams(p, makeDefault: makeDefault),
+  );
+
+  Future<RuntimeListResult> reset(Desktop d, String id) =>
+      snapshot(d, Method.runtimeReset, RuntimeResetParams(id));
+
+  Future<RuntimeListResult> setLevel(Desktop d, PermissionLevel level) =>
+      snapshot(d, Method.runtimeSetLevel, RuntimeSetLevelParams(level));
+
+  RuntimeProfile entry(RuntimeListResult result, String id) =>
+      result.profiles.singleWhere((p) => p.id == id);
+
+  RuntimeProfile edited(
+    RuntimeProfile p, {
+    String? name,
+    String? executable,
+    List<String>? baseArgs,
+    List<String>? args,
+    Map<String, String>? env,
+    String? program,
+    String? model,
+    ReasoningEffort? effort,
+    PermissionLevel? permissions,
+  }) => RuntimeProfile(
+    id: p.id,
+    name: name ?? p.name,
+    runtimeKind: p.runtimeKind,
+    executable: executable ?? p.executable,
+    baseArgs: baseArgs ?? p.baseArgs,
+    args: args ?? p.args,
+    env: env ?? p.env,
+    program: program ?? p.program,
+    model: model ?? p.model,
+    reasoningEffort: effort ?? p.reasoningEffort,
+    permissions: permissions ?? p.permissions,
+  );
 
   Future<void> remove(Desktop d, String id) async {
     await d.connection.request(Method.runtimeRemove, RuntimeRemoveParams(id));
@@ -194,23 +243,20 @@ void main() {
     await b.close();
   });
 
-  test(
-    'runtime/list with no adapter returns no built-in and the reason',
-    () async {
-      final d = await start();
-      final result = await list(d);
-      expect(result.profiles, isEmpty);
-      expect(
-        result.defaults.map((entry) => entry.runtimeKind),
-        supportedRuntimeKinds,
-      );
-      for (final entry in result.defaults) {
-        expect(entry.available, isFalse);
-        expect(entry.profileId, isNull);
-        expect(entry.reason, contains('or add a runtime profile'));
-      }
-    },
-  );
+  test('runtimes: Adapter not installed', () async {
+    final d = await start();
+    final result = await list(d);
+    expect(result.profiles, isEmpty);
+    expect(
+      result.defaults.map((entry) => entry.runtimeKind),
+      supportedRuntimeKinds,
+    );
+    for (final entry in result.defaults) {
+      expect(entry.available, isFalse);
+      expect(entry.profileId, isNull);
+      expect(entry.reason, contains('or add a runtime profile'));
+    }
+  });
   test('saved profile survives a host restart unchanged', () async {
     final d = await start();
     final p = user(
@@ -262,28 +308,53 @@ void main() {
     expect(rows('runtime_profile').map((r) => r['id']), ['u']);
     expect(rows('runtime_default').single['profile_id'], entry.profileId);
   });
-  test('save or remove of a built-in is refused read-only-profile and nothing changes', () async {
+  test('runtimes: Built-in profile cannot be edited', () async {
     install();
     final d = await start();
     final p = (await list(d)).profiles.single;
-    await expectLater(save(d, p), code(ErrorCode.readOnlyProfile));
-    await expectLater(remove(d, p.id), code(ErrorCode.readOnlyProfile));
-    expect((await list(d)).profiles.single.toJson(), p.toJson());
-    await save(
-      d,
-      RuntimeProfile(
-        id: 'copy',
-        name: p.name,
-        runtimeKind: p.runtimeKind,
-        executable: p.executable,
-        args: p.args,
-        env: p.env,
-      ),
+    final changed = await save(d, edited(p, model: 'opus'));
+    final before = rows('runtime_builtin_edit');
+    await expectLater(
+      save(d, edited(p, baseArgs: ['--help'])),
+      code(ErrorCode.builtinBaseReadOnly),
     );
-    await setDefault(d, 'copy');
-    await restart(d);
-    expect((await list(d)).defaultFor('claude-code')?.profileId, 'copy');
-    expect(rows('runtime_profile').map((r) => r['id']), ['copy']);
+    await expectLater(remove(d, p.id), code(ErrorCode.readOnlyProfile));
+    expect((await list(d)).toJson(), changed.toJson());
+    expect(rows('runtime_builtin_edit'), before);
+  });
+
+  test('runtimes: Built-in profile edited', () async {
+    install();
+    final d = await start();
+    final p = (await list(d)).profiles.single;
+    final changed = await save(d, edited(p, args: ['--debug'], model: 'opus'));
+    final saved = changed.profiles.single;
+    expect(saved.executable, p.executable);
+    expect(saved.baseArgs, [endsWith('index.js')]);
+    expect(saved.baseArgs, p.baseArgs);
+    expect(saved.args, ['--debug']);
+    expect(saved.model, 'opus');
+    expect(changed.statuses[p.id]?.edited, isTrue);
+    expect(
+      jsonDecode(rows('runtime_builtin_edit').single['edits_json']! as String),
+      {
+        'args': ['--debug'],
+        'model': 'opus',
+      },
+    );
+    expect(rows('runtime_profile'), isEmpty);
+  });
+
+  test('runtimes: Reset', () async {
+    install();
+    final d = await start();
+    final p = (await list(d)).profiles.single;
+    final changed = await save(d, edited(p, model: 'opus'));
+    final cleared = await reset(d, p.id);
+    expect(cleared.profiles.single.toJson(), p.toJson());
+    expect(cleared.statuses[p.id]?.edited, isFalse);
+    expect(cleared.generation, greaterThan(changed.generation));
+    expect(rows('runtime_builtin_edit'), isEmpty);
   });
   test('per-kind default: Default profile removed from PATH', () async {
     install();
@@ -369,11 +440,513 @@ void main() {
     expect(rows('runtime_profile'), before);
     expect(rows('runtime_default'), defaults);
   });
-  void installNative(String kind) {
-    final path = joinPath(bin.path, Platform.isWindows ? '$kind.exe' : kind);
-    File(path).writeAsStringSync('');
+  File installNative(String kind, {Directory? into}) {
+    final path = joinPath(
+      (into ?? bin).path,
+      Platform.isWindows ? '$kind.exe' : kind,
+    );
+    final file = File(path)..writeAsStringSync('');
     if (!Platform.isWindows) chmodPath(path, 0x1c0);
+    return file;
   }
+
+  test('runtimes: Detection moves the executable', () async {
+    final old = installNative('omp');
+    final d = await start();
+    final p = (await list(d)).profiles.single;
+    expect(p.executable, old.path);
+    await save(d, edited(p, effort: ReasoningEffort.high));
+    await d.session.quit();
+    old.deleteSync();
+    final next = Directory(joinPath(bin.path, 'next'))..createSync();
+    final replacement = installNative('omp', into: next);
+    final reopened = await start(search: next);
+    final detected = (await list(reopened)).profiles.single;
+    expect(detected.executable, replacement.path);
+    expect(detected.reasoningEffort, ReasoningEffort.high);
+    expect(detected.baseArgs, ['--mode', 'rpc']);
+  });
+
+  Matcher profileLimit(String limit) => throwsA(
+    isA<RpcException>()
+        .having((error) => error.reason, 'reason', ErrorCode.invalidProfile)
+        .having((error) => error.message, 'limit', contains(limit)),
+  );
+
+  test('runtimes: Edits too large', () async {
+    installNative('omp');
+    final d = await start();
+    final p = (await list(d)).profiles.single;
+    final saved = await save(d, edited(p, args: ['--debug']));
+    await expectLater(
+      save(
+        d,
+        edited(p, args: ['a' * maxProfileArgBytes, 'b' * maxProfileArgBytes]),
+      ),
+      profileLimit('8192'),
+    );
+    expect((await list(d)).toJson(), saved.toJson());
+  });
+
+  test('runtimes: Edits pass a count limit with the detected base', () async {
+    install();
+    installNative('omp');
+    final d = await start();
+    final before = await list(d);
+    final omp = entry(before, 'builtin:omp');
+    final claude = entry(before, 'builtin:claude-code');
+    await expectLater(
+      save(d, edited(omp, args: List.filled(maxProfileArgs - 1, ''))),
+      profileLimit('$maxProfileArgs'),
+    );
+    await expectLater(
+      save(
+        d,
+        edited(
+          claude,
+          program: 'claude',
+          env: {for (var i = 0; i < maxProfileEnv; i++) 'K$i': 'v'},
+        ),
+      ),
+      profileLimit('$maxProfileEnv'),
+    );
+    expect((await list(d)).toJson(), before.toJson());
+    expect(rows('runtime_builtin_edit'), isEmpty);
+  });
+
+  for (final (label, action) in [
+    ('Built-in not detected', 'start'),
+    ('Redetected with its edits', 'redetect'),
+    ('Reset while not detected', 'reset'),
+  ]) {
+    test('runtimes: $label', () async {
+      final installed = installNative('codex');
+      final d = await start();
+      final p = (await list(d)).profiles.single;
+      await save(d, edited(p, name: 'Codex work'), makeDefault: true);
+      await d.session.quit();
+      installed.deleteSync();
+      await d.restart();
+      await d.waitState();
+      final missing = await list(d);
+      expect(missing.profiles, isEmpty);
+      expect(missing.defaultFor('codex')?.profileId, p.id);
+      expect(missing.defaultFor('codex')?.available, isFalse);
+      final retained = missing.retainedEdits.single;
+      expect(
+        (retained.id, retained.name, retained.reason),
+        (p.id, 'Codex work', RuntimeRetainedEditReason.notDetected),
+      );
+      if (action == 'start') {
+        final workspace = await d.openWorkspace(bin.path);
+        await expectLater(
+          d.connection.request(
+            Method.agentStart,
+            AgentStartParams(
+              workspaceId: workspace.workspace.id,
+              runtimeProfileId: p.id,
+              runtimeKind: 'codex',
+            ),
+          ),
+          throwsA(
+            isA<RpcException>()
+                .having(
+                  (error) => error.reason,
+                  'reason',
+                  ErrorCode.noRuntimeProfile,
+                )
+                .having((error) => error.message, 'runtime', contains('codex')),
+          ),
+        );
+        expect(rows('runtime_builtin_edit'), hasLength(1));
+      } else if (action == 'redetect') {
+        await d.session.quit();
+        installNative('codex');
+        await d.restart();
+        await d.waitState();
+        final again = await list(d);
+        expect(again.profiles.single.name, 'Codex work');
+        expect(again.defaultFor('codex')?.available, isTrue);
+        expect(again.retainedEdits, isEmpty);
+      } else {
+        expect((await reset(d, p.id)).retainedEdits, isEmpty);
+        expect(rows('runtime_builtin_edit'), isEmpty);
+      }
+    });
+  }
+
+  test(
+    'runtimes: Detected path puts the edits over a limit',
+    () async {
+      installNative('omp');
+      final d = await start();
+      final p = (await list(d)).profiles.single;
+      final edits = ['a' * 4080, 'b' * 4080];
+      await save(d, edited(p, args: edits));
+      await d.session.quit();
+
+      // Keep every path component legal and the full Linux path under PATH_MAX.
+      final deep = Directory(
+        [
+          bin.path,
+          for (
+            var bytes = utf8.encode(bin.path).length;
+            bytes < 3800;
+            bytes += 191
+          )
+            'x' * 190,
+        ].join(Platform.pathSeparator),
+      )..createSync(recursive: true);
+      installNative('omp', into: deep);
+      final reopened = await start(search: deep);
+      final oversized = await list(reopened);
+      expect(oversized.profiles, isEmpty);
+      expect(
+        oversized.retainedEdits.single.reason,
+        RuntimeRetainedEditReason.overLimit,
+      );
+      expect(oversized.defaultFor('omp')?.available, isFalse);
+      final restored = await reset(reopened, p.id);
+      expect(restored.profiles.single.args, isEmpty);
+      expect(restored.retainedEdits, isEmpty);
+
+      // The edits themselves fit 8 KiB; the composed profile exceeds 12032
+      // bytes while fitting in a 12288-byte protocol request.
+      final detected = restored.profiles.single;
+      final fixedBytes = utf8
+          .encode(jsonEncode(edited(detected, args: ['', '']).toJson()))
+          .length;
+      final count = maxProfileBytes - 256 - fixedBytes + 1;
+      final overflow = edited(
+        detected,
+        args: ['a' * (count ~/ 2), 'b' * (count - count ~/ 2)],
+      );
+      await expectLater(
+        save(reopened, overflow),
+        profileLimit('${maxProfileBytes - 256}'),
+      );
+      expect(rows('runtime_builtin_edit'), isEmpty);
+    },
+    skip: !Platform.isLinux
+        ? 'A 4 KiB executable path requires Linux PATH_MAX'
+        : false,
+  );
+
+  test('runtimes: Copy keeps an edited Command', () async {
+    final old = installNative('omp');
+    final d = await start();
+    final p = (await list(d)).profiles.single;
+    final path = '${old.path}.replacement';
+    final built = (await save(
+      d,
+      edited(p, executable: path, args: ['--debug']),
+    )).profiles.single;
+    final copy = user(
+      'copy',
+      kind: 'omp',
+      executable: built.executable,
+      args: [...built.baseArgs!, ...built.args],
+      env: built.env,
+    );
+    await save(d, copy);
+    final restored = await reset(d, p.id);
+    expect(entry(restored, p.id).executable, old.path);
+    expect(entry(restored, 'copy').toJson(), copy.toJson());
+    expect(entry(restored, 'copy').executable, path);
+  });
+
+  test('runtimes: Copy of a built-in with the longest name', () async {
+    installNative('omp');
+    final d = await start();
+    final p = (await list(d)).profiles.single;
+    final built = (await save(
+      d,
+      edited(p, name: '${'x' * 250}🙂xy'),
+    )).profiles.single;
+    final copy = RuntimeProfile(
+      id: 'copy',
+      name: '${'x' * 250} copy',
+      runtimeKind: built.runtimeKind,
+      executable: built.executable,
+      args: [...built.baseArgs!, ...built.args],
+      env: built.env,
+    );
+    expect(entry(await save(d, copy), 'copy').toJson(), copy.toJson());
+  });
+
+  test('runtimes: Unknown level refused', () async {
+    final d = await start();
+    final before = await setLevel(d, PermissionLevel.ask);
+    await expectLater(
+      d.connection.request(Method.runtimeSetLevel, {'level': 'trusted'}),
+      throwsA(
+        isA<RpcException>()
+            .having((e) => e.reason, 'reason', ErrorCode.invalidParams)
+            .having((e) => e.message, 'value', contains('trusted')),
+      ),
+    );
+    expect((await list(d)).toJson(), before.toJson());
+  });
+
+  test('protocol: Save answers with the list', () async {
+    final d = await start();
+    await save(d, user('before'));
+    final before = await list(d);
+    final p = edited(user('claude-long'), effort: ReasoningEffort.high);
+    final after = await save(d, p, makeDefault: true);
+    expect(after.generation, greaterThan(before.generation));
+    expect(entry(after, p.id).toJson(), p.toJson());
+    expect(after.defaultFor(p.runtimeKind)?.profileId, p.id);
+    expect((await list(d)).toJson(), after.toJson());
+  });
+
+  test('protocol: List cannot be built after the change', () async {
+    final d = await start();
+    final before = await save(d, user('kept'));
+    final defaults = rows('runtime_default');
+    await d.connection.request(Method.testFaultSet, {
+      'fault': 'runtimeListTooLarge',
+      'enabled': true,
+    });
+    try {
+      await expectLater(
+        save(d, user('oversize'), makeDefault: true),
+        code(ErrorCode.listTooLarge),
+      );
+    } finally {
+      await d.connection.request(Method.testFaultSet, {
+        'fault': 'runtimeListTooLarge',
+        'enabled': false,
+      });
+    }
+    expect(rows('runtime_default'), defaults);
+    expect(rows('runtime_profile').single['id'], 'kept');
+    expect((await list(d)).toJson(), before.toJson());
+  });
+
+  test('protocol: Retried save keeps the profile identity', () async {
+    final d = await start();
+    final p = user('kept');
+    await save(d, p, makeDefault: true);
+    await restart(d);
+    final after = await save(
+      d,
+      edited(p, name: 'Updated', model: 'opus'),
+      makeDefault: true,
+    );
+    expect(after.profiles.single.id, p.id);
+    expect(after.profiles.single.name, 'Updated');
+    expect(after.profiles.single.model, 'opus');
+    expect(rows('runtime_profile'), hasLength(1));
+  });
+
+  test('runtimes: Save refused', () async {
+    final d = await start();
+    await expectLater(
+      save(
+        d,
+        user(
+          'blocked',
+          kind: 'omp',
+          args: ['--mode', 'rpc', '--thinking=high'],
+        ),
+      ),
+      throwsA(
+        isA<RpcException>()
+            .having(
+              (e) => e.reason,
+              'reason',
+              ErrorCode.runtimeArgumentConflict,
+            )
+            .having((e) => e.data, 'argument', {
+              'flag': '--thinking',
+              'field': 'reasoningEffort',
+            }),
+      ),
+    );
+    expect(rows('runtime_profile'), isEmpty);
+  });
+
+  test('protocol: Refused change', () async {
+    final d = await start();
+    final before = await save(d, user('kept', kind: 'omp'));
+    final stored = rows('runtime_profile');
+    await expectLater(
+      save(
+        d,
+        user(
+          'blocked',
+          kind: 'omp',
+          args: ['--mode', 'rpc', '--thinking=high'],
+        ),
+      ),
+      throwsA(
+        isA<RpcException>()
+            .having(
+              (e) => e.reason,
+              'reason',
+              ErrorCode.runtimeArgumentConflict,
+            )
+            .having((e) => e.data, 'argument', {
+              'flag': '--thinking',
+              'field': 'reasoningEffort',
+            }),
+      ),
+    );
+    expect((await list(d)).toJson(), before.toJson());
+    expect(rows('runtime_profile'), stored);
+  });
+
+  test('protocol: Inherited level changes the fingerprint', () async {
+    installNative('omp');
+    final d = await start();
+    final custom = edited(
+      user('p', kind: 'omp', args: ['--mode', 'rpc']),
+      permissions: PermissionLevel.ask,
+    );
+    final before = await save(d, custom);
+    final inherited = before.statuses['builtin:omp']!;
+    final overridden = before.statuses['p']!;
+    expect(
+      (inherited.settings as RuntimeSettingsApplied).level,
+      PermissionLevel.fullAccess,
+    );
+    expect(
+      (overridden.settings as RuntimeSettingsApplied).level,
+      PermissionLevel.ask,
+    );
+    final after = await setLevel(d, PermissionLevel.ask);
+    expect(
+      after.statuses['builtin:omp']?.fingerprint,
+      isNot(inherited.fingerprint),
+    );
+    expect(after.statuses['p']?.fingerprint, overridden.fingerprint);
+  });
+
+  test('protocol: Same native mode keeps the fingerprint', () async {
+    installNative('omp');
+    final d = await start();
+    final before = await setLevel(d, PermissionLevel.acceptEdits);
+    final after = await setLevel(d, PermissionLevel.approveForMe);
+    final status = after.statuses['builtin:omp']!;
+    expect(status.fingerprint, before.statuses['builtin:omp']!.fingerprint);
+    final settings = status.settings as RuntimeSettingsApplied;
+    expect(settings.level, PermissionLevel.acceptEdits);
+    expect(settings.inPlaceOf, PermissionLevel.approveForMe);
+    expect(settings.nativeMode, 'write');
+  });
+
+  test('protocol: Codex fingerprint ignores the level', () async {
+    installNative('codex');
+    final d = await start();
+    final before = await list(d);
+    final after = await setLevel(d, PermissionLevel.ask);
+    final status = after.statuses['builtin:codex']!;
+    expect(status.settings.toJson(), {
+      'applied': false,
+      'reason': 'agent-config',
+    });
+    expect(status.fingerprint, before.statuses['builtin:codex']!.fingerprint);
+  });
+
+  Future<AgentPeer> startUnqualifiedFixture(Desktop d, String workspace) async {
+    final peer = AgentPeer(d);
+    peer.started = AgentStartResult.fromJson(
+      await peer.call(
+        Method.agentStart,
+        AgentStartParams(
+          workspaceId: workspace,
+          runtimeProfileId: 'acp',
+          startAnyway: true,
+        ).toJson(),
+      ),
+    );
+    return peer;
+  }
+
+  test('protocol: Model report raises the generation', () async {
+    final d = await start();
+    final work = await d.openWorkspace(bin.path);
+    await saveAgentFixture(
+      d,
+      bin,
+      script: {
+        'newConfigOptions': [
+          {
+            'id': 'model',
+            'name': 'Model',
+            'category': 'model',
+            'type': 'select',
+            'currentValue': 'opus',
+            'options': [
+              {'value': 'opus', 'name': 'Opus'},
+              {'value': 'sonnet', 'name': 'Sonnet'},
+            ],
+          },
+        ],
+      },
+    );
+    final before = await list(d);
+    final peer = await startUnqualifiedFixture(d, work.workspace.id);
+    await peer.attach();
+    await peer.wait(
+      Method.agentState,
+      where: (params) => params['state'] == 'idle',
+    );
+    final after = await list(d);
+    expect(before.models, isEmpty);
+    expect(after.models['claude-code'], ['opus', 'sonnet']);
+    expect(after.generation, greaterThan(before.generation));
+    expect((await list(d)).generation, after.generation);
+    await peer.close();
+  });
+
+  test(
+    'protocol: Start anyway fingerprints the launch without settings',
+    () async {
+      final d = await start();
+      final work = await d.openWorkspace(bin.path);
+      await saveAgentFixture(d, bin);
+      final before = await list(d);
+
+      Future<AgentRunSettings> run() async {
+        final peer = await startUnqualifiedFixture(d, work.workspace.id);
+        final received = Completer<void>();
+        var expectedCount = -1;
+        await peer.attach(
+          onEvent: (_) {
+            if (peer.events.length == expectedCount) received.complete();
+          },
+        );
+        await peer.wait(
+          Method.agentState,
+          where: (params) => params['state'] == 'idle',
+        );
+        await peer.close();
+        final exit = AgentExitedParams.fromJson(
+          peer.of(Method.agentExited).single,
+        );
+        expectedCount = exit.eventCount;
+        if (peer.events.length < expectedCount) await received.future;
+        return AgentEvent.fromJson(
+          peer.events.singleWhere((event) => event['kind'] == 'settings'),
+        ).settings!;
+      }
+
+      final first = await run();
+      expect(
+        (first.settings as RuntimeSettingsNotApplied).reason,
+        'adapter-unqualified',
+      );
+      expect(first.fingerprint, isNot(before.statuses['acp']!.fingerprint));
+      final after = await setLevel(d, PermissionLevel.ask);
+      expect(
+        after.statuses['acp']!.fingerprint,
+        isNot(before.statuses['acp']!.fingerprint),
+      );
+      expect((await run()).fingerprint, first.fingerprint);
+    },
+  );
 
   void seedRuntimeRows(List<RuntimeProfile> profiles) {
     final db = sqlite3.open(joinPath(profile.path, 'kumiko.db'));
@@ -396,6 +969,58 @@ void main() {
     } finally {
       db.close();
     }
+  }
+
+  test('runtimes: Limit reached', () async {
+    install();
+    final d = await start();
+    await d.session.quit();
+    seedRuntimeRows([for (var i = 0; i < 64; i++) user('m$i')]);
+    await d.restart();
+    await d.waitState();
+    final before = await list(d);
+    final p = entry(before, 'builtin:claude-code');
+    final saved = await save(d, edited(p, model: 'opus'));
+    expect(entry(saved, p.id).model, 'opus');
+    expect(saved.profiles, hasLength(65));
+    await expectLater(
+      save(d, user('overflow')),
+      code(ErrorCode.invalidProfile),
+    );
+    expect(rows('runtime_profile'), hasLength(64));
+    expect(rows('runtime_builtin_edit'), hasLength(1));
+  });
+
+  for (final (label, args, flag, count, convertible) in [
+    (
+      'protocol: One flag repeated with different values',
+      ['--approval-mode=never', '--approval-mode=always-ask'],
+      '--approval-mode',
+      2,
+      false,
+    ),
+    (
+      'runtimes: Inline value before a positional argument',
+      ['--thinking=high', 'notes.md'],
+      '--thinking',
+      1,
+      true,
+    ),
+  ]) {
+    test(label, () async {
+      final d = await start();
+      await d.session.quit();
+      seedRuntimeRows([user('legacy', kind: 'omp', args: args)]);
+      await d.restart();
+      await d.waitState();
+      final result = await list(d);
+      expect(result.profiles.single.args, args);
+      final report = result.statuses['legacy']!.managedArguments.single;
+      expect(
+        (report.flag, report.count, report.convertible),
+        (flag, count, convertible),
+      );
+    });
   }
 
   test(

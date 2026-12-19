@@ -461,15 +461,15 @@ Future<int> runAcpAgentScript({
           await send({'jsonrpc': '2.0', 'id': id, 'error': withSecret(error)});
           return;
         }
+        final session = <String, Object?>{
+          'sessionId': native,
+          'configOptions': ?script['newConfigOptions'],
+        };
         final initial = script['newSessionUpdates'];
         if (initial is List) {
           final burst = StringBuffer()
             ..writeln(
-              jsonEncode({
-                'jsonrpc': '2.0',
-                'id': id,
-                'result': {'sessionId': native},
-              }),
+              jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': session}),
             );
           for (final update in initial) {
             burst.writeln(jsonEncode(updateMessage(update as Json)));
@@ -477,7 +477,7 @@ Future<int> runAcpAgentScript({
           final data = utf8.encode(burst.toString());
           await writeLine(() => bytes(data));
         } else {
-          await result(id, {'sessionId': native});
+          await result(id, session);
         }
         await actions(script['afterNew']);
       case 'session/load' || 'session/resume':
