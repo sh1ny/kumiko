@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:process_containment/process_containment.dart';
 
+import 'agent/agent_outbound.dart';
 import 'agent/agent_service.dart';
 import 'agent/draft_store.dart';
 import 'agent/runtime_profile_service.dart';
@@ -338,7 +339,7 @@ class Host {
     faults.onDraftRelease = drafts.releaseHeld;
     final agents = _agents = AgentService(
       profileDirectory: profile,
-      connection: _connection,
+      connection: ConnectionOutbound(_connection),
       units: units,
       workspaces: workspaces,
       profiles: _runtimeProfiles!,

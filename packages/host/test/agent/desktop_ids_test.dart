@@ -239,6 +239,37 @@ void main() {
     });
   });
 
+  group('OMP child events', () {
+    // A child's history as OMP sends it: a view token and no parent.
+    Json child(String threadId, String text) => {
+      'kind': 'agentText',
+      'rootThreadId': 'root',
+      'threadId': threadId,
+      'viewToken': 'view-1',
+      'text': text,
+    };
+    TranscriptLine line(Json json) => TranscriptLine(
+      encodeAgentEvent(AgentEvent.fromJson(json, allowOmpChildEvents: true))
+          .single,
+    );
+
+    test('a child history record with a stand-in look-alike in its text '
+        'passes unchanged', () {
+      final record = line(child('child-1', 'see redacted-example here'));
+      expect(ids.record(record).single, same(record));
+    });
+
+    test('a child event whose id holds a run secret is mapped', () {
+      final mapped = ids.record(line(child(id('child'), 'text'))).single;
+      final wire = jsonDecode(utf8.decode(mapped.encode())) as Json;
+      expect(jsonEncode(wire), isNot(contains(secret)));
+      expect(wire['threadId'], startsWith(DesktopIds.prefix));
+      expect(wire['rootThreadId'], 'root');
+      expect(wire['viewToken'], 'view-1');
+      expect(wire, isNot(contains('parentThreadId')));
+    });
+  });
+
   group('event bounds after mapping', () {
     // An event whose content fills the 256 KiB bound with a short native
     // id; its stand-in is 31 bytes longer.
@@ -284,15 +315,22 @@ void main() {
       final before = encodeAgentEvent(event).single;
       expect(before.length - 1, greaterThan(maxAgentEventBytes - 31));
       expect(before.length - 1, lessThanOrEqualTo(maxAgentEventBytes));
+      final items = (event.toJson()['content']! as List).length;
+      expect(jsonDecode(utf8.decode(before)), isNot(contains('truncated')));
       final mapped = ids.record(TranscriptLine(before)).toList();
-      expect(mapped, isNotEmpty);
-      for (final record in mapped) {
-        final line = record.encode();
-        expect(line.length - 1, lessThanOrEqualTo(maxAgentEventBytes));
-        final decoded = AgentEventDecoder().add(line).single;
-        expect(decoded.toolCallId, startsWith(DesktopIds.prefix));
-        expect(decoded.toolCallId, isNot('redacted-x'));
-      }
+      expect(mapped, hasLength(1));
+      final line = mapped.single.encode();
+      expect(line.length - 1, lessThanOrEqualTo(maxAgentEventBytes));
+      final decoded = AgentEventDecoder().add(line).single;
+      expect(decoded.toolCallId, startsWith(DesktopIds.prefix));
+      expect(decoded.toolCallId, isNot('redacted-x'));
+      // The stand-in's extra bytes cost the last whole item, and the event
+      // says so.
+      final wire = jsonDecode(utf8.decode(line)) as Json;
+      expect((wire['content']! as List).length, items - 1);
+      expect(wire['truncated'], true);
+      expect(wire['contentTruncated'], true);
+      expect(wire['omittedItems'], 1);
     });
   });
 }

@@ -24,6 +24,7 @@ import 'codex/native_home_audit.dart';
 import 'tool_file_audit.dart';
 import 'runtime_driver.dart';
 import 'agent_session.dart';
+import 'agent_outbound.dart';
 import 'desktop_ids.dart';
 import 'adapter_detector.dart';
 import 'draft_store.dart';
@@ -497,7 +498,7 @@ class AgentService {
   }) {
     drafts.onAvailable = _draftStoreReady;
   }
-  final Connection connection;
+  final AgentOutbound connection;
 
   /// Maps runtime ids in agent messages that belong to no run. Each run
   /// has its own mapper, [idsFor], for everything that belongs to it.
@@ -510,7 +511,7 @@ class AgentService {
 
   /// The one path of every agent notification to the desktop.
   void _send(DesktopIds ids, String method, Json params) =>
-      connection.notify(method, ids.json(params)! as Json);
+      connection.notify(ids, method, params);
   final Directory profileDirectory;
   final UnitManager units;
   final WorkspaceService workspaces;

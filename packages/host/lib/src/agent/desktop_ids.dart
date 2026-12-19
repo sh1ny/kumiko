@@ -123,15 +123,29 @@ final class DesktopIds {
         event = text;
       case TranscriptLine(:final line):
         if (!_mayHoldId(line)) return [record];
-        event = AgentEvent.fromJson(jsonDecode(utf8.decode(line)) as Json);
+        event = _decode(jsonDecode(utf8.decode(line)) as Json);
     }
     final before = event.toJson();
     final after = _map(before, toDesktop);
     if (identical(after, before)) return [record];
     return TranscriptRecord.project(
-      AgentEvent.fromJson(after! as Json),
+      _decode(after! as Json),
       live: record is TranscriptText,
     );
+  }
+
+  /// Decodes an event the host sends, Codex or OMP.
+  ///
+  /// The two readings differ only in what they accept: an OMP child event
+  /// carries a view token and may omit its parent, while a Codex child event
+  /// has no ordinal, which an OMP child must have. Mapping ids keeps an
+  /// event's kind of identity, so its mapped form decodes the same way.
+  static AgentEvent _decode(Json json) {
+    try {
+      return AgentEvent.fromJson(json);
+    } on FormatException {
+      return AgentEvent.fromJson(json, allowOmpChildEvents: true);
+    }
   }
 
   bool _mayHoldId(Uint8List line) {
