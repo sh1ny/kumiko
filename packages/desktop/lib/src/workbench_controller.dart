@@ -1662,6 +1662,12 @@ class WorkbenchController extends ChangeNotifier {
         (pane.kind != agentChatKind && pane.kind != terminalKind)) {
       return false;
     }
+    // A chat whose composer is not shown (another folder's, waiting for
+    // its record, or another pane owns it) has nothing to take the keys.
+    if (pane.kind == agentChatKind &&
+        agents.linkOf(pane.id)?.promptFocus.context == null) {
+      return false;
+    }
     _wantKeyboard(id);
     return true;
   }

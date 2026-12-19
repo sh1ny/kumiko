@@ -80,6 +80,15 @@ class _PanelEdgeState extends State<PanelEdge> {
 
   @override
   void dispose() {
+    // An edge removed mid-drag gives focus back to where the drag took it
+    // from; a floating panel's close then moves it on after the frame.
+    final before = _before;
+    if (_drag != null &&
+        before != null &&
+        before.context != null &&
+        before.canRequestFocus) {
+      before.requestFocus();
+    }
     _focus
       ..removeListener(_repaint)
       ..dispose();

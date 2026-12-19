@@ -1187,10 +1187,17 @@ void main() {
         widths: const PanelWidths(sessions: 400),
       );
       final surface = _surface(tester);
+      final shell = rig.link.lastTerminal;
+      final before = FocusManager.instance.primaryFocus;
+      expect(_focusInside('central-area'), isTrue);
       final gesture = await _grab(tester, 'sessions');
       await gesture.moveBy(const Offset(-60, 0));
       await tester.pump();
       expect(_sessionsW, 460);
+      expect(
+        FocusManager.instance.primaryFocus,
+        Focus.of(tester.element(key('sessions-edge'))),
+      );
       await _resize(tester, const Size(1000, 900));
       expect(key('sessions-strip'), findsOneWidget);
       await gesture.moveBy(const Offset(-20, 0));
@@ -1202,6 +1209,12 @@ void main() {
       await _settleSaves(tester);
       expect(rig.link.saves, isEmpty);
       expect(_surface(tester), same(surface));
+      // The drag took focus to the edge; with the edge gone, the terminal
+      // that had it gets it back.
+      expect(FocusManager.instance.primaryFocus, before);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.pump();
+      expect(shell.written.last, utf8.encode('key:A'));
       await _settleSaves(tester);
     });
 

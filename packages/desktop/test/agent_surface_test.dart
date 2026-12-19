@@ -114,6 +114,24 @@ void main() {
       expect(key('agent-mismatch-p1'), findsNothing);
     });
 
+    uiTest('a chat without a composer leaves keys with the centre when a '
+        'floating Sessions closes', (tester) async {
+      final host = _host([tabOf('t1', _chat('p1', 'A', 'sb'))], {'sb': 'B'})
+        ..agentRecordsGate = Completer<void>();
+      await pumpRig(tester, host, size: const Size(1024, 640));
+      expect(key('agent-prompt-p1'), findsNothing);
+      await tester.tap(key('sessions-toggle'));
+      await tester.pump();
+      expect(key('panel-float'), findsOneWidget);
+      tester.view.physicalSize = const Size(1920, 900);
+      await tester.pump();
+      await tester.pump();
+      expect(key('panel-float'), findsNothing);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'centre');
+      host.agentRecordsGate!.complete();
+      await flush(tester);
+    });
+
     uiTest("a restored chat takes no text until its record says it is this "
         "folder's", (tester) async {
       final host = _host([tabOf('t1', _chat('p1', 'A', 'sb'))], {'sb': 'B'})
