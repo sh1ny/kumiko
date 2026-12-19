@@ -7,7 +7,7 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
 | desktop-host-protocol → Panel widths travel beside the workbench save | Widths round trip | it/project_protocol_test.dart | PW1 widths round trip through save and preferences | red |
-| desktop-host-protocol → Panel widths travel beside the workbench save | Widths beside a full hidden-panel list | workbench_messages_test.dart | PW2 widths decode beside a 16 KiB hidden-panel list | red |
+| desktop-host-protocol → Panel widths travel beside the workbench save | Widths beside a full hidden-panel list | workbench_messages_test.dart | PW2 widths decode beside a 16 KiB hidden-panel list | green |
 | desktop-host-protocol → Panel widths travel beside the workbench save | Malformed widths | workbench_messages_test.dart; it/project_protocol_test.dart | PW3 malformed widths are invalid parameters | red |
 | desktop-host-protocol → Panel widths travel beside the workbench save | Older desktop | it/project_protocol_test.dart | PW4 a save without panelWidths keeps working | red |
 | local-store → Panel widths are stored with the workbench revision | Widths saved and loaded | store/panel_widths_test.dart | PS1 widths saved and loaded at the revision | red |
@@ -81,8 +81,8 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 
 ## 2. Protocol field
 
-- [ ] 2.1 Write failing PW2 and PW3 in `packages/host_protocol/test/workbench_messages_test.dart`: `panelWidths` decodes beside an exactly 16 KiB hidden-panel list with both widths at `double.maxFinite`; a string, a negative number, a non-finite number or an unknown key is refused. Verify they fail because the field does not exist.
-- [ ] 2.2 Add optional `panelWidths` (`sidebar`, `sessions`) to `WorkbenchSaveParams` and `ProjectPreferencesResult`, outside the hidden-panel budget, with C2 as the doc comment on `WorkbenchSaveParams.panelWidths`. Verify PW2 and PW3 pass with `mise run test:host_protocol`, and flip their rows green.
+- [x] 2.1 Write failing PW2 and PW3 in `packages/host_protocol/test/workbench_messages_test.dart`: `panelWidths` decodes beside an exactly 16 KiB hidden-panel list with both widths at `double.maxFinite`; a string, a negative number, a non-finite number or an unknown key is refused. Verify they fail because the field does not exist.
+- [x] 2.2 Add optional `panelWidths` (`sidebar`, `sessions`) to `WorkbenchSaveParams` and `ProjectPreferencesResult`, outside the hidden-panel budget, with C2 as the doc comment on `WorkbenchSaveParams.panelWidths`. Verify PW2 and PW3 pass with `mise run test:host_protocol`, and flip their rows green.
 
 ## 3. Host storage
 

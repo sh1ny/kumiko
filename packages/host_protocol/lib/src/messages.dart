@@ -1005,6 +1005,7 @@ class WorkbenchSaveParams {
     required this.revision,
     this.dismissNotice = false,
     this.hiddenPanels = const [],
+    this.panelWidths,
   });
 
   factory WorkbenchSaveParams.fromJson(Json json) => WorkbenchSaveParams(
@@ -1014,6 +1015,7 @@ class WorkbenchSaveParams {
     hiddenPanels: json.containsKey('hiddenPanels')
         ? _hiddenPanels(json)
         : const [],
+    panelWidths: PanelWidths._read(json),
   );
 
   /// Every surface with a tab and the window state, as in
@@ -1030,11 +1032,20 @@ class WorkbenchSaveParams {
   /// Saved workspace IDs, independently budgeted from [workbench].
   final List<String> hiddenPanels;
 
+  /// The side panel widths, saved at this save's revision; null leaves the
+  /// stored widths as they are.
+  ///
+  /// Stored panel widths are checked only as finite positive numbers; the
+  /// limits are presentation and may change without a store or protocol
+  /// change.
+  final PanelWidths? panelWidths;
+
   Json toJson() => {
     'workbench': workbench,
     'revision': revision,
     'dismissNotice': dismissNotice,
     'hiddenPanels': hiddenPanels,
+    'panelWidths': ?panelWidths?.toJson(),
   };
 }
 
