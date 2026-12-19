@@ -1601,6 +1601,38 @@ void main() {
       expect(event.omittedItems, 2);
     });
 
+    test('an older desktop keeps its file change selection', () async {
+      driver.transcriptFields = false;
+      Json change(String path, String diff) => {
+        'path': path,
+        'kind': {'type': 'add'},
+        'diff': diff,
+      };
+      await live([
+        (
+          'item/completed',
+          {
+            'id': 'f6',
+            'type': 'fileChange',
+            'status': 'completed',
+            'changes': [
+              for (var i = 0; i < 4; i++) change('lib/big$i.txt', 'a' * 62000),
+              change('lib/small.txt', 'small\n'),
+            ],
+          },
+        ),
+      ]);
+      // A change past the budget is skipped and a later one still fits.
+      final event = tools().single;
+      expect(event.content.map((c) => c['path']), [
+        'lib/big0.txt',
+        'lib/big1.txt',
+        'lib/big2.txt',
+        'lib/small.txt',
+      ]);
+      expect(event.omittedItems, 1);
+    });
+
     test('file change only deleting is texts without counts', () async {
       await live([
         (

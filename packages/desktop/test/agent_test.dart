@@ -3217,7 +3217,7 @@ void main() {
       expect(scan('\n').lines, 1);
     });
 
-    test('20000-line output keeps a count and at most 16 offsets', () {
+    test('20000-line Run output keeps a count and four tail offsets', () {
       final model = AgentTranscript()
         ..add(
           AgentEvent.tool(
@@ -3231,7 +3231,9 @@ void main() {
         );
       final preview = only(model).preview;
       expect(preview.lines, 20000);
-      expect(preview.offsets, lessThanOrEqualTo(16));
+      // Plain Run text has no diff lines to show first: only its tail.
+      expect(preview.head, isEmpty);
+      expect(preview.offsets, lessThanOrEqualTo(4));
       expect(preview.tail, hasLength(4));
       expect(preview.tail.last.item, 0);
       expect(preview.tail.last.end, 39999);

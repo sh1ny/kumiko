@@ -2066,9 +2066,10 @@ class CodexRuntimeDriver extends RuntimeDriver {
       title = 'File changes';
       content = [];
       var bytes = 0;
-      // Retained changes are an ordered prefix: once one does not fit, no
-      // later change is shown in its place, so the card's first path and its
-      // preview stay the first change's.
+      // Under agent-transcript-v1 the retained changes are an ordered
+      // prefix: once one does not fit, no later change is shown in its
+      // place, so the card's first path and its preview stay the first
+      // change's. An older desktop keeps its selection (D2).
       var full = false;
       for (final change in changes) {
         if (change is! Json ||
@@ -2094,10 +2095,9 @@ class CodexRuntimeDriver extends RuntimeDriver {
         final path = clampUtf8(change['path']! as String, 4096);
         // The item bound counts encoded bytes, so text that escapes long
         // (control characters) is cut to fit before the prefix is chosen.
-        final diff = clampJsonString(
-          change['diff']! as String,
-          maxAgentToolItemBytes,
-        );
+        final diff = transcriptFields
+            ? clampJsonString(change['diff']! as String, maxAgentToolItemBytes)
+            : clampUtf8(change['diff']! as String, maxAgentToolItemBytes);
         final bounded = <String, Object?>{
           'type': 'diff',
           'path': path,
@@ -2107,7 +2107,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
         if (bytes + size > maxAgentEventBytes - 16 * 1024) {
           omitted++;
           truncated = true;
-          full = true;
+          full = transcriptFields;
           continue;
         }
         bytes += size;
