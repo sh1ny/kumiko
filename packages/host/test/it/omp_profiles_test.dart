@@ -61,8 +61,8 @@ void main() {
     expect(builtin.runtimeKind, 'omp');
     expect(builtin.executable, omp);
     expect(builtin.args, ['--mode', 'rpc']);
-    expect(first.defaultId, builtin.id);
-    expect(first.defaultAvailable, isTrue);
+    expect(first.defaultFor('omp')?.profileId, builtin.id);
+    expect(first.defaultFor('omp')?.available, isTrue);
 
     executable(bin.path, 'codex');
     await desktop.session.quit();
@@ -73,7 +73,7 @@ void main() {
       'codex',
       'omp',
     ]);
-    expect(next.defaultId, builtin.id);
+    expect(next.defaultFor('omp')?.profileId, builtin.id);
     expect(LedgerView(profile).units(), isEmpty);
   });
 
@@ -81,18 +81,22 @@ void main() {
     executable(bin.path, 'codex');
     executable(bin.path, 'omp');
     final desktop = await start();
-    expect((await list(desktop)).defaultId, 'builtin:codex');
+    expect(
+      (await list(desktop)).defaultFor('codex')?.profileId,
+      'builtin:codex',
+    );
 
     await desktop.connection.request(
       Method.runtimeSetDefault,
-      const RuntimeSetDefaultParams('builtin:omp'),
+      const RuntimeSetDefaultParams('builtin:omp', 'omp'),
     );
     await desktop.session.quit();
     await desktop.restart();
     await desktop.waitState();
     final current = await list(desktop);
-    expect(current.defaultId, 'builtin:omp');
-    expect(current.defaultAvailable, isTrue);
+    expect(current.defaultFor('omp')?.profileId, 'builtin:omp');
+    expect(current.defaultFor('omp')?.available, isTrue);
+    expect(current.defaultFor('codex')?.profileId, 'builtin:codex');
   });
 
   test('OMP: Only a shim exists', () async {
@@ -100,7 +104,7 @@ void main() {
     File(p.join(bin.path, 'omp.ps1')).createSync();
     final result = await list(await start());
     expect(result.profiles, isEmpty);
-    expect(result.defaultReason, contains('add a runtime profile'));
+    expect(result.defaultFor('omp')?.reason, contains('omp'));
     expect(LedgerView(profile).units(), isEmpty);
   });
 

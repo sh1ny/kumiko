@@ -69,10 +69,14 @@ void main() {
     await d.connection.request(Method.runtimeRemove, RuntimeRemoveParams(id));
   }
 
-  Future<void> setDefault(Desktop d, String id) async {
+  Future<void> setDefault(
+    Desktop d,
+    String id, [
+    String kind = 'claude-code',
+  ]) async {
     await d.connection.request(
       Method.runtimeSetDefault,
-      RuntimeSetDefaultParams(id),
+      RuntimeSetDefaultParams(id, kind),
     );
   }
 
@@ -196,15 +200,15 @@ void main() {
       final d = await start();
       final result = await list(d);
       expect(result.profiles, isEmpty);
-      expect(result.defaultAvailable, isFalse);
-      expect(result.defaultId, isNull);
       expect(
-        result.defaultReason,
-        allOf(
-          contains('@agentclientprotocol/claude-agent-acp'),
-          contains('22'),
-        ),
+        result.defaults.map((entry) => entry.runtimeKind),
+        supportedRuntimeKinds,
       );
+      for (final entry in result.defaults) {
+        expect(entry.available, isFalse);
+        expect(entry.profileId, isNull);
+        expect(entry.reason, contains(entry.runtimeKind));
+      }
     },
   );
   test('saved profile survives a host restart unchanged', () async {
@@ -215,7 +219,7 @@ void main() {
       env: {'ANTHROPIC_LOG': 'debug'},
     );
     await save(d, p);
-    expect((await list(d)).defaultId, 'u');
+    expect((await list(d)).defaultFor('claude-code')?.profileId, 'u');
     await restart(d);
     expect((await list(d)).profiles.single.toJson(), p.toJson());
     expect(
@@ -251,16 +255,12 @@ void main() {
     final result = await list(d);
     expect(result.profiles.first.isBuiltin, isTrue);
     expect(result.profiles.last.id, 'u');
-    expect(result.defaultId, result.profiles.first.id);
-    expect(result.defaultAvailable, isTrue);
-    expect(result.defaultReason, isNull);
+    final entry = result.defaultFor('claude-code')!;
+    expect(entry.profileId, result.profiles.first.id);
+    expect(entry.available, isTrue);
+    expect(entry.reason, isNull);
     expect(rows('runtime_profile').map((r) => r['id']), ['u']);
-    expect(
-      rows('setting')
-          .where((r) => r['key'] == 'default_runtime')
-          .single['value'],
-      result.defaultId,
-    );
+    expect(rows('runtime_default').single['profile_id'], entry.profileId);
   });
   test('save or remove of a built-in is refused read-only-profile and nothing changes', () async {
     install();
@@ -282,13 +282,13 @@ void main() {
     );
     await setDefault(d, 'copy');
     await restart(d);
-    expect((await list(d)).defaultId, 'copy');
+    expect((await list(d)).defaultFor('claude-code')?.profileId, 'copy');
     expect(rows('runtime_profile').map((r) => r['id']), ['copy']);
   });
-  test('stored built-in default not detected reports defaultAvailable false with the reason', () async {
+  test('per-kind default: Default profile removed from PATH', () async {
     install();
     final d = await start();
-    final id = (await list(d)).defaultId;
+    final id = (await list(d)).defaultFor('claude-code')!.profileId;
     await save(d, user('fallback'));
     await d.session.quit();
     File(
@@ -300,32 +300,29 @@ void main() {
     await d.restart();
     await d.waitState();
     final result = await list(d);
-    expect(result.defaultId, id);
-    expect(result.defaultAvailable, isFalse);
-    expect(result.defaultReason, isNotEmpty);
+    final entry = result.defaultFor('claude-code')!;
+    expect(entry.profileId, id);
+    expect(entry.available, isFalse);
+    expect(entry.reason, contains('claude-code'));
     expect(result.profiles.single.id, 'fallback');
   });
-  test(
-    'explicit default persists and removed default is not silently substituted',
-    () async {
-      final d = await start();
-      await save(d, user('a'));
-      await save(d, user('b'));
-      await setDefault(d, 'b');
-      await restart(d);
-      expect((await list(d)).defaultId, 'b');
-      await remove(d, 'b');
-      final result = await list(d);
-      expect(result.defaultId, 'b');
-      expect(result.defaultAvailable, isFalse);
-      expect(result.defaultReason, contains('b'));
-      await expectLater(
-        setDefault(d, 'unknown'),
-        code(ErrorCode.invalidProfile),
-      );
-      await expectLater(remove(d, 'unknown'), code(ErrorCode.invalidProfile));
-    },
-  );
+  test('per-kind default: Default user profile removed', () async {
+    final d = await start();
+    await save(d, user('a'));
+    await save(d, user('b'));
+    await setDefault(d, 'b');
+    await restart(d);
+    expect((await list(d)).defaultFor('claude-code')?.profileId, 'b');
+    await remove(d, 'b');
+    final result = await list(d);
+    final entry = result.defaultFor('claude-code')!;
+    expect(entry.profileId, 'b');
+    expect(entry.available, isFalse);
+    expect(entry.profileName, 'User b');
+    expect(entry.reason, contains('claude-code'));
+    await expectLater(setDefault(d, 'unknown'), code(ErrorCode.invalidProfile));
+    await expectLater(remove(d, 'unknown'), code(ErrorCode.invalidProfile));
+  });
   test('64 user profiles allowed, 65th refused and existing profile still editable', () async {
     final d = await start();
     for (var i = 0; i < 64; i++) {
@@ -364,14 +361,292 @@ void main() {
     final d = await start();
     await save(d, user('u'));
     final before = rows('runtime_profile');
-    final settings = rows('setting');
+    final defaults = rows('runtime_default');
     await d.setFault(TestFault.profileWriteFails);
     await expectLater(save(d, user('new')), code(ErrorCode.storeError));
     await expectLater(remove(d, 'u'), code(ErrorCode.storeError));
     await expectLater(setDefault(d, 'u'), code(ErrorCode.storeError));
     expect(rows('runtime_profile'), before);
-    expect(rows('setting'), settings);
+    expect(rows('runtime_default'), defaults);
   });
+  void installNative(String kind) {
+    final path = joinPath(bin.path, Platform.isWindows ? '$kind.exe' : kind);
+    File(path).writeAsStringSync('');
+    if (!Platform.isWindows) chmodPath(path, 0x1c0);
+  }
+
+  void seedRuntimeRows(List<RuntimeProfile> profiles) {
+    final db = sqlite3.open(joinPath(profile.path, 'kumiko.db'));
+    try {
+      for (final p in profiles) {
+        db.execute(
+          "INSERT INTO runtime_profile VALUES (?, ?, ?, ?, '[]', '{}', 'same', 'same')",
+          [p.id, p.name, p.runtimeKind, p.executable],
+        );
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  test(
+    'per-kind default: Each detected runtime gets its own default',
+    () async {
+      install();
+      installNative('codex');
+      installNative('omp');
+      final d = await start();
+      final result = await list(d);
+      expect(
+        result.defaults.map((entry) => entry.profileId),
+        supportedRuntimeKinds.map((kind) => 'builtin:$kind'),
+      );
+      expect(result.defaults.every((entry) => entry.available), isTrue);
+      expect(
+        rows('runtime_default').map((row) => row['runtime_kind']),
+        supportedRuntimeKinds,
+      );
+    },
+  );
+
+  test(
+    'per-kind default: Setting a Codex default leaves Claude Code\'s',
+    () async {
+      final d = await start();
+      await save(d, user('claude'));
+      await save(d, user('first', kind: 'codex'));
+      await save(d, user('second', kind: 'codex'));
+      await setDefault(d, 'second', 'codex');
+      final result = await list(d);
+      expect(result.defaultFor('claude-code')?.profileId, 'claude');
+      expect(result.defaultFor('codex')?.profileId, 'second');
+    },
+  );
+
+  test(
+    'per-kind default: Later detection does not replace a default',
+    () async {
+      final d = await start();
+      await save(d, user('custom', kind: 'codex'));
+      installNative('codex');
+      await restart(d);
+      final result = await list(d);
+      expect(
+        result.profiles.map((profile) => profile.id),
+        contains('builtin:codex'),
+      );
+      expect(result.defaultFor('codex')?.profileId, 'custom');
+    },
+  );
+
+  test(
+    'per-kind default: Codex added beside existing Claude default',
+    () async {
+      final d = await start();
+      await save(d, user('claude'));
+      installNative('codex');
+      await restart(d);
+      final result = await list(d);
+      expect(result.defaultFor('claude-code')?.profileId, 'claude');
+      expect(result.defaultFor('codex')?.profileId, 'builtin:codex');
+    },
+  );
+
+  test('per-kind default: OMP is the only detected runtime', () async {
+    installNative('omp');
+    final result = await list(await start());
+    expect(result.profiles.single.id, 'builtin:omp');
+    expect(result.defaultFor('omp')?.profileId, 'builtin:omp');
+    expect(result.defaultFor('claude-code')?.profileId, isNull);
+    expect(result.defaultFor('codex')?.profileId, isNull);
+  });
+
+  test('per-kind default: Default id reused by another kind', () async {
+    final d = await start();
+    await save(d, user('shared', kind: 'codex'));
+    await remove(d, 'shared');
+    await save(d, user('shared', kind: 'omp'));
+    final result = await list(d);
+    expect(result.defaultFor('codex')?.profileId, 'shared');
+    expect(result.defaultFor('codex')?.available, isFalse);
+    expect(result.defaultFor('omp')?.profileId, 'shared');
+    expect(result.defaultFor('omp')?.available, isTrue);
+  });
+
+  test('per-kind default: Missing default shows its last name', () async {
+    final d = await start();
+    await save(d, user('stable-id', kind: 'codex'));
+    await save(
+      d,
+      const RuntimeProfile(
+        id: 'stable-id',
+        name: 'Renamed profile',
+        runtimeKind: 'codex',
+        executable: 'node',
+      ),
+    );
+    await remove(d, 'stable-id');
+    await restart(d);
+    final entry = (await list(d)).defaultFor('codex')!;
+    expect(entry.profileId, 'stable-id');
+    expect(entry.profileName, 'Renamed profile');
+    expect(entry.available, isFalse);
+  });
+
+  test(
+    'per-kind default: Default of a kind whose only profile was removed',
+    () async {
+      final d = await start();
+      await save(d, user('only', kind: 'omp'));
+      await remove(d, 'only');
+      final result = await list(d);
+      expect(result.profiles, isEmpty);
+      expect(result.defaultFor('omp')?.profileId, 'only');
+      expect(result.defaultFor('omp')?.available, isFalse);
+    },
+  );
+
+  test('per-kind default: Setting a default for an unknown profile', () async {
+    final d = await start();
+    await save(d, user('current', kind: 'codex'));
+    final before = rows('runtime_default');
+    await expectLater(
+      setDefault(d, 'unknown', 'codex'),
+      code(ErrorCode.invalidProfile),
+    );
+    expect(rows('runtime_default'), before);
+  });
+
+  test(
+    'per-kind default: Unsupported runtime kind keeps its default',
+    () async {
+      final d = await start();
+      await d.session.quit();
+      seedRuntimeRows([user('legacy', kind: 'future')]);
+      final db = sqlite3.open(joinPath(profile.path, 'kumiko.db'));
+      db.execute(
+        "INSERT INTO runtime_default VALUES ('future', 'legacy', 'Legacy')",
+      );
+      db.close();
+      await d.restart();
+      await d.waitState();
+      final result = await list(d);
+      expect(result.profiles.single.id, 'legacy');
+      expect(result.defaultFor('future'), isNull);
+      expect(rows('runtime_default').single['profile_id'], 'legacy');
+    },
+  );
+
+  test('automatic default: First Codex profile saved', () async {
+    final d = await start();
+    await save(d, user('custom', kind: 'codex'));
+    expect(rows('runtime_default').single['profile_id'], 'custom');
+  });
+
+  test(
+    'automatic default: Saving after the only default was removed',
+    () async {
+      final d = await start();
+      await save(d, user('past'));
+      await remove(d, 'past');
+      await save(d, user('new'));
+      final entry = (await list(d)).defaultFor('claude-code')!;
+      expect(entry.profileId, 'past');
+      expect(entry.available, isFalse);
+    },
+  );
+
+  for (final edit in [false, true]) {
+    test(
+      edit
+          ? 'automatic default: Editing a later profile before the first list'
+          : 'automatic default: Several user profiles, no built-in',
+      () async {
+        final d = await start();
+        await d.session.quit();
+        seedRuntimeRows([
+          user('z-first', kind: 'codex'),
+          user('a-second', kind: 'codex'),
+        ]);
+        await d.restart();
+        await d.waitState();
+        if (edit) {
+          await save(d, user('a-second', kind: 'codex', args: ['edited']));
+        }
+        expect((await list(d)).defaultFor('codex')?.profileId, 'z-first');
+      },
+    );
+  }
+
+  test('automatic default: Kind with no profile', () async {
+    final d = await start();
+    await save(d, user('only'));
+    expect((await list(d)).defaultFor('codex')?.profileId, isNull);
+    expect(rows('runtime_default').map((row) => row['runtime_kind']), [
+      'claude-code',
+    ]);
+  });
+
+  test('automatic default: Store write fails while choosing', () async {
+    install();
+    final d = await start();
+    await d.setFault(TestFault.profileWriteFails);
+    await expectLater(list(d), code(ErrorCode.storeError));
+    expect(rows('runtime_default'), isEmpty);
+    await restart(d);
+    expect((await list(d)).defaultFor('claude-code')?.available, isTrue);
+  });
+
+  test(
+    'profile kind: Changing the kind of an existing profile is refused',
+    () async {
+      final d = await start();
+      await save(d, user('same'));
+      final before = rows('runtime_default');
+      await expectLater(
+        save(d, user('same', kind: 'codex')),
+        code(ErrorCode.invalidProfile),
+      );
+      expect((await list(d)).profiles.single.runtimeKind, 'claude-code');
+      expect(rows('runtime_default'), before);
+    },
+  );
+
+  test('profile kind: Unsupported kind refused', () async {
+    final d = await start();
+    await expectLater(
+      save(d, user('new', kind: 'future')),
+      code(ErrorCode.invalidProfile),
+    );
+    expect(rows('runtime_profile'), isEmpty);
+    expect(rows('runtime_default'), isEmpty);
+  });
+
+  test(
+    'setDefault kind: Id reused by another kind while the picker is open',
+    () async {
+      final d = await start();
+      await save(d, user('pick', kind: 'codex'));
+      await remove(d, 'pick');
+      await save(d, user('omp-default', kind: 'omp'));
+      await save(d, user('pick', kind: 'omp'));
+      final before = rows('runtime_default');
+      await expectLater(
+        setDefault(d, 'pick', 'codex'),
+        code(ErrorCode.invalidProfile),
+      );
+      expect(rows('runtime_default'), before);
+    },
+  );
+
+  test('setDefault kind: Default set for its own kind', () async {
+    final d = await start();
+    await save(d, user('initial', kind: 'omp'));
+    await save(d, user('chosen', kind: 'omp'));
+    await setDefault(d, 'chosen', 'omp');
+    expect((await list(d)).defaultFor('omp')?.profileId, 'chosen');
+  });
+
   test('runtime methods require negotiated agent capability while shell profiles still work', () async {
     final d = await start(agent: false);
     await expectLater(list(d), code(ErrorCode.methodNotAvailable));

@@ -10,11 +10,9 @@ import '../host_options.dart';
 import '../store/store.dart';
 import 'adapter_detector.dart';
 
-const String defaultRuntimeKey = 'default_runtime';
-
-/// Runtime profile lifecycle: detected profiles are read-only and memory-only;
-/// user argv profiles and the selected default live in schema v5. No method
-/// starts an adapter, changes a session record, or modifies a process env.
+/// Detected profiles are read-only and memory-only; user profiles and per-kind
+/// defaults live in the store. The historical `default_runtime` setting is
+/// retained by the migration and is never read by this service.
 class RuntimeProfileService {
   RuntimeProfileService({
     required this._store,
@@ -88,55 +86,97 @@ class RuntimeProfileService {
       ),
   ];
 
-  String? _defaultId() {
-    final rows = _store.select('SELECT value FROM setting WHERE key = ?', [
-      defaultRuntimeKey,
-    ]);
-    return rows.isEmpty ? null : rows.single['value'] as String;
+  static Iterable<RuntimeProfile> _builtins(
+    AdapterDetectionResult detection,
+  ) sync* {
+    if (detection.profile case final profile?) yield profile;
+    if (detection.codex case final profile?) yield profile;
+    if (detection.omp case final profile?) yield profile;
   }
 
-  void _setDefault(String id) => _store.execute(
-    'INSERT INTO setting(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-    [defaultRuntimeKey, id],
+  Map<String, (String, String)> _defaults() => {
+    for (final row in _store.select(
+      'SELECT runtime_kind, profile_id, profile_name FROM runtime_default',
+    ))
+      row['runtime_kind'] as String: (
+        row['profile_id'] as String,
+        row['profile_name'] as String,
+      ),
+  };
+
+  void _ensureDefault(RuntimeProfile profile) => _store.execute(
+    'INSERT INTO runtime_default VALUES (?, ?, ?) '
+    'ON CONFLICT(runtime_kind) DO NOTHING',
+    [profile.runtimeKind, profile.id, profile.name],
   );
 
-  /// Built-ins first, then users in creation order. A stored missing default
-  /// remains selected but unavailable, with a reason; it is never replaced.
-  /// When nothing has selected a default yet, choose the first available one.
+  void _refreshName(RuntimeProfile profile) => _store.execute(
+    'UPDATE runtime_default SET profile_name = ? '
+    'WHERE runtime_kind = ? AND profile_id = ? AND profile_name <> ?',
+    [profile.name, profile.runtimeKind, profile.id, profile.name],
+  );
+
+  /// Built-ins precede users in creation order. Stored defaults are never
+  /// replaced by detection or removal.
   Future<RuntimeListResult> list() async {
     final detection = await _detected;
-    final profiles = _read(
-      () => [
-        if (detection.profile != null) detection.profile!,
-        if (detection.codex != null) detection.codex!,
-        if (detection.omp != null) detection.omp!,
-        ..._users(),
-      ],
-    );
-    var id = _read(_defaultId);
-    if (id == null && profiles.isNotEmpty) {
-      id = _write(() {
-        final existing = _defaultId();
-        if (existing != null) return existing;
-        _setDefault(profiles.first.id);
-        return profiles.first.id;
+    final profiles = _read(() => [..._builtins(detection), ..._users()]);
+    final first = <String, RuntimeProfile>{};
+    final byId = <String, RuntimeProfile>{};
+    for (final profile in profiles) {
+      first.putIfAbsent(profile.runtimeKind, () => profile);
+      byId[profile.id] = profile;
+    }
+    var stored = _read(_defaults);
+    RuntimeProfile? match(String kind, (String, String)? entry) {
+      final profile = byId[entry?.$1];
+      return profile?.runtimeKind == kind ? profile : null;
+    }
+
+    bool needsWrite(String kind) {
+      final entry = stored[kind];
+      if (entry == null) return first.containsKey(kind);
+      final profile = match(kind, entry);
+      return profile != null && profile.name != entry.$2;
+    }
+
+    if (supportedRuntimeKinds.any(needsWrite)) {
+      stored = _write(() {
+        final current = _defaults();
+        for (final kind in supportedRuntimeKinds) {
+          final entry = current[kind];
+          if (entry == null) {
+            if (first[kind] case final profile?) _ensureDefault(profile);
+          } else if (match(kind, entry) case final profile?) {
+            if (profile.name != entry.$2) _refreshName(profile);
+          }
+        }
+        return _defaults();
       });
     }
-    final available = id != null && profiles.any((p) => p.id == id);
+    RuntimeDefault describe(String kind) {
+      final entry = stored[kind];
+      final available = match(kind, entry) != null;
+      return RuntimeDefault(
+        runtimeKind: kind,
+        profileId: entry?.$1,
+        profileName: entry?.$2,
+        available: available,
+        reason: available
+            ? null
+            : entry == null
+            ? 'No runtime profile is configured for $kind.'
+            : 'The default runtime profile for $kind is unavailable.',
+      );
+    }
+
     return RuntimeListResult(
       profiles: profiles,
-      defaultId: id,
-      defaultAvailable: available,
-      defaultReason: available
-          ? null
-          : id == null
-          ? detection.reason ?? adapterInstallReason
-          : 'Runtime profile "$id" is unavailable. ${id.startsWith(builtinProfilePrefix) ? detection.reason ?? adapterInstallReason : 'Choose or add a runtime profile.'}',
+      defaults: [for (final kind in supportedRuntimeKinds) describe(kind)],
     );
   }
 
-  /// The exact stored/detected profile, or null. For default selection use
-  /// [list] and require `defaultAvailable`; never substitute another profile.
+  /// The exact stored/detected profile, or null.
   Future<RuntimeProfile?> find(String id) async {
     final detection = await _detected;
     if (detection.profile?.id == id) return detection.profile;
@@ -155,6 +195,7 @@ class RuntimeProfileService {
   Future<EmptyResult> save(RuntimeSaveParams params) async {
     final profile = params.profile;
     if (profile.isBuiltin) throw _readOnly();
+    _requireSupported(profile.runtimeKind);
     final issues = RuntimeProfileDefinition(
       id: profile.id,
       name: profile.name,
@@ -172,10 +213,18 @@ class RuntimeProfileService {
     }
     final detection = await _detected;
     _write(() {
-      final exists = _store.select(
-        'SELECT 1 FROM runtime_profile WHERE id = ?',
+      final existing = _store.select(
+        'SELECT runtime_kind FROM runtime_profile WHERE id = ?',
         [profile.id],
-      ).isNotEmpty;
+      );
+      final exists = existing.isNotEmpty;
+      if (exists && existing.single['runtime_kind'] != profile.runtimeKind) {
+        throw RpcException(
+          ErrorCode.invalidProfile,
+          'A runtime profile cannot change kind. Copy it to choose another kind.',
+          {'field': 'runtimeKind'},
+        );
+      }
       if (!exists &&
           (_store
                       .select('SELECT COUNT(*) AS n FROM runtime_profile')
@@ -191,7 +240,7 @@ class RuntimeProfileService {
       final now = DateTime.now().toUtc().toIso8601String();
       _store.execute(
         'INSERT INTO runtime_profile(id, name, runtime_kind, executable, args_json, env_json, created_at, updated_at) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, runtime_kind = excluded.runtime_kind, '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, '
         'executable = excluded.executable, args_json = excluded.args_json, env_json = excluded.env_json, updated_at = excluded.updated_at',
         [
           profile.id,
@@ -204,9 +253,19 @@ class RuntimeProfileService {
           now,
         ],
       );
-      if (_defaultId() == null) {
-        _setDefault(
-          detection.profile?.id ?? detection.codex?.id ?? _users().first.id,
+      _refreshName(profile);
+      final kind = profile.runtimeKind;
+      final builtin = _builtins(detection)
+          .where((p) => p.runtimeKind == kind)
+          .firstOrNull;
+      if (builtin != null) {
+        _ensureDefault(builtin);
+      } else {
+        _store.execute(
+          'INSERT INTO runtime_default '
+          'SELECT runtime_kind, id, name FROM runtime_profile WHERE runtime_kind = ? '
+          'ORDER BY created_at, rowid LIMIT 1 ON CONFLICT(runtime_kind) DO NOTHING',
+          [kind],
         );
       }
     });
@@ -228,18 +287,48 @@ class RuntimeProfileService {
   }
 
   Future<EmptyResult> setDefault(RuntimeSetDefaultParams params) async {
+    final kind = params.runtimeKind;
+    _requireSupported(kind);
     final detection = await _detected;
     _write(() {
-      if (detection.profile?.id != params.id &&
-          detection.codex?.id != params.id &&
-          detection.omp?.id != params.id &&
-          !_exists(params.id)) {
-        throw _unknown(params.id);
+      final builtin = _builtins(detection)
+          .where((p) => p.id == params.id)
+          .firstOrNull;
+      final String? name;
+      if (builtin != null) {
+        name = builtin.runtimeKind == kind ? builtin.name : null;
+      } else {
+        final rows = _store.select(
+          'SELECT name FROM runtime_profile WHERE id = ? AND runtime_kind = ?',
+          [params.id, kind],
+        );
+        name = rows.isEmpty ? null : rows.single['name'] as String;
       }
-      _setDefault(params.id);
+      if (name == null) {
+        throw RpcException(
+          ErrorCode.invalidProfile,
+          'There is no $kind runtime profile "${params.id}".',
+        );
+      }
+      _store.execute(
+        'INSERT INTO runtime_default VALUES (?, ?, ?) '
+        'ON CONFLICT(runtime_kind) DO UPDATE SET '
+        'profile_id = excluded.profile_id, profile_name = excluded.profile_name',
+        [kind, params.id, name],
+      );
     });
     _log.event('runtime-default', ids: {'profile': params.id});
     return const EmptyResult();
+  }
+
+  void _requireSupported(String kind) {
+    if (!supportedRuntimeKinds.contains(kind)) {
+      throw RpcException(
+        ErrorCode.invalidProfile,
+        'Unsupported runtime kind "$kind".',
+        {'field': 'runtimeKind'},
+      );
+    }
   }
 
   bool _exists(String id) => _store.select(

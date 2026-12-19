@@ -1539,6 +1539,80 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     expect(card.toString(), contains('tool refused'));
     await a.close();
   });
+  for (final reuse in [false, true]) {
+    test(
+      reuse
+          ? 'Codex: Saved profile id now belongs to another kind'
+          : 'Codex: Saved Codex profile removed, Codex default available',
+      () async {
+        final f = NativeFixture(
+          profile(),
+          work(),
+          script: {'resumeThread': idleThread},
+        );
+        final (peer, row) = await restore(
+          f,
+          beforeContinue: (_) async {
+            final listed = RuntimeListResult.fromJson(
+              (await f.desktop.connection.request(
+                Method.runtimeList,
+                const EmptyParams(),
+              )) as Json,
+            );
+            final native = listed.profiles.single;
+            await f.desktop.connection.request(
+              Method.runtimeSave,
+              RuntimeSaveParams(
+                RuntimeProfile(
+                  id: 'fallback',
+                  name: 'Fallback',
+                  runtimeKind: 'codex',
+                  executable: native.executable,
+                  args: native.args,
+                  env: native.env,
+                ),
+              ),
+            );
+            await f.desktop.connection.request(
+              Method.runtimeSetDefault,
+              const RuntimeSetDefaultParams('fallback', 'codex'),
+            );
+            await f.desktop.connection.request(
+              Method.runtimeRemove,
+              const RuntimeRemoveParams('native'),
+            );
+            if (reuse) {
+              await f.desktop.connection.request(
+                Method.runtimeSave,
+                const RuntimeSaveParams(
+                  RuntimeProfile(
+                    id: 'native',
+                    name: 'Reused id',
+                    runtimeKind: 'claude-code',
+                    executable: 'node',
+                  ),
+                ),
+              );
+            }
+          },
+        );
+        await peer.wait(
+          Method.agentState,
+          where: (params) => params['state'] == 'idle',
+        );
+        final resume = f.requests.singleWhere(
+          (request) => request['method'] == 'thread/resume',
+        );
+        expect(
+          (resume['params'] as Json)['threadId'],
+          row['native_session_id'],
+        );
+        expect(agentRows(profile()).single, row);
+        await peer.close();
+      },
+    );
+  }
+
   test('Codex: Another runtime profile is the default', () async {
     final f = NativeFixture(
       profile(),
@@ -1552,7 +1626,7 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         await saveAgentFixture(f.desktop, work(), id: 'claude-default');
         await f.desktop.connection.request(
           Method.runtimeSetDefault,
-          RuntimeSetDefaultParams('claude-default'),
+          RuntimeSetDefaultParams('claude-default', 'claude-code'),
         );
         await f.desktop.connection.request(
           Method.runtimeRemove,

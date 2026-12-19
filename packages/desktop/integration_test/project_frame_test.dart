@@ -530,7 +530,7 @@ class _Projects extends AgentHarness implements FolderPicker {
         },
       ),
     );
-    await c.setDefaultRuntimeProfile('fixture');
+    await c.setDefaultRuntimeProfile('fixture', 'claude-code');
     await c.openFolder();
     await tester.pump();
     expect(c.workspaces.single.availability, Availability.available);

@@ -100,7 +100,7 @@ void main() {
     expect(n?.capabilities, {'b'});
   });
 
-  test('P2 Stale or incompatible peer: version 3 only', () async {
+  test('P2 Stale or incompatible peer: version 4 only', () async {
     final pipe = PipeSink();
     expect(
       Connection(input: const Stream.empty(), output: pipe).versions,
@@ -114,13 +114,13 @@ void main() {
     final (desktop, host) = connectedPair();
     addTearDown(host.close);
     addTearDown(desktop.close);
-    expect((await desktop.hello()).version, 3);
+    expect((await desktop.hello()).version, 4);
 
     for (final (a, b) in [
-      (const VersionRange(1, 2), protocolVersions),
-      (protocolVersions, const VersionRange(2, 2)),
-      (const VersionRange(4, 4), protocolVersions),
-      (protocolVersions, const VersionRange(4, 4)),
+      (const VersionRange(1, 3), protocolVersions),
+      (protocolVersions, const VersionRange(3, 3)),
+      (const VersionRange(5, 5), protocolVersions),
+      (protocolVersions, const VersionRange(5, 5)),
     ]) {
       final (d, h) = connectedPair(versionsA: a, versionsB: b);
       addTearDown(h.close);

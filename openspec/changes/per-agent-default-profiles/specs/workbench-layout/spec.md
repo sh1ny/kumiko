@@ -9,6 +9,8 @@
 
 ### Requirement: The launcher starts each agent with its default profile
 
+There is one default profile per agent that has been configured, not a default agent for the workbench.
+
 The + menu SHALL offer one entry per supported agent (Claude Code, Codex, OMP, and any kind added later). Each entry SHALL name the profile it will start, and choosing it SHALL open a new tab with one chat pane bound to the selected workspace and start a new session with that agent's default profile, with no prompt. Every launch SHALL start a new session; it SHALL NOT focus an existing one. Source: owner, Itsaplan item 540.
 
 #### Scenario: Open Claude Code from the launcher
@@ -57,7 +59,7 @@ The + menu SHALL offer one entry per supported agent (Claude Code, Codex, OMP, a
 
 ### Requirement: Another profile starts once from one picker
 
-The + menu SHALL offer **Start with another profile...**, which lists every profile of a supported agent, grouped by agent, with each agent's default marked. Picking a profile SHALL start it once in a new tab. The agent's default SHALL change only when the user ticks **Make it the default**, which SHALL start unticked here. Cancel SHALL open no tab.
+**Start with another profile...** SHALL list all profiles of supported agents, grouped by agent, with each default marked. A pick SHALL start once in a new tab; Cancel SHALL open no tab. One-off starts from either the picker or Runtime profiles SHALL NOT move the default. Only the picker's **Make it the default**, initially unticked here, or the section's **Set default** SHALL move it.
 
 #### Scenario: Start a non-default profile once
 
@@ -199,7 +201,7 @@ A group for a kind this version does not support SHALL say it cannot run that ki
 
 ### Requirement: A failed start offers another profile of the same agent
 
-When a new session fails to start (for example, the profile's executable is missing or refused), its pane SHALL show the reason and offer **Start with another profile...**, listing only that agent's profiles, and **Edit profile** when the failed profile is a user profile. The chosen profile SHALL start in the same pane. Nothing SHALL start without the user's choice, and the agent's default SHALL not change unless the user ticks **Make it the default**.
+On a failed start, the pane SHALL show the reason and offer **Start with another profile...** scoped to the same agent, and **Edit profile** for a user profile. Nothing SHALL start without a pick. The chosen profile SHALL start in the failed pane, not a new tab, and SHALL NOT move the default unless **Make it the default** is ticked.
 
 #### Scenario: Default Codex executable is gone
 

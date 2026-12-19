@@ -31,7 +31,8 @@ None.
 
 ### Modified Capabilities
 
-- `agent-runtimes`: "One runtime profile is the default" becomes one default per runtime kind, with the migration, the automatic choice and the missing-default rules. The per-kind report of `runtime/list` is specified here; the protocol version bump is a design matter and changes no `desktop-host-protocol` requirement.
+- `agent-runtimes`: "One runtime profile is the default" becomes one default per runtime kind, with the migration, the automatic choice, the missing-default rules and the per-kind `runtime/list` report.
+- `desktop-host-protocol`: "Project operations require a compatible host" advances the negotiated protocol to version 4 only and rejects version 3 peers. Project operations are unchanged.
 - `workbench-layout`: "The launcher opens Claude Code sessions" becomes one launcher entry per agent that starts its default, plus "Start with another profile..."; adds the per-agent buttons in an empty project and the grouped profiles section.
 - `codex-sessions`: the scenario about another runtime's default moves to the per-kind wording.
 
@@ -40,7 +41,7 @@ None.
 - Host: `RuntimeProfileService` (`packages/host/lib/src/agent/runtime_profile_service.dart`), the default lookups in `AgentService` start and Continue, and a new store migration step in `packages/host/lib/src/store/store.dart`.
 - Protocol: `RuntimeListResult` and the protocol version in `packages/host_protocol/lib/src/messages.dart`.
 - Desktop: `WorkbenchController.launchAgent`, `AgentController.newSession`, the + menu and empty state in `workbench_page.dart`, and `runtime_profiles_dialog.dart` (picker, no-profile prompt and the profiles section).
-- Other changes in flight: `project-frame` (PR open) rewrites the same + menu and empty state, takes store version 9 and moves the protocol to version 3. This change is built after `project-frame` merges, rebased on it, and takes the next store and protocol versions. `agent-transcript-structure` (planning) is not expected to overlap; if it changes the protocol version or the store first, this change rebases after it and takes the next numbers.
+- Sequencing: this change takes store version 10 and protocol version 4 after `project-frame`. If `agent-transcript-structure` also bumps the protocol, the change that lands second rebases and takes the next version.
 - `profile-settings` (planning, split from this change): the profile form, editable built-ins, the all-agents Permissions level and per-runtime options. It builds after this change; `codex-session-speed` depends on it for the profile's Model, Reasoning effort and Permissions.
 - Roadmap: `openspec/roadmap.md` gains the change in M2 and a Settings panel entry under Later.
 

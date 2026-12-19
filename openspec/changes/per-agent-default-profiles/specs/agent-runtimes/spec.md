@@ -105,7 +105,7 @@ Each runtime kind SHALL have at most one default runtime profile, apart from eve
 
 ### Requirement: A runtime kind without a stored default gets one
 
-When a supported runtime kind has profiles but no stored default, the host SHALL store one when it lists profiles or saves a profile of that kind, in the same store transaction: the kind's built-in profile if detected, else its first user profile in creation order. A stored default, available or not, SHALL never be replaced this way; only the user replaces it.
+When a supported runtime kind has profiles but no stored default, the host SHALL store one when it lists profiles or saves a profile of that kind, in the same store transaction: the kind's built-in profile if detected, else its first user profile in creation order. Only this automatic choice or the user's Set default action SHALL create a row. Only Set default SHALL replace a stored default; a missing default SHALL NOT be replaced automatically.
 
 #### Scenario: First Codex profile saved
 

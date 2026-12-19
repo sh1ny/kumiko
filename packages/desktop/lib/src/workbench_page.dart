@@ -26,7 +26,7 @@ const String _openFolderValue = '#open-folder';
 const String _terminalValue = '#terminal';
 const String _terminalProfileValue = '#terminal-profile';
 const String _shellProfilesValue = '#shell-profiles';
-const String _agentValue = '#agent';
+const String _agentPrefix = '#agent:';
 const String _agentProfileValue = '#agent-profile';
 const String _runtimeProfilesValue = '#runtime-profiles';
 
@@ -656,9 +656,6 @@ class _TabStrip extends StatelessWidget {
     final blocked = controller.launchBlockedReason(selected);
     final reason = blocked ?? controller.terminalsUnavailableReason;
     final suffix = reason == null ? '' : ' ($reason)';
-    final agents = blocked ?? controller.agentsUnavailableReason;
-    final codex = blocked ?? controller.codexUnavailableReason;
-    final omp = blocked ?? controller.ompUnavailableReason;
     return Material(
       color: tokens.surfaces.sunken,
       child: SizedBox(
@@ -692,6 +689,7 @@ class _TabStrip extends StatelessWidget {
                   tooltip: 'New tab',
                   icon: Icon(Icons.add, size: tokens.spacing.icon),
                   style: _compactButton,
+                  onOpened: () => unawaited(controller.refreshRuntimes()),
                   onSelected: (value) {
                     switch (value) {
                       case _openFolderValue:
@@ -702,40 +700,20 @@ class _TabStrip extends StatelessWidget {
                         launchTerminalFlow(context, controller, choose: true);
                       case _shellProfilesValue:
                         showProfilesDialog(context, controller);
-                      case _agentValue:
-                        launchAgentFlow(context, controller);
                       case _agentProfileValue:
-                        launchAgentFlow(context, controller, choose: true);
-                      case '#codex':
-                        launchAgentFlow(
-                          context,
-                          controller,
-                          runtimeKind: 'codex',
-                        );
-                      case '#codex-profile':
-                        launchAgentFlow(
-                          context,
-                          controller,
-                          runtimeKind: 'codex',
-                          choose: true,
-                        );
-                      case '#omp':
-                        launchAgentFlow(
-                          context,
-                          controller,
-                          runtimeKind: 'omp',
-                        );
-                      case '#omp-profile':
-                        launchAgentFlow(
-                          context,
-                          controller,
-                          runtimeKind: 'omp',
-                          choose: true,
-                        );
+                        launchAnyRuntimeProfile(context, controller);
                       case _runtimeProfilesValue:
                         showRuntimeProfilesDialog(context, controller);
                       default:
-                        controller.openView(value);
+                        if (value.startsWith(_agentPrefix)) {
+                          launchAgentFlow(
+                            context,
+                            controller,
+                            runtimeKind: value.substring(_agentPrefix.length),
+                          );
+                        } else {
+                          controller.openView(value);
+                        }
                     }
                   },
                   itemBuilder: (_) => [
@@ -750,43 +728,40 @@ class _TabStrip extends StatelessWidget {
                               : kind.label,
                         ),
                       ),
-                    for (final (key, value, label, unavailable) in [
-                      ('agent-chat', _agentValue, 'Claude Code', agents),
-                      (
-                        'agent-profile',
-                        _agentProfileValue,
-                        'Claude Code with runtime profile...',
-                        agents,
-                      ),
-                      ('codex', '#codex', 'Codex', codex),
-                      (
-                        'codex-profile',
-                        '#codex-profile',
-                        'Codex with runtime profile...',
-                        codex,
-                      ),
-                      ('omp', '#omp', 'OMP', omp),
-                      (
-                        'omp-profile',
-                        '#omp-profile',
-                        'OMP with runtime profile...',
-                        omp,
-                      ),
-                    ])
+                    for (final kind in supportedRuntimeKinds)
                       ThemedPopupMenuItem<String>(
-                        key: Key('launch-$key'),
-                        value: value,
-                        enabled: selected != null && unavailable == null,
-                        child: Text(
-                          unavailable != null
-                              ? '$label ($unavailable)'
-                              : selected == null
-                              ? '$label (needs a workspace)'
-                              : label,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                        key: Key(
+                          'launch-${kind == 'claude-code' ? 'agent-chat' : kind}',
+                        ),
+                        value: '$_agentPrefix$kind',
+                        enabled:
+                            selected != null &&
+                            (blocked ??
+                                    controller.runtimeUnavailableReason(
+                                      kind,
+                                    )) ==
+                                null,
+                        child: ListenableBuilder(
+                          listenable: controller,
+                          builder: (context, _) => _AgentLaunchLabel(
+                            controller,
+                            kind,
+                            unavailable:
+                                blocked ??
+                                controller.runtimeUnavailableReason(kind) ??
+                                (selected == null ? 'needs a workspace' : null),
+                          ),
                         ),
                       ),
+                    ThemedPopupMenuItem<String>(
+                      key: const Key('launch-agent-profile'),
+                      value: _agentProfileValue,
+                      enabled:
+                          selected != null &&
+                          blocked == null &&
+                          controller.agentsUnavailableReason == null,
+                      child: const Text('Start with another profile...'),
+                    ),
                     ThemedPopupMenuItem<String>(
                       key: const Key('runtime-profiles'),
                       value: _runtimeProfilesValue,
@@ -1036,6 +1011,34 @@ class _NotOpened extends StatelessWidget {
 }
 
 /// Scratch can launch a terminal; saved folders also offer a new agent chat.
+class _AgentLaunchLabel extends StatelessWidget {
+  const _AgentLaunchLabel(this.controller, this.kind, {this.unavailable});
+
+  final WorkbenchController controller;
+  final String kind;
+  final String? unavailable;
+
+  @override
+  Widget build(BuildContext context) {
+    final agent = WorkbenchController.runtimeLabel(kind);
+    final detail = unavailable ?? controller.runtimeDefaultLabel(kind);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(agent),
+        if (detail != null)
+          Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+      ],
+    );
+  }
+}
+
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.controller});
 
@@ -1096,17 +1099,27 @@ class _EmptyState extends StatelessWidget {
                           ),
                         ),
                         if (selected != null)
-                          OutlinedButton.icon(
-                            key: const Key('new-agent-chat'),
-                            onPressed: chatReason == null
-                                ? () => launchAgentFlow(context, controller)
-                                : null,
-                            icon: Icon(
-                              Icons.chat_bubble_outline,
-                              size: space.indent,
+                          for (final kind in supportedRuntimeKinds)
+                            OutlinedButton.icon(
+                              key: Key('new-agent-$kind'),
+                              onPressed:
+                                  (blocked ??
+                                          controller.runtimeUnavailableReason(
+                                            kind,
+                                          )) ==
+                                      null
+                                  ? () => launchAgentFlow(
+                                      context,
+                                      controller,
+                                      runtimeKind: kind,
+                                    )
+                                  : null,
+                              icon: Icon(
+                                Icons.chat_bubble_outline,
+                                size: space.indent,
+                              ),
+                              label: _AgentLaunchLabel(controller, kind),
                             ),
-                            label: const Text('New agent chat'),
-                          ),
                       ],
                     ),
                     if (reason != null)
@@ -1460,11 +1473,23 @@ class _PaneBody extends StatelessWidget {
       );
     }
     if (pane.kind == agentChatKind) {
+      final profileId = controller.agents.linkOf(pane.id)?.runtimeProfileId;
+      final profile = controller.runtimes?.profiles
+          .where((p) => p.id == profileId && !p.isBuiltin)
+          .firstOrNull;
       return AgentPaneView(
         key: ValueKey('agent-view-${pane.id}'),
         controller: controller.agents,
         paneId: pane.id,
         focused: controller.focusedInSurface(pane.id),
+        editFailedProfile: profile == null
+            ? null
+            : () => showRuntimeProfilesDialog(
+                workbenchContextOf(context),
+                controller,
+                editProfile: profile,
+                returnSaved: true,
+              ),
         chooseRuntimeProfile: (profiles) => chooseRecoveryRuntime(
           context,
           controller,

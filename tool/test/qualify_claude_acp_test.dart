@@ -250,8 +250,13 @@ void main() {
       );
       const list = RuntimeListResult(
         profiles: [p],
-        defaultId: 'gone',
-        defaultAvailable: false,
+        defaults: [
+          RuntimeDefault(
+            runtimeKind: 'claude-code',
+            available: false,
+            profileId: 'gone',
+          ),
+        ],
       );
       expect(() => selectQualificationProfile(list, null), throwsStateError);
       expect(

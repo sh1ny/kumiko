@@ -32,6 +32,102 @@ void main() {
       .map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last)
       .toSet();
 
+  group('runtime_default migration', () {
+    Store old(String id) =>
+        Store.open(profile, lock, migrations: schemaMigrations.take(9).toList())
+          ..execute("INSERT INTO setting VALUES ('default_runtime', ?)", [id]);
+
+    void check(String id, List<Object?>? expected) {
+      final store = Store.open(profile, lock);
+      addTearDown(store.close);
+      expect(store.userVersion, 10);
+      expect(
+        store.select('SELECT * FROM runtime_default').map((row) => row.values),
+        expected == null ? isEmpty : [expected],
+      );
+      expect(
+        store
+            .select("SELECT value FROM setting WHERE key = 'default_runtime'")
+            .single['value'],
+        id,
+      );
+    }
+
+    test('Claude Code built-in was the default', () {
+      old('builtin:claude-code').close();
+      check('builtin:claude-code', [
+        'claude-code',
+        'builtin:claude-code',
+        'Claude Code',
+      ]);
+    });
+
+    test('A user Codex profile was the default', () {
+      old('custom')
+        ..execute(
+          "INSERT INTO runtime_profile VALUES ('custom', 'Nightly', 'codex', 'cmd', '[]', '{}', 'a', 'a')",
+        )
+        ..close();
+      check('custom', ['codex', 'custom', 'Nightly']);
+    });
+
+    test('The default profile was already removed', () {
+      final store = old('gone');
+      for (final (id, kind, updated) in [
+        ('first', 'omp', 'b'),
+        ('second', 'codex', 'b'),
+        ('third', 'claude-code', 'a'),
+      ]) {
+        store.execute(
+          'INSERT INTO agent_session(id, runtime_kind, runtime_profile_id, adapter_name, adapter_version, '
+          'native_session_id, role, target_host, target_path, target_identity, created_at, updated_at) '
+          "VALUES (?, ?, 'gone', 'adapter', '1', 'thread', 'coding', 'local', '/p', 'p', 'a', ?)",
+          [id, kind, updated],
+        );
+      }
+      store.close();
+      check('gone', ['codex', 'gone', 'gone']);
+    });
+
+    test('Removed default with no trace of its kind', () {
+      old('gone').close();
+      check('gone', null);
+    });
+
+    test('Migration fails part way', () {
+      old('builtin:omp').close();
+      final migrate = schemaMigrations[9];
+      final steps = schemaMigrations.take(9).toList()
+        ..add((db) {
+          migrate(db);
+          db.execute('INSERT INTO missing_table VALUES (1)');
+        });
+      expect(
+        () => Store.open(profile, lock, migrations: steps),
+        throwsA(isA<StoreError>()),
+      );
+      final store = Store.open(
+        profile,
+        lock,
+        migrations: schemaMigrations.take(9).toList(),
+      );
+      addTearDown(store.close);
+      expect(store.userVersion, 9);
+      expect(
+        store.select(
+          "SELECT name FROM sqlite_master WHERE name = 'runtime_default'",
+        ),
+        isEmpty,
+      );
+      expect(
+        store
+            .select("SELECT value FROM setting WHERE key = 'default_runtime'")
+            .single['value'],
+        'builtin:omp',
+      );
+    });
+  });
+
   group('v5 runtime schema', () {
     List<MigrationStep> v4() => schemaMigrations.take(4).toList();
 

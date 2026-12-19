@@ -94,7 +94,11 @@ void main() {
   });
 
   T withStore<T>(T Function(Store) body, {List<MigrationStep>? steps}) {
-    final store = Store.open(profile, lock, migrations: steps);
+    final store = Store.open(
+      profile,
+      lock,
+      migrations: steps ?? schemaMigrations.take(9).toList(),
+    );
     try {
       return body(store);
     } finally {

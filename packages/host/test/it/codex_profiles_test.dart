@@ -191,7 +191,7 @@ void main() {
       await saveAgentFixture(f.desktop, work, id: 'claude');
       await f.desktop.connection.request(
         Method.runtimeSetDefault,
-        const RuntimeSetDefaultParams('claude').toJson(),
+        const RuntimeSetDefaultParams('claude', 'claude-code').toJson(),
       );
       if (selection == 'replacement') {
         await f.desktop.connection.request(
@@ -223,7 +223,10 @@ void main() {
           reason: 'invalid explicit selections must fail before version probe',
         );
       }
-      expect((await list(f.desktop)).defaultId, 'claude');
+      expect(
+        (await list(f.desktop)).defaultFor('claude-code')?.profileId,
+        'claude',
+      );
       expect(agentRows(profile), saved);
       expect(LedgerView(profile).units(), isEmpty);
     });
@@ -255,7 +258,7 @@ void main() {
         );
         await f.desktop.connection.request(
           Method.runtimeSetDefault,
-          const RuntimeSetDefaultParams('replacement').toJson(),
+          const RuntimeSetDefaultParams('replacement', 'codex').toJson(),
         );
         if (!originalAvailable) {
           await f.desktop.connection.request(
@@ -270,7 +273,10 @@ void main() {
           (root['argv'] as List).contains('--compatible-default'),
           !originalAvailable,
         );
-        expect((await list(f.desktop)).defaultId, 'replacement');
+        expect(
+          (await list(f.desktop)).defaultFor('codex')?.profileId,
+          'replacement',
+        );
         expect(agentRows(profile), saved);
         await continued.close();
         await continued.call(Method.agentRelease);
@@ -333,24 +339,21 @@ void main() {
   test('Codex: Unsupported runtime kind', () async {
     final f = NativeFixture(profile, work);
     await f.open();
-    await f.desktop.connection.request(
-      Method.runtimeSave,
-      RuntimeSaveParams(
-        RuntimeProfile(
-          id: 'other',
-          name: 'Other',
-          runtimeKind: 'unsupported-native',
-          executable: testHostExecutable(),
-          args: const ['--test-fixture', 'sleeper'],
+    final e = await rpcFailure(
+      f.desktop.connection.request(
+        Method.runtimeSave,
+        RuntimeSaveParams(
+          RuntimeProfile(
+            id: 'other',
+            name: 'Other',
+            runtimeKind: 'unsupported-native',
+            executable: testHostExecutable(),
+            args: const ['--test-fixture', 'sleeper'],
+          ),
         ),
       ),
     );
-    final e = await rpcFailure(
-      f.desktop.connection.request(Method.agentStart, {
-        'workspaceId': f.workspace,
-        'runtimeProfileId': 'other',
-      }),
-    );
+    expect(e.reason, ErrorCode.invalidProfile);
     expect(e.message, contains('unsupported-native'));
     expect(LedgerView(profile).units(), isEmpty);
   });
@@ -406,7 +409,7 @@ void main() {
           native ? hasLength(1) : isEmpty,
         );
         if (native) {
-          expect(result.defaultId, 'builtin:codex');
+          expect(result.defaultFor('codex')?.profileId, 'builtin:codex');
           expect(result.profiles.single.args, ['app-server']);
         }
         expect(LedgerView(profile).units(), isEmpty);
@@ -583,7 +586,7 @@ void main() {
     await saveAgentFixture(f.desktop, work, id: 'claude');
     await f.desktop.connection.request(
       Method.runtimeSetDefault,
-      const RuntimeSetDefaultParams('claude'),
+      const RuntimeSetDefaultParams('claude', 'claude-code'),
     );
     await f.desktop.dispose();
     final bin = Directory(joinPath(work.path, 'native-bin'))..createSync();
@@ -603,8 +606,9 @@ void main() {
     addTearDown(d.dispose);
     await d.waitState();
     final result = await list(d);
-    expect(result.defaultId, 'claude');
-    expect(result.profiles.any((p) => p.runtimeKind == 'codex'), true);
+    expect(result.defaultFor('claude-code')?.profileId, 'claude');
+    expect(result.defaultFor('codex')?.profileId, 'native');
+    expect(result.profiles.any((p) => p.id == 'builtin:codex'), true);
   });
 
   test(
@@ -623,7 +627,7 @@ void main() {
       await saveAgentFixture(f.desktop, work, id: 'claude');
       await f.desktop.connection.request(
         Method.runtimeSetDefault,
-        const RuntimeSetDefaultParams('claude'),
+        const RuntimeSetDefaultParams('claude', 'claude-code'),
       );
       final before = f.reports.length;
       final e = await rpcFailure(
@@ -644,18 +648,15 @@ void main() {
         await saveAgentFixture(f.desktop, work, id: 'claude');
         await f.desktop.connection.request(
           Method.runtimeSetDefault,
-          RuntimeSetDefaultParams(kind == 'codex' ? 'claude' : 'native'),
+          kind == 'codex'
+              ? const RuntimeSetDefaultParams('claude', 'claude-code')
+              : const RuntimeSetDefaultParams('native', 'codex'),
         );
-        final e = await rpcFailure(
-          f.desktop.connection.request(Method.agentStart, {
-            'workspaceId': f.workspace,
-            'runtimeKind': kind,
-          }),
-        );
-        expect(e.reason, ErrorCode.noRuntimeProfile);
-        expect(e.message, contains(kind));
-        expect(LedgerView(profile).units(), isEmpty);
-        expect(f.reports, isEmpty);
+        final result = await f.desktop.connection.request(Method.agentStart, {
+          'workspaceId': f.workspace,
+          'runtimeKind': kind,
+        });
+        expect(AgentStartResult.fromJson(result as Json).sessionId, isNotEmpty);
       },
     );
   }

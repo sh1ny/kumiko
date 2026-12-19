@@ -31,8 +31,13 @@ FakeHostLink _folders({bool omp = false}) {
           executable: '/omp',
         ),
       ],
-      defaultId: 'native-omp',
-      defaultAvailable: true,
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'omp',
+          available: true,
+          profileId: 'native-omp',
+        ),
+      ],
     );
   }
   return host;
