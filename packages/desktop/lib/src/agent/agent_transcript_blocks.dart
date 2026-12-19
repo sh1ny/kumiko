@@ -168,9 +168,16 @@ class AgentToolBlock extends StatelessWidget {
     bool unified,
   ) {
     final muted = TextStyle(color: theme.text.muted);
+    // The runtime's own tool name, when the line shows another one. A title
+    // that only repeats the verb, the subject or the whole line is left out.
+    final name = title.toLowerCase();
+    final shown =
+        title.isNotEmpty &&
+        name != subject.toLowerCase() &&
+        name != verb?.toLowerCase() &&
+        name != '$verb $subject'.toLowerCase();
     return [
-      // The runtime's own tool name, when the line shows another one.
-      if (title.isNotEmpty && title != subject && title != verb)
+      if (shown)
         Text(title, key: const Key('agent-tool-native-name'), style: muted),
       for (final item in (fields['content'] as List? ?? const []))
         if (item is Map) ..._item(theme, item.cast<String, Object?>(), unified),

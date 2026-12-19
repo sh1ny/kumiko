@@ -356,6 +356,41 @@ void main() {
       );
       expect(c.inBlock('bash', 'command: ls -la'), findsOneWidget);
     });
+
+    uiTest('open card hides a native name that repeats its line', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      Finder nativeName(String id) => find.descendant(
+        of: c.block(id),
+        matching: find.byKey(const Key('agent-tool-native-name')),
+      );
+      await c.emit([
+        // OMP names its edit tool `edit`: the verb in another case.
+        AgentEvent.tool(
+          toolCallId: 'omp-edit',
+          title: 'edit',
+          category: AgentToolCategory.edit,
+          subject: 'lib/a.dart',
+          state: AgentToolState.succeeded,
+          content: text('Edited lib/a.dart'),
+        ),
+        // Claude Code titles an edit with the whole line.
+        AgentEvent.tool(
+          toolCallId: 'acp-edit',
+          title: 'Edit lib/b.dart',
+          category: AgentToolCategory.edit,
+          subject: 'lib/b.dart',
+          state: AgentToolState.succeeded,
+          content: text('Edited lib/b.dart'),
+        ),
+      ]);
+      await c.ctrlO();
+      expect(c.openText('omp-edit', 'Edited lib/a.dart'), findsOneWidget);
+      expect(nativeName('omp-edit'), findsNothing);
+      expect(c.openText('acp-edit', 'Edited lib/b.dart'), findsOneWidget);
+      expect(nativeName('acp-edit'), findsNothing);
+    });
   });
 
   group('turn ends', () {
