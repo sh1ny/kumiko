@@ -85,6 +85,13 @@ Under `agent-transcript-v1`, the host SHALL bound each non-content field of a to
 - **WHEN** a tool event has every fixed field and every normalized field at its bound, with escapes
 - **THEN** its encoded non-content part is at most 64 KiB and the whole event at most 256 KiB
 
+### Requirement: Runtime identities are bounded as native ids
+The host SHALL not redact a runtime-supplied identity or thread attribution as text. Its 4 KiB bound SHALL apply to the native id, before the host maps the id for the desktop. Host-generated ids SHALL be bounded as they are sent.
+
+#### Scenario: A secret-bearing identity under its bound
+- **WHEN** a tool call's native identity holds a run secret and is within 4 KiB
+- **THEN** the tool event is sent, and its identity reaches the desktop as a stand-in
+
 ### Requirement: A tool call with an oversized identity is omitted visibly
 The host SHALL never cut a tool call's identity. A tool call whose emitted identity, after the adapter composes it from valid native values, exceeds 4 KiB encoded SHALL not be sent as a tool event. The host SHALL send at most one notice that tool activity was omitted per host turn, and per history load, keeping only a flag and no identities. A native identity that is itself invalid SHALL be handled as the adapter does today.
 
@@ -110,3 +117,14 @@ Every route that redacts run secrets from a tool event's title and content today
 #### Scenario: Clipped secret
 - **WHEN** an input value is clipped at 1 KiB in the middle of a run secret
 - **THEN** the event carries no protected boundary fragment of that secret, as the existing clipped-secret handling defines
+
+### Requirement: Runtime ids that hold a run secret reach the desktop as stand-ins
+A runtime-supplied id that holds a run secret, or that starts with `redacted-`, SHALL reach the desktop only as its stand-in, in every agent message the host sends: `redacted-` and the first 32 hex digits of the SHA-256 of the whole native id. Every other id SHALL be sent as it is. A desktop request that names a stand-in the host sent SHALL reach the runtime with the native id.
+
+#### Scenario: Secret in a runtime id
+- **WHEN** a Codex run's native item ids hold a run secret known to the host, and the desktop answers that run's question
+- **THEN** no agent notification, result or transcript record the desktop receives contains the secret, the tool events carry stand-ins, and the runtime receives its answer under its own native ids
+
+#### Scenario: A native id that looks like a stand-in
+- **WHEN** a runtime names an item with another item's stand-in, or with any id starting with `redacted-`
+- **THEN** the desktop receives a different stand-in for it, never the native id, and the two items stay apart

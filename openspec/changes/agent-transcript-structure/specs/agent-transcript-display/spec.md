@@ -87,7 +87,7 @@ Tool output and thinking SHALL start folded with a preview chosen in this order:
 - **THEN** the empty item shows only its header with 0 lines, and the CRLF output counts each line once with no blank extra line
 
 ### Requirement: Diff counts come from the host
-The host SHALL send `linesAdded`, `linesRemoved` and `diffFormat` (unified or texts) for diff content, counted over the whole native diff: old and new text count lines outside their common leading and trailing lines, new text without old text counts as a new file, unified text counts `+` and `-` lines outside headers. A diff missing its new text SHALL get no counts. The desktop SHALL show counts only from these fields and colour lines only for unified diffs.
+The host SHALL send `linesAdded`, `linesRemoved` and `diffFormat` (unified or texts) for diff content, counted over the whole native diff: old and new text count lines outside their common leading and trailing lines, new text without old text counts as a new file, unified text counts `+` and `-` lines outside headers. A diff missing its new text SHALL get no counts. The desktop SHALL show counts only from these fields.
 
 #### Scenario: Newline-heavy output
 - **WHEN** a Run's received output is one text item of 20,000 one-character ASCII lines, within the 64 KiB encoded item bound
@@ -108,6 +108,28 @@ The host SHALL send `linesAdded`, `linesRemoved` and `diffFormat` (unified or te
 #### Scenario: One line replaced
 - **WHEN** a Claude edit replaces one line of a file with another
 - **THEN** the summary shows 1 added and 1 removed
+
+### Requirement: A diff with old and new text previews its changed region
+A diff with old and new text SHALL be counted and previewed over its changed region only: the lines it removes, then the lines it adds, without the lines both texts share at their start and at their end. An empty line in the changed region SHALL count and show as a line.
+
+#### Scenario: A replacement inside a long file
+- **WHEN** a Claude edit replaces one line between 20 unchanged lines
+- **THEN** the folded preview shows the removed line, then the added line, and none of the unchanged lines
+
+#### Scenario: A trailing blank line removed
+- **WHEN** a Claude edit removes the blank last line of a file
+- **THEN** the folded preview shows that one empty line as removed
+
+### Requirement: Diff lines are coloured by their diff format
+The desktop SHALL colour a unified diff's lines by their first character only inside the hunks its `@@` headers count, and read those headers only in unified diffs, so file headers and a header it cannot read stay uncoloured. It SHALL colour a diff with old and new text with its removed lines as removed and its added lines as added, and colour no other line, so a new file is never coloured as a patch.
+
+#### Scenario: File headers between hunks
+- **WHEN** a unified diff's counted hunk has lines starting with `---` and `+++`, followed by the next file's headers
+- **THEN** the hunk lines are coloured as removed and added, and the file headers are not coloured
+
+#### Scenario: A hunk header with a huge count
+- **WHEN** a unified diff's `@@` header has a count of 40 digits
+- **THEN** the item shows and no line after it is treated as inside a hunk
 
 ### Requirement: Items open and fold one at a time
 Clicking an item's header, or pressing Enter or Space while the header has focus, SHALL open a folded item or fold an open one. An open tool item SHALL show all of its received output and its input as a list of names and values. Opening or folding SHALL keep the toggled header at the same screen position when the scroll range allows; a chat following the latest output SHALL keep following it.
