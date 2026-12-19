@@ -75,19 +75,19 @@ Paths are under `packages/`. New files are marked *(new)*.
 | desktop-host-protocol → Normalized transcript fields require a compatible peer | Older desktop | host/test/it/omp_test.dart | without agent-transcript-v1 tool events and dynamic calls are as before | red |
 | desktop-host-protocol → Normalized transcript fields require a compatible peer | Older host | desktop/test/agent_transcript_display_test.dart *(new)* | events from a host without the capability render with the fallback line | red |
 | desktop-host-protocol → Normalized transcript fields require a compatible peer | History replay | host/test/it/codex_test.dart | negotiated Codex history replay carries the live normalized fields | red |
-| desktop-host-protocol → Normalized fields have fixed names and values | Native status kept | host_protocol/test/agent_events_test.dart | tool event keeps native status beside state | red |
-| desktop-host-protocol → Normalized fields have fixed names and values | Field not known | host_protocol/test/agent_events_test.dart | absent exit code sends no exitCode key | red |
-| desktop-host-protocol → Receivers ignore malformed normalized fields | Unknown enum value | host_protocol/test/agent_events_test.dart | unknown state value is treated as absent | red |
-| desktop-host-protocol → Receivers ignore malformed normalized fields | Wrong field type | host_protocol/test/agent_events_test.dart | string input is ignored and the event is kept | red |
+| desktop-host-protocol → Normalized fields have fixed names and values | Native status kept | host_protocol/test/agent_events_test.dart | tool event keeps native status beside state | green |
+| desktop-host-protocol → Normalized fields have fixed names and values | Field not known | host_protocol/test/agent_events_test.dart | absent exit code sends no exitCode key | green |
+| desktop-host-protocol → Receivers ignore malformed normalized fields | Unknown enum value | host_protocol/test/agent_events_test.dart | unknown state value is treated as absent | green |
+| desktop-host-protocol → Receivers ignore malformed normalized fields | Wrong field type | host_protocol/test/agent_events_test.dart | string input is ignored and the event is kept | green |
 | desktop-host-protocol → Receivers ignore malformed normalized fields | Raw native data | host/test/agent/transcript_fields_test.dart *(new)* | object values become a bounded JSON-text prefix marked clipped | red |
 | desktop-host-protocol → Normalized fields have fixed byte bounds | One value larger than the input bound | host/test/agent/transcript_fields_test.dart *(new)* | 10 KiB multibyte value clamps to 1 KiB at a boundary | red |
 | desktop-host-protocol → Normalized fields have fixed byte bounds | Name too long | host/test/agent/transcript_fields_test.dart *(new)* | 200-byte name is dropped with inputClipped | red |
-| desktop-host-protocol → Normalized fields have fixed byte bounds | Escaped characters | host_protocol/test/agent_events_test.dart | input bound counts escapes and round-trips | red |
-| desktop-host-protocol → A tool event's fixed part has a bound | Output already at the event bound | host_protocol/test/agent_events_test.dart | full content yields to normalized fields within 256 KiB | red |
+| desktop-host-protocol → Normalized fields have fixed byte bounds | Escaped characters | host_protocol/test/agent_events_test.dart | input bound counts escapes and round-trips | green |
+| desktop-host-protocol → A tool event's fixed part has a bound | Output already at the event bound | host_protocol/test/agent_events_test.dart | full content yields to normalized fields within 256 KiB | green |
 | desktop-host-protocol → A tool event's fixed part has a bound | Escaped title | host/test/agent/transcript_fields_test.dart *(new)* | escaped 20 KiB title clamps to 4 KiB encoded | red |
 | desktop-host-protocol → A tool event's fixed part has a bound | Oversized unknown status | host/test/agent/normalizer_test.dart | 70 KiB ACP status clamps to 64 B with no state | red |
 | desktop-host-protocol → A tool event's fixed part has a bound | Many long locations | host/test/agent/transcript_fields_test.dart *(new)* | 64 long locations keep 32 KiB and set locationsTruncated | red |
-| desktop-host-protocol → A tool event's fixed part has a bound | Every fixed field at its bound | host_protocol/test/agent_events_test.dart | every fixed field at its bound stays within 64 KiB and 256 KiB | red |
+| desktop-host-protocol → A tool event's fixed part has a bound | Every fixed field at its bound | host_protocol/test/agent_events_test.dart | every fixed field at its bound stays within 64 KiB and 256 KiB | green |
 | desktop-host-protocol → A tool call with an oversized identity is omitted visibly | Identity too long | host/test/agent/codex_driver_test.dart | 5 KiB composed identity omits the call with one notice | red |
 | desktop-host-protocol → A tool call with an oversized identity is omitted visibly | Omitted call keeps updating | host/test/agent/codex_driver_test.dart | updates of omitted calls in one turn send one notice | red |
 | desktop-host-protocol → New presentation strings are redacted like the old ones | Secret in OMP input | host/test/agent/omp_driver_test.dart | run secret in OMP input and subject is redacted on root, child and history | red |
@@ -119,10 +119,10 @@ Paths are under `packages/`. New files are marked *(new)*.
 
 ## 2. Protocol fields and bounds
 
-- [ ] 2.1 Write failing tests in `host_protocol/test/agent_events_test.dart` and `agent_messages_test.dart` for the capability constant and the protocol rows of the test map (*Native status kept*, *Field not known*, *Unknown enum value*, *Wrong field type*, *Escaped characters*, *Output already at the event bound*, *Every fixed field at its bound*); verify they fail for the missing fields.
-- [ ] 2.2 Add `agent-transcript-v1` to the capability constants (`messages.dart`), the normalized field names and enum values, per-field receive validation that keeps an earlier value on malformed input, and the encoded-size accounting of the fixed part in `agent_events.dart`; verify the 2.1 tests pass and flip their rows green.
-- [ ] 2.3 C1: write in the protocol spec delta (already present) and in the `AgentEvent` doc comment that normalized fields are optional and sent only under `agent-transcript-v1`; verify the doc comment is in `agent_events.dart`.
-- [ ] 2.4 Run `mise run test:host_protocol` and `mise run analyze`; both pass.
+- [x] 2.1 Write failing tests in `host_protocol/test/agent_events_test.dart` and `agent_messages_test.dart` for the capability constant and the protocol rows of the test map (*Native status kept*, *Field not known*, *Unknown enum value*, *Wrong field type*, *Escaped characters*, *Output already at the event bound*, *Every fixed field at its bound*); verify they fail for the missing fields.
+- [x] 2.2 Add `agent-transcript-v1` to the capability constants (`messages.dart`), the normalized field names and enum values, per-field receive validation that keeps an earlier value on malformed input, and the encoded-size accounting of the fixed part in `agent_events.dart`; verify the 2.1 tests pass and flip their rows green.
+- [x] 2.3 C1: write in the protocol spec delta (already present) and in the `AgentEvent` doc comment that normalized fields are optional and sent only under `agent-transcript-v1`; verify the doc comment is in `agent_events.dart`.
+- [x] 2.4 Run `mise run test:host_protocol` and `mise run analyze`; both pass.
 
 ## 3. Host mapping module and redaction
 

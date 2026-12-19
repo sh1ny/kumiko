@@ -102,6 +102,11 @@ abstract final class Capability {
   static const String agentExtensionsV1 = 'agent-extensions-v1';
   static const String agentStreamOrder = 'agent-stream-order';
 
+  /// Optional normalized tool fields on agent events, the newly mapped Codex
+  /// dynamic tool calls and the bounded fixed part of tool events
+  /// (agent-transcript-structure D2, D3).
+  static const String agentTranscriptV1 = 'agent-transcript-v1';
+
   /// `app/quit` and `app/previousExit` (app-exit-and-reopen D1, D5).
   static const String lifecycle = 'lifecycle';
 }

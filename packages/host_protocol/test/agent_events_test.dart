@@ -311,4 +311,206 @@ void main() {
     );
     expect(() => AgentEventDecoder().add(oversized), throwsFormatException);
   });
+
+  group('normalized transcript fields', () {
+    Json? decodeLine(List<int> bytes) => jsonDecode(utf8.decode(bytes)) as Json;
+
+    test('tool event keeps native status beside state', () {
+      final event = AgentEvent.tool(
+        toolCallId: 'omp-tool-1',
+        update: true,
+        status: 'completed',
+        state: AgentToolState.succeeded,
+      );
+      final decoded = _round(event).single;
+      expect(decoded.status, 'completed');
+      expect(decoded.state, AgentToolState.succeeded);
+      expect(decoded.toJson()['state'], 'succeeded');
+    });
+
+    test('absent exit code sends no exitCode key', () {
+      final event = AgentEvent.tool(
+        toolCallId: 'cmd',
+        update: true,
+        status: 'completed',
+        category: AgentToolCategory.run,
+        state: AgentToolState.succeeded,
+      );
+      final wire = decodeLine(encodeAgentEvent(event).single)!;
+      expect(wire.containsKey('exitCode'), isFalse);
+      expect(_round(event).single.exitCode, isNull);
+    });
+
+    test('unknown state value is treated as absent', () {
+      final decoder = AgentEventDecoder();
+      final events = decoder.add(
+        utf8.encode(
+          '${jsonEncode({'kind': 'tool', 'toolCallId': 't', 'title': 'Read lib/a.dart', 'state': 'paused', 'category': 'read'})}\n'
+          '${jsonEncode({'kind': 'agentText', 'text': 'after'})}\n',
+        ),
+      );
+      expect(events, hasLength(2));
+      expect(events.first.state, isNull);
+      expect(events.first.toJson().containsKey('state'), isFalse);
+      expect(events.first.title, 'Read lib/a.dart');
+      expect(events.first.category, AgentToolCategory.read);
+      expect(events.last.text, 'after');
+    });
+
+    test('string input is ignored and the event is kept', () {
+      final decoder = AgentEventDecoder();
+      final events = decoder.add(
+        utf8.encode(
+          '${jsonEncode({'kind': 'toolUpdate', 'toolCallId': 't', 'input': 'path=lib/a.dart', 'inputClipped': 'yes', 'subject': 'lib/a.dart', 'exitCode': '0', 'linesAdded': -1, 'diffFormat': 'patch'})}\n'
+          '${jsonEncode({
+            'kind': 'tool',
+            'toolCallId': 'u',
+            'input': [
+              {'name': 'path'},
+            ],
+          })}\n'
+          '${jsonEncode({'kind': 'notice', 'text': 'later'})}\n',
+        ),
+      );
+      expect(events, hasLength(3));
+      final first = events.first;
+      expect(first.input, isNull);
+      expect(first.inputClipped, isFalse);
+      expect(first.subject, 'lib/a.dart');
+      expect(first.exitCode, isNull);
+      expect(first.linesAdded, isNull);
+      expect(first.diffFormat, isNull);
+      for (final key in [
+        'input',
+        'inputClipped',
+        'exitCode',
+        'linesAdded',
+        'diffFormat',
+      ]) {
+        expect(first.toJson().containsKey(key), isFalse, reason: key);
+      }
+      expect(events[1].input, isNull);
+      expect(events[1].toolCallId, 'u');
+      expect(events.last.text, 'later');
+    });
+
+    test('input bound counts escapes and round-trips', () {
+      final escaped = '"\\\u0001' * 400; // 2 + 2 + 6 encoded bytes per triple
+      final bounded = boundAgentToolEvent(
+        AgentEvent.tool(
+          toolCallId: 't',
+          input: [
+            for (var i = 0; i < 8; i++) AgentToolInput('arg$i', '$i$escaped'),
+          ],
+        ),
+      )!;
+      final input = bounded.input!;
+      expect(bounded.inputClipped, isTrue);
+      expect(
+        utf8.encode(jsonEncode(bounded.toJson()['input'])).length,
+        lessThanOrEqualTo(maxAgentToolInputBytes),
+      );
+      for (final entry in input) {
+        expect(
+          jsonStringContentBytes(entry.value),
+          lessThanOrEqualTo(maxAgentToolInputValueBytes),
+        );
+      }
+      final decoded = _round(bounded).single;
+      expect(
+        [for (final e in decoded.input!) (e.name, e.value)],
+        [for (final e in input) (e.name, e.value)],
+      );
+      expect(input.first.value, startsWith('0"\\\u0001'));
+    });
+
+    test('full content yields to normalized fields within 256 KiB', () {
+      final text = 'x' * (60 * 1024);
+      final event = boundAgentToolEvent(
+        AgentEvent.tool(
+          toolCallId: 'full',
+          title: 'bash',
+          status: 'completed',
+          category: AgentToolCategory.run,
+          verb: 'bash',
+          subject: 'dart test',
+          state: AgentToolState.succeeded,
+          exitCode: 0,
+          input: [for (var i = 0; i < 4; i++) AgentToolInput('a$i', 'v' * 900)],
+          content: [
+            for (var i = 0; i < 5; i++) {'type': 'text', 'text': text},
+          ],
+        ),
+      )!;
+      final lines = encodeAgentEvent(event).toList();
+      expect(lines.single.length - 1, lessThanOrEqualTo(maxAgentEventBytes));
+      final decoded = _round(event).single;
+      expect(decoded.toolCallId, 'full');
+      expect(decoded.subject, 'dart test');
+      expect(decoded.state, AgentToolState.succeeded);
+      expect(decoded.category, AgentToolCategory.run);
+      expect(decoded.exitCode, 0);
+      expect(decoded.input, hasLength(4));
+      expect(decoded.toJson()['contentTruncated'], isTrue);
+      expect(decoded.content.length, lessThan(5));
+    });
+
+    test('every fixed field at its bound stays within 64 KiB and 256 KiB', () {
+      // Each character of these strings encodes as a six-byte JSON escape.
+      String escapes(int count) => '\u0001' * count;
+      final attribution = escapes(4096 ~/ 6);
+      final raw = AgentEvent.tool(
+        toolCallId: escapes(4096 ~/ 6),
+        title: escapes(20 * 1024),
+        status: escapes(70 * 1024),
+        toolKind: escapes(1024),
+        category: AgentToolCategory.other,
+        verb: escapes(1024),
+        subject: escapes(8 * 1024),
+        state: AgentToolState.running,
+        exitCode: -2147483648,
+        linesAdded: 9007199254740991,
+        linesRemoved: 9007199254740991,
+        diffFormat: AgentDiffFormat.unified,
+        inputClipped: false,
+        input: [
+          for (var i = 0; i < 64; i++)
+            AgentToolInput(escapes(10), escapes(400)),
+        ],
+        locations: [
+          for (var i = 0; i < 64; i++)
+            {'path': escapes(1024), 'line': 9007199254740991},
+        ],
+        content: [
+          for (var i = 0; i < 6; i++) {'type': 'text', 'text': 'y' * 65000},
+        ],
+      );
+      final bounded = boundAgentToolEvent(
+        AgentEvent.fromJson({
+          ...raw.toJson(),
+          'rootThreadId': attribution,
+          'threadId': '${attribution}c',
+          'parentThreadId': attribution,
+        }),
+      )!;
+      expect(bounded.toJson()['locationsTruncated'], isTrue);
+      expect(bounded.inputClipped, isTrue);
+      final fixed = bounded.toJson()..remove('content');
+      expect(
+        utf8.encode(jsonEncode(fixed)).length,
+        lessThanOrEqualTo(maxAgentToolFixedBytes),
+      );
+      final line = encodeAgentEvent(bounded).single;
+      expect(line.length - 1, lessThanOrEqualTo(maxAgentEventBytes));
+      final wire = decodeLine(line)!;
+      expect(wire['kind'], 'tool');
+      expect(wire.containsKey('content'), isTrue);
+      expect(wire['toolCallId'], raw.toolCallId);
+    });
+
+    test('identity over its bound is not bounded into a shorter one', () {
+      final event = AgentEvent.tool(toolCallId: 'i' * 5000, title: 'Run');
+      expect(boundAgentToolEvent(event), isNull);
+    });
+  });
 }
