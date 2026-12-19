@@ -407,7 +407,8 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
         _capture = false;
         _captureAnchor(position);
       } else if (_anchor case (final key, final offset)) {
-        final top = _topOf(_activeRows[key]);
+        final row = _activeRows[key];
+        final top = _topOf(row);
         if (top != null) {
           final target = (top - offset).clamp(
             position.minScrollExtent,
@@ -415,6 +416,17 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
           );
           if ((target - position.pixels).abs() > _bottomTolerance) {
             position.jumpTo(target);
+          }
+          // An anchor out of view once its offset applies (a tall item
+          // folded far below its header) is retired: kept, it would leave
+          // the lazy list's cache and be sought back. The rows now in view
+          // anchor instead.
+          final box = row?.findRenderObject();
+          final height = box is RenderBox ? box.size.height : 0.0;
+          if (top + height <= position.pixels ||
+              top >= position.pixels + position.viewportDimension) {
+            _capture = true;
+            _afterTranscriptLayout();
           }
         } else if (_indexOf(key) case final index?) {
           _seekAnchor(position, index);

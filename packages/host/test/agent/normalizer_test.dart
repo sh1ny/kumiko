@@ -10,16 +10,24 @@ List<AgentEvent> events(Json update) => [
   for (final bytes in normalizeAcpUpdate(update))
     AgentEvent.fromJson(jsonDecode(utf8.decode(bytes.encode())) as Json),
 ];
-List<AgentEvent> mapped(Json update, {void Function()? omitted}) => [
+
+/// Maps [update] on [route], or on a new route, where every call is unseen.
+List<AgentEvent> mapped(
+  Json update, {
+  void Function()? omitted,
+  TranscriptFieldsRoute? route,
+}) => [
   for (final bytes in normalizeAcpUpdate(
     update,
-    fields: TranscriptFieldsRoute(
-      redact: (text) => text,
-      firstOmission: () {
-        omitted?.call();
-        return true;
-      },
-    ),
+    fields:
+        route ??
+        TranscriptFieldsRoute(
+          redact: (text) => text,
+          firstOmission: () {
+            omitted?.call();
+            return true;
+          },
+        ),
   ))
     AgentEvent.fromJson(jsonDecode(utf8.decode(bytes.encode())) as Json),
 ];
@@ -78,7 +86,36 @@ void main() {
       'status': 'pending',
     }, fields: route).single;
     expect(utf8.decode(out.encode()), contains('notice'));
-    expect(route.isOther(id), false);
+    expect(route.isSeen(id), false);
+  });
+
+  test('a first-seen update without a kind gets the defaults', () {
+    final route = TranscriptFieldsRoute(
+      redact: (text) => text,
+      firstOmission: () => true,
+    );
+    AgentEvent run(Json update) => AgentEvent.fromJson(
+      jsonDecode(
+        utf8.decode(normalizeAcpUpdate(update, fields: route).single.encode()),
+      ) as Json,
+    );
+    final first = run({
+      'sessionUpdate': 'tool_call_update',
+      'toolCallId': 'u',
+      'title': 'Preparing',
+      'status': 'in_progress',
+    });
+    expect(first.category, AgentToolCategory.other);
+    expect(first.verb, 'Preparing');
+    // Seen now: a later sparse update sends no category, and its title is
+    // the verb of an other call.
+    final later = run({
+      'sessionUpdate': 'tool_call_update',
+      'toolCallId': 'u',
+      'title': 'Lookup',
+    });
+    expect(later.category, isNull);
+    expect(later.verb, 'Lookup');
   });
 
   test('a cut diff item is marked only for an agent-transcript-v1 desktop', () {
@@ -305,12 +342,16 @@ void main() {
     test(
       'ACP first event without kind maps to other with the title as verb',
       () {
+        final route = TranscriptFieldsRoute(
+          redact: (text) => text,
+          firstOmission: () => true,
+        );
         final event = mapped({
           'sessionUpdate': 'tool_call',
           'toolCallId': 'call-3',
           'title': 'Thinking tool',
           'status': 'pending',
-        }).single;
+        }, route: route).single;
         expect(event.category, AgentToolCategory.other);
         expect(event.verb, 'Thinking tool');
         expect(event.subject, isNull);
@@ -319,7 +360,7 @@ void main() {
           'sessionUpdate': 'tool_call_update',
           'toolCallId': 'call-3',
           'status': 'completed',
-        }).single;
+        }, route: route).single;
         expect(later.category, isNull);
         expect(later.verb, isNull);
         expect(later.state, AgentToolState.succeeded);

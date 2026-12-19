@@ -68,14 +68,14 @@ Iterable<TranscriptRecord> normalizeAcpUpdate(
     if (fields != null) {
       final normalized = acpToolFields(
         update,
-        first: kind == 'tool_call',
+        first: kind == 'tool_call' || !fields.isSeen(id),
         other: fields.isOther(id),
         redact: fields.redact,
       );
       event = fields.finish(event.withFields(normalized));
       // An omitted call keeps no identity: only a sent call is noted.
       if (event != null && event.kind != AgentEventKind.notice) {
-        fields.noteCategory(id, normalized['category']);
+        fields.noteSent(id, normalized['category']);
       }
     }
   } else if (kind == 'plan') {

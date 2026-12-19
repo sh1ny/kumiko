@@ -1618,6 +1618,46 @@ void main() {
       expect(outputText(events.last), 'found it');
     });
 
+    test('negotiated MCP call maps category, verb, input and state', () async {
+      Json mcpCall(String status, {Json? result}) => {
+        'id': 'm1',
+        'type': 'mcpToolCall',
+        'server': 'docs',
+        'tool': 'search',
+        'arguments': {'query': 'kumiko', 'limit': 3},
+        'status': status,
+        'result': result,
+        'error': null,
+      };
+      await live([
+        ('item/started', mcpCall('inProgress')),
+        (
+          'item/completed',
+          mcpCall(
+            'completed',
+            result: {
+              'content': [
+                {'type': 'text', 'text': 'two hits'},
+              ],
+            },
+          ),
+        ),
+      ]);
+      final events = tools().toList();
+      expect(events.map((e) => e.toolCallId).toSet(), hasLength(1));
+      for (final event in events) {
+        expect(event.category, AgentToolCategory.mcp);
+        expect(event.verb, 'docs.search');
+        expect(
+          [for (final e in event.input!) (e.name, e.value)],
+          [('query', 'kumiko'), ('limit', '3')],
+        );
+      }
+      expect(events.first.state, AgentToolState.running);
+      expect(events.last.state, AgentToolState.succeeded);
+      expect(outputText(events.last), 'two hits');
+    });
+
     test(
       'dynamic tool input is redacted by the mapping before its bounds',
       () async {

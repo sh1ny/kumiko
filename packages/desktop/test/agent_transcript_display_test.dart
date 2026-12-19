@@ -1554,6 +1554,45 @@ void main() {
       expect(c.position.pixels, greaterThan(c.position.minScrollExtent));
     });
 
+    uiTest('Ctrl+O far inside one tall item settles without seeking', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        run('tall', output: lines(3000)),
+        for (var i = 0; i < 60; i++) run('after$i', output: lines(6)),
+      ]);
+      c.link.folds.toggleAll(c.link.transcript.entries);
+      await tester.pump();
+      await tester.pump();
+      final tall = c.tool('tall');
+      for (
+        var drags = 0;
+        c.position.pixels > c.position.minScrollExtent;
+        drags++
+      ) {
+        if (drags == 100) fail('the view never reached the start');
+        await c.scrollUp(3000);
+      }
+      // Several viewports into the tall item: its header is far beyond the
+      // lazy list's cache.
+      final depth = c.position.viewportDimension * 6;
+      await c.scrollUp(-depth);
+      expect(
+        tester.getTopLeft(c.header(tall)).dy - c.viewportTop,
+        lessThan(-c.position.viewportDimension * 3),
+      );
+      await tester.enterText(find.byKey(Key('agent-prompt-${c.pane}')), '');
+      await c.ctrlO();
+      // A seek loop would keep scheduling frames and never settle.
+      await tester.pumpAndSettle();
+      expect(c.link.folds.isOpen(tall), isFalse);
+      final settled = c.position.pixels;
+      await tester.pump();
+      await tester.pump();
+      expect(c.position.pixels, settled);
+    });
+
     uiTest('moving the pane keeps opened items open', (tester) async {
       final c = await openChat(tester);
       await c.emit([run('r', output: lines(6))]);

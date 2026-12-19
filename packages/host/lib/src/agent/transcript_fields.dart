@@ -215,8 +215,8 @@ const _acpStates = {
 };
 
 /// Normalized fields of an ACP `tool_call` or `tool_call_update`. [first] is
-/// whether this is the call's first event, where category other is the
-/// default. [other] is whether an earlier event of the call set category
+/// whether this is the call's first event (a `tool_call`, or an update of a
+/// call not seen before), where category other is the default. [other] is whether an earlier event of the call set category
 /// other: its title is then the verb's source, so an update with a title and
 /// no kind sends the verb again. The subject is the first location's path;
 /// input comes from
@@ -568,24 +568,27 @@ const omittedToolNotice =
 class TranscriptFieldsRoute {
   TranscriptFieldsRoute({required this.redact, required this.firstOmission});
 
-  /// The most recent ACP calls whose category is other, oldest first, so a
-  /// title-only update can send the verb its title gives (at most
-  /// [_otherCallsKept]).
-  final _otherCalls = <String>{};
-  static const _otherCallsKept = 256;
+  /// The most recently sent ACP calls, oldest first, each with whether its
+  /// category is other (at most [_callsKept]). A call not here is unseen: its
+  /// first event, whichever update kind, gets the default category, and a
+  /// title-only update of an other call sends the verb its title gives.
+  final _calls = <String, bool>{};
+  static const _callsKept = 1024;
+
+  /// Whether an earlier event of call [id] was sent.
+  bool isSeen(String id) => _calls.containsKey(id);
 
   /// Whether an earlier event of call [id] set category other.
-  bool isOther(String id) => _otherCalls.contains(id);
+  bool isOther(String id) => _calls[id] ?? false;
 
-  /// Notes the [category] an event of call [id] sent, if any.
-  void noteCategory(String id, Object? category) {
-    if (category == null) return;
-    _otherCalls.remove(id);
-    if (category != AgentToolCategory.other.name) return;
-    _otherCalls.add(id);
-    if (_otherCalls.length > _otherCallsKept) {
-      _otherCalls.remove(_otherCalls.first);
-    }
+  /// Notes that an event of call [id] was sent with [category], if any.
+  void noteSent(String id, Object? category) {
+    final other = category == null
+        ? _calls[id] ?? false
+        : category == AgentToolCategory.other.name;
+    _calls.remove(id);
+    _calls[id] = other;
+    if (_calls.length > _callsKept) _calls.remove(_calls.keys.first);
   }
 
   /// The run-secret redaction of this route.
