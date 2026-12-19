@@ -22,34 +22,35 @@ import 'transcript_record.dart';
 /// native id cannot equal another id's stand-in; two stand-ins collide only
 /// if two SHA-256 digests share 128 bits. Any other id is sent unchanged.
 ///
-/// The host keeps the native id of each stand-in it sent, up to
-/// [maxRemembered], so a desktop request that names a stand-in reaches the
-/// runtime with the native id.
+/// Each run has its own instance, whose [_secrets] keep the run's own secret
+/// for the run's whole life, revoked or not. With [remember], the instance
+/// keeps the native id of each stand-in it sent in a notification or result,
+/// with no cap, so a desktop request naming it reaches the runtime with the
+/// native id; it is dropped with the run. Transcript records are never
+/// answered, so their stand-ins are not kept.
 final class DesktopIds {
-  DesktopIds(this._secrets);
+  DesktopIds(this._secrets, {this.remember = false});
 
   /// Starts every stand-in.
   static const prefix = 'redacted-';
 
-  /// Most stand-ins remembered for mapping desktop requests back.
-  static const maxRemembered = 4096;
-
   final Iterable<String> Function() _secrets;
-  // Insertion-ordered, so the oldest stand-in is evicted first.
+
+  /// Whether stand-ins sent through [json] are kept for [fromDesktop].
+  final bool remember;
   final _natives = <String, String>{};
 
-  /// [id] as the desktop receives it.
-  String toDesktop(String id) {
+  /// [id] as the desktop receives it; kept for [fromDesktopId] when [keep].
+  String toDesktop(String id, {bool keep = false}) {
     if (!_needsStandIn(id)) return id;
     final standIn =
         '$prefix${sha256.convert(utf8.encode(id)).toString().substring(0, 32)}';
-    _natives.remove(standIn);
-    _natives[standIn] = id;
-    if (_natives.length > maxRemembered) _natives.remove(_natives.keys.first);
+    if (keep && remember) _natives[standIn] = id;
     return standIn;
   }
 
-  /// The native id of [id], a stand-in this host sent; else [id] unchanged.
+  /// The native id of [id], a stand-in this run sent in a notification or
+  /// result; else [id] unchanged.
   String fromDesktopId(String id) => _natives[id] ?? id;
 
   bool _needsStandIn(String id) {
@@ -62,9 +63,10 @@ final class DesktopIds {
 
   static bool _isIdKey(String key) => key == 'id' || key.endsWith('Id');
 
-  /// [value] with every id field mapped by [toDesktop]. Unchanged parts are
-  /// returned as they are.
-  Object? json(Object? value) => _map(value, toDesktop);
+  /// A notification or result [value] with every id field mapped by
+  /// [toDesktop], its stand-ins kept. Unchanged parts are returned as they
+  /// are.
+  Object? json(Object? value) => _map(value, (id) => toDesktop(id, keep: true));
 
   /// [params] of a desktop request with every id field mapped back by
   /// [fromDesktopId].
@@ -103,30 +105,33 @@ final class DesktopIds {
 
   /// [record] as the desktop receives it. A record whose bytes hold neither
   /// [prefix] nor a run secret holds no id to map and is returned as it is.
-  TranscriptRecord record(TranscriptRecord record) {
+  /// A mapped record is encoded again from its mapped event, so a stand-in
+  /// longer than its native id still leaves the record within the event
+  /// bounds: the encoder selects content against the mapped size.
+  Iterable<TranscriptRecord> record(TranscriptRecord record) {
+    final AgentEvent event;
     switch (record) {
-      case TranscriptText(:final event):
+      case TranscriptText(event: final text):
         // Live text is the hot path: its only ids are its thread's.
         if (![
-          event.rootThreadId,
-          event.threadId,
-          event.parentThreadId,
+          text.rootThreadId,
+          text.threadId,
+          text.parentThreadId,
         ].any((id) => id != null && _needsStandIn(id))) {
-          return record;
+          return [record];
         }
-        final before = event.toJson();
-        final after = json(before);
-        return identical(after, before)
-            ? record
-            : TranscriptText(AgentEvent.fromJson(after! as Json));
+        event = text;
       case TranscriptLine(:final line):
-        if (!_mayHoldId(line)) return record;
-        final before = jsonDecode(utf8.decode(line)) as Json;
-        final after = json(before);
-        return identical(after, before)
-            ? record
-            : TranscriptLine(utf8.encode('${jsonEncode(after)}\n'));
+        if (!_mayHoldId(line)) return [record];
+        event = AgentEvent.fromJson(jsonDecode(utf8.decode(line)) as Json);
     }
+    final before = event.toJson();
+    final after = _map(before, toDesktop);
+    if (identical(after, before)) return [record];
+    return TranscriptRecord.project(
+      AgentEvent.fromJson(after! as Json),
+      live: record is TranscriptText,
+    );
   }
 
   bool _mayHoldId(Uint8List line) {

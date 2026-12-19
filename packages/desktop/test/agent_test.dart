@@ -2706,6 +2706,37 @@ void main() {
       expect(entry.preview.lines, 3);
     });
 
+    test('a running edit previews the last lines of its changed region', () {
+      final context = [for (var i = 0; i < 20; i++) 'same $i'].join('\n');
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.running,
+            content: [
+              {
+                'type': 'diff',
+                'path': 'a',
+                'oldText': '$context\nold 1\nold 2\n$context\n',
+                'newText': '$context\nnew 1\nnew 2\nnew 3\n$context\n',
+              },
+            ],
+            diffFormat: AgentDiffFormat.texts,
+          ),
+        );
+      final entry = only(model);
+      expect(
+        [
+          for (final line in agentPreviewLines(entry))
+            (entry.lineText(line), line.old),
+        ],
+        [('old 2', true), ('new 1', false), ('new 2', false), ('new 3', false)],
+      );
+      expect(entry.preview.lines, 5);
+    });
+
     test('unified hunk counts tell changed lines from file headers', () {
       final model = AgentTranscript()
         ..add(

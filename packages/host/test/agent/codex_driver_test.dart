@@ -1716,7 +1716,7 @@ void main() {
           redact: (text) => text.replaceAll(secret, '<redacted>'),
           secrets: () => [secret],
           // As the host's desktop id mapping passes them on.
-          enqueueEvents: (records) => collect(records.map(ids.record)),
+          enqueueEvents: (records) => collect(records.expand(ids.record)),
         );
         addTearDown(session.dispose);
         session.ready(nativeSessionId: 'root');

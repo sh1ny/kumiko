@@ -552,10 +552,14 @@ class Host {
     }
     final agents = _agents;
     if (agents != null && method.startsWith('agent/')) {
-      // Every agent request and result crosses the desktop id mapping.
-      final ids = agents.desktopIds;
-      final result = await _onAgentRequest(method, ids.fromDesktop(params));
-      if (!identical(result, _notAgentMethod)) return ids.json(result);
+      // Every agent request and result crosses its run's desktop id
+      // mapping; a start names its run only in its result.
+      final inbound = agents.idsFor(params['sessionId']);
+      final result = await _onAgentRequest(method, inbound.fromDesktop(params));
+      if (!identical(result, _notAgentMethod)) {
+        final run = result is Json ? result['sessionId'] : null;
+        return (run == null ? inbound : agents.idsFor(run)).json(result);
+      }
     }
     if (method.startsWith('test/') && extension != null) {
       return extension!.handle(

@@ -282,11 +282,16 @@ class AgentEventRelay {
 
   /// Maps a record's runtime ids as the desktop receives them; every record
   /// passes it before it is queued.
-  TranscriptRecord Function(TranscriptRecord) toDesktop = _asIs;
-  static TranscriptRecord _asIs(TranscriptRecord record) => record;
+  Iterable<TranscriptRecord> Function(TranscriptRecord) toDesktop = _asIs;
+  static Iterable<TranscriptRecord> _asIs(TranscriptRecord record) => [record];
 
   void _append(TranscriptRecord queued) {
-    final record = toDesktop(queued);
+    for (final record in toDesktop(queued)) {
+      _appendMapped(record);
+    }
+  }
+
+  void _appendMapped(TranscriptRecord record) {
     if (record is! TranscriptText) {
       flushText();
       _addLine(record.encode());
@@ -451,6 +456,9 @@ class _Agent {
   final List<Json> mcpServers;
   bool restoring;
   final relay = AgentEventRelay();
+
+  /// This run's desktop id mapping.
+  late final DesktopIds ids;
   late final AgentSession session;
   Timer? attachTimer;
   bool attached = false;
@@ -491,10 +499,18 @@ class AgentService {
   }
   final Connection connection;
 
-  /// Maps runtime ids at every agent message to and from the desktop: the
-  /// notifications here, the transcript records of each relay, and the RPC
-  /// requests and results the host dispatches.
-  late final desktopIds = DesktopIds(() => _secretsFor(null));
+  /// Maps runtime ids in agent messages that belong to no run. Each run
+  /// has its own mapper, [idsFor], for everything that belongs to it.
+  late final _serviceIds = DesktopIds(() => _secretsFor(null));
+
+  /// The desktop id mapping of the run [sessionId], or the service's own when
+  /// no run has that id. Every agent RPC request and result passes it.
+  DesktopIds idsFor(Object? sessionId) =>
+      _agents[sessionId]?.ids ?? _serviceIds;
+
+  /// The one path of every agent notification to the desktop.
+  void _send(DesktopIds ids, String method, Json params) =>
+      connection.notify(method, ids.json(params)! as Json);
   final Directory profileDirectory;
   final UnitManager units;
   final WorkspaceService workspaces;
@@ -795,9 +811,7 @@ class AgentService {
   bool _current(_Agent a) =>
       !_disposed && a.callbacks && identical(_agents[a.record.id], a);
   void _notify(_Agent a, String method, Json params) {
-    if (_current(a)) {
-      connection.notify(method, desktopIds.json(params)! as Json);
-    }
+    if (_current(a)) _send(a.ids, method, params);
   }
 
   bool usesWorkspace(String id) =>
@@ -1657,12 +1671,15 @@ class AgentService {
       grant: grant,
       mcpServers: mcpServers,
     );
+    // The run's own secret stays mapped after its grant is revoked: records
+    // can still drain after native exit (D10).
+    a.ids = DesktopIds(() => _secretsFor(grant), remember: true);
     _agents[record.id] = a;
     // A saved Codex record is not a native binding until thread/resume and
     // bounded history restoration succeed. Early bridge calls keep waiting.
     if (record.runtimeKind != 'codex' || mode == null) grant?.bind(record.id);
     a.relay.onFailure = (error) => _fail(a, error);
-    a.relay.toDesktop = desktopIds.record;
+    a.relay.toDesktop = a.ids.record;
     final nativeTools = switch (io.client) {
       final OmpRuntimeDriver driver when driver.hostToolsRegistered => driver,
       _ => null,
@@ -2050,7 +2067,7 @@ class AgentService {
     if (_disposed) return;
     if (connection.negotiated?.capabilities.contains(Capability.agent) ??
         false) {
-      connection.notify(Method.agentDraftStoreReady, <String, Object?>{});
+      _send(_serviceIds, Method.agentDraftStoreReady, <String, Object?>{});
     }
   }
 

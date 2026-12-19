@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 void main() {
   const secret = 'KUMIKO-ID-SECRET-0123456789';
   late DesktopIds ids;
-  setUp(() => ids = DesktopIds(() => const [secret]));
+  setUp(() => ids = DesktopIds(() => const [secret], remember: true));
 
   String id(String name) => '$name-$secret';
 
@@ -131,11 +131,13 @@ void main() {
           ...TranscriptRecord.project(event),
           ...TranscriptRecord.project(event, live: false),
         ]) {
-          final line = utf8.decode(ids.record(record).encode());
-          expect(line, isNot(contains(secret)), reason: event.kind.name);
-          // The line still decodes as the event it was.
-          final decoded = AgentEventDecoder().add(utf8.encode(line)).single;
-          expect(decoded.kind, event.kind);
+          for (final mapped in ids.record(record)) {
+            final line = utf8.decode(mapped.encode());
+            expect(line, isNot(contains(secret)), reason: event.kind.name);
+            // The line still decodes as the event it was.
+            final decoded = AgentEventDecoder().add(utf8.encode(line)).single;
+            expect(decoded.kind, event.kind);
+          }
         }
       }
     });
@@ -171,20 +173,23 @@ void main() {
     });
 
     test('a native id that looks like a stand-in is never sent as it is', () {
-      final standIn = ids.toDesktop(id('a'));
+      final standIn = ids.toDesktop(id('a'), keep: true);
       // A runtime that names its own item after another's stand-in.
-      final forged = ids.toDesktop(standIn);
+      final forged = ids.toDesktop(standIn, keep: true);
       expect(forged, startsWith(DesktopIds.prefix));
       expect(forged, isNot(standIn));
-      expect(ids.toDesktop('redacted-plain'), isNot('redacted-plain'));
+      expect(
+        ids.toDesktop('redacted-plain', keep: true),
+        isNot('redacted-plain'),
+      );
       // Each maps back to its own native id.
       expect(ids.fromDesktopId(standIn), id('a'));
       expect(ids.fromDesktopId(forged), standIn);
     });
 
     test('a desktop request reaches the runtime with native ids', () {
-      final question = ids.toDesktop(id('question'));
-      final request = ids.toDesktop(id('request'));
+      final question = ids.toDesktop(id('question'), keep: true);
+      final request = ids.toDesktop(id('request'), keep: true);
       final answer = ids.fromDesktop({
         'sessionId': 'session',
         'requestId': request,
@@ -204,14 +209,90 @@ void main() {
       expect(ids.fromDesktopId('session'), 'session');
     });
 
-    test('remembers at most maxRemembered stand-ins, oldest out first', () {
-      final first = ids.toDesktop(id('0'));
-      for (var i = 1; i <= DesktopIds.maxRemembered; i++) {
-        ids.toDesktop(id('$i'));
+    test('a pending answer still maps back after 5000 other stand-ins', () {
+      final asked = ids.json({'turnId': id('turn')})! as Json;
+      for (var i = 0; i < 5000; i++) {
+        ids.json({'requestId': id('other-$i')});
       }
-      expect(ids.fromDesktopId(first), first);
-      final last = ids.toDesktop(id('${DesktopIds.maxRemembered}'));
-      expect(ids.fromDesktopId(last), id('${DesktopIds.maxRemembered}'));
+      final answer = ids.fromDesktop({'turnId': asked['turnId']});
+      expect(answer['turnId'] == id('turn'), isTrue);
+    });
+
+    test('transcript stand-ins are never kept for requests', () {
+      final event = AgentEvent.fromJson({
+        'kind': 'tool',
+        'toolCallId': id('call'),
+        'title': 'Run',
+      });
+      final line = ids.record(TranscriptRecord.project(event).single).single;
+      final sent =
+          (jsonDecode(utf8.decode(line.encode())) as Json)['toolCallId']!
+              as String;
+      expect(sent, startsWith(DesktopIds.prefix));
+      expect(ids.fromDesktopId(sent), sent);
+    });
+
+    test('without remember, no stand-in is kept', () {
+      final shared = DesktopIds(() => const [secret]);
+      final sent = (shared.json({'turnId': id('turn')})! as Json)['turnId']!;
+      expect(shared.fromDesktopId(sent as String), sent);
+    });
+  });
+
+  group('event bounds after mapping', () {
+    // An event whose content fills the 256 KiB bound with a short native
+    // id; its stand-in is 31 bytes longer.
+    AgentEvent full(String callId) {
+      final item = {
+        'type': 'content',
+        'content': {'type': 'text', 'text': ''},
+      };
+      AgentEvent event(int n) => AgentEvent.fromJson({
+        'kind': 'tool',
+        'toolCallId': callId,
+        'title': 'Run',
+        'content': [
+          for (var i = 0; i < n; i++)
+            {
+              ...item,
+              'content': {'type': 'text', 'text': 'x' * (8 * 1024)},
+            },
+        ],
+      });
+      // The most whole items that still fit before mapping.
+      var n = 1;
+      while (encodeAgentEvent(event(n + 1)).single.length - 1 <=
+          maxAgentEventBytes) {
+        final next = jsonDecode(
+          utf8.decode(encodeAgentEvent(event(n + 1)).single),
+        ) as Json;
+        if (next['contentTruncated'] == true) break;
+        n++;
+      }
+      // Pad the title so the event sits within 31 bytes of the bound.
+      final base = event(n);
+      final spare =
+          maxAgentEventBytes - (encodeAgentEvent(base).single.length - 1);
+      return AgentEvent.fromJson({
+        ...base.toJson(),
+        'title': 'Run${'t' * (spare > 3 ? spare - 3 : 0)}',
+      });
+    }
+
+    test('a short redacted- id at the bound stays within it', () {
+      final event = full('redacted-x');
+      final before = encodeAgentEvent(event).single;
+      expect(before.length - 1, greaterThan(maxAgentEventBytes - 31));
+      expect(before.length - 1, lessThanOrEqualTo(maxAgentEventBytes));
+      final mapped = ids.record(TranscriptLine(before)).toList();
+      expect(mapped, isNotEmpty);
+      for (final record in mapped) {
+        final line = record.encode();
+        expect(line.length - 1, lessThanOrEqualTo(maxAgentEventBytes));
+        final decoded = AgentEventDecoder().add(line).single;
+        expect(decoded.toolCallId, startsWith(DesktopIds.prefix));
+        expect(decoded.toolCallId, isNot('redacted-x'));
+      }
     });
   });
 }

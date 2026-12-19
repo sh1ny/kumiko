@@ -1005,7 +1005,7 @@ void main() {
         secrets: () => const [secret],
         enqueueEvents: (lines) {
           final decoder = AgentEventDecoder();
-          for (final line in lines.map(ids.record)) {
+          for (final line in lines.expand(ids.record)) {
             raw.add(utf8.decode(line.encode()));
             events.addAll(decoder.add(line.encode()));
           }

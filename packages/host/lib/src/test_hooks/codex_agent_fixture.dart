@@ -237,6 +237,9 @@ Future<int> runCodexFixture(List<String> args) async {
   Object? expand(Object? value, String turn) => switch (value) {
     r'$thread' => 'root-thread',
     r'$turn' => turn,
+    // This run's own tool secret, for tests of secret-bearing native ids.
+    r'$ownSecret' =>
+      (currentNativeEntry?['env'] as Json?)?['KUMIKO_TOOL_SECRET'] ?? '',
     final List<Object?> values => [for (final v in values) expand(v, turn)],
     final Map<String, Object?> values => {
       for (final e in values.entries) e.key: expand(e.value, turn),
@@ -278,6 +281,11 @@ Future<int> runCodexFixture(List<String> args) async {
         await stderr.flush();
       }
       if (action['closeStdout'] == true) await stdout.close();
+      if (action['exit'] case final int code) {
+        await outputReady;
+        await stdout.flush();
+        exit(code);
+      }
     }
   }
 

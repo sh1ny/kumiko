@@ -3905,6 +3905,76 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     await a.close();
   });
   test(
+    'Codex: a run secret in an id stays mapped while the run drains',
+    () async {
+      // No revoked secret is kept, so only the run's own mapping can know it.
+      final f = await fixture(const {}, const {
+        'KUMIKO_TEST_REVOKED_SECRETS_KEPT': '0',
+      });
+      Json command(String id, String output) => nativeEvent('item/completed', {
+        'threadId': r'$thread',
+        'turnId': r'$turn',
+        'item': {
+          'id': id,
+          'type': 'commandExecution',
+          'command': 'ls',
+          'cwd': '/fixture',
+          'commandActions': <Object?>[],
+          'status': 'completed',
+          'aggregatedOutput': output,
+        },
+      });
+      final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
+      script['turns'] = [
+        {
+          'actions': [
+            // Over 1 MiB of output fills the relay queue while the desktop
+            // grants no credit, so the next record waits to be queued.
+            for (var i = 0; i < 20; i++)
+              command('filler-$i', List.filled(60 * 1024, 'x').join()),
+            command(r'$ownSecret', 'done'),
+            terminalEvent('completed'),
+            {'exit': 0},
+          ],
+        },
+      ];
+      f.scriptFile.writeAsStringSync(jsonEncode(script));
+      final a = AgentPeer(f.desktop);
+      await a.start(f.workspace, runtime: 'native');
+      final launch = await waitFixture(
+        f.report,
+        (row) => row['mcpServers'] is List,
+      );
+      final server = (launch['mcpServers'] as List).single as Json;
+      final secret =
+          ((server['env'] as List).cast<Json>().firstWhere(
+                (entry) => entry['name'] == 'KUMIKO_TOOL_SECRET',
+              )['value'])!
+              as String;
+      await a.attach(credit: false);
+      await a.prompt();
+      // The native exit revokes the grant, then the queue drains.
+      await a.wait(
+        Method.agentState,
+        where: (p) => p['state'] == AgentState.failed.name,
+      );
+      f.desktop.connection.grantInitial(a.started.eventChannel);
+      bool secretTool(Json e) =>
+          (e['kind'] == 'tool' || e['kind'] == 'toolUpdate') &&
+          !(e['toolCallId']! as String).contains('filler-');
+      await eventually(() => a.events.any(secretTool));
+      final public = '${a.events}${a.notifications}';
+      // Only booleans reach a failing assertion, never this ephemeral grant.
+      expect(public.contains(secret), false);
+      expect(
+        a.events
+            .where(secretTool)
+            .every((e) => (e['toolCallId']! as String).startsWith('redacted-')),
+        true,
+      );
+    },
+  );
+  test(
     'Codex: free text that looks like an option identity stays text',
     () async {
       final f = await fixture({
