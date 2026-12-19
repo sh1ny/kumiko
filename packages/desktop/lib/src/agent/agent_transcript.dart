@@ -145,8 +145,9 @@ final class UnifiedHunks {
   // text. A line's CR before its LF is its break, not its text, as the host
   // counts lines, so CRLF and LF lines with the same text are the same.
   bool sameLine(int i, int a, int j, int b) {
-    if (a > i && old.codeUnitAt(a - 1) == 13) a--;
-    if (b > j && next.codeUnitAt(b - 1) == 13) b--;
+    // A final line without a newline keeps its CR: it ends no line.
+    if (a > i && a < old.length && old.codeUnitAt(a - 1) == 13) a--;
+    if (b > j && b < next.length && next.codeUnitAt(b - 1) == 13) b--;
     return a - i == b - j && same(old, i, next, j, a - i);
   }
 
@@ -260,7 +261,10 @@ final class AgentToolPreview {
         if (!end && unit != 10) continue;
         if (end && start == stopAt) break;
         left--;
-        final stop = at > start && text.codeUnitAt(at - 1) == 13 ? at - 1 : at;
+        // A CR is part of the break only before an LF.
+        final stop = !end && at > start && text.codeUnitAt(at - 1) == 13
+            ? at - 1
+            : at;
         final line = (
           item: i,
           old: old,

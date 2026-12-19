@@ -2157,7 +2157,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
         }
       }
     }
-    final text = parts.join('\n');
+    final text = joinTextItems(parts);
     final bounded = clampUtf8(text, maxAgentToolItemBytes);
     // The image note is its own item, after the bounded text: it is not
     // output, and cutting the text never removes it.
@@ -2236,7 +2236,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
     if (item['error'] case {'message': final String message}) {
       parts.add(message);
     }
-    final text = parts.join('\n');
+    final text = joinTextItems(parts);
     final bounded = clampUtf8(text, maxAgentToolItemBytes);
     final key = _nativeKey([raw['threadId'] as String? ?? root, id]);
     return RuntimeUpdate(

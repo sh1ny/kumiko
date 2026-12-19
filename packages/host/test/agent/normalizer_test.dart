@@ -89,7 +89,44 @@ void main() {
     expect(route.isSeen(id), false);
   });
 
-  test('a call the desktop still holds keeps its category', () {
+  test('a call the desktop shows again keeps its category', () {
+    final route = TranscriptFieldsRoute(
+      redact: (text) => text,
+      firstOmission: () => true,
+    );
+    void others(String prefix, int count) {
+      for (var i = 0; i < count; i++) {
+        mapped({
+          'sessionUpdate': 'tool_call',
+          'toolCallId': '$prefix$i',
+          'title': 'Other $i',
+        }, route: route);
+      }
+    }
+
+    Json read(String kind) => {
+      'sessionUpdate': kind,
+      'toolCallId': 'read',
+      'title': 'Read a',
+      'kind': 'read',
+    };
+    mapped(read('tool_call'), route: route);
+    // The desktop drops the read call's entry, then makes a new one for its
+    // next event, and keeps it through maxAgentTranscriptEntries - 1 more.
+    others('a', maxAgentTranscriptEntries);
+    mapped(read('tool_call_update'), route: route);
+    others('b', maxAgentTranscriptEntries - 1);
+    final late = mapped({
+      'sessionUpdate': 'tool_call_update',
+      'toolCallId': 'read',
+      'status': 'completed',
+    }, route: route).single;
+    expect(late.category, isNull);
+    expect(late.verb, isNull);
+    expect(late.state, AgentToolState.succeeded);
+  });
+
+  test('the route forgets a call only after twice the entry limit', () {
     final route = TranscriptFieldsRoute(
       redact: (text) => text,
       firstOmission: () => true,
@@ -100,32 +137,20 @@ void main() {
       'title': 'Read a',
       'kind': 'read',
     }, route: route);
-    // The desktop keeps maxAgentTranscriptEntries entries: the read call's
-    // and those of the later calls.
-    for (var i = 1; i < maxAgentTranscriptEntries; i++) {
+    for (var i = 1; i < 2 * maxAgentTranscriptEntries; i++) {
       mapped({
         'sessionUpdate': 'tool_call',
         'toolCallId': 'o$i',
         'title': 'Other $i',
       }, route: route);
     }
-    final late = mapped({
-      'sessionUpdate': 'tool_call_update',
-      'toolCallId': 'read',
-      'status': 'completed',
-    }, route: route).single;
-    expect(late.category, isNull);
-    expect(late.verb, isNull);
-    expect(late.state, AgentToolState.succeeded);
-    // One more call: the desktop has dropped the read call's entry, so its
-    // next update is a first event again.
+    expect(route.isSeen('read'), true);
     mapped({
       'sessionUpdate': 'tool_call',
       'toolCallId': 'last',
       'title': 'Last',
     }, route: route);
     expect(route.isSeen('read'), false);
-    expect(route.isSeen('o1'), true);
   });
 
   test('a late tool_call of a known call keeps its category', () {

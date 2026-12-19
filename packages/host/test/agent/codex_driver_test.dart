@@ -1658,6 +1658,23 @@ void main() {
       expect(outputText(events.last), 'two hits');
     });
 
+    test('dynamic text items keep their own line ends', () async {
+      await live([
+        (
+          'item/completed',
+          dynamicCall(
+            'completed',
+            success: true,
+            items: [
+              {'type': 'inputText', 'text': 'first\n'},
+              {'type': 'inputText', 'text': 'second\n'},
+            ],
+          ),
+        ),
+      ]);
+      expect(outputText(tools().single), 'first\nsecond\n');
+    });
+
     test(
       'dynamic tool input is redacted by the mapping before its bounds',
       () async {

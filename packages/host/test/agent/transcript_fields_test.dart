@@ -202,8 +202,18 @@ void main() {
     // CRLF is one break, and a final newline starts no line.
     expect(textDiffCounts('a\r\nb\r\n', 'a\nc\n'), (added: 1, removed: 1));
     expect(lineCount('a\r\nb'), 2);
+    // A final CR ends no line: it is the unterminated line's text.
+    expect(textDiffCounts('abc', 'abc\r'), (added: 1, removed: 1));
+    expect(lineCount('a\r'), 1);
     expect(lineCount(''), 0);
     expect(lineCount('\n'), 1);
+  });
+
+  test('text items join without invented blank lines', () {
+    expect(joinTextItems(['first\n', 'second\n']), 'first\nsecond\n');
+    expect(joinTextItems(['first', 'second']), 'first\nsecond');
+    expect(joinTextItems(['first', '', 'second']), 'first\nsecond');
+    expect(joinTextItems(['first\n']), 'first\n');
   });
 
   test('a diff without new text gets no counts', () {

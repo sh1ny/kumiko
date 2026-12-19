@@ -407,17 +407,36 @@ Map<String, Object?> diffFields(Iterable<Json> content) {
 }
 
 /// Lines of [text], as the desktop splits them for previews and colouring:
-/// only LF breaks a line, a CR before it is part of the break (CRLF counts
-/// as one break), a bare CR is text, and a final line without a newline
-/// counts once.
+/// only LF breaks a line, a CR right before an LF is part of the break
+/// (CRLF counts as one break), any other CR is text, and a final line
+/// without a newline counts once.
 List<String> _lines(String text) {
   if (text.isEmpty) return const [];
   final lines = text.split('\n');
-  if (text.endsWith('\n')) lines.removeLast();
+  // The last part follows the last LF: empty after a final newline, else an
+  // unterminated line whose CR ends no line.
+  final last = lines.removeLast();
   return [
     for (final line in lines)
       line.endsWith('\r') ? line.substring(0, line.length - 1) : line,
+    if (last.isNotEmpty) last,
   ];
+}
+
+/// The text of a call's reported text items, in order. An item that ends
+/// its last line is followed directly; one that does not is ended with an
+/// LF, so each item starts a line and no blank line is invented between
+/// items.
+String joinTextItems(Iterable<String> items) {
+  final out = StringBuffer();
+  var ended = true;
+  for (final item in items) {
+    if (item.isEmpty) continue;
+    if (!ended) out.write('\n');
+    out.write(item);
+    ended = item.endsWith('\n');
+  }
+  return out.toString();
 }
 
 /// The number of lines in [text], as [_lines] counts them.
@@ -578,16 +597,20 @@ const omittedToolNotice =
 class TranscriptFieldsRoute {
   TranscriptFieldsRoute({required this.redact, required this.firstOmission});
 
-  /// The session's sent ACP calls in the order they were first sent, each
-  /// with whether its category is other. A call not here is unseen: its
-  /// first event, whichever update kind, gets the default category, and a
+  /// The session's sent ACP calls, least recently sent first, each with
+  /// whether its category is other. A call not here is unseen: its first
+  /// event, whichever update kind, gets the default category, and a
   /// title-only update of an other call sends the verb its title gives.
   ///
-  /// Each call is one desktop entry, made when it is first sent, so keeping
-  /// the last [maxAgentTranscriptEntries] first-sent calls keeps every call
-  /// the desktop still holds. An update does not refresh a call's place:
-  /// updates of calls the desktop dropped must not push out ones it shows.
+  /// The desktop keeps at most [maxAgentTranscriptEntries] entries, evicting
+  /// the oldest first (sooner by its byte limit), and an event for a call it
+  /// no longer holds makes a new entry. Every call sent after the latest
+  /// event of a call the desktop still shows had an entry live then or made
+  /// since: at most twice the entry limit. So keeping that many calls by
+  /// their latest event keeps every call the desktop shows, whatever it
+  /// evicted and made again.
   final _calls = <String, bool>{};
+  static const _callsKept = 2 * maxAgentTranscriptEntries;
 
   /// Whether an earlier event of call [id] was sent.
   bool isSeen(String id) => _calls.containsKey(id);
@@ -600,11 +623,9 @@ class TranscriptFieldsRoute {
     final other = category == null
         ? _calls[id] ?? false
         : category == AgentToolCategory.other.name;
-    // Assigning a known key keeps its place.
+    _calls.remove(id);
     _calls[id] = other;
-    if (_calls.length > maxAgentTranscriptEntries) {
-      _calls.remove(_calls.keys.first);
-    }
+    if (_calls.length > _callsKept) _calls.remove(_calls.keys.first);
   }
 
   /// The run-secret redaction of this route.

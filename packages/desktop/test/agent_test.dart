@@ -2938,6 +2938,43 @@ void main() {
       );
     });
 
+    test('a final CR is the last line\'s text', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.succeeded,
+            content: [
+              {
+                'type': 'diff',
+                'path': 'a',
+                'oldText': 'abc',
+                'newText': 'abc\r',
+              },
+            ],
+            linesAdded: 1,
+            linesRemoved: 1,
+            diffFormat: AgentDiffFormat.texts,
+          ),
+        );
+      final entry = only(model);
+      expect(
+        [
+          for (final line in agentPreviewLines(entry))
+            (entry.lineText(line), line.old),
+        ],
+        [('abc', true), ('abc\r', false)],
+      );
+      expect(changedTextRegion('abc', 'abc\r'), (
+        oldStart: 0,
+        oldLines: 1,
+        newStart: 0,
+        newLines: 1,
+      ));
+    });
+
     test('CRLF and LF lines with the same text are shared context', () {
       final model = AgentTranscript()
         ..add(
