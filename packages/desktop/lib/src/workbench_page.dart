@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:domain/domain.dart';
 import 'package:flutter/foundation.dart';
@@ -60,6 +59,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   bool _previewClosed = false;
   (String?, NotOpened?)? _view;
   PanelLayout? _resting;
+
+  /// The body's width at the last layout; a release uses it.
+  double _bodyWidth = 0;
   final _floatGroup = Object();
   final _sidebarRail = FocusNode(debugLabel: 'Projects rail');
   final _sessionsRail = FocusNode(debugLabel: 'Sessions rail');
@@ -150,20 +152,24 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 
   double _clamped(PanelSide side, double width, {required bool floating}) {
-    final max = _resting?.edgeMax(side, floating: floating);
-    return width.clamp(PanelLimits.min(side), max ?? PanelLimits.max(side));
+    final resting = _resting;
+    return resting == null
+        ? width.clamp(PanelLimits.min(side), PanelLimits.max(side))
+        : edgeWidth(resting, side, width, floating: floating);
   }
 
   int _dragStart(PanelSide side, double width, {required bool floating}) {
     final id = ++_dragIds;
-    setState(() => _drag = _PanelDrag(id, side, floating, width));
+    setState(
+      () => _drag = _PanelDrag(id, floating, EdgeDrag.start(side, width)),
+    );
     return id;
   }
 
   void _dragUpdate(int id, double asked) {
     final drag = _drag;
     if (drag == null || drag.id != id) return;
-    setState(() => drag.asked = asked);
+    setState(() => drag.edge = drag.edge.moved(asked));
   }
 
   void _dragCancel(int id) {
@@ -171,21 +177,40 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     setState(() => _drag = null);
   }
 
-  /// A release writes at most once: the clamped width when it moved the
-  /// edge, or far below the minimum a collapse by presentation that leaves the saved width as it was.
-  void _dragEnd(int id) {
+  /// A release writes at most once, worked out from where the pointer let
+  /// go and the window as it is now: a width when it moved the edge, or far
+  /// below the minimum a collapse by presentation that leaves the saved
+  /// width as it was.
+  void _dragEnd(int id, double asked) {
     final drag = _drag;
     if (drag == null || drag.id != id) return;
-    final side = drag.side;
+    final edge = drag.edge.moved(asked);
+    final side = edge.side;
+    final EdgeRelease release;
+    if (drag.floating) {
+      final width = _clamped(side, asked, floating: true);
+      release = edge.pastCollapse
+          ? EdgeRelease.collapse
+          : width == edge.startWidth
+          ? EdgeRelease.none
+          : EdgeRelease.save(width);
+    } else {
+      release = edge.release(
+        bodyWidth: _bodyWidth,
+        sidebarWidth: controller.panelWidth(PanelSide.sidebar),
+        sessionsWidth: controller.panelWidth(PanelSide.sessions),
+        sidebarCollapsed: controller.document?.sidebarCollapsed ?? false,
+        sessions: _sessionsState,
+      );
+    }
     setState(() {
       _drag = null;
-      if (!drag.pastCollapse) {
+      if (release.width case final width?) {
         // A drag that leaves the edge where it was saves nothing, so a
         // width the window squeezed stays saved (D6).
-        final width = drag.floating
-            ? _clamped(side, drag.asked, floating: true)
-            : drag.laidOut ?? _clamped(side, drag.asked, floating: false);
-        if (width != drag.shown) controller.setPanelWidth(side, width);
+        controller.setPanelWidth(side, width);
+      } else if (!release.collapses) {
+        return;
       } else if (drag.floating) {
         _close(_Then.rail);
       } else if (side == PanelSide.sidebar) {
@@ -311,13 +336,19 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                   child: LayoutBuilder(
                     builder: (context, bounds) {
                       final resting = _resolve(document, bounds.maxWidth);
+                      _bodyWidth = bounds.maxWidth;
                       final drag = _drag;
                       final layout = drag != null && !drag.floating
-                          ? _resolve(
-                              document,
-                              bounds.maxWidth,
-                              side: drag.side,
-                              width: drag.asked,
+                          ? drag.edge.layout(
+                              bodyWidth: bounds.maxWidth,
+                              sidebarWidth: controller.panelWidth(
+                                PanelSide.sidebar,
+                              ),
+                              sessionsWidth: controller.panelWidth(
+                                PanelSide.sessions,
+                              ),
+                              sidebarCollapsed: document.sidebarCollapsed,
+                              sessions: _sessionsState,
                             )
                           : resting;
                       final floating = _floating;
@@ -414,13 +445,8 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   /// Applies D1 to the body width; with [side], as during a drag of that
   /// side to [width]. Without one it also closes a float or drops a drag
   /// whose presentation went away (D4, D7).
-  PanelLayout _resolve(
-    WorkbenchDocument document,
-    double bodyWidth, {
-    PanelSide? side,
-    double? width,
-  }) {
-    if (side == null) {
+  PanelLayout _resolve(WorkbenchDocument document, double bodyWidth) {
+    {
       final view = (controller.selectedWorkspace, controller.notOpened);
       if (view != _view) {
         final first = _view == null;
@@ -435,36 +461,13 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
           ? SessionsState.hidden
           : SessionsState.shown;
     }
-    final drag = _drag;
-    double? want(PanelSide s) {
-      if (s != side) return controller.panelWidth(s);
-      final clamped = _clamped(s, width!, floating: false);
-      final cap = drag?.cap(bodyWidth);
-      return cap == null
-          ? clamped
-          : math.max(PanelLimits.min(s), math.min(clamped, cap));
-    }
-
     final layout = resolvePanels(
       bodyWidth: bodyWidth,
-      sidebarWidth: want(PanelSide.sidebar),
-      sessionsWidth: want(PanelSide.sessions),
+      sidebarWidth: controller.panelWidth(PanelSide.sidebar),
+      sessionsWidth: controller.panelWidth(PanelSide.sessions),
       sidebarCollapsed: document.sidebarCollapsed,
       sessions: _sessionsState,
-      active: side,
     );
-    if (side != null) {
-      // A panel the drag let grow back keeps that width until the drag
-      // ends: the dragged edge stops short of narrowing it again.
-      if (drag != null && drag.side == side) {
-        final other = side == PanelSide.sidebar
-            ? PanelSide.sessions
-            : PanelSide.sidebar;
-        drag.otherWidest = math.max(drag.otherWidest, layout.width(other));
-        drag.laidOut = layout.width(side);
-      }
-      return layout;
-    }
     _resting = layout;
     if (_floating case final floating?) {
       if (layout.presentation(floating) != PanelPresentation.rail) {
@@ -489,7 +492,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   Widget _float(PanelSide side, PanelLayout layout, PanelLayout resting) {
     final drag = _drag;
     final width = drag != null && drag.floating && drag.side == side
-        ? _clamped(side, drag.asked, floating: true)
+        ? _clamped(side, drag.edge.asked, floating: true)
         : resting.floatWidth(side);
     final edge = _edge(side, width, floating: true, resting: resting);
     return Positioned(
@@ -1951,32 +1954,18 @@ enum _Then {
 
 /// The page's one live drag (design D4). Nothing is saved until it ends.
 class _PanelDrag {
-  _PanelDrag(this.id, this.side, this.floating, this.asked) : shown = asked;
+  _PanelDrag(this.id, this.floating, this.edge);
 
   final int id;
-  final PanelSide side;
 
   /// The presentation the drag started in; it ends cancelled when that
   /// edge goes away, even if the side gets an edge in the other one.
   final bool floating;
 
-  /// The width the pointer asks for, before the page clamps it.
-  double asked;
+  /// What the pointer has done since the drag started.
+  EdgeDrag edge;
 
-  /// The width shown when the drag started.
-  final double shown;
+  PanelSide get side => edge.side;
 
-  /// The widest the other panel has shown during this drag (inline only).
-  double otherWidest = 0;
-
-  /// The dragged panel's width as last laid out (inline only).
-  double? laidOut;
-
-  /// The widest the dragged panel may be in [bodyWidth] without narrowing
-  /// the other panel below [otherWidest]; null before the first layout.
-  double? cap(double bodyWidth) =>
-      otherWidest == 0 ? null : bodyWidth - PanelLimits.centreMin - otherWidest;
-
-  bool get pastCollapse =>
-      asked < PanelLimits.min(side) - PanelLimits.collapseBelow;
+  bool get pastCollapse => edge.pastCollapse;
 }

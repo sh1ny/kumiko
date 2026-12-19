@@ -48,7 +48,9 @@ class PanelEdge extends StatefulWidget {
   /// Starts a drag; returns its id, which the other drag calls carry.
   final int Function() onDragStart;
   final void Function(int id, double asked) onDragUpdate;
-  final void Function(int id) onDragEnd;
+
+  /// The drag ended with the pointer asking for [asked].
+  final void Function(int id, double asked) onDragEnd;
   final void Function(int id) onDragCancel;
 
   /// A key asks for [width]; the page clamps and saves it.
@@ -150,13 +152,12 @@ class _PanelEdgeState extends State<PanelEdge> {
     _showTip();
   }
 
+  double _askedAt(double x) => _startWidth + _grow * (x - _startX);
+
   void _update(DragUpdateDetails details) {
     final id = _drag;
     if (id == null) return;
-    widget.onDragUpdate(
-      id,
-      _startWidth + _grow * (details.globalPosition.dx - _startX),
-    );
+    widget.onDragUpdate(id, _askedAt(details.globalPosition.dx));
     setState(() => _pointerY = details.localPosition.dy);
   }
 
@@ -249,7 +250,10 @@ class _PanelEdgeState extends State<PanelEdge> {
               dragStartBehavior: DragStartBehavior.down,
               onHorizontalDragStart: _start,
               onHorizontalDragUpdate: _update,
-              onHorizontalDragEnd: (_) => _finish(widget.onDragEnd),
+              onHorizontalDragEnd: (details) {
+                final asked = _askedAt(details.globalPosition.dx);
+                _finish((id) => widget.onDragEnd(id, asked));
+              },
               onHorizontalDragCancel: () => _finish(widget.onDragCancel),
               onDoubleTap: widget.onReset,
               child: OverlayPortal.overlayChildLayoutBuilder(

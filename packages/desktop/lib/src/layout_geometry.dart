@@ -245,3 +245,134 @@ PanelLayout resolvePanels({
             PanelPresentation.beside,
   );
 }
+
+/// [width] kept within [side]'s edge in [layout]: no narrower than the
+/// panel's minimum and no wider than its edge maximum, beside the centre or
+/// [floating]. Keyboard steps and floating drags use it.
+double edgeWidth(
+  PanelLayout layout,
+  PanelSide side,
+  double width, {
+  required bool floating,
+}) {
+  final min = PanelLimits.min(side);
+  return width.clamp(
+    min,
+    math.max(min, layout.edgeMax(side, floating: floating)),
+  );
+}
+
+/// What a release does: save a width, collapse the panel, or nothing.
+final class EdgeRelease {
+  const EdgeRelease.save(double this.width) : collapses = false;
+  const EdgeRelease._(this.width, this.collapses);
+
+  /// The edge is where the drag found it: nothing is saved (D6).
+  static const none = EdgeRelease._(null, false);
+
+  /// Released more than [PanelLimits.collapseBelow] under the minimum.
+  static const collapse = EdgeRelease._(null, true);
+
+  final double? width;
+  final bool collapses;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EdgeRelease &&
+      other.width == width &&
+      other.collapses == collapses;
+
+  @override
+  int get hashCode => Object.hash(width, collapses);
+
+  @override
+  String toString() => collapses
+      ? 'EdgeRelease.collapse'
+      : width == null
+      ? 'EdgeRelease.none'
+      : 'EdgeRelease.save($width)';
+}
+
+/// A drag of one panel's edge beside the centre (D4).
+///
+/// It holds only what the pointer did: the width shown when the drag
+/// started, the width the pointer asks for now, and the narrowest it has
+/// asked for since the start. [layout] and [release] work everything else
+/// out from the window and the panels as they are when called, so a resize
+/// mid-drag, or a release that arrives before the next frame, gets the
+/// same answer a fresh frame would.
+final class EdgeDrag {
+  const EdgeDrag._(this.side, this.startWidth, this.asked, this.narrowest);
+
+  EdgeDrag.start(PanelSide side, double width)
+    : this._(side, width, width, width);
+
+  final PanelSide side;
+
+  /// The width shown when the drag started.
+  final double startWidth;
+
+  /// The width the pointer asks for now, before any limit.
+  final double asked;
+
+  /// The narrowest the pointer has asked for since the drag started.
+  final double narrowest;
+
+  EdgeDrag moved(double asked) =>
+      EdgeDrag._(side, startWidth, asked, math.min(narrowest, asked));
+
+  bool get pastCollapse =>
+      asked < PanelLimits.min(side) - PanelLimits.collapseBelow;
+
+  /// The panels while the edge is held where the pointer is.
+  ///
+  /// The other panel gives way first, so a squeezed one grows back as the
+  /// dragged panel narrows. It never narrows again in the same drag: the
+  /// dragged edge stops where the centre would drop below its minimum
+  /// beside the width the other panel shows at [narrowest].
+  PanelLayout layout({
+    required double bodyWidth,
+    required double? sidebarWidth,
+    required double? sessionsWidth,
+    required bool sidebarCollapsed,
+    required SessionsState sessions,
+  }) {
+    PanelLayout at(double width) => resolvePanels(
+      bodyWidth: bodyWidth,
+      sidebarWidth: side == PanelSide.sidebar ? width : sidebarWidth,
+      sessionsWidth: side == PanelSide.sessions ? width : sessionsWidth,
+      sidebarCollapsed: sidebarCollapsed,
+      sessions: sessions,
+      active: side,
+    );
+    final other = side == PanelSide.sidebar
+        ? PanelSide.sessions
+        : PanelSide.sidebar;
+    final low = at(narrowest);
+    var width = asked;
+    if (low.presentation(other) == PanelPresentation.beside) {
+      final cap = bodyWidth - PanelLimits.centreMin - low.width(other);
+      width = math.max(PanelLimits.min(side), math.min(width, cap));
+    }
+    return at(width);
+  }
+
+  /// What letting go here does.
+  EdgeRelease release({
+    required double bodyWidth,
+    required double? sidebarWidth,
+    required double? sessionsWidth,
+    required bool sidebarCollapsed,
+    required SessionsState sessions,
+  }) {
+    if (pastCollapse) return EdgeRelease.collapse;
+    final width = layout(
+      bodyWidth: bodyWidth,
+      sidebarWidth: sidebarWidth,
+      sessionsWidth: sessionsWidth,
+      sidebarCollapsed: sidebarCollapsed,
+      sessions: sessions,
+    ).width(side);
+    return width == startWidth ? EdgeRelease.none : EdgeRelease.save(width);
+  }
+}

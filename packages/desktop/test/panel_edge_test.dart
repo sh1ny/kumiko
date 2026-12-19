@@ -31,7 +31,7 @@ Widget _panel(PanelSide side, {double width = 288}) => MaterialApp(
               releaseLabel: 'Release to collapse',
               onDragStart: () => 1,
               onDragUpdate: (_, _) {},
-              onDragEnd: (_) {},
+              onDragEnd: (_, _) {},
               onDragCancel: (_) {},
               onWidth: (_) {},
               onReset: () {},

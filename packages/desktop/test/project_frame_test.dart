@@ -1722,6 +1722,23 @@ void main() {
       await _settleSaves(tester);
     });
 
+    uiTest('I5 a release before the next frame saves where it let go', (
+      tester,
+    ) async {
+      final rig = await _panels(tester, const Size(1920, 900));
+      final gesture = await _grab(tester, 'sidebar');
+      await gesture.moveBy(const Offset(48, 0));
+      await tester.pump();
+      expect(_sidebarW, 320);
+      // The last move and the release arrive in the same frame.
+      await gesture.moveBy(const Offset(40, 0));
+      await gesture.up();
+      await tester.pump();
+      expect(_sidebarW, 360);
+      expect(rig.controller.panelWidth(PanelSide.sidebar), 360);
+      await _settleSaves(tester);
+    });
+
     uiTest('I1 a cancelled pointer saves nothing', (tester) async {
       final rig = await _panels(tester, const Size(1920, 900));
       for (final dx in [88.0, -150.0]) {
