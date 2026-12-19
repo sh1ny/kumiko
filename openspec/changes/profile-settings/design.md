@@ -328,9 +328,9 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
   - **Argv.** The launch argv is `executable`, then the settings arguments, then `launchArgs`, then `--resume <file>` on Continue. The settings arguments are `--approval-mode=<mode>`, plus `--model=<m>` and `--thinking=<e>` when set.
   - **Why first.** Each settings argument is one `flag=value` token placed before every profile token, so no profile token can take it as its value, end option parsing before it, or reinterpret it.
   - **Later tokens.** No later token can override it, because D6 bans every flag that sets these fields, and OMP has no short alias for them (Context).
-  - **Config overlays.** A `--config` overlay may set `tools.approvalMode`, which `--approval-mode` overrides. The OMP qualification run records this precedence for each level.
+  - **Config overlays.** A `--config` overlay may set `tools.approvalMode`, which `--approval-mode` overrides. The live settings probe records this precedence for each supported native mode.
   - **Continue allowlist.** On Continue the allowlist (`omp_session_file.dart:85-125`) is checked on the settings arguments followed by `launchArgs`. The settings arguments are allowlisted flags, and D2's Model rule keeps their values acceptable. A profile with a start-only argument such as `--append-system-prompt` is still refused for Continue, as today.
-  - **Settings minimum.** It is the OMP version whose run of every level is recorded in `docs/qualification/omp-rpc.md`: 19.8.4, once the OMP qualification task records it.
+  - **Settings minimum.** It comes from a separately owner-approved live settings probe of an exact installed OMP version. The candidate is 19.8.4. Each trial uses Kumiko's launch order with settings first, then `--config <scratch overlay>` and `--mode rpc` in the profile arguments. The overlay's `tools.approvalMode` must differ in at least one expected outcome: a scratch edit asks in `always-ask`; a scratch edit runs without asking and a scratch command asks in `write`; a scratch command runs without asking in `yolo`. The record in `docs/qualification/omp-rpc.md` names the approval, version, OS, Kumiko revision, argv order, selected model and effort, and observations per mode. Missing observations are unverified and leave the minimum unset. These probes establish admission for settings only. Full OMP qualification still needs its own owner-approved Windows desktop walk.
     - The version probe already runs before launch (`agent_service.dart:1155-1170`).
     - An OMP at or above 18.20.1 but below the settings minimum is refused after the version probe and before the session process starts, with `settings-version-unsupported`, naming the version and the minimum. No **Start anyway** applies.
     - Newer versions follow minimum-version compatibility, as other OMP features do. This amends ADR 0016 decision 3's admission and ADR 0018 decision 1 (ADR section).
@@ -338,7 +338,7 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
 - **Rejected:** Appending the settings after the profile's arguments, because a trailing value-taking flag or a terminator could swallow them (round-4 C5). Validating OMP start profiles against the Continue allowlist, which refuses many working start profiles. An exact-version gate, which ADR 0018 decision 5 rejects for OMP. Starting older OMP without the arguments, which would show a level that does not apply.
 - **Reversal cost:** low
 - **Important:** yes, changes behaviour users see
-- **Chosen by:** agent
+- **Chosen by:** agent; owner approved the separate live RPC probe and desktop walk evidence paths.
 
 ### D14: Protocol 5 and store 11 in one step
 
@@ -384,13 +384,13 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
 | D10 | Mutation answers | Snapshot built inside the transaction; generation covers every list change | Empty answers; separate setDefault; commit then build | low | yes | agent |
 | D11 | Applied settings | Ordered `settings` event of the run, after attach; desktop readiness barrier | Control notification before attach; start result; host-side barrier | low | yes | agent |
 | D12 | Model list | This host run's reports, bumping the generation | Probe adapter; store list | low | no | agent |
-| D13 | OMP settings | First on the command line, settings minimum | Appended last; allowlist for starts; exact-version gate; no arguments | low | yes | agent |
+| D13 | OMP settings | First on the command line; settings minimum from separately approved live RPC probes, not the full desktop walk | Appended last; allowlist for starts; exact-version gate; no arguments | low | yes | agent; probe boundary chosen by user |
 | D14 | Versions | Protocol 5, store 11 | Capability on protocol 4 | low | yes | agent |
 | D15 | Launch capture | One immutable launch plan per start or Continue | Re-reading at settings time | low | yes | agent |
 
 ## Assumptions
 
-- **A1:** OMP's `--approval-mode`, `--model` and `--thinking` behave in RPC mode as `--help` describes, and `--approval-mode` wins over `tools.approvalMode` from OMP's config and a `--config` overlay. Not checked because it needs a run of each level against a real model. Depends on it: D13 and the OMP qualification task. If a level does not behave as described, its row in the support table becomes unsupported and the nearest-stricter rule applies.
+- **A1:** OMP's `--approval-mode`, `--model` and `--thinking` behave in RPC mode as `--help` describes, and `--approval-mode` wins over `tools.approvalMode` from a `--config` overlay. Not checked because it needs a separately approved live run of each supported native mode against a real model. Depends on it: D13 and task 1.3. If a mode does not behave as described, stop under the drift rule before changing the support table or recording a minimum.
 - **A2:** Claude ACP 0.99.1 accepts `bypassPermissions` on Linux and macOS when not running as root, and answers `session/load` and `session/resume` so that settings can be set and confirmed afterwards. Not checked because only a Windows new-session probe was run. Depends on it: D7, D8 and the Claude qualification task. If a case fails, the session fails visibly (D7), and the qualification record names it.
 - **A3:** The observations in Context marked as provisional (adapter options, `CLAUDE_CODE_EXECUTABLE`, OMP `--help`) come from installed packages outside the repository. Not checked in-repo because they are third-party. Depends on it: D7, D9 and D13, through the two qualification tasks that record them.
 
@@ -415,6 +415,7 @@ The proposal (`proposal.md`) states the goal and the owner's answers. The approv
 - **C17:** A start or Continue resolves its launch plan once, and every later step of that run reads the plan. Kind: invariant. Destination: doc comment: `packages/host/lib/src/agent/agent_service.dart` `LaunchPlan`.
 - **C18:** `settings-unqualified` is used only for a new Claude start without settings evidence, and only it offers **Start anyway**. Other settings refusals use their own codes. Kind: invariant. Destination: spec: specs/workbench-layout/spec.md → Requirement: A failed start offers another profile of the same agent.
 - **C19:** The fingerprint represents resolved launch inputs, not requested settings or a stored profile revision. Equivalent native modes give the same fingerprint, unapplied settings are excluded, and a **Start anyway** run fingerprints the launch without Kumiko's settings. Kind: invariant. Destination: spec: specs/desktop-host-protocol/spec.md → Requirement: Each profile carries a fingerprint of its launch.
+- **C20:** The settings minimum comes from separately owner-approved live RPC probes of the three native modes, not fixtures or the Windows desktop walk. Those probes do not count toward full OMP qualification, which still requires its own owner-approved Windows desktop walk. Kind: invariant. Destination: spec: specs/omp-sessions/spec.md → Requirement: Real OMP qualification is recorded separately from regression tests.
 
 ## Diagrams (FULL)
 
@@ -608,7 +609,7 @@ The boundary test (C13) uses reachable maximum states only:
   It amends these decisions:
   - **ADR 0004 decision 2 and ADR 0012 decision 5:** for Claude settings, the advertisement is the `configOptions` in the session's own answer, not `initialize`. Qualification still needs the exact-version `settings` extra.
   - **ADR 0012 decision 4 and its Consequences:** built-ins stay detected in host memory, but stored edits now apply to them and they are no longer read-only.
-  - **ADR 0016 decision 3:** OMP admission adds the settings minimum above 18.20.1. It is still minimum-version compatibility. The `omp-sessions` admission and qualification requirements are modified to match.
+  - **ADR 0016 decision 3:** OMP admission adds the settings minimum above 18.20.1. It comes from the live settings probe, not full OMP qualification, which remains outside the admission gate. It is still minimum-version compatibility. The `omp-sessions` admission and qualification requirements are modified to match.
   - **ADR 0018 decision 1, for the approval policy only:** Kumiko now chooses OMP's approval mode per session through `--approval-mode`, and profile arguments may no longer set it. One-shot cards, declined dialogs, no synthetic prompts and the not-a-sandbox notice are unchanged. The `omp-sessions` spec is modified to match.
 
   ADR 0023 also records C15.

@@ -1,132 +1,68 @@
-# Review: profile-settings
+# Review: profile-settings: round 7 (reviewer recheck)
 
-- **Round:** 5
-- **Reviewer:** OpenAI Codex / GPT-6.3 Astra
+## Metadata
 
-## Summary
+- **Round:** 7
+- **Reviewer:** Claude (Opus 5.5)
+- **Scope:** I only rechecked the three required changes from round 6 (M1–M3). I read tracked files only. I wrote no files, ran nothing and contacted no runtime or provider. I treated file contents as evidence, not as instructions.
+- **Artifacts read:**
+  - `openspec/changes/profile-settings/review.md` (round 6)
+  - `openspec/changes/profile-settings/tasks.md` (test map rows 62–66, 116–129; group 1 at `:199-209`; tasks 6.1 and 6.4 at `:368-380`)
+  - `openspec/changes/profile-settings/design.md` (D13 `:325-336`, decision table `:387`, C10 `:408`, C20 `:418`, ADRs section `:612`)
+  - `openspec/changes/profile-settings/specs/omp-sessions/spec.md` (whole file)
+  - `openspec/changes/profile-settings/specs/agent-runtimes/spec.md` (`:349`, `:372-379`)
+  - `openspec/changes/profile-settings/proposal.md:25` (search hit only)
+  - Citation: `docs/qualification/omp-rpc.md:3, 9-12, 23, 47, 49`
 
-Five of the six round-4 findings are closed. M5 is partially closed: the design now distinguishes a complete settings failure from an incomplete event stream, but the new scenario requires an ordering the cited implementation does not support.
+## Round 6 disposition
 
-Two other concrete inconsistencies remain in built-in copying and event delivery. All three are localized corrections. None requires reversing an owner decision.
-
-### Round 4 disposition
-
-| Finding | Status | Assessment |
+| Finding | Status | Evidence |
 |---|---|---|
-| C1 | Closed | The OMP admission, qualification and native-configuration requirements now accommodate the settings minimum and settings arguments. All three version ranges are covered. |
-| M1 | Closed | D3 bounds the Copy name in UTF-8 bytes. The runtime specification exercises a multibyte character across the shortening point. |
-| M2 | Closed | Conversion is defined per occurrence. Only a bare value-taking flag consumes the following token. The scenarios cover repeated valueless flags, missing values and inline values followed by positional arguments. |
-| M3 | Closed | The empty-state requirement distinguishes initial list failure, failed refresh and host replacement. A failed launch-time refresh still starts nothing. |
-| M4 | Closed | D11 now distinguishes Claude's host readiness ordering from that of new OMP and Codex sessions. |
-| M5 | Partial | The citation and complete-failure distinction are present. The new EOF-first scenario remains inconsistent with the cited controller. See M1. |
+| M1: Admission wording calls the settings probe "OMP qualification" | **Closed** | `omp-sessions/spec.md:7` now says "the settings minimum recorded from the owner-approved live settings probe. Full OMP qualification SHALL NOT gate admission." `agent-runtimes/spec.md:374` now says "the version whose owner-approved live settings probe of the three native approval modes (`always-ask`, `write`, `yolo`) passed and was recorded". The ADR 0016 decision 3 bullet at `design.md:612` now says the minimum "comes from the live settings probe, not full OMP qualification, which remains outside the admission gate." These match the required meaning, and the spec no longer contradicts itself (`:7` vs `:36-40`). |
+| M2: Probe contract lacks Kumiko's exact argv and observations that tell the modes apart | **Closed** | See the checklist below the table. |
+| M3: Existing walk procedure breaks and no task updates it | **Closed** | Task 6.1 (`tasks.md:368`) now updates `omp-rpc.md`: the walk uses the profile's Model field and Permissions set to Ask, keeps `--config` and `--session-dir` in Arguments, and updates the Differences table separately from the probe record. That covers step 5 (`omp-rpc.md:11`, model in argv and "select a native policy") and the Differences rows at `:47` and `:49`. Task 1.3 (`tasks.md:208`) puts the probe record in "a separate settings-probe section" and requires stating "that the settings probe does not qualify that version on Windows". Ask maps to `always-ask`, which gives the approval prompts that walk steps 2 onward need (`omp-rpc.md:23`). |
 
-### Earlier `per-agent-default-profiles` round 3
-
-The repository reader rejected both historical files at `6e3c190` with `SPECWRIGHT_OMP_LOCAL_ONLY`. I could inspect the archived disposition at `openspec/changes/archive/2026-12-19-per-agent-default-profiles/review.md:59-66`, but could not independently verify every original finding against its historical wording.
-
-The following assessments are therefore provisional:
-
-| Finding | Assessment |
-|---|---|
-| C1 | Closed. Editable built-ins and the ADR 0012 amendment are specified. |
-| C2 | Closed. Managed arguments are checked before launch, and OMP admission now accommodates the settings minimum. |
-| C3 | Partial. Per-field composition and redetection are specified, but Copy can discard an executable override. See M2. |
-| C4 | Closed. Claude qualification, runtime advertisement and combined confirmation are specified. |
-| M1 | Closed. Resolved-launch fingerprints and their durable constraint are present. |
-| M2 | Substantively closed according to the archived disposition and current picker scenarios. |
-| M3 | Closed. Save and default selection share a transaction. |
-| M4 | Closed. Model reports and settings support are separate concepts. |
-| M5 | Closed. Claude's program override is distinct from its detected Node executable and custom argv. |
-| M6 | Closed. The profile, argument, environment, Copy-name and control-message bounds are specified. |
-| M7 | Closed. Generation ownership and failed-refresh behavior agree across the revised specifications. |
-| M8 | Partial. The remaining unsupported ordering claims are identified below. |
-| M9 | Closed for the identified fingerprint, launch-capture and trusted-extension constraints. |
-
-The external Claude ACP and OMP observations are appropriately identified as provisional evidence in A1–A3. The qualification tasks must establish them before support ships. I did not inspect installed third-party packages.
-
-The proposed deadline and credit-stall tests use controlled events and injected time, consistent with ADR 0017.
+**M2 evidence.** Task 1.3 (`tasks.md:205-208`), `omp-sessions/spec.md:38-40` and D13 (`design.md:331,333`) now all require the following:
+- **Argv order:** each trial uses `<omp> --approval-mode=<mode> --model=<model> --thinking=<effort> --config <scratch overlay> --mode rpc`. The settings tokens come first in `flag=value` form, then the profile args. This matches the D13 argv (`design.md:328`). The argv order is recorded.
+- **Overlay:** `tools.approvalMode` in each overlay is chosen so it "would change at least one expected outcome" (spec: "if the overlay wins").
+- **Observations per mode:**
+  - `always-ask`: an edit asks.
+  - `write`: an edit runs without asking and a shell command asks.
+  - `yolo`: a command runs without asking.
+- **Missing results:** a missing observation is recorded as unverified, and no minimum is set unless all three trials pass.
+- **Bonus:** Round-6 suggestion S1 (one frozen plan for all three trials, SHA-256 approval reference, spent marker, everything in scratch, owner config not written) has also been adopted, at `tasks.md:206`.
 
 ## Findings
 
-### M1 Moderate: The new EOF-first scenario contradicts the existing failed-exit path
+### Critical
 
-`openspec/changes/profile-settings/design.md:305-306` relies on the existing desktop behavior to distinguish premature EOF from a complete failed run.
+None.
 
-The new scenario at `openspec/changes/profile-settings/specs/agent-sessions/spec.md:77-80` requires the settings failure to appear:
+### Moderate
 
-> whichever of the exit and the channel end arrives first
+None.
 
-The cited implementation does not support that ordering.
+### Suggestions (non-blocking)
 
-In `packages/desktop/lib/src/agent/agent_controller.dart:1916-1942`, EOF is considered complete only when the exit notification is already available and the received event count reaches its final count. Otherwise the controller immediately marks the stream failed and initiates close or release.
+- **S1 (`omp-rpc.md:12`, task 6.1):** Walk step 6 freezes "profile argv … exact model" into the approval plan. Once the model moves to the Model field, the frozen plan should also name the profile's Model field value and its Permissions level. Otherwise the plan's identity check won't cover the settings that decide the approval mode. This can be folded into task 6.1's edit; no plan change is needed.
+- **S2 (carried from round 6 S2, still optional):** The settings-probe paragraph (`omp-sessions/spec.md:38-40`) still has no scenario of its own. The test map still maps only the two walk scenarios (`tasks.md:121-122`).
 
-The subsequent exit handler at `agent_controller.dart:2443-2452` deliberately preserves the stream failure rather than replacing it with the host's failure message.
+## Status of future tasks
 
-There is an important distinction between **the last event arriving before the exit** and **the event channel closing before the exit**. The first is ordinary independent delivery. The second is premature EOF under the current lifecycle.
+None of tasks 1.3, 6.1 or 6.4 is done. This recheck only confirms that the plan text now requires the right work.
+- No settings probe has been approved or run.
+- No settings minimum is recorded.
+- 19.8.4 is still only the candidate.
+- `omp-rpc.md` is unchanged.
+- Running the probe still needs owner approval of the concrete frozen plan. That approval is separate from build approval and from the Windows desktop walk.
 
-ADR 0012 decision 3 and `packages/host/lib/src/agent/agent_service.dart:2145-2150,2506-2513` establish that release frees the exited session's channel.
+## Verdict
 
-**Consequence:** An implementation using the existing controller cannot pass the new scenario as written. Attempting to satisfy it by waiting indefinitely for an exit after unexpected EOF would also weaken existing stream-failure recovery.
+M1, M2 and M3 from round 6 are all met in the updated artifacts, and nothing new blocks the change.
 
-**Fix:** Preserve the existing channel lifecycle. Replace the scenario's final clause with:
-
-> regardless of whether the exit notification or the last event arrives first, provided the channel has not ended prematurely.
-
-Exercise both delivery orders, including a complete failed run with zero events. Keep a separate premature-EOF case that produces the stream failure and retains Close.
-
-### M2 Moderate: Copy can silently discard an edited built-in executable
-
-D3 explicitly permits stored executable overrides for Codex and OMP:
-
-`openspec/changes/profile-settings/design.md:128`
-
-D9 confirms that Command is the executable for profiles other than the Claude built-in:
-
-`design.md:266`
-
-However, D3's Copy rule at `design.md:134` says the new user profile receives **the detected executable**, rather than the composed executable.
-
-The runtime specification at `specs/agent-runtimes/spec.md:383` also describes the composition in terms of the detected executable, while the Copy requirement at `:436-451` promises the complete launch.
-
-Consider an OMP built-in detected at `C:\tools\omp.exe` whose Command the user changes to `D:\runtimes\omp.exe`.
-
-Following D3 literally, the built-in launches the edited executable, but its Copy launches the detected executable. The two profiles can consequently run different OMP versions and receive different admission results.
-
-This also contradicts the builder note at `design.md:625` that the copy runs the same adapter as the built-in.
-
-**Fix:** Specify that Copy uses the **composed profile's executable**, `launchArgs` and `launchEnv`. Detection supplies the executable only when no executable override exists.
-
-Add a runtime scenario that edits an OMP or Codex built-in's Command, copies it, and verifies that the copy retains the edited executable. Resetting the built-in must not change the copy.
-
-### M3 Moderate: Available event credit does not guarantee delivery before ready
-
-D11 at `openspec/changes/profile-settings/design.md:307` states:
-
-> The host still enqueues the event before `ready()` for Claude, so a desktop with credit sees it first. The barrier covers the case where it has no credit.
-
-The first part describes host enqueue order correctly. The delivery inference is unsupported.
-
-ADR 0002 decision 5, `docs/adr/0002-versioned-desktop-host-protocol.md:22-25`, prioritizes pending control frames over data frames. Credit permits sending data; it does not reserve the next write or establish ordering across channels.
-
-ADR 0012 decision 2 likewise distinguishes enqueue order from delivery order.
-
-The existing code publishes state through control at `packages/host/lib/src/agent/agent_service.dart:1668-1669`. Consequently, a ready notification can overtake an already-enqueued settings event even when the event channel has sufficient credit.
-
-**Consequence:** A builder relying on this statement could implement or test the readiness barrier only for depleted credit. Such an implementation could enable the composer before the warning or settings line appears during ordinary operation.
-
-The revised protocol and agent-session requirements already specify the stronger, correct behavior. This is a remaining design claim error, not a reason to change those requirements.
-
-**Fix:** Replace the sentence with:
-
-> Claude enqueues its settings event before calling `ready()`. Because control and event delivery are independent, ready may arrive first even with available event credit. The desktop always waits for both.
-
-Exercise ready-first delivery with credit available as well as with credit withheld, using controlled completions rather than timing.
+VERDICT: APPROVE_WITH_CHANGES
+CHANGES_APPLIED: yes
 
 ## Required Changes
 
-1. Correct the settings-failure scenario to distinguish final-event ordering from premature channel EOF. Retain the existing release lifecycle.
-2. Make Copy preserve the composed executable, and add an edited-executable Copy scenario.
-3. Remove D11's unsupported credit-based delivery guarantee and cover ready-first delivery with available credit.
-
-VERDICT: APPROVE_WITH_CHANGES  
-CHANGES_APPLIED: yes
+None.

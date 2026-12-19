@@ -4,7 +4,7 @@
 
 ### Requirement: OMP versions below the minimum are refused before spawn
 
-Before spawning a session process, the host SHALL identify the OMP version with a bounded, contained version probe and SHALL then re-check that the executable did not change. The minimum SHALL be the higher of the protocol minimum (18.20.1) and the settings minimum recorded by OMP qualification (agent-runtimes). A version below it, or an unreadable version, SHALL refuse the start with the version, the minimum it misses or the reason named. Versions at or above the minimum SHALL NOT need an exact-version allowlist.
+Before spawning a session process, the host SHALL identify the OMP version with a bounded, contained version probe and SHALL then re-check that the executable did not change. The minimum SHALL be the higher of the protocol minimum (18.20.1) and the settings minimum recorded from the owner-approved live settings probe. Full OMP qualification SHALL NOT gate admission. A version below the minimum, or an unreadable version, SHALL refuse the start with the version, the minimum it misses or the reason named. Versions at or above the minimum SHALL NOT need an exact-version allowlist.
 
 #### Scenario: Supported version
 
@@ -33,7 +33,11 @@ Before spawning a session process, the host SHALL identify the OMP version with 
 
 ### Requirement: Real OMP qualification is recorded separately from regression tests
 
-Qualification SHALL require an explicit owner-approved Windows desktop walk for one exact installed OMP version. Approval for the live walk SHALL be separate from build approval. The record SHALL identify the approval, version, OS, Kumiko revision and model, and distinguish observed results from contract differences and unobserved behavior. Fixtures SHALL NOT stand in for a real observation. Admission SHALL remain based on a version minimum and the native protocol: the settings minimum is the version whose real walk recorded every Permissions level, and fixtures SHALL NOT set it.
+Full OMP qualification SHALL require an explicit owner-approved Windows desktop walk for one exact installed OMP version. Approval for the live walk SHALL be separate from build approval. The record SHALL identify the approval, version, OS, Kumiko revision and model, and distinguish observed results from contract differences and unobserved behavior. Fixtures SHALL NOT stand in for a real observation.
+
+The settings minimum SHALL be established separately by an owner-approved live settings probe of one exact installed OMP version. Each trial SHALL use Kumiko's launch order: `--approval-mode=<mode> --model=<model> --thinking=<effort>` before the profile arguments, including `--config <scratch overlay>` then `--mode rpc`. The overlay's `tools.approvalMode` SHALL be chosen to change at least one of the trial's expected outcomes if the overlay wins. With `always-ask`, a scratch file edit SHALL ask. With `write`, a scratch file edit SHALL run without asking and a scratch shell command SHALL ask. With `yolo`, a scratch shell command SHALL run without asking. A missing observation SHALL be recorded as unverified, and no settings minimum SHALL be set unless all three trials pass.
+
+The probe approval SHALL be separate from build approval and desktop walk approval. The record SHALL identify the approval, exact version, OS, Kumiko revision, argv order, model, effort and observations per mode. Neither these probes nor fixture runs SHALL count toward full OMP qualification. Admission SHALL remain based on the version minimum and the native protocol.
 
 #### Scenario: Approved Windows desktop walk completes
 

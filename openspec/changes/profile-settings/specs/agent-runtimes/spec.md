@@ -371,7 +371,7 @@ The host SHALL put `--approval-mode=<mode>` for the effective level, `--model=<m
 
 ### Requirement: OMP below the settings minimum is refused
 
-OMP settings SHALL follow OMP's minimum-version compatibility from the version whose run of every level is recorded. An older OMP SHALL be refused after the version probe and before the session process starts, naming its version and that minimum, with no **Start anyway**.
+OMP settings SHALL follow OMP's minimum-version compatibility from the version whose owner-approved live settings probe of the three native approval modes (`always-ask`, `write`, `yolo`) passed and was recorded. An older OMP SHALL be refused after the version probe and before the session process starts, naming its version and that minimum, with no **Start anyway**.
 
 #### Scenario: OMP older than the settings minimum
 
