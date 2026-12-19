@@ -162,12 +162,11 @@ void main() {
         (value) => value.containsKey('env'),
       );
       expect(launch['env'], {'CLAUDE_CODE_EXECUTABLE': program.path});
-      expect(launch['argv'], [
-        '--test-fixture',
-        'acp-agent',
-        '--script',
-        driver.path,
-      ]);
+      final argv = (launch['argv']! as List).cast<String>();
+      expect(argv, hasLength(4));
+      expect(argv.take(3), ['--test-fixture', 'acp-agent', '--script']);
+      // Detection canonicalizes the script path (e.g. /var to /private/var).
+      expect(FileSystemEntity.identicalSync(argv.last, driver.path), isTrue);
       final settings = await settingsEvent(a);
       expect(
         (settings.settings as RuntimeSettingsApplied).level,
