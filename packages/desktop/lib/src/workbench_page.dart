@@ -215,23 +215,14 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     if (drag == null || drag.id != id) return;
     final edge = drag.edge.moved(asked);
     final side = edge.side;
-    final EdgeRelease release;
-    if (drag.floating) {
-      final width = _clamped(side, asked, floating: true);
-      release = edge.pastCollapse
-          ? EdgeRelease.collapse
-          : width == edge.startWidth
-          ? EdgeRelease.none
-          : EdgeRelease.save(width);
-    } else {
-      release = edge.release(
-        bodyWidth: _bodyWidth,
-        sidebarWidth: controller.panelWidth(PanelSide.sidebar),
-        sessionsWidth: controller.panelWidth(PanelSide.sessions),
-        sidebarCollapsed: controller.document?.sidebarCollapsed ?? false,
-        sessions: _sessionsState,
-      );
-    }
+    final release = edge.release(
+      bodyWidth: _bodyWidth,
+      sidebarWidth: controller.panelWidth(PanelSide.sidebar),
+      sessionsWidth: controller.panelWidth(PanelSide.sessions),
+      sidebarCollapsed: controller.document?.sidebarCollapsed ?? false,
+      sessions: _sessionsState,
+      floating: drag.floating,
+    );
     setState(() {
       _drag = null;
       if (release.width case final width?) {

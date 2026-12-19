@@ -162,6 +162,24 @@ final _cases = [
     ],
   ),
   const _Case(
+    'a drag back to its start after a resize saves the width it shows',
+    window: 1100,
+    sidebar: 400,
+    sessions: 500,
+    side: _sb,
+    steps: [
+      // Projects shows 260: the window squeezes its saved 400.
+      _Shows(260, 240),
+      _Move(300),
+      _Resize(1920),
+      _Shows(300, 500),
+      _Move(260),
+      _Shows(260, 500),
+      // At 1920 Projects would rest at 400, so 260 is saved.
+      _Release(EdgeRelease.save(260)),
+    ],
+  ),
+  const _Case(
     'a resize during a Sessions drag never narrows Projects',
     window: 1920,
     sidebar: 400,
@@ -172,7 +190,9 @@ final _cases = [
       _Shows(400, 510, 1010),
       _Resize(1100),
       _Shows(260, 240, 600),
-      _Release(EdgeRelease.save(240)),
+      // At 1100 Sessions rests at 240 anyway, so nothing jumps and its
+      // saved 500 stays for a wider window.
+      _Release(EdgeRelease.none),
     ],
   ),
   const _Case(
@@ -403,6 +423,34 @@ void main() {
         ),
         [(null, 356)],
       );
+    });
+  });
+
+  group('a drag of a floating edge', () {
+    EdgeRelease release(double window, double asked, {double start = 552}) =>
+        EdgeDrag.start(PanelSide.sessions, start)
+            .moved(asked)
+            .release(
+              bodyWidth: window,
+              sidebarWidth: null,
+              sessionsWidth: 560,
+              sidebarCollapsed: false,
+              sessions: SessionsState.shown,
+              floating: true,
+            );
+
+    test('back to its start after a resize saves the width it shows', () {
+      // At 800 px Sessions floats at 552, under its saved 560; at 1024 it
+      // would float at 560, so 552 is saved.
+      expect(release(1024, 552), EdgeRelease.save(552));
+    });
+
+    test('back to its start in the same window saves nothing', () {
+      expect(release(800, 552), EdgeRelease.none);
+    });
+
+    test('a drag to a new width saves it', () {
+      expect(release(800, 500), EdgeRelease.save(500));
     });
   });
 }

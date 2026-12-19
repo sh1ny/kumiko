@@ -454,15 +454,28 @@ final class EdgeDrag {
     required double? sessionsWidth,
     required bool sidebarCollapsed,
     required SessionsState sessions,
+    bool floating = false,
   }) {
     if (pastCollapse) return EdgeRelease.collapse;
-    final width = layout(
+    final resting = resolvePanels(
       bodyWidth: bodyWidth,
       sidebarWidth: sidebarWidth,
       sessionsWidth: sessionsWidth,
       sidebarCollapsed: sidebarCollapsed,
       sessions: sessions,
-    ).width(side);
-    return width == startWidth ? EdgeRelease.none : EdgeRelease.save(width);
+    );
+    final width = floating
+        ? edgeWidth(resting, side, asked, floating: true)
+        : layout(
+            bodyWidth: bodyWidth,
+            sidebarWidth: sidebarWidth,
+            sessionsWidth: sessionsWidth,
+            sidebarCollapsed: sidebarCollapsed,
+            sessions: sessions,
+          ).width(side);
+    // Nothing is saved only when the edge would rest where it is released
+    // anyway; a resize during the drag can have moved that rest (D6).
+    final rest = floating ? resting.floatWidth(side) : resting.width(side);
+    return width == rest ? EdgeRelease.none : EdgeRelease.save(width);
   }
 }
