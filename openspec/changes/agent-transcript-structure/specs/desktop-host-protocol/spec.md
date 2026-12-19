@@ -119,7 +119,7 @@ Every route that redacts run secrets from a tool event's title and content today
 - **THEN** the event carries no protected boundary fragment of that secret, as the existing clipped-secret handling defines
 
 ### Requirement: Runtime ids that hold a run secret reach the desktop as stand-ins
-A runtime-supplied id that holds a run secret, or that starts with `redacted-`, SHALL reach the desktop only as its stand-in, in every agent message the host sends: `redacted-` and the first 32 hex digits of the SHA-256 of the whole native id. Every other id SHALL be sent as it is. A desktop request that names a stand-in the host sent SHALL reach the runtime with the native id.
+A runtime-supplied id that holds a run secret, or that starts with `redacted-`, SHALL reach the desktop only as its stand-in, in every agent message the host sends: `redacted-` and the first 32 hex digits of the SHA-256 of the whole native id. Every other id SHALL be sent as it is.
 
 #### Scenario: Secret in a runtime id
 - **WHEN** a Codex run's native item ids hold a run secret known to the host, and the desktop answers that run's question
@@ -128,3 +128,18 @@ A runtime-supplied id that holds a run secret, or that starts with `redacted-`, 
 #### Scenario: A native id that looks like a stand-in
 - **WHEN** a runtime names an item with another item's stand-in, or with any id starting with `redacted-`
 - **THEN** the desktop receives a different stand-in for it, never the native id, and the two items stay apart
+
+### Requirement: Stand-ins hold for the whole run
+A desktop request that names a stand-in the host sent in a notification or result of a run SHALL reach the runtime with the native id while the run lasts. A run's own secret SHALL be mapped for the run's whole life, after its grant is revoked too. A mapped event SHALL stay within the event bounds.
+
+#### Scenario: Records drain after native exit
+- **WHEN** a Codex run's native process exits while a record whose id holds the run's own secret waits for desktop credit, and no revoked secret is kept
+- **THEN** the record reaches the desktop with a stand-in and the secret reaches no desktop message
+
+#### Scenario: A pending answer after many stand-ins
+- **WHEN** a run sends a stand-in in a question's turn id, then 5000 other stand-ins, and the desktop then answers the question
+- **THEN** the answer reaches the runtime with the native turn id
+
+#### Scenario: A short native id at the event bound
+- **WHEN** a tool event at the 256 KiB bound has the native id `redacted-x`
+- **THEN** the event reaches the desktop with a stand-in, within 256 KiB, its content cut with its loss markers if needed

@@ -110,11 +110,15 @@ The host SHALL send `linesAdded`, `linesRemoved` and `diffFormat` (unified or te
 - **THEN** the summary shows 1 added and 1 removed
 
 ### Requirement: A diff with old and new text previews its changed region
-A diff with old and new text SHALL be counted and previewed over its changed region only: the lines it removes, then the lines it adds, without the lines both texts share at their start and at their end. An empty line in the changed region SHALL count and show as a line.
+A diff with old and new text SHALL be counted and previewed over its changed region only: the lines it removes, then the lines it adds, without the lines both texts share at their start and at their end. An empty line in the changed region SHALL count and show as a line. Every preview rule and line count SHALL read such a diff as this sequence, removed lines then added lines, for running, failed and completed calls alike; text items and unified diffs keep their received lines.
 
 #### Scenario: A replacement inside a long file
 - **WHEN** a Claude edit replaces one line between 20 unchanged lines
 - **THEN** the folded preview shows the removed line, then the added line, and none of the unchanged lines
+
+#### Scenario: A running edit's last lines
+- **WHEN** a running Claude edit replaces 2 lines with 3 lines between 20 unchanged lines
+- **THEN** its folded preview shows the last 4 lines of the changed region (the last removed line, then the 3 added lines) and none of the unchanged lines
 
 #### Scenario: A trailing blank line removed
 - **WHEN** a Claude edit removes the blank last line of a file
