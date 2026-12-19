@@ -119,7 +119,7 @@ A panel on a rail because it does not fit SHALL open from its rail icon over the
 - **THEN** Projects expands beside the centre, the centre narrows, and the expanded state is saved
 
 ### Requirement: A floating panel closes and hands focus back
-A floating panel SHALL close on Escape, a click in the centre, its rail icon, a choice in it, a folder switch, or the window growing until it fits. After Escape, a centre click or the rail icon, focus SHALL return to the rail button that opened it. After a choice, focus SHALL go to what was chosen. When the window grows, focus SHALL go to the centre's focused pane, or to the centre itself when it has no pane. Source: drawing of 2026-12-19.
+A floating panel SHALL close on Escape when no drag is active, a centre click, its rail icon, a choice in it, a folder switch, or the window growing until it fits or a collapsed sidebar could expand. During a drag Escape SHALL cancel only the drag. After a dismissal, or when a collapsed sidebar could expand, focus SHALL return to the rail button. After a choice it SHALL go to what was chosen; when the rail goes away, to the centre's focused pane or the centre. Source: drawing of 2026-12-19.
 
 #### Scenario: Escape closes the floating panel
 - **WHEN** Projects floats over the centre in an 800 px window and the user presses Escape
