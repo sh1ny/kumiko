@@ -384,7 +384,8 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
 
 ## 7. Integration
 
-- [ ] 7.1 Run `mise run test:host` and `mise run test` on the final tree, and the desktop integration tests as `.github/workflows/ci.yml` runs them for this OS. All green.
+- [x] 7.1 Run `mise run test:host` and `mise run test` on the final tree, and the desktop integration tests as `.github/workflows/ci.yml` runs them for this OS. All green.
+  Evidence: [CI 50543264199](https://github.com/sh1ny/kumiko/actions/runs/50543264199) passed on Windows, Ubuntu and macOS: format, analysis, host and desktop tests, desktop integration tests in debug and profile mode, and bundled release builds.
 
 ## Workflow follow-up
 
