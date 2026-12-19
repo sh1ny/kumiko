@@ -878,6 +878,68 @@ void main() {
     expect(rig.link.agentCloses, isEmpty);
   });
 
+  uiTest('W21 No rail beside an open panel', (tester) async {
+    final rig = await pumpRig(tester, _host(), size: const Size(1266, 710));
+    await _chat(tester, rig, 'root');
+    for (final hidden in [false, true]) {
+      if (hidden) await _tap(tester, 'sessions-toggle');
+      expect(key('sessions-panel'), hidden ? findsNothing : findsOneWidget);
+      expect(key('sessions-strip'), findsNothing);
+      expect(find.text('Panel'), hidden ? findsOneWidget : findsNothing);
+    }
+    await flush(tester);
+  });
+
+  group('small window', () {
+    uiTest('G1 the owner small window', (tester) async {
+      await _panels(tester, _small);
+      expect((_sidebarW, _sessionsW, _centreW), (240, 292, 738));
+      expect(key('sessions-strip'), findsNothing);
+      await _settleSaves(tester);
+    });
+
+    uiTest('G3 both panels on rails', (tester) async {
+      final rig = await _panels(tester, const Size(800, 600));
+      expect(key('sidebar'), findsNothing);
+      expect(key('expand-sidebar'), findsOneWidget);
+      expect(key('sessions-strip'), findsOneWidget);
+      expect(key('sessions-panel'), findsNothing);
+      expect(_centreW, 712);
+      expect(rig.controller.document!.sidebarCollapsed, isFalse);
+      await _settleSaves(tester);
+    });
+
+    uiTest('G4 saved widths survive a small window', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(1920, 900),
+        widths: const PanelWidths(sidebar: 400, sessions: 500),
+      );
+      final surface = _surface(tester);
+      await _resize(tester, const Size(1100, 900));
+      expect((_sidebarW, _sessionsW), (260, 240));
+      await _resize(tester, const Size(1920, 900));
+      expect((_sidebarW, _sessionsW), (400, 500));
+      await _settleSaves(tester);
+      expect(rig.link.saves, isEmpty);
+      expect(_surface(tester), same(surface));
+    });
+
+    uiTest('G5 Scratch in a small window', (tester) async {
+      final rig = await _panels(
+        tester,
+        const Size(820, 600),
+        selected: null,
+        terminal: false,
+      );
+      expect(rig.controller.selectedWorkspace, isNull);
+      expect(key('sessions-strip'), findsNothing);
+      expect(key('sessions-panel'), findsNothing);
+      expect((_sidebarW, _centreW), (220, 600));
+      await _settleSaves(tester);
+    });
+  });
+
   group('panel edges', () {
     uiTest('R1 drag the sidebar wider', (tester) async {
       final rig = await _panels(tester, const Size(1920, 900));

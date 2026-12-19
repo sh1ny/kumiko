@@ -31,11 +31,11 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → Releasing far below the minimum collapses a panel | Escape cancels a drag | project_frame_test.dart | C5 Escape cancels a drag | green |
 | workbench-layout → Releasing far below the minimum collapses a panel | Panel removed mid-drag | project_frame_test.dart | C6 panel removed mid-drag | green |
 | workbench-layout → Releasing far below the minimum collapses a panel | Floating edge replaced mid-drag | project_frame_test.dart | C7 floating edge replaced mid-drag | green |
-| workbench-layout → Side panels give way in a small window | The owner's small window | panel_layout_test.dart; project_frame_test.dart | G1 the owner's small window | red |
+| workbench-layout → Side panels give way in a small window | The owner's small window | panel_layout_test.dart; project_frame_test.dart | G1 the owner's small window | green |
 | workbench-layout → Side panels give way in a small window | Sessions on its rail | panel_layout_test.dart | G2 Sessions on its rail | green |
-| workbench-layout → Side panels give way in a small window | Both panels on rails | panel_layout_test.dart; project_frame_test.dart | G3 both panels on rails | red |
-| workbench-layout → Side panels give way in a small window | Saved widths survive a small window | project_frame_test.dart | G4 saved widths survive a small window | red |
-| workbench-layout → Side panels give way in a small window | Scratch in a small window | panel_layout_test.dart; project_frame_test.dart | G5 Scratch in a small window | red |
+| workbench-layout → Side panels give way in a small window | Both panels on rails | panel_layout_test.dart; project_frame_test.dart | G3 both panels on rails | green |
+| workbench-layout → Side panels give way in a small window | Saved widths survive a small window | project_frame_test.dart | G4 saved widths survive a small window | green |
+| workbench-layout → Side panels give way in a small window | Scratch in a small window | panel_layout_test.dart; project_frame_test.dart | G5 Scratch in a small window | green |
 | workbench-layout → Side panels give way in a small window | Window narrower than both rails and the centre minimum | panel_layout_test.dart | G6 window narrower than both rails and the centre minimum | green |
 | workbench-layout → A panel opened from its rail floats over the centre | Open Sessions over the chat | project_frame_test.dart | F1 open Sessions over the chat | green |
 | workbench-layout → A panel opened from its rail floats over the centre | Choose a chat from the floating panel | project_frame_test.dart | F2 choose a chat from the floating panel | green |
@@ -57,20 +57,20 @@ Test files: `panel_layout_test.dart`, `panel_edge_test.dart`, `project_frame_tes
 | workbench-layout → Panel edges work from the keyboard | Step past a limit | project_frame_test.dart | K4 step past a limit | green |
 | workbench-layout → Panel edges work from the keyboard | Edge of a rail | project_frame_test.dart | K5 edge of a rail | green |
 | workbench-layout → Panel edges work from the keyboard | Screen reader value | panel_edge_test.dart | K6 screen reader value | green |
-| workbench-layout → Panel widths are saved with the workbench | Width restored on reopen | integration_test/project_frame_test.dart | S1 width restored on reopen | red |
+| workbench-layout → Panel widths are saved with the workbench | Width restored on reopen | integration_test/project_frame_test.dart | S1 width restored on reopen | green |
 | workbench-layout → Panel widths are saved with the workbench | Switching folders keeps the widths | project_frame_test.dart | S2 switching folders keeps the widths | green |
 | workbench-layout → Panel widths are saved with the workbench | Layout from before this change | project_frame_test.dart | S3 layout from before this change | green |
 | workbench-layout → Panel widths are saved with the workbench | Drag in progress at a failed save | workbench_test.dart | S4 drag in progress at a failed save | green |
 | workbench-layout → Panel widths are saved with the workbench | Stale answer after a width change | workbench_test.dart | S5 stale answer after a width change | green |
 | workbench-layout → Panel widths are saved with the workbench | Width change in a workbench at its size limit | it/project_protocol_test.dart | S6 width change in a workbench at its size limit | green |
 | workbench-layout → Panel widths are saved with the workbench | Out-of-range saved width | project_frame_test.dart | S7 out-of-range saved width | green |
-| workbench-layout → Each folder remembers its Sessions panel | Focus a split chat | project_frame_test.dart | W15 Focus a split chat | red |
-| workbench-layout → Each folder remembers its Sessions panel | Small window with mixed chat states | project_frame_test.dart | W16 Small window with mixed chat states | red |
-| workbench-layout → Each folder remembers its Sessions panel | Closed chat | project_frame_test.dart | W17 Closed chat | red |
-| workbench-layout → Each folder remembers its Sessions panel | Independent panel state | integration_test/project_frame_test.dart | W18 Independent panel state | red |
-| workbench-layout → Each folder remembers its Sessions panel | Left, right and both hidden | integration_test/project_frame_test.dart | W19 Left, right and both hidden | red |
-| workbench-layout → Each folder remembers its Sessions panel | Width boundary | project_frame_test.dart | W20 Width boundary | red |
-| workbench-layout → Each folder remembers its Sessions panel | No rail beside an open panel | project_frame_test.dart | W21 No rail beside an open panel | red |
+| workbench-layout → Each folder remembers its Sessions panel | Focus a split chat | project_frame_test.dart | W15 Focus a split chat | green |
+| workbench-layout → Each folder remembers its Sessions panel | Small window with mixed chat states | project_frame_test.dart | W16 Small window with mixed chat states | green |
+| workbench-layout → Each folder remembers its Sessions panel | Closed chat | project_frame_test.dart | W17 Closed chat | green |
+| workbench-layout → Each folder remembers its Sessions panel | Independent panel state | integration_test/project_frame_test.dart | W18 Independent panel state | green |
+| workbench-layout → Each folder remembers its Sessions panel | Left, right and both hidden | integration_test/project_frame_test.dart | W19 Left, right and both hidden | green |
+| workbench-layout → Each folder remembers its Sessions panel | Width boundary | project_frame_test.dart | W20 Width boundary | green |
+| workbench-layout → Each folder remembers its Sessions panel | No rail beside an open panel | project_frame_test.dart | W21 No rail beside an open panel | green |
 
 W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requirement moves them to the fit rule, so each starts `red` until it is rewritten for the new window sizes.
 
@@ -118,9 +118,9 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 
 ## 9. Small-window rule in the page
 
-- [ ] 9.1 Rewrite W15, W16, W17 and W20 in `packages/desktop/test/project_frame_test.dart` for the fit rule (the boundary becomes 1040/1039 with default widths), keeping their surface, terminal and session identity checks; add W21 (1266 × 710, no rail beside an open panel), G1, G3, G4 and G5 (page parts). Verify they fail against the 1440 px switch.
-- [ ] 9.2 Replace `LayoutGeometry.sessionsWide` and `ProjectSessions`' 1440 px test with `resolvePanels`; show the Sessions rail only when Sessions is on its rail or hidden, never beside the open panel, and none when Sessions is unavailable. Verify W15-W17, W20, W21, G1 and G3-G5 pass and flip them green; run `mise run test:desktop`.
-- [ ] 9.3 Update W18 and W19 in `packages/desktop/integration_test/project_frame_test.dart` for the fit rule and add S1 (a width restored after reopening). Run each file with `--dart-define=KUMIKO_HOST=<test host bundle>` as `.github/workflows/ci.yml` does; flip W18, W19 and S1 green.
+- [x] 9.1 Rewrite W15, W16, W17 and W20 in `packages/desktop/test/project_frame_test.dart` for the fit rule (the boundary becomes 1040/1039 with default widths), keeping their surface, terminal and session identity checks; add W21 (1266 × 710, no rail beside an open panel), G1, G3, G4 and G5 (page parts). Verify they fail against the 1440 px switch.
+- [x] 9.2 Replace `LayoutGeometry.sessionsWide` and `ProjectSessions`' 1440 px test with `resolvePanels`; show the Sessions rail only when Sessions is on its rail or hidden, never beside the open panel, and none when Sessions is unavailable. Verify W15-W17, W20, W21, G1 and G3-G5 pass and flip them green; run `mise run test:desktop`.
+- [x] 9.3 Update W18 and W19 in `packages/desktop/integration_test/project_frame_test.dart` for the fit rule and add S1 (a width restored after reopening). Run each file with `--dart-define=KUMIKO_HOST=<test host bundle>` as `.github/workflows/ci.yml` does; flip W18, W19 and S1 green.
 
 ## 10. Checks and walk
 

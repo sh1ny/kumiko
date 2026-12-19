@@ -3,9 +3,6 @@ import 'dart:math' as math;
 /// Fixed geometry of the existing workbench. These bounds are not spacing
 /// roles: they size viewports, panes, dialog contents and drag targets.
 abstract final class LayoutGeometry {
-  static const double sidebarCollapsed = 44;
-  static const double sessionsWide = 1440;
-  static const double sessionsStrip = 44;
   static const double projectHeader = 40;
   static const double projectHeaderWide = 660;
   static const double projectHeaderCompact = 360;

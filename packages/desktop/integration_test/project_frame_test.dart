@@ -10,6 +10,7 @@ import 'package:desktop/src/terminal/terminal_controller.dart';
 import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:desktop/src/workbench_controller.dart';
 import 'package:desktop/src/workbench_page.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:integration_test/integration_test.dart';
@@ -288,11 +289,14 @@ void main() {
     }
 
     final full = width(left: true, right: true);
-    await tester.binding.setSurfaceSize(const Size(1439, 800));
+    // Below 1040 px Sessions no longer fits beside the centre: it goes to
+    // its rail and opens over the centre from there.
+    await tester.binding.setSurfaceSize(const Size(1039, 800));
     await tester.pump();
     expect(find.byKey(const Key('sessions-strip')), findsOneWidget);
     width(left: true, right: false);
     await h.tap('sessions-toggle');
+    expect(find.byKey(const Key('panel-float')), findsOneWidget);
     width(left: true, right: true);
     await h.writeFrom(shell, h.workspace, 'narrow');
     await tester.binding.setSurfaceSize(_wide);
@@ -326,6 +330,43 @@ void main() {
     expect(width(left: true, right: false), rightHidden);
     await h.tap('sessions-toggle');
     expect(width(left: true, right: true), full);
+    await h.quit(tester);
+  }, timeout: guard);
+
+  testWidgets('S1 width restored on reopen', (tester) async {
+    final h = _Projects(tester);
+    addTearDown(h.dispose);
+    await tester.binding.setSurfaceSize(_large);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final c = await h.openRepository();
+    final a = c.selectedWorkspace!;
+    h.picked = Directory(p.join(h.root.path, 'other'))..createSync();
+    await c.openFolder();
+    await tester.pump();
+    final b = c.selectedWorkspace!;
+    final panel = find.byKey(const Key('sessions-panel'));
+    expect(tester.getSize(panel).width, 340);
+
+    final edge = find.byKey(const Key('sessions-edge'));
+    final gesture = await tester.startGesture(
+      tester.getCenter(edge),
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveBy(const Offset(-80, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+    expect(tester.getSize(panel).width, 420);
+    // The quit flushes the pending save (design D1).
+    await h.quit(tester);
+
+    final reopened = await h.startWorkbench();
+    await tester.pump();
+    for (final folder in [b, a, b]) {
+      await h.tap('ws-$folder');
+      expect(reopened.selectedWorkspace, folder);
+      expect(tester.getSize(panel).width, 420);
+    }
     await h.quit(tester);
   }, timeout: guard);
 
@@ -439,6 +480,7 @@ Future<String> _outcome(Future<Object> request) async {
 }
 
 const _wide = Size(1440, 800);
+const _large = Size(1920, 900);
 
 class _Projects extends AgentHarness implements FolderPicker {
   _Projects(this.tester)
