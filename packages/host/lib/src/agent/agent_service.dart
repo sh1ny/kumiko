@@ -1749,11 +1749,6 @@ class AgentService {
       mcpServers: mcpServers,
     );
     _agents[record.id] = a;
-    if (mode == null && io.client.acp == null) {
-      a.relay._addLine(
-        encodeAgentEvent(AgentEvent.runSettings(runSettings)).single,
-      );
-    }
     // A saved Codex record is not a native binding until thread/resume and
     // bounded history restoration succeed. Early bridge calls keep waiting.
     if (record.runtimeKind != 'codex' || mode == null) grant?.bind(record.id);
@@ -1979,9 +1974,10 @@ class AgentService {
 
   Future<void> _attachRuntime(_Agent a) async {
     try {
-      if (a.io.client.acp != null && !a.needsSettings) {
-        await a.session.reportSettings(a.runSettings);
-      }
+      // An OMP or Codex root may already be ready, but publish its settings
+      // before restoring history or accepting child views. Enqueue through
+      // the normal relay so record positions and byte bounds stay intact (D11).
+      if (!a.needsSettings) await a.session.reportSettings(a.runSettings);
       if (!_current(a) || a.ending) return;
       if (a.mode != null) {
         await _restore(a);
@@ -2030,11 +2026,18 @@ class AgentService {
       }
     }
 
+    final advertised = acp.settingsReply;
+    if (advertised != null || a.mode == null) {
+      for (final id in wanted.keys) {
+        offered(id, advertised);
+      }
+    }
+
     for (final entry in wanted.entries) {
       final id = entry.key;
       final field = a.settingsPhase = _fieldForSetting(id);
       final before = acp.settingsReply;
-      if (before != null || a.mode == null || id != 'mode') offered(id, before);
+      if (id != 'mode') offered(id, before);
       try {
         await acp.setConfigOption(
           a.record.nativeSessionId,
@@ -2120,11 +2123,7 @@ class AgentService {
         );
       }
       if (!_current(a) || a.ending) return;
-      if (a.needsSettings) {
-        await _applySettings(a, a.io.client.acp!);
-      } else {
-        await a.session.reportSettings(a.runSettings);
-      }
+      if (a.needsSettings) await _applySettings(a, a.io.client.acp!);
       if (_current(a) && !a.ending) {
         if (a.record.runtimeKind == 'codex') a.grant?.bind(a.record.id);
         a.session.ready(nativeSessionId: a.record.nativeSessionId);

@@ -271,32 +271,41 @@ void main() {
     );
   }
 
-  test('runtimes: Adapter exits while settings are applied', () async {
-    final (_, peer, report, _) = await settingsRun(
-      script: {
-        'settingsSteps': {
-          'mode': {
-            'beforeReply': [
-              {'exit': 7},
-            ],
+  for (final stdoutOnly in [false, true]) {
+    test(
+      'runtimes: Adapter exits while settings are applied (${stdoutOnly ? 'stdout EOF' : 'process exit'})',
+      () async {
+        final (_, peer, report, _) = await settingsRun(
+          script: {
+            'settingsSteps': {
+              'mode': {
+                'beforeReply': [
+                  if (stdoutOnly) {'closeStdout': true} else {'exit': 7},
+                ],
+                if (stdoutOnly) 'noReply': true,
+              },
+            },
           },
-        },
+        );
+        await peer.attach();
+        final exit = await peer.wait(
+          Method.agentExited,
+          within: const Duration(minutes: 2),
+        );
+        expect(exit['error'], 'adapter-exited');
+        expect(exit['message'], contains('while applying Permissions'));
+        expect(fixtureSettingsRequests(report), [
+          ('mode', 'bypassPermissions'),
+        ]);
+        expect(
+          peer.of(Method.agentState).map((s) => s['state']),
+          isNot(contains('idle')),
+        );
+        expect(agentRows(profile).single['id'], peer.id);
       },
+      timeout: const Timeout(Duration(minutes: 4)),
     );
-    await peer.attach();
-    final exit = await peer.wait(
-      Method.agentExited,
-      within: const Duration(minutes: 2),
-    );
-    expect(exit['error'], 'adapter-exited');
-    expect(exit['message'], contains('while applying Permissions'));
-    expect(fixtureSettingsRequests(report), [('mode', 'bypassPermissions')]);
-    expect(
-      peer.of(Method.agentState).map((s) => s['state']),
-      isNot(contains('idle')),
-    );
-    expect(agentRows(profile).single['id'], peer.id);
-  }, timeout: const Timeout(Duration(minutes: 4)));
+  }
 
   test('runtimes: Settings request not answered', () async {
     final (d, peer, report, _) = await settingsRun(

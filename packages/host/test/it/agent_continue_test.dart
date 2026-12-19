@@ -191,10 +191,11 @@ void main() {
     );
   }
 
-  for (final exitWhileApplying in [false, true]) {
+  for (final exitKind in ['refused', 'process exit', 'stdout EOF']) {
+    final exitWhileApplying = exitKind != 'refused';
     test(
       exitWhileApplying
-          ? 'runtimes: Adapter exits while settings are applied (Continue)'
+          ? 'runtimes: Adapter exits while settings are applied (Continue, $exitKind)'
           : 'runtimes: Continue keeps the saved record',
       () async {
         final (d, saved, report, row) = await settingsSeed();
@@ -209,8 +210,12 @@ void main() {
               'mode': exitWhileApplying
                   ? {
                       'beforeReply': [
-                        {'exit': 7},
+                        if (exitKind == 'stdout EOF')
+                          {'closeStdout': true}
+                        else
+                          {'exit': 7},
                       ],
+                      if (exitKind == 'stdout EOF') 'noReply': true,
                     }
                   : {
                       'error': {
