@@ -240,7 +240,12 @@ class AgentToolBlock extends StatelessWidget {
       if (output)
         for (final item in (fields['content'] as List? ?? const []))
           if (item is Map)
-            ..._item(theme, item.cast<String, Object?>(), unified),
+            ..._item(
+              theme,
+              item.cast<String, Object?>(),
+              unified,
+              legacyCut: agentLegacyCut(fields),
+            ),
       if (fields['input'] case final List<Object?> input) ...[
         Text('Input', style: muted),
         for (final value in input)
@@ -257,7 +262,12 @@ class AgentToolBlock extends StatelessWidget {
     ];
   }
 
-  Iterable<Widget> _item(KumikoTheme theme, Json item, bool unified) sync* {
+  Iterable<Widget> _item(
+    KumikoTheme theme,
+    Json item,
+    bool unified, {
+    required bool legacyCut,
+  }) sync* {
     switch (item['type']) {
       case 'diff':
         yield Text('${item['path'] ?? ''}', style: theme.typography.strong);
@@ -266,7 +276,7 @@ class AgentToolBlock extends StatelessWidget {
           // The changed region in the diff colours, the shared lines plain;
           // a cut pair, or one without new text, no longer tells what
           // changed, so it stays plain.
-          final region = agentTextsPair(item)
+          final region = agentTextsPair(item, legacyCut: legacyCut)
               ? changedTextRegion(old, text)
               : null;
           if (old.isNotEmpty) {
@@ -370,7 +380,10 @@ class AgentToolBlock extends StatelessWidget {
     // lines, in the diff colours: folded, no Before heading sets them apart.
     // A new file (no old text), a cut pair and a pair without new text stay
     // plain.
-    final paired = agentTextsPair(item);
+    final paired = agentTextsPair(
+      item,
+      legacyCut: agentLegacyCut(entry.fields),
+    );
     final pair = paired
         ? (line.old ? theme.diff.removal : theme.diff.addition)
         : null;

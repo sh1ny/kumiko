@@ -2783,6 +2783,35 @@ void main() {
       );
     });
 
+    test('an older host\'s cut pair is not read as a deletion', () {
+      // An older host sends no diffFormat and marks no cut item: its old text
+      // can fill the item bound and leave the new text empty.
+      final context = [for (var i = 0; i < 40000; i++) 'same $i'].join('\n');
+      final event = AgentEvent.tool(
+        toolCallId: 'edit',
+        title: 'Edit',
+        state: AgentToolState.succeeded,
+        content: [
+          {
+            'type': 'diff',
+            'path': 'a',
+            'oldText': '$context\nold line\n',
+            'newText': '$context\nnew line\n',
+          },
+        ],
+      );
+      final received = AgentEventDecoder()
+          .add(encodeAgentEvent(event).single)
+          .single;
+      expect(received.toJson()['contentTruncated'], true);
+      final item = received.content.single as Map;
+      expect(item['truncated'], isNull);
+      final entry = only(AgentTranscript()..add(received));
+      expect(agentLegacyCut(entry.fields), true);
+      expect(agentPreviewLines(entry).where((line) => line.old), isEmpty);
+      expect(agentTextsPair(item, legacyCut: true), false);
+    });
+
     test('a diff without new text is not read as a deletion', () {
       AgentTranscriptEntry edit(Map<String, Object?> item) => only(
         AgentTranscript()..add(

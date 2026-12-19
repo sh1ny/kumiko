@@ -1016,6 +1016,29 @@ void main() {
       s.acceptPrompt('go');
     });
 
+    test('two terminal ids that redact alike stay two terminals', () async {
+      p.update({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'run',
+        'title': 'Run',
+        'kind': 'execute',
+        'status': 'pending',
+        'content': [
+          {'type': 'terminal', 'terminalId': 'term-$secret'},
+          {'type': 'terminal', 'terminalId': 'term-<redacted>'},
+        ],
+      });
+      await finish('end_turn');
+      for (final line in raw) {
+        expect(line, isNot(contains(secret)));
+      }
+      final tool = events.singleWhere((e) => e.kind == AgentEventKind.tool);
+      final terminals = [for (final item in tool.content) item['terminalId']];
+      expect(terminals, hasLength(2));
+      expect((terminals.first! as String).startsWith(DesktopIds.prefix), true);
+      expect(terminals.last, 'term-<redacted>');
+    });
+
     test('two option ids that redact alike stay two options', () async {
       // Both native ids read `allow-<redacted>` after redaction.
       const withSecret = 'allow-$secret';

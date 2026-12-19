@@ -653,8 +653,31 @@ class AgentSession {
             as Json;
     return {
       for (final entry in json.entries)
-        entry.key: kept.contains(entry.key) ? entry.value : redacted[entry.key],
+        entry.key: kept.contains(entry.key)
+            ? entry.value
+            : entry.key == 'content'
+            ? _keepTerminalIds(entry.value, redacted[entry.key])
+            : redacted[entry.key],
     };
+  }
+
+  /// [redacted] content with each terminal item's native `terminalId` put
+  /// back: it is an id, which the run's desktop id mapping replaces with its
+  /// own stand-in (D10). Redacted as text, two terminal ids that redact alike
+  /// would show as one terminal.
+  static Object? _keepTerminalIds(Object? native, Object? redacted) {
+    if (native is! List || redacted is! List) return redacted;
+    return [
+      for (var i = 0; i < redacted.length; i++)
+        switch ((i < native.length ? native[i] : null, redacted[i])) {
+          (
+            {'type': 'terminal', 'terminalId': final String id},
+            final Json item,
+          ) =>
+            {...item, 'terminalId': id},
+          (_, final item) => item,
+        },
+    ];
   }
 
   Future<void> _consume(Object value) async {

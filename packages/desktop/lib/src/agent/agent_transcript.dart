@@ -220,7 +220,13 @@ final class AgentToolPreview {
   /// what changed ([agentTextsPair]), so it counts and previews its new text
   /// as received lines instead. CRLF counts as one break and a final line
   /// without a newline counts once; an empty text has no lines.
-  factory AgentToolPreview.scan(List<Object?> content, {bool unified = false}) {
+  /// [legacyCut] says the content came cut from a host that marks no cut
+  /// item ([agentLegacyCut]), so no pair in it is whole.
+  factory AgentToolPreview.scan(
+    List<Object?> content, {
+    bool unified = false,
+    bool legacyCut = false,
+  }) {
     var lines = 0;
     final head = <AgentToolLine>[];
     final tail = <AgentToolLine>[];
@@ -274,7 +280,9 @@ final class AgentToolPreview {
       final diff = item is Map && item['type'] == 'diff';
       final text = agentToolItemText(item);
       final old = diff ? item['oldText'] : null;
-      if (old is String && text != null && agentTextsPair(item)) {
+      if (old is String &&
+          text != null &&
+          agentTextsPair(item, legacyCut: legacyCut)) {
         final region = changedTextRegion(old, text);
         scanText(
           i,
@@ -334,13 +342,22 @@ List<AgentToolLine> agentPreviewLines(AgentTranscriptEntry entry) {
 
 /// Whether a diff [item] is a whole old and new text pair, whose changed
 /// region can be read from its texts: both texts are present and the host did
-/// not cut the item. Absent new text is not an empty file.
-bool agentTextsPair(Object? item) =>
+/// not cut the item. Absent new text is not an empty file. With [legacyCut]
+/// no pair is whole.
+bool agentTextsPair(Object? item, {bool legacyCut = false}) =>
+    !legacyCut &&
     item is Map &&
     item['type'] == 'diff' &&
     item['oldText'] is String &&
     item['newText'] is String &&
     item['truncated'] != true;
+
+/// Whether a tool entry's [fields] hold content cut by a host that marks no
+/// cut item. A host that negotiated agent-transcript-v1 sends `diffFormat`
+/// with every diff and marks each item it cuts; an older host sends neither,
+/// so its event-wide `contentTruncated` may have cut any pair.
+bool agentLegacyCut(Map<String, Object?> fields) =>
+    fields['diffFormat'] == null && fields['contentTruncated'] == true;
 
 /// The text a tool content item contributes to the line count: a text item's
 /// text and a diff item's new text. Terminal and note items have none.
@@ -377,6 +394,7 @@ class AgentTranscriptEntry {
     return AgentToolPreview.scan(
       fields['content'] as List? ?? const [],
       unified: fields['diffFormat'] == 'unified',
+      legacyCut: agentLegacyCut(fields),
     );
   }();
 
