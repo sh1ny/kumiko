@@ -24,6 +24,7 @@ import 'codex/native_home_audit.dart';
 import 'tool_file_audit.dart';
 import 'runtime_driver.dart';
 import 'agent_session.dart';
+import 'desktop_ids.dart';
 import 'adapter_detector.dart';
 import 'draft_store.dart';
 import 'executable_resolver.dart';
@@ -279,7 +280,13 @@ class AgentEventRelay {
     await _admit();
   }
 
-  void _append(TranscriptRecord record) {
+  /// Maps a record's runtime ids as the desktop receives them; every record
+  /// passes it before it is queued.
+  TranscriptRecord Function(TranscriptRecord) toDesktop = _asIs;
+  static TranscriptRecord _asIs(TranscriptRecord record) => record;
+
+  void _append(TranscriptRecord queued) {
+    final record = toDesktop(queued);
     if (record is! TranscriptText) {
       flushText();
       _addLine(record.encode());
@@ -483,6 +490,11 @@ class AgentService {
     drafts.onAvailable = _draftStoreReady;
   }
   final Connection connection;
+
+  /// Maps runtime ids at every agent message to and from the desktop: the
+  /// notifications here, the transcript records of each relay, and the RPC
+  /// requests and results the host dispatches.
+  late final desktopIds = DesktopIds(() => _secretsFor(null));
   final Directory profileDirectory;
   final UnitManager units;
   final WorkspaceService workspaces;
@@ -783,7 +795,9 @@ class AgentService {
   bool _current(_Agent a) =>
       !_disposed && a.callbacks && identical(_agents[a.record.id], a);
   void _notify(_Agent a, String method, Json params) {
-    if (_current(a)) connection.notify(method, params);
+    if (_current(a)) {
+      connection.notify(method, desktopIds.json(params)! as Json);
+    }
   }
 
   bool usesWorkspace(String id) =>
@@ -1648,6 +1662,7 @@ class AgentService {
     // bounded history restoration succeed. Early bridge calls keep waiting.
     if (record.runtimeKind != 'codex' || mode == null) grant?.bind(record.id);
     a.relay.onFailure = (error) => _fail(a, error);
+    a.relay.toDesktop = desktopIds.record;
     final nativeTools = switch (io.client) {
       final OmpRuntimeDriver driver when driver.hostToolsRegistered => driver,
       _ => null,

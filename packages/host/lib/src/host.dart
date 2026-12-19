@@ -380,6 +380,70 @@ class Host {
     );
   }
 
+  static const _notAgentMethod = Object();
+
+  /// The agent requests, with [params] as the host's native ids;
+  /// [_notAgentMethod] for any other method.
+  Future<Object?> _onAgentRequest(String method, Json params) async {
+    switch (method) {
+      case Method.agentStart:
+        if (params['workspaceId'] == null || params['workspaceId'] == '') {
+          throw RpcException(
+            ErrorCode.workspaceRequired,
+            'an agent needs a workspace',
+          );
+        }
+        return (await _agents!.start(AgentStartParams.fromJson(params)))
+            .toJson();
+      case Method.agentContinue:
+        return (await _agents!.continueSession(
+          AgentContinueParams.fromJson(params),
+        )).toJson();
+      case Method.agentChildHistory:
+        return (await _agents!.childHistory(
+          AgentChildHistoryParams.fromJson(params),
+        )).toJson();
+      case Method.agentRecords:
+        return (await _agents!.records(AgentRecordsParams.fromJson(params)))
+            .toJson();
+      case Method.agentAttach:
+        _agents!.attach(AgentSessionParams.fromJson(params));
+        return <String, Object?>{};
+      case Method.agentPrompt:
+        await _agents!.prompt(AgentPromptParams.fromJson(params));
+        return <String, Object?>{};
+      case Method.agentSteer:
+        await _agents!.steer(AgentSteerParams.fromJson(params));
+        return <String, Object?>{};
+      case Method.agentQuestionAnswer:
+        _agents!.questionAnswer(AgentQuestionAnswerParams.fromJson(params));
+        return <String, Object?>{};
+      case Method.agentDraftSave:
+        return (await _agents!.draftSave(AgentDraftSaveParams.fromJson(params)))
+            .toJson();
+      case Method.agentDraftLoad:
+        return (await _agents!.draftLoad(AgentSessionParams.fromJson(params)))
+            .toJson();
+      case Method.agentDraftReset:
+        EmptyParams.fromJson(params);
+        await _agents!.draftReset();
+        return <String, Object?>{};
+      case Method.agentStop:
+        _agents!.stop(AgentSessionParams.fromJson(params));
+        return <String, Object?>{};
+      case Method.agentPermissionReply:
+        _agents!.permissionReply(AgentPermissionReplyParams.fromJson(params));
+        return <String, Object?>{};
+      case Method.agentClose:
+        _agents!.close(AgentSessionParams.fromJson(params));
+        return <String, Object?>{};
+      case Method.agentRelease:
+        _agents!.release(AgentSessionParams.fromJson(params));
+        return <String, Object?>{};
+    }
+    return _notAgentMethod;
+  }
+
   Future<Object?> _onRequest(String method, Json params) async {
     final cleanup = _cleanup!;
     switch (method) {
@@ -486,61 +550,12 @@ class Host {
         final p = TerminalActivityParams.fromJson(params);
         return (await _terminals!.activity(p)).toJson();
     }
-    switch (method) {
-      case Method.agentStart:
-        if (params['workspaceId'] == null || params['workspaceId'] == '') {
-          throw RpcException(
-            ErrorCode.workspaceRequired,
-            'an agent needs a workspace',
-          );
-        }
-        return (await _agents!.start(AgentStartParams.fromJson(params)))
-            .toJson();
-      case Method.agentContinue:
-        return (await _agents!.continueSession(
-          AgentContinueParams.fromJson(params),
-        )).toJson();
-      case Method.agentChildHistory:
-        return (await _agents!.childHistory(
-          AgentChildHistoryParams.fromJson(params),
-        )).toJson();
-      case Method.agentRecords:
-        return (await _agents!.records(AgentRecordsParams.fromJson(params)))
-            .toJson();
-      case Method.agentAttach:
-        _agents!.attach(AgentSessionParams.fromJson(params));
-        return <String, Object?>{};
-      case Method.agentPrompt:
-        await _agents!.prompt(AgentPromptParams.fromJson(params));
-        return <String, Object?>{};
-      case Method.agentSteer:
-        await _agents!.steer(AgentSteerParams.fromJson(params));
-        return <String, Object?>{};
-      case Method.agentQuestionAnswer:
-        _agents!.questionAnswer(AgentQuestionAnswerParams.fromJson(params));
-        return <String, Object?>{};
-      case Method.agentDraftSave:
-        return (await _agents!.draftSave(AgentDraftSaveParams.fromJson(params)))
-            .toJson();
-      case Method.agentDraftLoad:
-        return (await _agents!.draftLoad(AgentSessionParams.fromJson(params)))
-            .toJson();
-      case Method.agentDraftReset:
-        EmptyParams.fromJson(params);
-        await _agents!.draftReset();
-        return <String, Object?>{};
-      case Method.agentStop:
-        _agents!.stop(AgentSessionParams.fromJson(params));
-        return <String, Object?>{};
-      case Method.agentPermissionReply:
-        _agents!.permissionReply(AgentPermissionReplyParams.fromJson(params));
-        return <String, Object?>{};
-      case Method.agentClose:
-        _agents!.close(AgentSessionParams.fromJson(params));
-        return <String, Object?>{};
-      case Method.agentRelease:
-        _agents!.release(AgentSessionParams.fromJson(params));
-        return <String, Object?>{};
+    final agents = _agents;
+    if (agents != null && method.startsWith('agent/')) {
+      // Every agent request and result crosses the desktop id mapping.
+      final ids = agents.desktopIds;
+      final result = await _onAgentRequest(method, ids.fromDesktop(params));
+      if (!identical(result, _notAgentMethod)) return ids.json(result);
     }
     if (method.startsWith('test/') && extension != null) {
       return extension!.handle(

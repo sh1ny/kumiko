@@ -63,7 +63,9 @@ final class UnifiedHunks {
   int _old = 0;
   int _new = 0;
 
-  static final _header = RegExp(r'^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@');
+  /// Most lines one hunk header can count: a larger count is no counted
+  /// hunk, so its lines are coloured by their first character alone.
+  static const maxCount = 1 << 30;
 
   /// Whether the line at [start]..[end] of [text] is inside a counted hunk.
   bool step(String text, int start, int end) {
@@ -82,26 +84,59 @@ final class UnifiedHunks {
       }
       return true;
     }
-    if (text.startsWith('@@', start)) {
-      final match = _header.firstMatch(text.substring(start, end));
-      if (match != null) {
-        _old = int.parse(match[1] ?? '1');
-        _new = int.parse(match[2] ?? '1');
-      }
-    }
+    _header(text, start, end);
     return false;
+  }
+
+  /// Reads `@@ -a[,b] +c[,d] @@` at [start] in place; any other line, or a
+  /// count over [maxCount], leaves no hunk open.
+  void _header(String text, int start, int end) {
+    var at = start;
+    bool literal(String s) {
+      if (end - at < s.length || !text.startsWith(s, at)) return false;
+      at += s.length;
+      return true;
+    }
+
+    // The digits at [at]: their value, or -1 when there are none or the
+    // value is over [maxCount].
+    int number() {
+      final from = at;
+      var value = 0;
+      while (at < end) {
+        final digit = text.codeUnitAt(at) - 48;
+        if (digit < 0 || digit > 9) break;
+        value = value * 10 + digit;
+        at++;
+        if (value > maxCount) return -1;
+      }
+      return at == from ? -1 : value;
+    }
+
+    // An omitted count is 1.
+    int count() => literal(',') ? number() : 1;
+
+    if (!literal('@@ -') || number() < 0) return;
+    final old = count();
+    if (old < 0 || !literal(' +') || number() < 0) return;
+    final added = count();
+    if (added < 0 || !literal(' @@')) return;
+    _old = old;
+    _new = added;
   }
 }
 
-/// The changed region of [old] and [next] as code-unit ranges: each text
-/// without the whole lines the two share at their start and at their end.
-({int oldStart, int oldEnd, int newStart, int newEnd}) changedTextRegion(
+/// The changed region of [old] and [next]: in each, the code unit where its
+/// first changed line starts and how many lines change, without the lines
+/// the two share at their start and at their end. Lines are counted as
+/// [AgentToolPreview.scan] counts them, so an empty line is a line.
+({int oldStart, int oldLines, int newStart, int newLines}) changedTextRegion(
   String old,
   String next,
 ) {
-  bool same(int a, int b, int length) {
+  bool same(String a, int i, String b, int j, int length) {
     for (var k = 0; k < length; k++) {
-      if (old.codeUnitAt(a + k) != next.codeUnitAt(b + k)) return false;
+      if (a.codeUnitAt(i + k) != b.codeUnitAt(j + k)) return false;
     }
     return true;
   }
@@ -111,31 +146,45 @@ final class UnifiedHunks {
     return at < 0 ? text.length : at;
   }
 
+  // A final newline ends the last line; it starts no line of its own.
+  int lineCount(String text) {
+    var count = 0;
+    for (var at = 0; at < text.length; at++) {
+      if (text.codeUnitAt(at) == 10) count++;
+    }
+    return text.isEmpty || text.endsWith('\n') ? count : count + 1;
+  }
+
+  final oldTotal = lineCount(old);
+  final newTotal = lineCount(next);
   var i = 0;
   var j = 0;
-  while (i < old.length && j < next.length) {
+  var shared = 0;
+  while (shared < oldTotal && shared < newTotal) {
     final a = lineEnd(old, i);
     final b = lineEnd(next, j);
-    if (a - i != b - j || !same(i, j, a - i)) break;
-    i = a < old.length ? a + 1 : a;
-    j = b < next.length ? b + 1 : b;
+    if (a - i != b - j || !same(old, i, next, j, a - i)) break;
+    i = a + 1;
+    j = b + 1;
+    shared++;
   }
-  // A final newline ends the last line; it starts no line of its own.
+  // Each end is where its last unshared line's text ends.
   var p = old.endsWith('\n') ? old.length - 1 : old.length;
   var q = next.endsWith('\n') ? next.length - 1 : next.length;
-  while (p > i && q > j) {
-    final a = old.lastIndexOf('\n', p - 1) + 1;
-    final b = next.lastIndexOf('\n', q - 1) + 1;
-    if (a < i || b < j) break;
-    if (p - a != q - b || !same(a, b, p - a)) break;
+  var suffix = 0;
+  while (shared + suffix < oldTotal && shared + suffix < newTotal) {
+    final a = p == 0 ? 0 : old.lastIndexOf('\n', p - 1) + 1;
+    final b = q == 0 ? 0 : next.lastIndexOf('\n', q - 1) + 1;
+    if (p - a != q - b || !same(old, a, next, b, p - a)) break;
     p = a - 1;
     q = b - 1;
+    suffix++;
   }
   return (
     oldStart: i,
-    oldEnd: p < i ? i : p,
+    oldLines: oldTotal - shared - suffix,
     newStart: j,
-    newEnd: q < j ? j : q,
+    newLines: newTotal - shared - suffix,
   );
 }
 
@@ -160,7 +209,7 @@ final class AgentToolPreview {
   /// then the lines it adds, without the lines both texts share at their start
   /// and end. CRLF counts as one break and a final line without a newline
   /// counts once; an empty text has no lines.
-  factory AgentToolPreview.scan(List<Object?> content) {
+  factory AgentToolPreview.scan(List<Object?> content, {bool unified = false}) {
     var lines = 0;
     final head = <AgentToolLine>[];
     final tail = <AgentToolLine>[];
@@ -179,19 +228,21 @@ final class AgentToolPreview {
       String text, {
       required bool diff,
       bool old = false,
+      bool unified = false,
       int from = 0,
-      int? to,
+      int? count,
     }) {
-      final stopAt = to ?? text.length;
-      if (stopAt <= from) return;
-      // Only a diff without old text can be unified.
-      final hunks = diff && !old ? UnifiedHunks() : null;
+      if (count == 0) return;
+      var left = count ?? -1;
+      final stopAt = text.length;
+      final hunks = unified ? UnifiedHunks() : null;
       var start = from;
-      for (var at = from; at <= stopAt; at++) {
+      for (var at = from; at <= stopAt && left != 0; at++) {
         final end = at == stopAt;
         final unit = end ? 0 : text.codeUnitAt(at);
         if (!end && unit != 10) continue;
         if (end && start == stopAt) break;
+        left--;
         final stop = at > start && text.codeUnitAt(at - 1) == 13 ? at - 1 : at;
         final line = (
           item: i,
@@ -220,7 +271,7 @@ final class AgentToolPreview {
           diff: true,
           old: true,
           from: region.oldStart,
-          to: region.oldEnd,
+          count: region.oldLines,
         );
         if (text != null) {
           scanText(
@@ -228,11 +279,13 @@ final class AgentToolPreview {
             text,
             diff: true,
             from: region.newStart,
-            to: region.newEnd,
+            count: region.newLines,
           );
         }
       } else if (text != null) {
-        scanText(i, text, diff: diff);
+        // Hunk headers are read only in a unified diff, which has no old
+        // text; any other text is file text.
+        scanText(i, text, diff: diff, unified: unified && diff);
       }
     }
     final ordered = tail.length < maxPreviewTailLines
@@ -300,7 +353,10 @@ class AgentTranscriptEntry {
   /// content changes and kept across status-only updates.
   AgentToolPreview get preview => _preview ??= () {
     previewScans++;
-    return AgentToolPreview.scan(fields['content'] as List? ?? const []);
+    return AgentToolPreview.scan(
+      fields['content'] as List? ?? const [],
+      unified: fields['diffFormat'] == 'unified',
+    );
   }();
 
   /// The text of one preview line.

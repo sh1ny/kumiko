@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:crypto/crypto.dart';
 import 'package:host_protocol/host_protocol.dart';
 
 import 'acp/acp_client.dart';
@@ -412,11 +411,10 @@ class AgentSession {
     final sourceEvent = update.event;
     final identity = <String, Object?>{
       if (sourceEvent?.threadId != null)
-        'rootThreadId': _standIn(sourceEvent!.rootThreadId),
+        'rootThreadId': sourceEvent!.rootThreadId,
+      if (sourceEvent?.threadId != null) 'threadId': sourceEvent!.threadId,
       if (sourceEvent?.threadId != null)
-        'threadId': _standIn(sourceEvent!.threadId),
-      if (sourceEvent?.threadId != null)
-        'parentThreadId': _standIn(sourceEvent!.parentThreadId),
+        'parentThreadId': sourceEvent!.parentThreadId,
     };
     if (sourceEvent != null && sourceEvent.text == null ||
         sourceEvent != null && sourceEvent.kind == AgentEventKind.child) {
@@ -633,23 +631,13 @@ class AgentSession {
     'parentThreadId',
   };
 
-  /// [id] as the desktop receives it: unchanged when it holds no run secret,
-  /// else a stand-in derived from the whole native id. The same native id
-  /// always gives the same stand-in, so a call's updates and a thread's
-  /// events still route together, and two ids that redact alike keep apart.
-  String? _standIn(String? id) {
-    if (id == null || _redact(id) == id) return id;
-    final digest = sha256.convert(utf8.encode(id)).toString();
-    return 'redacted-${digest.substring(0, 32)}';
-  }
-
   /// [json] redacted like [_redactJson], except for its routing identities,
-  /// which pass through [_standIn]: redaction cannot then make two calls
-  /// collide, nor send a run secret inside an id. Under agent-transcript-v1 a
-  /// call id over its bound passes unchanged, so the bound is checked on what
-  /// the runtime sent and the call is omitted. Each key in [skip] passes
-  /// unchanged and unread under the capability, for a converter that redacts
-  /// it within its own work bounds.
+  /// which pass unredacted: redaction could make two calls collide or shrink
+  /// an identity under its bound, so the bound is checked on the native id.
+  /// `DesktopIds` maps an identity that holds a run secret to a stand-in at
+  /// the desktop boundary. Each key in [skip] passes unchanged and unread
+  /// under agent-transcript-v1, for a converter that redacts it within its
+  /// own work bounds.
   Json _redactKeeping(Json json, {Set<String> skip = const {}}) {
     final unread = _fields == null ? const <String>{} : skip;
     final kept = {..._identityKeys, ...unread};
@@ -659,23 +647,9 @@ class AgentSession {
                 if (!kept.contains(entry.key)) entry.key: entry.value,
             })!
             as Json;
-    Object? identity(String key, Object? value) {
-      if (value is! String) return _redactJson(value);
-      if (_fields != null &&
-          key == 'toolCallId' &&
-          jsonStringContentBytes(value) > maxAgentToolIdentityBytes) {
-        return value;
-      }
-      return _standIn(value);
-    }
-
     return {
       for (final entry in json.entries)
-        entry.key: unread.contains(entry.key)
-            ? entry.value
-            : _identityKeys.contains(entry.key)
-            ? identity(entry.key, entry.value)
-            : redacted[entry.key],
+        entry.key: kept.contains(entry.key) ? entry.value : redacted[entry.key],
     };
   }
 
@@ -932,7 +906,7 @@ class AgentSession {
       _observeWrite(client.reply(request.id, request.cancellation));
       return _project(
         AgentEvent.notice(
-          'Native interaction capacity or turn unavailable${request.threadId == null ? '' : ' for child ${_standIn(request.threadId)}'}; request cancelled.',
+          'Native interaction capacity or turn unavailable${request.threadId == null ? '' : ' for child ${_redact(request.threadId!)}'}; request cancelled.',
         ),
       );
     }
@@ -1044,7 +1018,7 @@ class AgentSession {
       }
       return _project(
         AgentEvent.notice(
-          'Native question capacity or turn unavailable${request.threadId == null ? '' : ' for child ${_standIn(request.threadId)}'}; request cancelled.',
+          'Native question capacity or turn unavailable${request.threadId == null ? '' : ' for child ${_redact(request.threadId!)}'}; request cancelled.',
         ),
       );
     }
@@ -1096,7 +1070,7 @@ class AgentSession {
       }
       return _project(
         AgentEvent.notice(
-          'Native question exceeds control capacity${request.threadId == null ? '' : ' for child ${_standIn(request.threadId)}'}; request cancelled.',
+          'Native question exceeds control capacity${request.threadId == null ? '' : ' for child ${_redact(request.threadId!)}'}; request cancelled.',
         ),
       );
     }

@@ -2745,6 +2745,102 @@ void main() {
       );
     });
 
+    group('a trailing blank line stays in the changed region', () {
+      List<(String, bool)> shown(String old, String next) {
+        final model = AgentTranscript()
+          ..add(
+            AgentEvent.tool(
+              toolCallId: 'edit',
+              title: 'Edit',
+              category: AgentToolCategory.edit,
+              state: AgentToolState.succeeded,
+              content: [
+                {'type': 'diff', 'path': 'a', 'oldText': old, 'newText': next},
+              ],
+              diffFormat: AgentDiffFormat.texts,
+            ),
+          );
+        final entry = only(model);
+        final lines = agentPreviewLines(entry);
+        expect(entry.preview.lines, lines.length);
+        return [for (final line in lines) (entry.lineText(line), line.old)];
+      }
+
+      test('when removed', () {
+        expect(shown('a\n\n', 'a\n'), [('', true)]);
+      });
+
+      test('when added', () {
+        expect(shown('a\n', 'a\n\n'), [('', false)]);
+      });
+
+      test('between shared lines', () {
+        expect(shown('a\n\nb\n', 'a\nb\n'), [('', true)]);
+      });
+    });
+
+    group('hunk headers', () {
+      AgentTranscriptEntry entry(
+        Map<String, Object?> item,
+        AgentDiffFormat format,
+      ) => only(
+        AgentTranscript()..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.succeeded,
+            content: [item],
+            diffFormat: format,
+          ),
+        ),
+      );
+
+      test('a huge count opens no hunk and throws nothing', () {
+        final huge = '9' * 40;
+        final e = entry({
+          'type': 'diff',
+          'path': 'a',
+          'newText': '@@ -1,$huge +1,$huge @@\n---x\n',
+        }, AgentDiffFormat.unified);
+        expect([for (final l in agentPreviewLines(e)) l.hunk], [false, false]);
+      });
+
+      test('a header-like line in a texts diff is file text', () {
+        final e = entry({
+          'type': 'diff',
+          'path': 'a',
+          'oldText': 'x\n',
+          'newText': '@@ -1,2 +1,2 @@\n---y\n',
+        }, AgentDiffFormat.texts);
+        expect(agentPreviewLines(e).every((l) => !l.hunk), isTrue);
+      });
+
+      test('a header-like line in a new file is file text', () {
+        final e = entry({
+          'type': 'diff',
+          'path': 'a',
+          'newText': '@@ -1,2 +1,2 @@\n---y\n',
+        }, AgentDiffFormat.texts);
+        expect(agentPreviewLines(e).every((l) => !l.hunk), isTrue);
+      });
+
+      test('a malformed header opens no hunk', () {
+        for (final header in ['@@ -1, +1 @@', '@@ -a +1 @@', '@@ -1 +1']) {
+          final e = entry({
+            'type': 'diff',
+            'path': 'a',
+            'newText': '$header\n---x\n',
+          }, AgentDiffFormat.unified);
+          expect(
+            [for (final l in agentPreviewLines(e)) l.hunk],
+            [false, false],
+            reason: header,
+          );
+        }
+      });
+    });
+
     test('empty and CRLF output count lines once', () {
       AgentToolPreview scan(String text) => AgentToolPreview.scan([
         {'type': 'text', 'text': text},

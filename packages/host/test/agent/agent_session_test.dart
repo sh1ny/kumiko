@@ -5,6 +5,7 @@ import 'package:host/src/agent/runtime_driver.dart';
 
 import 'package:host/src/agent/acp/acp_client.dart';
 import 'package:host/src/agent/agent_session.dart';
+import 'package:host/src/agent/desktop_ids.dart';
 import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
@@ -980,11 +981,13 @@ void main() {
   group('ACP tool calls under agent-transcript-v1', () {
     const secret = 'KUMIKO-RUN-SECRET-1234567890';
     var redactions = 0;
-    // Every line as the desktop receives it.
+    // Every line as the desktop receives it, through the host's id mapping.
     late List<String> raw;
+    late DesktopIds ids;
     setUp(() {
       redactions = 0;
       raw = [];
+      ids = DesktopIds(() => const [secret]);
       s.dispose();
       s = AgentSession(
         sessionId: 'host',
@@ -1002,7 +1005,7 @@ void main() {
         secrets: () => const [secret],
         enqueueEvents: (lines) {
           final decoder = AgentEventDecoder();
-          for (final line in lines) {
+          for (final line in lines.map(ids.record)) {
             raw.add(utf8.decode(line.encode()));
             events.addAll(decoder.add(line.encode()));
           }

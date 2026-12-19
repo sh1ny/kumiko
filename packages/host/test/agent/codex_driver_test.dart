@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/codex/codex_client.dart';
+import 'package:host/src/agent/desktop_ids.dart';
 
 import 'package:host/src/agent/runtime_driver.dart';
 import 'package:host/src/agent/transcript_fields.dart';
@@ -1697,6 +1698,7 @@ void main() {
 
     group('identity through session redaction', () {
       final secret = 'KUMIKO-CODEX-SECRET-${'0123456789' * 100}';
+      final ids = DesktopIds(() => [secret]);
       late AgentSession session;
       setUp(() async {
         await driver.newSession('/fixture');
@@ -1713,7 +1715,8 @@ void main() {
           onTurnEnded: (_) {},
           redact: (text) => text.replaceAll(secret, '<redacted>'),
           secrets: () => [secret],
-          enqueueEvents: collect,
+          // As the host's desktop id mapping passes them on.
+          enqueueEvents: (records) => collect(records.map(ids.record)),
         );
         addTearDown(session.dispose);
         session.ready(nativeSessionId: 'root');

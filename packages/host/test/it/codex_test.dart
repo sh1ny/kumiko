@@ -3790,6 +3790,120 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     });
     await a.close();
   });
+  test('Codex: run secrets in runtime ids reach no desktop message', () async {
+    final f = await fixture();
+    final report = await saveAgentFixture(
+      f.desktop,
+      work(),
+      id: 'id-secret-owner',
+    );
+    final owner = AgentPeer(f.desktop);
+    await owner.start(f.workspace, runtime: 'id-secret-owner');
+    await owner.attach();
+    final launch = await waitFixture(
+      report,
+      (row) => row['mcpServers'] is List,
+    );
+    final server = (launch['mcpServers'] as List).single as Json;
+    final secret =
+        ((server['env'] as List).cast<Json>().firstWhere(
+              (entry) => entry['name'] == 'KUMIKO_TOOL_SECRET',
+            )['value'])!
+            as String;
+    await owner.close();
+    final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
+    script['turns'] = [
+      {
+        'actions': [
+          nativeEvent('item/completed', {
+            'threadId': r'$thread',
+            'turnId': r'$turn',
+            'item': {
+              'id': 'tool-$secret',
+              'type': 'commandExecution',
+              'command': 'ls',
+              'cwd': '/fixture',
+              'commandActions': <Object?>[],
+              'status': 'completed',
+              'aggregatedOutput': 'done',
+            },
+          }),
+          {
+            'send': {
+              'id': 'question-$secret',
+              'method': 'item/tool/requestUserInput',
+              'params': {
+                'threadId': r'$thread',
+                'turnId': r'$turn',
+                'itemId': 'item-$secret',
+                'isBlocking': true,
+                'questions': [
+                  {
+                    'id': 'choice-$secret',
+                    'header': 'Choice',
+                    'question': 'Which?',
+                    'options': [
+                      {'label': 'One', 'description': 'First'},
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          {'waitReply': 'question-$secret'},
+          terminalEvent('completed'),
+        ],
+      },
+    ];
+    f.scriptFile.writeAsStringSync(jsonEncode(script));
+    final a = await f.start();
+    await a.prompt();
+    final q = await a.wait(Method.agentQuestionRequested);
+    final question = (q['questions'] as List).single as Json;
+    final option = (question['options'] as List).single as Json;
+    // The desktop answers with the ids it was given; the host names
+    // questions itself, so the native question ids never leave it.
+    await a.call(Method.agentQuestionAnswer, {
+      'sessionId': a.id,
+      'runId': q['runId'],
+      'turnId': q['turnId'],
+      'requestId': q['requestId'],
+      'answers': [
+        {
+          'questionId': question['id'],
+          'values': [option['id']],
+        },
+      ],
+    });
+    await a.wait(Method.agentTurnEnded);
+    bool tool(Json e) => e['kind'] == 'tool' || e['kind'] == 'toolUpdate';
+    await eventually(() => a.events.any(tool));
+    expect(
+      a.events
+          .where(tool)
+          .every((e) => (e['toolCallId']! as String).startsWith('redacted-')),
+      true,
+    );
+    final public = '${a.events}${a.notifications}';
+    // Only booleans reach a failing assertion, never this ephemeral grant.
+    expect(public.contains(secret), false);
+    // The runtime gets its own native ids back.
+    final reply = f.requests
+        .where((m) => m['id'] == 'question-$secret')
+        .single['result'];
+    expect(
+      jsonEncode(reply) ==
+          jsonEncode({
+            'answers': {
+              'choice-$secret': {
+                'answers': ['One'],
+              },
+            },
+          }),
+      true,
+    );
+    await a.close();
+  });
   test(
     'Codex: free text that looks like an option identity stays text',
     () async {
