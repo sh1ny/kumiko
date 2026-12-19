@@ -3814,6 +3814,9 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
     script['turns'] = [
       {
+        // The native turn id carries the secret, so the desktop's answer
+        // names the turn by its stand-in and the host must restore it.
+        'turnId': 'turn-$secret',
         'actions': [
           nativeEvent('item/completed', {
             'threadId': r'$thread',
@@ -3861,8 +3864,10 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     final q = await a.wait(Method.agentQuestionRequested);
     final question = (q['questions'] as List).single as Json;
     final option = (question['options'] as List).single as Json;
+    expect((q['turnId']! as String).startsWith('redacted-'), true);
     // The desktop answers with the ids it was given; the host names
-    // questions itself, so the native question ids never leave it.
+    // questions itself, so the native question ids never leave it. The
+    // turn's stand-in is mapped back to the native turn id.
     await a.call(Method.agentQuestionAnswer, {
       'sessionId': a.id,
       'runId': q['runId'],

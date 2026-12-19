@@ -223,15 +223,23 @@ final class OmpToolActivity {
   Iterable<AgentEvent> finish({String? scope}) sync* {
     for (final tool in _open.values) {
       if (scope != null && tool.scope != scope) continue;
-      // Keep the last snapshot and do not assert a native outcome.
+      // Keep the last snapshot and do not assert a native outcome. A
+      // negotiated update names the tool as every snapshot does, for a
+      // child pane opened during the call; it carries no content, so the
+      // output received before stays.
+      final fields = tool.fields;
       final event = AgentEvent.tool(
         toolCallId: tool.card,
         update: true,
+        title: fields == null ? null : tool.name,
         status: 'incomplete',
       );
-      yield tool.fields == null
+      yield fields == null
           ? event
-          : event.withFields({'state': AgentToolState.incomplete.name});
+          : event.withFields({
+              ...fields,
+              'state': AgentToolState.incomplete.name,
+            });
     }
   }
 

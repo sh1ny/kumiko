@@ -469,11 +469,13 @@ Future<int> runCodexFixture(List<String> args) async {
         });
       case 'turn/start':
         await runTools('prompt');
-        final turn = 'turn-${++turns}';
         final scripts = script['turns'] as List? ?? const [];
-        final row = turns <= scripts.length
+        final row = ++turns <= scripts.length
             ? scripts[turns - 1] as Json
             : <String, Object?>{};
+        // A turn row may name its native turn id, for tests of
+        // secret-bearing runtime ids.
+        final turn = row['turnId'] as String? ?? 'turn-$turns';
         if (row['error'] case final Json error) {
           await send({'id': id, 'error': error});
           continue;

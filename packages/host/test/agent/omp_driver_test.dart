@@ -1282,6 +1282,25 @@ void main() {
       expect(done.state, AgentToolState.succeeded);
     });
 
+    test(
+      'an OMP incomplete update carries its name, fields and input',
+      () async {
+        // A child pane opened during the call may see this update first.
+        final terminal = await begin();
+        peer.send(startTool('r', 'read', args: {'path': 'lib/a.dart'}));
+        finishTurn('k3');
+        await terminal;
+        final last = cards(events).last;
+        expect(last.kind, AgentEventKind.toolUpdate);
+        expect(last.state, AgentToolState.incomplete);
+        expect(last.title, 'read');
+        expect(last.category, AgentToolCategory.read);
+        expect(last.subject, 'lib/a.dart');
+        expect(input(last), [('path', 'lib/a.dart')]);
+        expect(last.toJson().containsKey('content'), false);
+      },
+    );
+
     test('OMP bash without command has no subject and ignores cwd', () async {
       final start = (await starts([
         startTool('b', 'bash', args: {'cwd': '/repo', 'timeout': 5}),
