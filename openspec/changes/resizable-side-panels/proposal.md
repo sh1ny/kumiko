@@ -11,7 +11,7 @@ The owner approved [the drawing](../../../design/resizable-side-panels/index.htm
 ## What Changes
 
 - The inner edge of the Projects sidebar and of the Sessions panel can be dragged. Within 6 px of the edge, inside the panel, the pointer shows the column-resize cursor and a 2 px accent line with a grip. Double-click resets the default width. Releasing more than 64 px below the minimum collapses the sidebar to its rail or hides Sessions for the folder; a floating panel only closes. Escape during a drag restores the starting width.
-- Widths: Projects defaults to 240, 272 or 300 by window width, as today, with a 200 minimum and a 480 maximum. Sessions defaults to 292, 340 or 400, with a 240 minimum and a 560 maximum. The centre keeps at least 600 logical pixels. A drag can never push it below that.
+- Widths: Projects defaults to 240, 272 or 300 by window width, as today, with a 200 minimum and a 480 maximum. Sessions defaults to 292, 340 or 400, with a 240 minimum and a 560 maximum. The centre keeps at least 600 logical pixels. A drag can never push it below that, and never narrows the other panel; a panel squeezed by a small window may grow back toward its saved width while the other edge moves.
 - Small windows: the panels first show narrower, down to their minimums, without changing what is saved. If the centre still lacks 600 px, Sessions becomes its 44 px rail, then the sidebar becomes its rail for as long as the window stays that small. With default widths that is below 1040 and below 844 px. A panel opened from a rail floats over the centre without changing the centre's width. It closes on Escape, a click in the centre, its rail icon or a choice in it. Focus returns to the rail button after a dismissal and goes to the chosen item after a choice. On Scratch, which has no Sessions panel, no Sessions rail takes space.
 - The Sessions icon strip appears only when Sessions does not fit beside the centre. This replaces the fixed 1440 px switch, so the strip no longer sits next to an open panel.
 - Keyboard and screen readers: each edge is a focusable slider named "Resize Projects" or "Resize Sessions". The arrow keys move it 16 px, Home and End go to the minimum and the current maximum, and Enter resets it. No new global shortcut is added.
@@ -81,3 +81,11 @@ DECISION_MAKING: autonomous
 - **Reversal cost:** Low.
 - **Important:** no.
 - **Chosen by:** agent
+
+### S6: The other panel during a drag
+
+- **Choice:** A drag never narrows the other panel, and a panel squeezed by a small window may grow back toward its saved width as the dragged panel narrows, as the drawing does.
+- **Rejected:** Holding the other panel at its shown width for the whole drag, after which it would jump on release.
+- **Reversal cost:** Low.
+- **Important:** yes, changes what users see.
+- **Chosen by:** user (2026-12-19, after design review round 2)

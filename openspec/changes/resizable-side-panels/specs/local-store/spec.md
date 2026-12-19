@@ -26,8 +26,8 @@ The host SHALL store the widths sent with a workbench save as two `setting` rows
 - **THEN** the save is refused as invalid parameters and nothing in the store changes
 
 #### Scenario: Workbench at its size limit
-- **WHEN** a save carries a workbench snapshot of exactly the 384 KiB limit together with both widths
-- **THEN** the save is stored, and the next load returns every surface without holding any back for the widths
+- **WHEN** a save carries a workbench snapshot of exactly the 384 KiB limit, a full 16 KiB of hidden panels, and both widths at the largest finite value
+- **THEN** the save is stored, and the next load holds back exactly the surfaces it holds back for the same store without widths
 
 #### Scenario: Store opened by an older host
 - **WHEN** a store holding widths is opened by a host built before this change

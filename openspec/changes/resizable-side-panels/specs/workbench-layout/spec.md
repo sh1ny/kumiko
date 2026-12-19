@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Side panels resize from their inner edge
-Projects and Sessions SHALL resize by dragging their edge next to the centre, through a 6 px target inside the panel with the column-resize cursor and a hover line. Projects SHALL stay within 200 to 480 px and Sessions within 240 to 560 px, and the centre MUST keep at least 600 px. A drag SHALL move only the dragged edge and stop at its current maximum, never narrowing the other panel. A double-click SHALL reset the default width. Source: Ormy item 542, drawing of 2026-12-19.
+Projects and Sessions SHALL resize from a 6 px edge target inside the panel, next to the centre, with the column-resize cursor and a hover line. Projects SHALL stay within 200 to 480 px and Sessions within 240 to 560 px, and the centre MUST keep at least 600 px. A drag SHALL stop at the edge's current maximum and MUST NOT narrow the other panel; a squeezed one MAY grow back toward its saved width. A double-click SHALL reset the default width. Source: Ormy item 542, drawing of 2026-12-19.
 
 #### Scenario: Drag the sidebar wider
 - **WHEN** the window is 1920 px wide and the user drags the Projects edge from 272 to 360 px
@@ -21,6 +21,10 @@ Projects and Sessions SHALL resize by dragging their edge next to the centre, th
 - **WHEN** the window is 1300 px wide with Projects at 272 and Sessions at 340, and the user drags the Projects edge to 480 px or presses End on it
 - **THEN** Projects stops at 360 px, Sessions stays at 340 px and the centre has exactly 600; the same holds the other way round for the Sessions edge
 
+#### Scenario: Squeezed panel grows back during a drag
+- **WHEN** Projects is saved at 400 and Sessions at 500 in an 1100 px window, so they show 260 and 240, and the user drags the Projects edge to 220 px
+- **THEN** Projects shows 220 px, Sessions grows to 280 px, the centre stays at 600 px, and only the Projects width is saved on release
+
 #### Scenario: Drag below the minimum
 - **WHEN** the user drags the Projects edge to 160 px, less than 64 px under its minimum, and releases
 - **THEN** Projects shows and keeps 200 px and does not collapse
@@ -30,7 +34,7 @@ Projects and Sessions SHALL resize by dragging their edge next to the centre, th
 - **THEN** Sessions shows the 340 px default and its saved width is cleared
 
 ### Requirement: Releasing far below the minimum collapses a panel
-Releasing a drag more than 64 px below a panel's minimum SHALL collapse it: Projects to its saved rail, Sessions hidden for the saved folder or closed for a capacity preview, and a floating panel closed with nothing saved. The edge SHALL show this past that point, and the saved width MUST stay unchanged. Escape SHALL cancel a drag. A drag whose edge disappears SHALL end cancelled; a later release saves nothing. Source: drawing of 2026-12-19. Source: owner-approved drawing 2026-12-19.
+Releasing a drag more than 64 px below a panel's minimum SHALL collapse it: Projects to its saved rail, Sessions hidden for the saved folder or closed for a capacity preview, and a floating panel closed with nothing saved. The edge SHALL show this past that point, and the saved width MUST stay unchanged. Escape SHALL cancel a drag. A drag whose starting edge disappears SHALL end cancelled, even if the same side gets a new edge; a later release saves nothing. Source: drawing of 2026-12-19.
 
 #### Scenario: Release to collapse Projects
 - **WHEN** Projects is saved at 272 px and the user drags its edge to 120 px and releases
@@ -55,6 +59,10 @@ Releasing a drag more than 64 px below a panel's minimum SHALL collapse it: Proj
 #### Scenario: Panel removed mid-drag
 - **WHEN** the window shrinks during a drag so that the dragged panel turns into its rail
 - **THEN** the drag ends as cancelled when the panel turns into its rail; releasing the pointer afterwards saves nothing, and when the window grows again the panel shows its width from before the drag
+
+#### Scenario: Floating edge replaced mid-drag
+- **WHEN** the user drags the edge of a floating Sessions panel in a 1024 px window, with Sessions visible for the folder, and the window grows to 1040 px before release
+- **THEN** the float closes, Sessions shows beside the centre at 240 px with Projects at 200, the drag ends as cancelled, the release saves nothing, and Sessions' saved width is the one from before the drag
 
 ### Requirement: Side panels give way in a small window
 When the centre would get less than 600 px, Sessions and then Projects SHALL narrow to their minimums, then Sessions SHALL become its 44 px rail, then Projects its rail. A larger window SHALL undo them. Window size changes MUST NOT change any saved width, visibility or collapsed state. Unavailable Sessions (Scratch with no capacity preview) SHALL take no space and show no rail. A Sessions rail SHALL show even when Sessions is hidden. Source: Ormy item 542, screenshots 7 and 11.
@@ -84,7 +92,7 @@ When the centre would get less than 600 px, Sessions and then Projects SHALL nar
 - **THEN** both panels show their rails and the centre gets the remaining 552 px, with no panel overlapping it until one is opened
 
 ### Requirement: A panel opened from its rail floats over the centre
-A panel on a rail because it does not fit SHALL open from its rail icon over the centre without changing the centre's width, scroll or focus. A sidebar the user collapsed while it fits SHALL expand beside the centre instead, as today. At most one panel SHALL float. Whether a panel floats MUST NOT be saved. Its width SHALL be its saved or default width, capped at the window minus both rails and 160 px, never below its minimum. Source: drawing of 2026-12-19, D59.
+A panel on a rail because it does not fit SHALL open from its rail icon over the centre, leaving the centre's width, scroll and focus. A collapsed sidebar's rail button SHALL expand it when it would fit, else float it, keeping it saved as collapsed. At most one panel SHALL float. Floating MUST NOT be saved. Its width and edge maximum SHALL be capped at the window minus both rails and 160 px, never below its minimum. Source: drawing of 2026-12-19, D59.
 
 #### Scenario: Open Sessions over the chat
 - **WHEN** the window is 1024 px wide and the user chooses the Sessions rail icon
@@ -98,12 +106,20 @@ A panel on a rail because it does not fit SHALL open from its rail icon over the
 - **WHEN** the window is 400 px wide and the user opens Sessions from its rail
 - **THEN** Sessions floats at 240 px, its minimum, although the window minus both rails and 160 px is only 152 px; at 1024 px with Projects at 380 and Sessions saved at 560, Sessions floats at 560 px over the 600 px centre
 
+#### Scenario: Resize a floating panel
+- **WHEN** Sessions floats in a 1024 px window with Projects at 240 and the user presses End on its edge
+- **THEN** Sessions grows to 560 px; in an 800 px window with both on rails, End gives a floating Projects 480 px and a floating Sessions 552 px, and in a 400 px window a floating Sessions stays at 240 px for every key
+
+#### Scenario: Open a collapsed sidebar that cannot expand
+- **WHEN** the user collapsed Projects, the window is 800 px wide, and the user chooses its rail button
+- **THEN** Projects floats over the centre; after Escape and widening the window to 1920 px it is still collapsed
+
 #### Scenario: Expand a collapsed sidebar that fits
 - **WHEN** the window is 1920 px wide, the user collapsed Projects, and chooses its rail button
 - **THEN** Projects expands beside the centre, the centre narrows, and the expanded state is saved
 
 ### Requirement: A floating panel closes and hands focus back
-A floating panel SHALL close on Escape, a click in the centre, its rail icon, a choice in it, a folder switch, or the window growing until it fits. After Escape, a centre click or the rail icon, focus SHALL return to the rail button that opened it. After a choice, focus SHALL go to what was chosen. When the window grows, focus SHALL go to the centre's focused pane. Source: drawing of 2026-12-19.
+A floating panel SHALL close on Escape, a click in the centre, its rail icon, a choice in it, a folder switch, or the window growing until it fits. After Escape, a centre click or the rail icon, focus SHALL return to the rail button that opened it. After a choice, focus SHALL go to what was chosen. When the window grows, focus SHALL go to the centre's focused pane, or to the centre itself when it has no pane. Source: drawing of 2026-12-19.
 
 #### Scenario: Escape closes the floating panel
 - **WHEN** Projects floats over the centre in an 800 px window and the user presses Escape
@@ -112,6 +128,14 @@ A floating panel SHALL close on Escape, a click in the centre, its rail icon, a 
 #### Scenario: Window grows while a panel floats
 - **WHEN** Sessions floats over the centre and the window grows past the point where Sessions fits beside the centre
 - **THEN** the floating panel closes, Sessions shows beside the centre according to the folder's saved visibility, and focus is on the centre's focused pane
+
+#### Scenario: Choose an empty folder from the floating sidebar
+- **WHEN** Projects floats in an 800 px window and the user chooses folder B, which has no tabs
+- **THEN** the float closes, B is selected, and focus is in B's empty centre, from which Tab reaches its actions
+
+#### Scenario: Window grows while an empty folder's Sessions floats
+- **WHEN** Sessions floats for a folder with no tabs and the window grows until Sessions fits
+- **THEN** the float closes and focus is in the folder's empty centre
 
 #### Scenario: Restart with a floating panel open
 - **WHEN** the user quits with Sessions floating over the centre and reopens the app in the same window size
@@ -173,7 +197,7 @@ One Projects width and one Sessions width SHALL apply to every folder and be sav
 
 #### Scenario: Width change in a workbench at its size limit
 - **WHEN** the saved workbench is at its 384 KiB limit and the user drags Projects to 360 px
-- **THEN** the save succeeds, the widths count against their own bound and not the workbench's, and every surface still loads
+- **THEN** the save succeeds, the widths count against neither the workbench's bound nor the hidden-panel allowance, and the next load holds back no surface that the same store without widths would load
 
 #### Scenario: Out-of-range saved width
 - **WHEN** a stored Projects width is outside 200 to 480 px

@@ -15,7 +15,7 @@ TIER: FULL
 
 ## Context
 
-The proposal says what changes and why. The owner-approved drawing in `design/resizable-side-panels/index.html` holds the acceptance views. Its `resolve()` function is the reference for the numbers in the specs, with two corrections from the design review: unavailable Sessions takes no rail, and the active edge is clamped before the panels are resolved (D1, D4).
+The proposal says what changes and why. The owner-approved drawing in `design/resizable-side-panels/index.html` holds the acceptance views. Its `resolve()` function is the reference for the numbers in the specs, with two corrections from the design review: unavailable Sessions takes no rail, and the active edge is clamped before the panels are resolved (D1, D4). On 2026-12-19, after review round 2, the owner confirmed the drawing's drag behaviour: a drag never narrows the other panel, and a squeezed one may grow back toward its saved width.
 
 - **Row.** The page body is a `Row` of `ProjectSidebar` and an `Expanded` `ProjectSessions` that wraps the centre, both given the body width from one `LayoutBuilder` (`packages/desktop/lib/src/workbench_page.dart:132-147`).
 - **Sidebar width.** The sidebar is a fixed-width container: 44 when collapsed, else a tier by window width (`packages/desktop/lib/src/project_sidebar.dart:98-106`, `packages/desktop/lib/src/layout_geometry.dart:4`, `:11-15`). Its collapse button calls `setSidebarCollapsed(true)` (`project_sidebar.dart:218`), and the rail's button calls it with false (`project_sidebar.dart:149`).
@@ -24,17 +24,19 @@ The proposal says what changes and why. The owner-approved drawing in `design/re
 - **Saved preferences beside the snapshot.** The desktop keeps hidden panels in a controller set (`packages/desktop/lib/src/workbench_controller.dart:294`). `setPanelHidden` changes the set and marks the snapshot dirty without changing the document (`workbench_controller.dart:1614-1628`). Each save sends the set as a separate `hiddenPanels` argument of the same `workbenchSave` call (`workbench_controller.dart:640-647`). The protocol budgets it apart from the snapshot (`packages/host_protocol/lib/src/messages.dart:1001-1039`, `packages/host_protocol/lib/src/project_messages.dart:5`, `:46-57`). The desktop reads it back through a revision-matched `projectPreferences` call after the load, and keeps toggles the user made since (`workbench_controller.dart:443-485`). The host answers that read only for the stored revision (`packages/host/lib/src/workbench_store.dart:54-66`, `packages/host/lib/src/workbench_service.dart:38-39`).
 - **Saver.** `change` restarts a 500 ms quiet timer and starts a 2 s dirty-age timer once (`packages/desktop/lib/src/layout_saver.dart:93-100`). Either expiry dispatches the newest snapshot, at most two unanswered at a time (`layout_saver.dart:46`, `:151-187`). A stale answer raises the revision counter and sends the newest local snapshot again, up to three times; other failures keep the snapshot dirty with a notice (`layout_saver.dart:40`, `:246-276`). Retry sends at once (`layout_saver.dart:109-117`), and the page shows the notice with a Retry button (`workbench_page.dart:207-218`).
 - **Host save.** The host decodes the snapshot and checks it against the 384 KiB bound (`workbench_store.dart:185-198`, `packages/domain/lib/src/layout/bounds.dart:37-39`). It writes surfaces, hidden panels and `workbench_state` in one ledger transaction that refuses a revision not above the stored one (`workbench_service.dart:47-70`, `workbench_store.dart:242-279`). A load holds surfaces back until the snapshot and the load answer fit their bounds (`workbench_store.dart:153-177`). A `setting(key, value)` table already exists (`packages/host/lib/src/store/store.dart:90-93`) and other services upsert keys in it (`packages/host/lib/src/profiles/profile_service.dart:276`).
+- **Selection and keyboard focus.** Choosing a folder calls `selectWorkspace`, which installs the layout with `refocus: true` (`workbench_controller.dart:1666-1675`). Keyboard focus then goes to the focused pane only when it is a chat prompt or a terminal; any other view lets focus go, and a surface without a focused pane gets nothing (`workbench_controller.dart:754-783`). A surface without a tab shows `_EmptyState`, and a capacity preview shows `_NotOpened` (`workbench_page.dart:634-637`).
+- **Resource row.** The architecture's project-frame row gives preferences a 16 KiB budget separate from the layout budget (`openspec/architecture.md:250`).
 - **ADR 0022.** Its consequences say: "Below 1440 logical pixels, open the panel temporarily from the strip" (`docs/adr/0022-derived-projects-and-frame-preferences.md:30`). Panel visibility is saved at the snapshot's revision and read separately (decision 2), and frame preferences must not displace layouts (decision 3).
 
 ## Decisions
 
 ### D1: One pure layout rule decides every panel's presentation and width
 
-- **Choice:** A pure function in `layout_geometry.dart` takes the body width, both wanted widths, `sidebarCollapsed`, and the Sessions state: `unavailable` (Scratch with no preview), `shown` or `hidden`. It returns each panel's presentation (beside, rail, absent), shown width, the centre width, each edge's current maximum and each floating width. The order is: shrink Sessions to 240, then Projects to 200, then Sessions to its rail, then Projects to its rail. Unavailable Sessions takes no width and no rail. A Sessions rail shows whenever Sessions is available and does not fit, whatever its visibility. An edge's maximum is the smaller of its panel maximum and the body width minus the other panel's shown width and 600. A floating width is the wanted width capped at the body width minus 88 and 160, and never below the panel minimum. The page calls it once per build and hands the result to the sidebar, the Sessions slot and the floating layer.
+- **Choice:** A pure function in `layout_geometry.dart` takes the body width, both wanted widths, `sidebarCollapsed`, and the Sessions state: `unavailable` (Scratch with no preview), `shown` or `hidden`. It returns each panel's presentation (beside, rail, absent), shown width, the centre width, each edge's current maximum and each floating width. The order is: shrink Sessions to 240, then Projects to 200, then Sessions to its rail, then Projects to its rail. Unavailable Sessions takes no width and no rail. A Sessions rail shows whenever Sessions is available and does not fit, whatever its visibility. An edge beside the centre has the maximum min(panel maximum, body width − other panel's shown width − 600). A floating edge has the maximum max(panel minimum, min(panel maximum, body width − 88 − 160)), and its shown width is the wanted width clamped to [minimum, that maximum]; pointer, keys and the semantics actions all use the maximum of the edge being moved. A collapsed sidebar is `canExpand` when expanding it would leave it beside the centre under the same rule. Sessions shown or hidden includes the page's preview toggle (D4). The page calls it once per build and hands the result to the sidebar, the Sessions slot and the floating layer.
 - **Rejected:** Each panel decides from the window width, as today, because whether Sessions fits depends on the sidebar's shown width and the reverse. A `MultiSplitView`-style package, which would own the row and become an ancestor of the centre (D3).
 - **Reversal cost:** Low.
 - **Important:** yes, changes what users see.
-- **Chosen by:** user (the approved drawing's rule); the unavailable state and floating minimum are agent clarifications from review
+- **Chosen by:** user (the approved drawing's rule); the unavailable state, floating maximum and `canExpand` are agent clarifications from review
 
 ### D2: One edge widget, a slider over a drag target
 
@@ -54,11 +56,11 @@ The proposal says what changes and why. The owner-approved drawing in `design/re
 
 ### D4: The page owns the live drag; the controller writes once at the end
 
-- **Choice:** The page holds one active drag: its side, its starting width, the raw asked width and a drag id. Each update clamps the asked width to the side's minimum and the current edge maximum from D1, computed with the other panel at its shown width, and feeds only that clamped value to D1, so the other panel never moves. The raw width decides only whether the edge shows past-collapse. Drag end with a raw width at or above minimum − 64 calls `setPanelWidth(side, clamped)`. Below it, release collapses by the panel's presentation: beside Projects calls `setSidebarCollapsed(true)`; beside Sessions on a saved folder calls `setPanelHidden(folder, true)`; beside Sessions on a preview closes the preview's local toggle; a floating panel closes the float. None of these writes a width. Escape or a gesture cancel drops the drag. After each layout the page checks that the dragged side still has an edge (beside or floating); if not, it drops the drag at once, and any later end or update carrying that drag id is ignored. Key steps and reset call `setPanelWidth` directly, clamped the same way.
-- **Rejected:** Writing the controller on every update, as the split handle does: every frame would rebuild every controller listener and restart the saver's debounce. Relying on a gesture cancel callback when the edge is removed, which Flutter does not promise for a widget taken out mid-drag.
+- **Choice:** The page holds one active drag: its side, its starting width, the raw asked width and a drag id. Each update clamps the asked width to the side's minimum and the current edge maximum from D1 for the presentation the drag started in, and feeds only that clamped value to D1. The other panel is never narrowed; if it was squeezed below its wanted width, D1 lets it grow back toward that width as the drag frees room, as the drawing does and as the owner confirmed. Its saved width does not change. The raw width decides only whether the edge shows past-collapse. Drag end with a raw width at or above minimum − 64 calls `setPanelWidth(side, clamped)`. Below it, release collapses by the panel's presentation: beside Projects calls `setSidebarCollapsed(true)`; beside Sessions on a saved folder calls `setPanelHidden(folder, true)`; beside Sessions on a preview closes the preview toggle; a floating panel closes the float. None of these writes a width. Escape or a gesture cancel drops the drag. The drag also records the presentation it started in (beside or floating). After each layout the page checks that the side still has an edge in that same presentation; if not, even when the side now has an edge in the other presentation, it drops the drag at once, and any later end or update carrying that drag id is ignored. Key steps and reset call `setPanelWidth` directly, clamped the same way. The preview's Sessions toggle moves from `ProjectSessions` to the page, beside the floating side, so every input of D1 has one owner that rebuilds the resolver; it resets when the selected folder or the preview changes, as today, and never writes the folder's preference.
+- **Rejected:** Holding the other panel at its shown width for the whole drag, which the owner declined (it would jump on release). Writing the controller on every update, as the split handle does: every frame would rebuild every controller listener and restart the saver's debounce. Relying on a gesture cancel callback when the edge is removed, which Flutter does not promise for a widget taken out mid-drag. Keeping the preview toggle in `ProjectSessions`, whose local rebuild cannot reach the resolver that also sizes the sidebar.
 - **Reversal cost:** Low.
-- **Important:** no.
-- **Chosen by:** agent
+- **Important:** yes, changes what users see (the other panel may grow during a drag).
+- **Chosen by:** user (option A, 2026-12-19); drag validity and toggle ownership by agent
 
 ### D5: Widths travel beside the snapshot, as hidden panels do, and are stored as two `setting` rows
 
@@ -78,11 +80,11 @@ The proposal says what changes and why. The owner-approved drawing in `design/re
 
 ### D7: Floating panels are temporary page state, one at a time
 
-- **Choice:** The page holds at most one floating side. A rail opens floating only when its panel is on the rail because it does not fit; a sidebar the user collapsed while it fits expands in place, as today. A float closes on Escape, a tap in the centre outside it, its rail icon, a choice in it, a folder switch, the other side opening, or the side leaving rail presentation. Focus after a close: dismissal (Escape, centre tap, rail icon, other side opening) returns it to the rail button that opened the float; a choice leaves it on the chosen pane or selection, which the existing selection code already focuses; the side leaving rail presentation removes the opener, so focus goes to the centre's focused pane.
+- **Choice:** The page holds at most one floating side. Sessions' rail opens it floating. The sidebar's rail button expands it in place when D1 says `canExpand`, as today; otherwise it floats and the saved collapsed state stays. A float closes on Escape, a tap in the centre outside it, its rail icon, a choice in it, a folder switch, the other side opening, or the side leaving rail presentation. Focus after a close: dismissal (Escape, centre tap, rail icon, other side opening) returns it to the rail button that opened the float; a choice leaves it where the selection code puts it, on a chat prompt or terminal (`workbench_controller.dart:754-783`); the side leaving rail presentation removes the opener, so focus goes to the centre's focused pane. Where that code gives no target (no pane, a pane without keyboard input, a preview), the page focuses a `Focus` node wrapping the centre slot, from which Tab reaches the empty state's or preview's actions. The node is part of the centre's fixed ancestors (D3), so it adds no reparenting.
 - **Rejected:** A modal route, which blocks the centre. Saving the open state, which the drawing excludes.
 - **Reversal cost:** Low.
 - **Important:** yes, changes what users see.
-- **Chosen by:** user (drawing); focus targets by agent from review
+- **Chosen by:** user (drawing); focus targets and the centre fallback by agent from review
 
 ### D8: Escape cancels a drag through the edge's focus
 
@@ -101,13 +103,13 @@ The proposal says what changes and why. The owner-approved drawing in `design/re
 | S3 | Width scope | One per side for all folders | Per folder | Medium | yes | user |
 | S4 | Strip switch | Strip only when Sessions does not fit | Keep the 1440 switch | Low | yes | user |
 | S5 | Out of scope | No shortcut, native minimum size, panel tabs or transcript fix | Ctrl+B toggle, native minimum | Low | no | agent |
-| D1 | Layout rule | One pure function, with unavailable Sessions and floating minimum | Per-panel window tests, split package | Low | yes | user |
+| D1 | Layout rule | One pure function, with unavailable Sessions, floating maximum and `canExpand` | Per-panel window tests, split package | Low | yes | user |
 | D2 | Edge widget | `PanelEdge` slider over a 6 px target | Reuse split handle, visible slider | Low | yes | user |
 | D3 | Centre ancestors | Constant `Stack` around the row | Stack only while floating | Low | no | agent |
-| D4 | Live drag | Page drag with clamp, drag id, one write at the end | Controller write per frame, cancel callback | Low | no | agent |
+| D4 | Live drag | Never narrow the other panel, let a squeezed one grow back; drag id with start presentation; preview toggle in the page | Hold the other panel still, write per frame, cancel callback | Low | yes | user |
 | D5 | Storage | `panelWidths` beside the save, two `setting` rows | Snapshot keys, new columns | Medium | yes | agent |
 | D6 | Limits | Desktop constants; storage checks finite > 0 | Range checks in the decoder | Low | no | agent |
-| D7 | Floating panels | Page state, one side, defined focus targets | Modal route, saved state | Low | yes | user |
+| D7 | Floating panels | Page state, one side, focus targets with a centre fallback | Modal route, saved state | Low | yes | user |
 | D8 | Escape in a drag | Edge takes focus at drag start | Global key handler | Low | no | agent |
 
 ## Assumptions
@@ -198,9 +200,9 @@ sequenceDiagram
 | State | Owner (sole writer) | Lifetime | Invalidation / rebuild | Authoritative copy |
 |---|---|---|---|---|
 | Saved Projects and Sessions widths | `WorkbenchController.setPanelWidth`; the load adopts read values under the hidden-panel rule | Until reset or a new value | Replaced by a drag end, key step or reset | The controller's values; the host's `setting` rows at the stored revision once a save lands |
-| Active drag (side, start, raw, id) | The page state | One drag | Dropped at end, cancel, Escape, or when its edge leaves the layout | Page state |
+| Active drag (side, start width, start presentation, raw, id) | The page state | One drag | Dropped at end, cancel, Escape, or when its edge leaves the layout | Page state |
 | Floating side (none, Projects, Sessions) | The page state | Until closed | D7's close events | Page state, never saved |
-| Preview Sessions toggle | `ProjectSessions` local state, as today | Until the preview or folder changes | As today (`project_sessions.dart:40-47`) | Local state, never saved |
+| Preview Sessions toggle | The page state (moved from `ProjectSessions`) | Until the preview or folder changes | Reset on a folder or preview change, as `project_sessions.dart:40-47` does today | Page state, never saved |
 | Shown widths and presentations | `resolvePanels`, pure | One build | Recomputed every build | Derived, never stored |
 | `sidebarCollapsed`, folder Sessions visibility | Unchanged owners | As today | As today | As today |
 | Edge hover, focus and drag visuals | `PanelEdge` | While mounted | Reset on dispose | Widget state |
@@ -220,14 +222,14 @@ sequenceDiagram
 
 | Queue / buffer / cache / transfer | Bound | At the bound | Timeout | At 10x / 100x |
 |---|---|---|---|---|
-| `panelWidths` on the wire | Two numbers and fixed keys, under 64 bytes, outside the 384 KiB snapshot bound | A larger or malformed object is refused as invalid parameters | Saver's existing deadline | Not per folder, so no growth |
+| `panelWidths` on the wire | A fixed shape: at most the keys `sidebar` and `sessions`, each a finite JSON number. Dart writes a finite double in at most 24 characters, so the canonical object is under 80 bytes. It is in addition to the 16 KiB hidden-panel allowance and the 384 KiB snapshot bound, and reduces neither; the incoming request stays under the existing control-message bound | Any other shape or value is refused as invalid parameters | Saver's existing deadline | Not per folder, so no growth |
 | Saves from one drag | One `change` at the end | As any layout change | As today | Independent of drag length |
 | Saves from held arrow keys | One `change` per step; the saver dispatches after 500 ms quiet or 2 s dirty age, with at most two unanswered (`layout_saver.dart:46`, `:93-100`, `:151-187`) | About one save per 2 s while the key is held, then one after release | As today | Holding 10x longer sends 10x more saves at the same rate, as any repeated layout change does |
 | Rebuilds per drag frame | One page body layout | Same as a window resize | None | Terminals relayout per frame as they do on a window resize |
 
 ## Flow & State Gaps (FULL)
 
-- **Window resize during a drag:** D1 uses the current width. If the edge is still shown, the drag goes on and its clamp follows the new maximum. If the panel becomes a rail, the page drops the drag (D4).
+- **Window resize during a drag:** D1 uses the current width. If the edge is still shown in the presentation the drag started in, the drag goes on and its clamp follows the new maximum. If the panel becomes a rail, or a floating panel moves beside the centre, the page drops the drag (D4).
 - **Folder switch during a drag:** the widths are global, so a Projects drag continues. A Sessions drag whose panel disappears, because the new folder hides Sessions or is Scratch, is dropped.
 - **Release to collapse a floating panel:** the float closes; nothing else changes (D4).
 - **Key step at a limit:** the width does not change and no save is sent.
@@ -241,7 +243,8 @@ sequenceDiagram
 | Mechanism | Built? | Why (harm nobody catches / expensive later) | Evidence that would change the call |
 |---|---|---|---|
 | Separate `panelWidths` field outside the snapshot | Yes | Inside the snapshot a near-limit workbench would refuse every save (harm), and moving it later changes a stored format (expensive) | None |
-| Drag id that ignores a late end | Yes | Without it a release after a removed edge could save a width the user never saw | None |
+| Drag id with start presentation that ignores a late end | Yes | Without it a release after a removed or replaced edge could save a width the user never saw | None |
+| Centre focus fallback node | Yes | Without it, closing a float over an empty folder or preview leaves focus nowhere and keyboard users are stuck | None |
 | Store version bump | No | Two `setting` rows need no schema change, and a bump would make older hosts refuse the store | A need to query widths per folder |
 | Protocol capability for `panelWidths` | No | Both peers treat the field as optional, and desktop and host ship together; a mixed install only loses saved widths | A peer that refuses unknown fields |
 | Range validation in the stored format | No | Limits are presentation (D6) | A width that breaks layout despite the desktop clamp |
@@ -260,4 +263,4 @@ sequenceDiagram
 ## ADRs
 
 - **In force, constraining this change:** ADR 0017 (tests never gate on elapsed time: drag, debounce and focus tests use fake clocks and events), ADR 0020 (semantic theme: the edge's colours and sizes come from tokens), ADR 0021 (one surface per workspace: widths are not per surface), ADR 0022 (frame preferences saved at the snapshot's revision, read separately, never displacing layouts; its 1440 px consequence is amended).
-- **To record during apply:** ADR 0023, "Panel widths and the small-window rule". It records D1's fit rule replacing the fixed 1440 px switch (amending D59's right-panel line and ADR 0022's consequence for the one panel built), D5's `panelWidths` field and its two `setting` rows at the save's revision with no store or protocol version change, and C3 and C4. The same task updates `openspec/architecture.md`'s ADR index.
+- **To record during apply:** ADR 0023, "Panel widths and the small-window rule". It records D1's fit rule replacing the fixed 1440 px switch (amending D59's right-panel line and ADR 0022's consequence for the one panel built), D5's `panelWidths` field and its two `setting` rows at the save's revision with no store or protocol version change, and C3 and C4. The same task updates `openspec/architecture.md`'s ADR index and adds `panelWidths` to its project-frame resource row as an addition to the 16 KiB preference budget.

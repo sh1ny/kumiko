@@ -118,3 +118,16 @@ This is the second consecutive REVISE. Escalate to the user before another revis
 CHANGES_APPLIED: n/a
 
 ## Rebuttals
+
+Round 2 dispositions, after the owner's decision of 2026-12-19 (option A: a drag never narrows the other panel, and a squeezed one may grow back toward its saved width, as drawn).
+
+- **C1 accepted.** D1 gives a floating edge its own maximum, max(minimum, min(panel maximum, body − 88 − 160)), used by pointer, keys and semantics. New scenario "Resize a floating panel" covers End at 1024 and 800, and every key at 400.
+- **C2 resolved by the owner.** The requirement now says a drag stops at its edge maximum and never narrows the other panel; a squeezed one may grow back. New scenario "Squeezed panel grows back during a drag" (1100 px, 400/500 saved, Projects to 220 gives Sessions 280, only Projects saved). D4 records the owner's choice and rejects holding the other panel still.
+- **M1 accepted.** The drag records the presentation it started in; a change of presentation, even to another edge on the same side, drops it. New scenario "Floating edge replaced mid-drag" at 1024 → 1040.
+- **M2 accepted.** D7 adds a focusable centre node as the fallback when selection gives no keyboard target (no pane, a pane without keyboard input, a preview), citing `workbench_controller.dart:754-783` and `workbench_page.dart:634-637`. Two scenarios cover an empty folder chosen from the floating sidebar and the window growing while an empty folder's Sessions floats.
+- **M3 accepted.** The resource row now states the real canonical bound (two keys, finite doubles, under 80 bytes) and that it adds to the 16 KiB hidden-panel allowance and the snapshot bound; the protocol requirement says the same. The ADR 0023 task also updates the project-frame row at `openspec/architecture.md:250`.
+- **M4 accepted.** The preview's Sessions toggle moves to the page, beside the floating side, so the resolver has one owner for every input; the state table and D4 say so.
+- **M5 accepted.** Both size-limit scenarios now assert that the widths cause no additional holdback compared with the same store without widths, not that every surface loads.
+- **M6 accepted.** D1 adds `canExpand`; D7 and the floating requirement say a collapsed sidebar floats when it cannot expand and stays saved as collapsed. New scenario "Open a collapsed sidebar that cannot expand" at 800 px.
+- **S1, S2 accepted** for tasks.md: a reconciliation test with one changed and one unchanged side, including a reset, and tests that assert widget identity and use real Tab traversal.
+
