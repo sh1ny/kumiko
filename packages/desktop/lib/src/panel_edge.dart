@@ -26,8 +26,7 @@ class PanelEdge extends StatefulWidget {
     required this.onDragUpdate,
     required this.onDragEnd,
     required this.onDragCancel,
-    required this.onWidth,
-    required this.onReset,
+    required this.onKey,
   });
 
   final PanelSide side;
@@ -53,13 +52,9 @@ class PanelEdge extends StatefulWidget {
   final void Function(int id, double asked) onDragEnd;
   final void Function(int id) onDragCancel;
 
-  /// A key asks for [width]; the page clamps and saves it.
-  final ValueChanged<double> onWidth;
-
-  /// Double-click or Enter: back to the window-size default. Returns the
-  /// width the edge shows after it, so a key before the next build steps
-  /// from there.
-  final double Function() onReset;
+  /// A key, a screen reader's increase or decrease, or a double-click
+  /// (reset). The page works out the width from what is saved now.
+  final ValueChanged<EdgeKey> onKey;
 
   @override
   State<PanelEdge> createState() => _PanelEdgeState();
@@ -77,10 +72,6 @@ class _PanelEdgeState extends State<PanelEdge> {
   /// Where the pointer holds the edge, from its top; the tip sits beside
   /// it. Null when the keyboard has the edge: the tip then sits mid-edge.
   double? _pointerY;
-
-  /// The width the last key asked for, until the page shows a new width:
-  /// keys that arrive before the next frame step on from it.
-  double? _asked;
 
   PanelSide get side => widget.side;
   String get _name => side == PanelSide.sidebar ? 'Projects' : 'Sessions';
@@ -111,14 +102,6 @@ class _PanelEdgeState extends State<PanelEdge> {
     super.dispose();
   }
 
-  @override
-  void didUpdateWidget(PanelEdge oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.width != oldWidget.width || widget.max != oldWidget.max) {
-      _asked = null;
-    }
-  }
-
   void _focusChanged() {
     _showTip();
     setState(() {});
@@ -131,17 +114,6 @@ class _PanelEdgeState extends State<PanelEdge> {
     } else {
       _tip.hide();
     }
-  }
-
-  void _reset() => _asked = widget.onReset();
-
-  /// Asks for [width] within the limits. A step that cannot move the edge
-  /// saves nothing, so a width the window squeezed stays saved.
-  void _ask(double width) {
-    final asked = width.clamp(PanelLimits.min(side), widget.max);
-    if (asked == (_asked ?? widget.width)) return;
-    _asked = asked;
-    widget.onWidth(asked);
   }
 
   void _start(DragStartDetails details) {
@@ -195,25 +167,19 @@ class _PanelEdgeState extends State<PanelEdge> {
     // Other keys, Tab included, wait for the drag: focus stays on the edge
     // so Escape can still cancel it.
     if (_drag != null) return KeyEventResult.handled;
-    final step = PanelLimits.step;
-    final from = _asked ?? widget.width;
-    final width = switch (key) {
-      LogicalKeyboardKey.arrowRight => from + _grow * step,
-      LogicalKeyboardKey.arrowLeft => from - _grow * step,
-      LogicalKeyboardKey.home => PanelLimits.min(side),
-      LogicalKeyboardKey.end => widget.max,
+    final edgeKey = switch (key) {
+      LogicalKeyboardKey.arrowRight =>
+        _grow > 0 ? EdgeKey.grow : EdgeKey.shrink,
+      LogicalKeyboardKey.arrowLeft => _grow > 0 ? EdgeKey.shrink : EdgeKey.grow,
+      LogicalKeyboardKey.home => EdgeKey.min,
+      LogicalKeyboardKey.end => EdgeKey.max,
+      LogicalKeyboardKey.enter ||
+      LogicalKeyboardKey.numpadEnter => EdgeKey.reset,
       _ => null,
     };
-    if (width != null) {
-      _ask(width);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter) {
-      _reset();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
+    if (edgeKey == null) return KeyEventResult.ignored;
+    widget.onKey(edgeKey);
+    return KeyEventResult.handled;
   }
 
   @override
@@ -233,8 +199,8 @@ class _PanelEdgeState extends State<PanelEdge> {
       value: px(widget.width),
       increasedValue: px((widget.width + step).clamp(min, widget.max)),
       decreasedValue: px((widget.width - step).clamp(min, widget.max)),
-      onIncrease: () => _ask((_asked ?? widget.width) + step),
-      onDecrease: () => _ask((_asked ?? widget.width) - step),
+      onIncrease: () => widget.onKey(EdgeKey.grow),
+      onDecrease: () => widget.onKey(EdgeKey.shrink),
       child: Focus(
         focusNode: _focus,
         onKeyEvent: _key,
@@ -259,7 +225,7 @@ class _PanelEdgeState extends State<PanelEdge> {
                   _finish((id) => widget.onDragEnd(id, asked));
                 },
                 onHorizontalDragCancel: () => _finish(widget.onDragCancel),
-                onDoubleTap: _reset,
+                onDoubleTap: () => widget.onKey(EdgeKey.reset),
                 child: OverlayPortal.overlayChildLayoutBuilder(
                   controller: _tip,
                   overlayChildBuilder: _tipBox,

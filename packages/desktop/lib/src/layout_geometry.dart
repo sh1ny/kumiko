@@ -262,6 +262,89 @@ double edgeWidth(
   );
 }
 
+/// A key on a focused edge: a 16 px step wider or narrower, Home, End or
+/// Enter.
+enum EdgeKey { grow, shrink, min, max, reset }
+
+/// What a key does to its side's saved width: save one, clear it back to
+/// the window's default, or nothing.
+final class EdgeKeyed {
+  const EdgeKeyed.save(double this.width) : changes = true;
+  const EdgeKeyed._(this.width, this.changes);
+
+  /// The edge cannot move: nothing is saved, so a squeezed width stays.
+  static const none = EdgeKeyed._(null, false);
+
+  /// Enter: the saved width is cleared and the default shows.
+  static const reset = EdgeKeyed._(null, true);
+
+  /// The width to save; null with [changes] clears it.
+  final double? width;
+  final bool changes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EdgeKeyed && other.width == width && other.changes == changes;
+
+  @override
+  int get hashCode => Object.hash(width, changes);
+
+  @override
+  String toString() => !changes
+      ? 'EdgeKeyed.none'
+      : width == null
+      ? 'EdgeKeyed.reset'
+      : 'EdgeKeyed.save($width)';
+}
+
+/// What [key] on [side]'s edge does, worked out from the saved widths and
+/// the window as they are now. Nothing carries over from an earlier key,
+/// so keys that arrive before the next frame step from what the last one
+/// saved, against the maximum that leaves.
+EdgeKeyed edgeKey(
+  EdgeKey key, {
+  required PanelSide side,
+  required bool floating,
+  required double bodyWidth,
+  required double? sidebarWidth,
+  required double? sessionsWidth,
+  required bool sidebarCollapsed,
+  required SessionsState sessions,
+}) {
+  if (key == EdgeKey.reset) return EdgeKeyed.reset;
+  final layout = resolvePanels(
+    bodyWidth: bodyWidth,
+    sidebarWidth: sidebarWidth,
+    sessionsWidth: sessionsWidth,
+    sidebarCollapsed: sidebarCollapsed,
+    sessions: sessions,
+  );
+  final shown = floating ? layout.floatWidth(side) : layout.width(side);
+  final asked = switch (key) {
+    EdgeKey.grow => shown + PanelLimits.step,
+    EdgeKey.shrink => shown - PanelLimits.step,
+    EdgeKey.min => PanelLimits.min(side),
+    EdgeKey.max => layout.edgeMax(side, floating: floating),
+    EdgeKey.reset => shown,
+  };
+  // A key is a drag from the shown width to the asked one, so it follows
+  // the drag's rule: the other panel gives way but never narrows past
+  // where it stood (D4). A floating edge has the float's own limits.
+  final width = floating
+      ? edgeWidth(layout, side, asked, floating: true)
+      : EdgeDrag.start(side, shown)
+            .moved(asked)
+            .layout(
+              bodyWidth: bodyWidth,
+              sidebarWidth: sidebarWidth,
+              sessionsWidth: sessionsWidth,
+              sidebarCollapsed: sidebarCollapsed,
+              sessions: sessions,
+            )
+            .width(side);
+  return width == shown ? EdgeKeyed.none : EdgeKeyed.save(width);
+}
+
 /// What a release does: save a width, collapse the panel, or nothing.
 final class EdgeRelease {
   const EdgeRelease.save(double this.width) : collapses = false;

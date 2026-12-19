@@ -2133,6 +2133,15 @@ void main() {
       await tester.pump();
       expect(_sessionsW, 356);
       expect(rig.controller.panelWidth(PanelSide.sessions), 356);
+      // Several keys before a frame each step from the last.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(_sessionsW, 372);
+      expect(rig.controller.panelWidth(PanelSide.sessions), 372);
       await _settleSaves(tester);
     });
 

@@ -294,4 +294,115 @@ void main() {
       });
     }
   });
+
+  group('keys on an edge work from the saved widths each time', () {
+    /// Applies [keys] in turn to the saved widths, as keys that arrive
+    /// before any frame would, and returns the widths saved after each.
+    List<(double?, double?)> press(
+      double window,
+      PanelSide side,
+      (double?, double?) saved,
+      List<EdgeKey> keys, {
+      bool floating = false,
+    }) {
+      var (sidebar, sessions) = saved;
+      return [
+        for (final key in keys)
+          () {
+            final keyed = edgeKey(
+              key,
+              side: side,
+              floating: floating,
+              bodyWidth: window,
+              sidebarWidth: sidebar,
+              sessionsWidth: sessions,
+              sidebarCollapsed: false,
+              sessions: SessionsState.shown,
+            );
+            if (keyed.changes) {
+              if (side == PanelSide.sidebar) {
+                sidebar = keyed.width;
+              } else {
+                sessions = keyed.width;
+              }
+            }
+            return (sidebar, sessions);
+          }(),
+      ];
+    }
+
+    test('Enter then Left in a window that squeezed Projects', () {
+      // At 1300 px Projects 200 and Sessions 500 leave Projects no room.
+      // Enter brings back its 240 default, so Left steps from there.
+      expect(
+        press(
+          1300,
+          PanelSide.sidebar,
+          (200, 500),
+          [EdgeKey.reset, EdgeKey.shrink],
+        ),
+        [(null, 500), (224, 500)],
+      );
+    });
+
+    test('Enter then several steps before a frame', () {
+      expect(
+        press(
+          1300,
+          PanelSide.sidebar,
+          (200, 500),
+          [EdgeKey.reset, EdgeKey.shrink, EdgeKey.shrink, EdgeKey.grow],
+        ),
+        // Each step down gives Sessions room back, and a step up never
+        // squeezes it again, as in a drag: the last step saves nothing.
+        [(null, 500), (224, 500), (208, 500), (208, 500)],
+      );
+      expect(
+        press(
+          1920,
+          PanelSide.sessions,
+          (null, 500),
+          [EdgeKey.reset, EdgeKey.grow, EdgeKey.grow, EdgeKey.shrink],
+        ),
+        [(null, null), (null, 356), (null, 372), (null, 356)],
+      );
+    });
+
+    test('a step that cannot move the edge saves nothing', () {
+      expect(
+        edgeKey(
+          EdgeKey.shrink,
+          side: PanelSide.sidebar,
+          floating: false,
+          bodyWidth: 1920,
+          sidebarWidth: 200,
+          sessionsWidth: null,
+          sidebarCollapsed: false,
+          sessions: SessionsState.shown,
+        ),
+        EdgeKeyed.none,
+      );
+    });
+
+    test('Home and End go to the limits for this window', () {
+      expect(
+        press(1300, PanelSide.sidebar, (272, 340), [EdgeKey.max, EdgeKey.min]),
+        [(360, 340), (200, 340)],
+      );
+    });
+
+    test('a floating edge steps from its floating width', () {
+      // At 1024 px Sessions floats; it shows its saved 340.
+      expect(
+        press(
+          1024,
+          PanelSide.sessions,
+          (null, 340),
+          [EdgeKey.grow],
+          floating: true,
+        ),
+        [(null, 356)],
+      );
+    });
+  });
 }
