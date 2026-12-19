@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Side panels resize from their inner edge
-Projects and Sessions SHALL resize from a 6 px edge target inside the panel, next to the centre, with the column-resize cursor and a hover line. Projects SHALL stay within 200 to 480 px and Sessions within 240 to 560 px, and the centre MUST keep at least 600 px. A drag SHALL stop at the edge's current maximum and MUST NOT narrow the other panel; a squeezed one MAY grow back toward its saved width. A double-click SHALL reset the default width. Source: Ormy item 542, drawing of 2026-12-19.
+Projects and Sessions SHALL resize from a 6 px edge target inside the panel, next to the centre, with the column-resize cursor and a hover line. Projects SHALL stay within 200 to 480 px and Sessions within 240 to 560 px, and the centre MUST keep at least 600 px. A drag SHALL stop at the edge's current maximum and MUST NOT narrow the other panel; a squeezed one SHALL grow back toward its saved width. A double-click SHALL reset the default width. Source: Ormy item 542, drawing of 2026-12-19.
 
 #### Scenario: Drag the sidebar wider
 - **WHEN** the window is 1920 px wide and the user drags the Projects edge from 272 to 360 px
@@ -23,7 +23,7 @@ Projects and Sessions SHALL resize from a 6 px edge target inside the panel, nex
 
 #### Scenario: Squeezed panel grows back during a drag
 - **WHEN** Projects is saved at 400 and Sessions at 500 in an 1100 px window, so they show 260 and 240, and the user drags the Projects edge to 220 px
-- **THEN** Projects shows 220 px, Sessions grows to 280 px, the centre stays at 600 px, and only the Projects width is saved on release
+- **THEN** Projects shows 220 px, Sessions grows to 280 px instead of holding its shown 240 px (the owner rejected holding it), the centre stays at 600 px, and only the Projects width is saved on release
 
 #### Scenario: Drag below the minimum
 - **WHEN** the user drags the Projects edge to 160 px, less than 64 px under its minimum, and releases
