@@ -80,6 +80,7 @@ class AgentPeer {
     bool credit = true,
     void Function(Json)? onEvent,
     void Function(int)? onBytes,
+    bool waitReady = false,
   }) async {
     final stream = desktop.connection.attachInbound(
       started.eventChannel,
@@ -100,6 +101,15 @@ class AgentPeer {
     );
     await call(Method.agentAttach);
     if (credit) desktop.connection.grantInitial(started.eventChannel);
+    if (waitReady) await ready();
+  }
+
+  Future<void> ready() async {
+    await wait(
+      Method.agentState,
+      where: (params) => params['state'] == 'idle',
+      within: const Duration(minutes: 2),
+    );
   }
 
   List<Json> of(String method) => [

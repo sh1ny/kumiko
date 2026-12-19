@@ -44,13 +44,14 @@ void main() {
   Future<(Desktop, AgentPeer, File)> session({
     Json script = const {},
     bool attach = true,
+    bool startAnyway = false,
   }) async {
     final d = await desktop();
     final workspace = await d.openWorkspace(work.path);
     final report = await saveAgentFixture(d, work, script: script);
     final a = AgentPeer(d);
-    await a.start(workspace.workspace.id);
-    if (attach) await a.attach();
+    await a.start(workspace.workspace.id, startAnyway: startAnyway);
+    if (attach) await a.attach(waitReady: true);
     return (d, a, report);
   }
 
@@ -692,25 +693,28 @@ void main() {
       },
     );
     await eventually(
-      () => a.events.length == 5,
+      () => a.events.where((event) => event['kind'] != 'settings').length == 5,
       within: const Duration(seconds: 3),
       reason: 'initial ACP updates were lost before session binding',
     );
-    expect(a.events.map((event) => event['kind']), [
+    final transcript = a.events
+        .where((event) => event['kind'] != 'settings')
+        .toList();
+    expect(transcript.map((event) => event['kind']), [
       'agentText',
       'plan',
       'tool',
       'toolUpdate',
       'agentText',
     ]);
-    expect(a.events.first['text'], 'initial message');
+    expect(transcript.first['text'], 'initial message');
     expect(
-      (a.events[1]['entries'] as List).single,
+      (transcript[1]['entries'] as List).single,
       containsPair('content', 'Initial plan'),
     );
-    expect(a.events[2]['toolCallId'], 'initial-tool');
-    expect(a.events[3]['status'], 'completed');
-    expect(a.events.last['text'], 'later message');
+    expect(transcript[2]['toolCallId'], 'initial-tool');
+    expect(transcript[3]['status'], 'completed');
+    expect(transcript.last['text'], 'later message');
     await a.close();
   });
 
@@ -930,6 +934,7 @@ void main() {
   });
   test('unlisted version claims the baseline only; start names the version without load or resume', () async {
     final (_, a, _) = await session(
+      startAnyway: true,
       script: {
         'agentInfo': {'name': 'fixture', 'version': 'unlisted'},
         'agentCapabilities': {
@@ -1022,7 +1027,7 @@ void main() {
         final d = await desktop(
           env: {
             'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-                '[["scripted-acp","test-only",["load","resume"]]]',
+                '[["scripted-acp","test-only",["load","resume","settings"]]]',
           },
         );
         final w = await d.openWorkspace(work.path);
@@ -1244,6 +1249,7 @@ void main() {
         return started && n.params['state'] == 'idle';
       });
       await a.attach(
+        waitReady: true,
         onEvent: (event) {
           if (event['kind'] == 'turn') dataEnded.complete();
         },
@@ -1307,6 +1313,7 @@ void main() {
     await a.wait(Method.agentTurnEnded);
     await eventually(() => a.events.any((e) => e['kind'] == 'turn'));
     expect(a.events.map((e) => e['kind']), [
+      'settings',
       'user',
       'tool',
       'toolUpdate',
@@ -1462,12 +1469,18 @@ void main() {
         ],
       },
     );
-    await a.prompt();
-    await waitFixture(report, (p) => p.containsKey('argv'));
+    await expectLater(a.prompt(), rpcCode(ErrorCode.turnRunning));
+    expect(promptTexts(report), isEmpty);
     expect(a.events, isEmpty);
     await a.attach();
+    await a.wait(
+      Method.agentState,
+      where: (params) => params['state'] == 'idle',
+    );
+    await a.prompt();
     await eventually(() => a.events.any((e) => e['text'] == 'first'));
-    expect(a.events.first['kind'], 'user');
+    expect(a.events.first['kind'], 'settings');
+    expect(a.events[1]['kind'], 'user');
     await a.close();
   });
   test('fixture exiting 1 mid-turn yields exited failed status 1 and the record remains', () async {
@@ -1521,6 +1534,7 @@ void main() {
       final drained = Completer<void>();
       await a.attach(
         credit: false,
+        waitReady: true,
         onEvent: (e) {
           if (e['kind'] == 'turn') drained.complete();
         },
@@ -1532,7 +1546,7 @@ void main() {
       );
       await a.prompt('question');
       final request = (await approval).params;
-      expect(request['afterEventCount'], 2);
+      expect(request['afterEventCount'], 3);
       expect(a.events, isEmpty);
       await a.call(Method.agentPermissionReply, {
         'sessionId': a.id,
@@ -1542,6 +1556,7 @@ void main() {
       d.connection.grantInitial(a.started.eventChannel);
       await drained.future;
       expect(a.events.map((e) => (e['kind'], e['text'])), [
+        ('settings', null),
         ('user', 'question'),
         ('agentText', 'before approval'),
         ('agentText', 'after approval'),

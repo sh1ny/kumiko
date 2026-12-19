@@ -43,7 +43,7 @@ void main() {
     final report = await saveAgentFixture(d, work, script: script);
     final a = AgentPeer(d);
     await a.start(w.workspace.id, runtime: 'acp');
-    if (attach) await a.attach();
+    if (attach) await a.attach(waitReady: true);
     return (d, a, report);
   }
 
@@ -51,7 +51,7 @@ void main() {
     final (d, a, _) = await open();
     final b = AgentPeer(d);
     await b.start(agentRows(profile).single['workspace_id'] as String);
-    await b.attach();
+    await b.attach(waitReady: true);
     final records = agentRows(profile);
     // No elapsed-time bound on the reply (AGENTS.md, rule 1). Nor an order
     // check: the reply and the exit can arrive in one input chunk, so the
@@ -134,6 +134,7 @@ void main() {
   test(
     'attach expiry during held failure settlement frees its reservation',
     () async {
+      final failure = File(joinPath(work.path, 'fail-native-output'));
       final (d, a, _) = await open(
         attach: false,
         env: {
@@ -141,14 +142,15 @@ void main() {
           'KUMIKO_TEST_SETTLE_DEADLINE_MS': '5000',
         },
         script: {
-          'prompt': [
+          'afterNew': [
+            {'waitFile': failure.path},
             {'oversizedBytes': 1},
           ],
         },
       );
       await d.setFault(TestFault.terminateHangs);
       try {
-        await a.prompt('fail before attaching');
+        failure.createSync();
         await a.wait(Method.agentState, where: (p) => p['state'] == 'failed');
         await eventually(() async {
           final stats =
@@ -242,6 +244,7 @@ void main() {
         .listen((bytes) => received.addAll(decoder.add(bytes)));
     addTearDown(input.cancel);
     await a.call(Method.agentAttach);
+    await a.ready();
     await a.prompt(prompt);
     final exit = await a.wait(
       Method.agentExited,
@@ -250,6 +253,7 @@ void main() {
     expect(exit['status'], 7);
     expect(received, isEmpty);
     final expectedCount =
+        1 +
         encodeAgentEvent(AgentEvent.text(AgentEventKind.user, prompt)).length +
         encodeAgentEvent(AgentEvent.text(AgentEventKind.agentText, text))
             .length;
@@ -315,6 +319,7 @@ void main() {
         .listen((bytes) => received.addAll(decoder.add(bytes)));
     addTearDown(input.cancel);
     await a.call(Method.agentAttach);
+    await a.ready();
     await a.prompt('exit under backpressure');
     final permission = await a.wait(Method.agentPermissionRequested);
     Json stats = {};
@@ -363,6 +368,7 @@ void main() {
       where: (p) => p['reason'] == 'failed',
     );
     final expectedCount =
+        1 +
         encodeAgentEvent(
           AgentEvent.text(AgentEventKind.user, 'exit under backpressure'),
         ).length +
@@ -453,21 +459,20 @@ void main() {
       final (d, a, _) = await open(
         attach: false,
         script: {
-          'prompt': [
+          'afterNew': [
             {'update': textUpdate('before attach')},
             {'exit': 6},
           ],
         },
       );
-      await a.prompt();
       final exit = await a.wait(
         Method.agentExited,
         where: (p) => p['reason'] == 'failed',
       );
-      expect(exit['eventCount'], 2);
+      expect(exit['eventCount'], 1);
       await a.attach();
-      await eventually(() => a.events.length == 2);
-      expect(a.events.last['text'], 'before attach');
+      await eventually(() => a.events.length == 1);
+      expect(a.events.single['text'], 'before attach');
       await a.call(Method.agentRelease);
       expect(d.connection.isClosed, isFalse);
       expect(agentRows(profile).single['id'], a.id);
@@ -570,7 +575,16 @@ void main() {
         },
       );
       final tree = await waitReports(work, 1);
-      await a.attach(credit: false);
+      await a.attach(credit: false, waitReady: true);
+      final initial =
+          (await d.connection.request('test/agent.stats', {})
+                  as Json)['sessions']
+              as Json;
+      final beforePrefill = initial[a.id] as Json;
+      final settingsBytes =
+          (beforePrefill['queuedBytes'] as int) +
+          (beforePrefill['channelQueuedBytes'] as int);
+      expect(settingsBytes, isPositive);
       begin.writeAsStringSync('prefill');
       final prefillBytes = encodeAgentEvent(
         AgentEvent.text(AgentEventKind.agentText, prefill),
@@ -579,7 +593,8 @@ void main() {
         final stats =
             await d.connection.request('test/agent.stats', {}) as Json;
         final session = (stats['sessions'] as Json)[a.id] as Json;
-        return session['queuedBytes'] == prefillBytes - channelWindow &&
+        return session['queuedBytes'] ==
+                settingsBytes + prefillBytes - channelWindow &&
             session['channelQueuedBytes'] == channelWindow &&
             session['paused'] == false;
       }, reason: 'accepted prefill never reached the relay without credit');
@@ -623,10 +638,12 @@ void main() {
   );
 
   test('initial attach during held failure settlement preserves final output and native diagnostic', () async {
+    final failure = File(joinPath(work.path, 'fail-before-first-attach'));
     final (d, a, _) = await open(
       attach: false,
       script: {
-        'prompt': [
+        'afterNew': [
+          {'waitFile': failure.path},
           {'update': textUpdate('accepted before failure')},
           {'oversizedBytes': 1},
         ],
@@ -634,7 +651,7 @@ void main() {
     );
     await d.setFault(TestFault.terminateHangs);
     try {
-      await a.prompt('before first attach');
+      failure.createSync();
       await a.wait(Method.agentState, where: (p) => p['state'] == 'failed');
       await eventually(() async {
         final stats =
@@ -644,8 +661,8 @@ void main() {
       expect(a.of(Method.agentExited), isEmpty);
       expect(LedgerView(profile).units(), hasLength(1));
       await a.attach();
-      await eventually(() => a.events.length == 2);
-      expect(a.events.last['text'], 'accepted before failure');
+      await eventually(() => a.events.length == 1);
+      expect(a.events.single['text'], 'accepted before failure');
       expect(a.of(Method.agentExited), isEmpty);
     } finally {
       await d.setFault(TestFault.terminateHangs, enabled: false);
@@ -656,8 +673,7 @@ void main() {
     );
     expect(exit['error'], ErrorCode.adapterProtocol);
     expect(exit['message'], contains('FormatException'));
-    expect(exit['eventCount'], 2);
-    expect(a.events.first['text'], 'before first attach');
+    expect(exit['eventCount'], 1);
     expect(LedgerView(profile).units(), isEmpty);
     await a.call(Method.agentRelease);
     expect(agentRows(profile).single['id'], a.id);
@@ -712,9 +728,9 @@ void main() {
           where: (p) => p['reason'] == 'failed',
         );
         expect(exited['error'], 'adapter-exited');
-        expect(exited['eventCount'], pending ? 2 : 0);
+        expect(exited['eventCount'], pending ? 3 : 1);
         if (pending) {
-          await eventually(() => a.events.length == 2);
+          await eventually(() => a.events.length == 3);
           expect(a.events.last['text'], 'accepted before EOF');
           expect(a.of(Method.agentTurnEnded), isEmpty);
         }

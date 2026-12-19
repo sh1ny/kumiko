@@ -77,6 +77,33 @@ class AcpPromptResult {
   final bool truncated;
 }
 
+typedef AcpSettingsTimer = Timer Function(
+  Duration duration,
+  void Function() fire,
+);
+
+/// The bounded facts needed to confirm one chosen value. Exact matching is
+/// done before clamping a reported value for display.
+class AcpOptionConfirmation {
+  const AcpOptionConfirmation({
+    this.malformed = false,
+    this.offered = false,
+    this.confirmed = false,
+    this.reported,
+  });
+
+  final bool malformed;
+  final bool offered;
+  final bool confirmed;
+  final String? reported;
+}
+
+class AcpSettingsReply {
+  const AcpSettingsReply(this.options, {this.malformed = false});
+  final Map<String, AcpOptionConfirmation> options;
+  final bool malformed;
+}
+
 class AcpInitialization {
   AcpInitialization.fromJson(Json json)
     : protocolVersion = json['protocolVersion'] as int,
@@ -169,20 +196,62 @@ class AcpClient implements RuntimeTransport {
   Object? Function(Object id, Json params)? onPermissionRequest;
   void Function(Object error)? onFailure;
   void Function(Iterable<String> models)? onModels;
+  AcpSettingsTimer? settingsTimer;
+  Map<String, String> desiredSettings = const {};
+  AcpSettingsReply? settingsReply;
 
-  void reportModels(Json answer) {
+  bool get settingsPaused =>
+      _consuming && _pending.values.any((request) => request.settings);
+
+  void _observeSettings(Json answer) {
+    _reportModels(answer);
+    if (desiredSettings.isEmpty) return;
+    if (!answer.containsKey('configOptions')) {
+      settingsReply = null;
+      return;
+    }
+    final raw = answer['configOptions'];
+    if (raw is! List) {
+      settingsReply = const AcpSettingsReply({}, malformed: true);
+      return;
+    }
+    final results = <String, AcpOptionConfirmation>{};
+    for (final option in raw) {
+      if (option is! Json || option['id'] is! String) continue;
+      final id = option['id']! as String;
+      final requested = desiredSettings[id];
+      if (requested == null) continue;
+      final current = option['currentValue'];
+      final values = option['options'];
+      if (results.containsKey(id) ||
+          option['type'] != 'select' ||
+          current is! String ||
+          values is! List<Object?>) {
+        results[id] = const AcpOptionConfirmation(malformed: true);
+      } else {
+        results[id] = AcpOptionConfirmation(
+          offered: _choiceIds(values).contains(requested),
+          confirmed: current == requested,
+          reported: clampUtf8(current, 256),
+        );
+      }
+    }
+    settingsReply = AcpSettingsReply(results);
+  }
+
+  void _reportModels(Json answer) {
     final owner = onModels;
     final options = answer['configOptions'];
     if (owner == null || options is! List) return;
     for (final option in options) {
       if (option case {'id': 'model', 'options': final List<Object?> choices}) {
-        owner(_modelIds(choices));
+        owner(_choiceIds(choices));
         return;
       }
     }
   }
 
-  static Iterable<String> _modelIds(List<Object?> choices) sync* {
+  static Iterable<String> _choiceIds(List<Object?> choices) sync* {
     for (final choice in choices) {
       if (choice case {'value': final String id}) {
         yield id;
@@ -232,6 +301,8 @@ class AcpClient implements RuntimeTransport {
       },
       prompt: method == 'session/prompt',
       newSession: method == 'session/new',
+      settings: method == 'session/set_config_option',
+      settingsTimer: settingsTimer,
       onResult: onResult,
     );
     _pending[id] = pending;
@@ -303,7 +374,7 @@ class AcpClient implements RuntimeTransport {
     'session/load',
     {'sessionId': id, 'cwd': cwd, 'mcpServers': mcpServers},
     timeout: const Duration(seconds: 60),
-    onResult: reportModels,
+    onResult: _observeSettings,
   );
   Future<Json> resumeSession(
     String id,
@@ -313,8 +384,22 @@ class AcpClient implements RuntimeTransport {
     'session/resume',
     {'sessionId': id, 'cwd': cwd, 'mcpServers': mcpServers},
     timeout: const Duration(seconds: 60),
-    onResult: reportModels,
+    onResult: _observeSettings,
   );
+
+  Future<void> setConfigOption(
+    String sessionId,
+    String id,
+    String value, {
+    required Duration timeout,
+  }) async {
+    await request(
+      'session/set_config_option',
+      {'sessionId': sessionId, 'configId': id, 'value': value},
+      timeout: timeout,
+      onResult: _observeSettings,
+    );
+  }
 
   /// Throws local queue-admission refusals before accepting the prompt.
   Future<AcpPromptResult> prompt(String id, String text) =>
@@ -496,7 +581,7 @@ class AcpClient implements RuntimeTransport {
           'native session id exceeds $_maxSessionIdBytes encoded bytes',
         );
       }
-      reportModels(result);
+      _observeSettings(result);
       // No arbitrary native result metadata crosses the binding/Future seam.
       creationResult = {'sessionId': native};
     }
@@ -580,11 +665,15 @@ class _Pending {
     this._expired, {
     required this.prompt,
     required this.newSession,
+    required this.settings,
+    this.settingsTimer,
     this.onResult,
   }) : _remaining = timeout,
        _active = timeout == null ? null : Stopwatch();
   final bool prompt;
   final bool newSession;
+  final bool settings;
+  final AcpSettingsTimer? settingsTimer;
   final void Function(Json result)? onResult;
   final completer = Completer<Json>();
   Duration? _remaining;
@@ -613,7 +702,8 @@ class _Pending {
     active
       ..reset()
       ..start();
-    _timer = Timer(
+    final makeTimer = (settings ? settingsTimer : null) ?? Timer.new;
+    _timer = makeTimer(
       remaining > Duration.zero ? remaining : Duration.zero,
       _expired,
     );

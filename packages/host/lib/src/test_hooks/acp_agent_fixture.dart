@@ -115,6 +115,20 @@ Future<int> _closedInputAgent(void Function(Json) report) async {
   }
 }
 
+const acpFixtureName = 'scripted-acp';
+const acpFixtureVersion = 'test-only';
+const _fixtureMode = {
+  'id': 'mode',
+  'type': 'select',
+  'currentValue': 'default',
+  'options': [
+    {'value': 'default'},
+    {'value': 'acceptEdits'},
+    {'value': 'auto'},
+    {'value': 'bypassPermissions'},
+  ],
+};
+
 /// Script format (all optional): agentInfo, agentCapabilities, protocolVersion,
 /// nativeSessionId; errors maps ACP method -> {code,message,data?};
 /// newSessionUpdates is emitted atomically with the session/new result to
@@ -178,12 +192,12 @@ Future<int> runAcpAgentScript({
   var native = script['nativeSessionId'] as String? ?? 'fixture-native';
   List<Json> nativeOptions = const [];
   Json sessionConfig(String key) {
-    final offered = script[key];
-    final defaults = offered ?? script['settingsConfigOptions'];
+    final defaults =
+        script[key] ?? script['settingsConfigOptions'] ?? const [_fixtureMode];
     nativeOptions = defaults is List
         ? defaults.whereType<Json>().toList()
         : const [];
-    return {'configOptions': ?offered};
+    return {'configOptions': defaults};
   }
 
   Completer<void>? cancelled;
@@ -461,7 +475,7 @@ Future<int> runAcpAgentScript({
           'protocolVersion': script['protocolVersion'] ?? 1,
           'agentInfo':
               script['agentInfo'] ??
-              {'name': 'scripted-acp', 'version': 'test-only'},
+              {'name': acpFixtureName, 'version': acpFixtureVersion},
           'agentCapabilities': script['agentCapabilities'] ?? {},
         });
       case 'session/new':

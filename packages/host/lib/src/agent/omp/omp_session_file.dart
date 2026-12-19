@@ -80,9 +80,9 @@ FileStat? _regularFile(String path) {
   return stat;
 }
 
-/// Only the passive flags understood by the pinned native CLI can accompany
-/// a host-owned session selector. Start retains the original profile behavior.
-bool supportsOmpContinue(List<String> args) {
+/// Which argument prevents a host-owned session selector, or null when the
+/// whole argv is compatible. Start can still use the start-only flags.
+String? incompatibleOmpContinueArgument(List<String> args) {
   const values = {
     '--config',
     '--session-dir',
@@ -111,21 +111,23 @@ bool supportsOmpContinue(List<String> args) {
     if (bare.contains(argument)) continue;
     final eq = argument.indexOf('=');
     final flag = eq < 0 ? argument : argument.substring(0, eq);
-    if (flag != '--mode' && !values.contains(flag)) return false;
-    if (eq < 0 && i + 1 == args.length) return false;
+    if (flag != '--mode' && !values.contains(flag)) {
+      return flag.startsWith('-') ? flag : 'a positional argument';
+    }
+    if (eq < 0 && i + 1 == args.length) return flag;
     final value = eq < 0 ? args[++i] : argument.substring(eq + 1);
     if (value.trim().isEmpty ||
         value.startsWith('-') ||
         value.startsWith('@') ||
         _controls.hasMatch(value)) {
-      return false;
+      return flag;
     }
     if (flag == '--mode') {
-      if (rpc || value != 'rpc') return false;
+      if (rpc || value != 'rpc') return flag;
       rpc = true;
     }
   }
-  return rpc;
+  return rpc ? null : '--mode rpc (missing)';
 }
 
 Future<String?> probeOmpSessionFile(String path, String id, String target) =>

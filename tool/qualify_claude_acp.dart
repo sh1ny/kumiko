@@ -6,6 +6,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+// The dry-run and candidate override must not inherit ambient test claims.
+// ignore: depend_on_referenced_packages, implementation_imports
+import 'package:host/src/agent/qualified_adapters.dart';
+
 // Root-only tooling intentionally consumes the workspace's public protocol API
 // without adding a production dependency to the workspace root.
 // ignore: depend_on_referenced_packages
@@ -263,7 +267,7 @@ class _Host {
           // the unqualified run. No environment value can change production data.
           'KUMIKO_TEST_QUALIFIED_ADAPTERS': jsonEncode(
             candidate == null
-                ? []
+                ? (fixture ? [] : qualifiedAdapters)
                 : [
                     [candidate.$1, candidate.$2, extras],
                   ],
@@ -317,13 +321,18 @@ class _Host {
           WorkspaceOpenParams(workspace.path).toJson(),
         ),
       ).workspace.id;
-  Future<AgentStartResult> startAgent(String workspace, String profile) async {
+  Future<AgentStartResult> startAgent(
+    String workspace,
+    String profile, {
+    bool startAnyway = false,
+  }) async {
     final started = AgentStartResult.fromJson(
       await call(
         Method.agentStart,
         AgentStartParams(
           workspaceId: workspace,
           runtimeProfileId: profile,
+          startAnyway: startAnyway,
         ).toJson(),
       ),
     );
@@ -589,7 +598,11 @@ Future<void> _dryRun(
         ),
       ).toJson(),
     );
-    final started = await host.startAgent(workspaceId, runtime);
+    final started = await host.startAgent(
+      workspaceId,
+      runtime,
+      startAnyway: true,
+    );
     _require(
       _identity(started.adapter) == candidate,
       'Fixture identity changed',
@@ -639,8 +652,8 @@ Future<void> _dryRun(
     await host.dispose();
   }
   for (final extras in [
-    const ['load', 'resume'],
-    const ['resume'],
+    const ['load', 'resume', 'settings'],
+    const ['resume', 'settings'],
     const <String>[],
   ]) {
     host = await _Host.start(
@@ -778,7 +791,11 @@ Future<void> _dryRunAuth(
       final observation = await runQualificationAuthProbe(
         fixture: true,
         start: () async {
-          started = await host.startAgent(workspaceId, runtime);
+          started = await host.startAgent(
+            workspaceId,
+            runtime,
+            startAnyway: true,
+          );
         },
         attach: () => host.attach(started!.sessionId, started!.eventChannel),
         approve: (_) async => scenario != 'decline',
@@ -885,7 +902,11 @@ Future<void> _dryRunTool(
       ).toJson(),
     );
     saved = true;
-    final started = await host.startAgent(workspaceId, runtime);
+    final started = await host.startAgent(
+      workspaceId,
+      runtime,
+      startAnyway: true,
+    );
     final id = started.sessionId;
     stdout.writeln(
       'FIXTURE kumiko tools status at start: '
@@ -1012,7 +1033,20 @@ Future<void> _realRun(
       throw StateError('Runtime execution declined');
     }
     final workspaceId = await host.workspace(workspace);
-    final started = await host.startAgent(workspaceId, selected.id);
+    final started = await () async {
+      try {
+        return await host.startAgent(workspaceId, selected.id);
+      } on RpcException catch (error) {
+        if (error.reason != ErrorCode.settingsUnqualified) rethrow;
+        stdout.writeln(qualificationRpcDiagnostic(error));
+        if (!await console.approve(
+          'Start anyway for this run with the adapter’s own settings?',
+        )) {
+          rethrow;
+        }
+        return host.startAgent(workspaceId, selected.id, startAnyway: true);
+      }
+    }();
     id = started.sessionId;
     candidate = _identity(started.adapter);
     stdout.writeln(
@@ -1207,8 +1241,8 @@ Future<void> _realRun(
   }
 
   for (final extras in [
-    const ['load', 'resume'],
-    const ['resume'],
+    const ['load', 'resume', 'settings'],
+    const ['resume', 'settings'],
   ]) {
     final item = extras.contains('load') ? 'load' : 'resume';
     host = await _Host.start(
@@ -1433,7 +1467,11 @@ Future<void> _authObservation(
     final observation = await runQualificationAuthProbe(
       fixture: false,
       start: () async {
-        started = await host.startAgent(workspaceId, cloneId);
+        started = await host.startAgent(
+          workspaceId,
+          cloneId,
+          startAnyway: true,
+        );
       },
       attach: () => host.attach(started!.sessionId, started!.eventChannel),
       approve: console.approve,

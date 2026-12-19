@@ -64,7 +64,7 @@ class AgentHarness {
           [
             'scripted-acp',
             'test-only',
-            ['load', 'resume'],
+            ['load', 'resume', 'settings'],
           ],
         ]),
       },

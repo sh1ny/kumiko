@@ -33,7 +33,7 @@ When a session becomes ready, its chat SHALL show one line with the Permissions 
 
 ### Requirement: A running chat keeps the settings it started with
 
-Editing a profile or the all-agents level SHALL NOT change a running session or its chat line. The next start or Continue SHALL use the settings at that moment.
+Editing a profile or the all-agents level SHALL NOT send updated settings to a running session or change its chat line. The next start or Continue SHALL capture and apply the settings at that moment.
 
 #### Scenario: Level changed while a chat runs
 

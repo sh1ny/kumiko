@@ -12,7 +12,7 @@ import 'support/terminal_support.dart' show rpcFailure;
 
 const candidateEnvironment = {
   'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-      '[["scripted-acp","test-only",["load","resume"]]]',
+      '[["scripted-acp","test-only",["load","resume","settings"]]]',
 };
 const advertisedHistory = <String, Object?>{
   'loadSession': true,
@@ -67,6 +67,7 @@ void main() {
   Future<(AgentPeer, File, Json)> saved(
     Desktop d, {
     Json script = const {},
+    bool startAnyway = false,
   }) async {
     final w = await d.openWorkspace(work.path);
     final report = await saveAgentFixture(
@@ -75,8 +76,8 @@ void main() {
       script: {'agentCapabilities': advertisedHistory, ...script},
     );
     final a = AgentPeer(d);
-    await a.start(w.workspace.id);
-    await a.attach();
+    await a.start(w.workspace.id, startAnyway: startAnyway);
+    await a.attach(waitReady: true);
     final row = agentRows(profile).single;
     await a.close();
     await a.call(Method.agentRelease);
@@ -518,7 +519,7 @@ void main() {
     );
     await a.attach();
     await a.wait(Method.agentState, where: (p) => p['state'] == 'idle');
-    await eventually(() => a.events.length == 6);
+    await eventually(() => a.events.length == 7);
     expect(a.events.map((p) => p['kind']), [
       'replay',
       'user',
@@ -526,9 +527,10 @@ void main() {
       'tool',
       'toolUpdate',
       'replay',
+      'settings',
     ]);
     expect(a.events.first['phase'], 'start');
-    expect(a.events.last['phase'], 'end');
+    expect(a.events[5]['phase'], 'end');
     final load = fixtureReports(report)
         .singleWhere((p) => p['method'] == 'session/load');
     expect(load['sessionId'], row['native_session_id']);
@@ -578,7 +580,7 @@ void main() {
     void progress() {
       if (replayed.isCompleted) return;
       guard?.cancel();
-      if (sawIdle && a.events.length == 258) {
+      if (sawIdle && a.events.length == 259) {
         replayed.complete();
       } else {
         guard = Timer(stallGuard, () {
@@ -640,7 +642,8 @@ void main() {
       await states.cancel();
     }
     expect(a.events.first, containsPair('phase', 'start'));
-    expect(a.events.last, containsPair('phase', 'end'));
+    expect(a.events[257], containsPair('phase', 'end'));
+    expect(a.events.last, containsPair('kind', 'settings'));
     expect(
       a.events
           .skip(1)
@@ -674,15 +677,20 @@ void main() {
     );
     await a.attach();
     await a.wait(Method.agentState, where: (p) => p['state'] == 'idle');
-    await eventually(() => a.events.isNotEmpty);
-    expect(a.events.single, containsPair('kind', 'notice'));
-    expect(a.events.single['text'], 'earlier messages not shown');
+    await eventually(() => a.events.length == 2);
+    expect(a.events.first, containsPair('kind', 'notice'));
+    expect(a.events.first['text'], 'earlier messages not shown');
+    expect(a.events.last, containsPair('kind', 'settings'));
     expect(
       fixtureReports(report)
           .where((p) => p.containsKey('prompt') || p.containsKey('newCwd')),
       isEmpty,
     );
-    expect(fixtureReports(report).single['method'], 'session/resume');
+    expect(
+      fixtureReports(report)
+          .singleWhere((p) => p['method'] == 'session/resume')['sessionId'],
+      row['native_session_id'],
+    );
     await a.prompt();
     await a.wait(Method.agentTurnEnded);
     expect(
@@ -693,8 +701,11 @@ void main() {
     await a.close();
   });
   test('same exact unlisted fixture without override is not-qualified; records remain known and read-only', () async {
-    final d = await desktop(qualified: false);
-    final (a, report, row) = await saved(d);
+    final d = await desktop(
+      qualified: false,
+      env: {'KUMIKO_TEST_QUALIFIED_ADAPTERS': '[]'},
+    );
+    final (a, report, row) = await saved(d, startAnyway: true);
     final inspected = (await records(d, [a.id])).records[a.id]!;
     expect(inspected.known, isTrue);
     expect(inspected.workspaceAvailable, isTrue);

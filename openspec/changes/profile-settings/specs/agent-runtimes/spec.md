@@ -318,7 +318,7 @@ Any refusal, other value, missing or malformed option, adapter exit or expired s
 
 ### Requirement: An unqualified Claude Code adapter starts only on request
 
-When a new Claude Code session's adapter is not qualified for `settings`, the host SHALL refuse the start before `session/new`, saying that Kumiko cannot apply its settings with that adapter version. A start that asks for **Start anyway** SHALL run on the adapter's own settings, send none of Kumiko's, and report that they are not applied. The request SHALL cover that one start only and SHALL NOT be stored. A qualified adapter SHALL always get Kumiko's settings. Source: owner answer 4.
+For an adapter not qualified for `settings`, the host SHALL refuse before `session/new` and name the adapter version. **Start anyway** SHALL use only the adapter's settings and report that Kumiko's settings were not applied. It applies to one new start, is never stored, and SHALL NOT apply to Continue. A qualified adapter SHALL always get Kumiko's settings. Source: owner answer 4 (C5).
 
 #### Scenario: Refused by default
 

@@ -510,13 +510,14 @@ void main() {
         peer.desktop.connection.negotiated!.capabilities,
         contains(streamOrder),
       );
-      expect(request['afterEventCount'], 2);
+      expect(request['afterEventCount'], 3);
       expect(peer.events, isEmpty);
       await answer(peer, request, 'Approve');
       await notice(peer, Method.agentTurnEnded);
       fixture.desktop.connection.grantInitial(peer.started.eventChannel);
       await drained.future;
       expect(peer.events.map((record) => (record['kind'], record['text'])), [
+        ('settings', null),
         ('user', 'before'),
         ('agentText', prefix),
         ('agentText', 'after'),
@@ -536,7 +537,7 @@ void main() {
           environment: {
             if (desktopKnowsOrder) 'KUMIKO_TEST_NO_AGENT_STREAM_ORDER': '1',
             'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-                '[["scripted-acp","test-only",["load","resume"]]]',
+                '[["scripted-acp","test-only",["load","resume","settings"]]]',
           },
         );
         final report = await saveAgentFixture(

@@ -265,7 +265,7 @@ void main() {
         );
         await a.prompt('question');
         final request = (await approval).params;
-        expect(request['afterEventCount'], 2);
+        expect(request['afterEventCount'], 3);
         expect(a.events, isEmpty);
         await a.call(Method.agentPermissionReply, {
           'sessionId': a.id,
@@ -277,6 +277,7 @@ void main() {
         f.desktop.connection.grantInitial(a.started.eventChannel);
         await drained.future;
         expect(a.events.map((e) => (e['kind'], e['text'])), [
+          ('settings', null),
           ('user', 'question'),
           ('agentText', 'before approval'),
           ('agentText', 'after approval'),

@@ -215,6 +215,49 @@ bool _sameEnv(Map<String, String> left, Map<String, String> right) =>
     left.length == right.length &&
     left.entries.every((e) => right[e.key] == e.value);
 
+/// Capture once at `_open` entry (C17). A run never reads the profile or
+/// inherited level again, including while it waits for attach or restores.
+class LaunchPlan {
+  LaunchPlan._(
+    this.profile,
+    this.args,
+    this.env,
+    this.settings,
+    this.fingerprint,
+  );
+  final RuntimeProfile profile;
+  final List<String> args;
+  final Map<String, String> env;
+  final RuntimeSettings settings;
+  final String fingerprint;
+
+  List<String> get processArgs {
+    if (profile.runtimeKind != 'omp') return args;
+    final applied = settings as RuntimeSettingsApplied;
+    return [
+      '--approval-mode=${applied.nativeMode}',
+      if (profile.model case final model?) '--model=$model',
+      if (profile.reasoningEffort case final effort?)
+        '--thinking=${effort.name}',
+      ...args,
+    ];
+  }
+
+  AgentRunSettings runSettings({RuntimeSettingsNotApplied? without}) {
+    final resolved = without ?? settings;
+    return AgentRunSettings(
+      settings: resolved,
+      fingerprint: without == null
+          ? fingerprint
+          : launchFingerprint(profile, args, env, without),
+      model: resolved is RuntimeSettingsApplied ? profile.model : null,
+      effort: resolved is RuntimeSettingsApplied
+          ? profile.reasoningEffort
+          : null,
+    );
+  }
+}
+
 typedef _DefaultRow = (String id, String name);
 typedef _BuiltinRow = (
   RuntimeProfile? profile,
@@ -301,6 +344,20 @@ class RuntimeProfileService {
 
   int _writes() =>
       _store.select('SELECT total_changes()').single.values.single as int;
+
+  LaunchPlan capture(RuntimeProfile profile) {
+    final level = _read(_level);
+    final args = launchArgs(profile);
+    final env = launchEnv(profile);
+    final settings = effectiveSettings(profile, level);
+    return LaunchPlan._(
+      profile,
+      args,
+      env,
+      settings,
+      launchFingerprint(profile, args, env, settings),
+    );
+  }
 
   PermissionLevel _level() {
     final value = _store

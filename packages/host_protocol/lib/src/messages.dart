@@ -87,6 +87,10 @@ abstract final class Method {
   static const String agentQuestionRequested = 'agent/questionRequested';
   static const String agentQuestionResolved = 'agent/questionResolved';
   static const String agentStop = 'agent/stop';
+  static const String testAgentSettingsDeadlineFire =
+      'test/agent.settingsDeadline.fire';
+  static const String testAgentSettingsDeadlineState =
+      'test/agent.settingsDeadline.state';
   static const String agentPermissionReply = 'agent/permissionReply';
   static const String agentClose = 'agent/close';
   static const String agentRelease = 'agent/release';
@@ -147,6 +151,8 @@ const Map<String, String> methodCapability = {
   Method.testChannelOpen: Capability.testChannels,
   Method.testChannelStats: Capability.testChannels,
   Method.testFaultSet: Capability.testFaults,
+  Method.testAgentSettingsDeadlineFire: Capability.testFaults,
+  Method.testAgentSettingsDeadlineState: Capability.testFaults,
   Method.testResolveFault: Capability.testFaults,
   Method.testResolveRelease: Capability.testFaults,
   Method.profileList: Capability.terminal,
@@ -2877,6 +2883,7 @@ class AgentStateParams {
     this.runId,
     this.turnId,
     this.delegated,
+    this.applyingSettings = false,
   });
   factory AgentStateParams.fromJson(Json json) {
     final runId = _codexOptionalId(json, 'runId');
@@ -2891,6 +2898,7 @@ class AgentStateParams {
       tools: AgentTools.fromJsonField(json),
       runId: runId,
       turnId: turnId,
+      applyingSettings: _opt<bool>(json, 'applyingSettings') ?? false,
       delegated: json['delegated'] == null
           ? null
           : AgentDelegated.fromJson(_req<Json>(json, 'delegated')),
@@ -2903,6 +2911,7 @@ class AgentStateParams {
   final String? runId;
   final String? turnId;
   final AgentDelegated? delegated;
+  final bool applyingSettings;
   Json toJson() {
     final json = <String, Object?>{
       'sessionId': sessionId,
@@ -2912,6 +2921,7 @@ class AgentStateParams {
       'runId': ?runId,
       'turnId': ?turnId,
       'delegated': ?delegated?.toJson(),
+      if (applyingSettings) 'applyingSettings': true,
     };
     _codexOptionalId(json, 'runId');
     _codexOptionalId(json, 'turnId');

@@ -38,7 +38,7 @@ void main() {
         'KUMIKO_TEST_SHELL_PATH': '',
         'KUMIKO_TEST_RESOLVE_TIMEOUT_MS': '1500',
         'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-            '[["scripted-acp","test-only",["load","resume"]]]',
+            '[["scripted-acp","test-only",["load","resume","settings"]]]',
       },
     );
     addTearDown(desktop.dispose);
