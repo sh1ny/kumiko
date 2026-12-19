@@ -33,8 +33,8 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → Native OMP detection never borrows another application's private installation | OMP installed by its installer | `packages/host/test/agent/adapter_detector_test.dart` | OMP: OMP installed by its installer | green |
 | agent-runtimes → Native OMP detection never borrows another application's private installation | Only a shim exists | `packages/host/test/agent/adapter_detector_test.dart; packages/host/test/it/omp_profiles_test.dart` | OMP: Only a shim exists | green |
 | agent-runtimes → Native OMP detection never borrows another application's private installation | Only a private copy exists | `packages/host/test/agent/adapter_detector_test.dart; packages/host/test/it/omp_profiles_test.dart` | OMP: Only a private copy exists | green |
-| agent-runtimes → A profile carries Model, Reasoning effort and Permissions | Upgrade keeps a profile's meaning | `packages/host/test/store/migrations_test.dart` | runtimes: Upgrade keeps a profile's meaning | red |
-| agent-runtimes → A profile carries Model, Reasoning effort and Permissions | Invalid value refused | `packages/domain/test/runtime_profile_test.dart` | runtimes: Invalid value refused | red |
+| agent-runtimes → A profile carries Model, Reasoning effort and Permissions | Upgrade keeps a profile's meaning | `packages/host/test/store/migrations_test.dart` | Upgrade keeps a profile's meaning | green |
+| agent-runtimes → A profile carries Model, Reasoning effort and Permissions | Invalid value refused | `packages/domain/test/runtime_profile_test.dart` | runtimes: Invalid value refused | green |
 | agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | First start after the upgrade | `packages/host/test/it/agent_test.dart` | runtimes: First start after the upgrade | red |
 | agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | Profile overrides the level | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Profile overrides the level | red |
 | agent-runtimes → One Permissions level applies to every agent unless a profile sets its own | Unknown level refused | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Unknown level refused | red |
@@ -44,7 +44,7 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → Arguments never set what Kumiko manages | Save refused | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Save refused | red |
 | agent-runtimes → Arguments never set what Kumiko manages | Stored profile flagged and refused at start | `packages/host/test/it/omp_profiles_test.dart` | runtimes: Stored profile flagged and refused at start | red |
 | agent-runtimes → Arguments never set what Kumiko manages | Continue refused | `packages/host/test/it/omp_test.dart` | runtimes: Continue refused | red |
-| agent-runtimes → A managed argument is matched with the value it takes | Flag without a value | `packages/domain/test/runtime_profile_test.dart` | runtimes: Flag without a value | red |
+| agent-runtimes → A managed argument is matched with the value it takes | Flag without a value | `packages/domain/test/runtime_profile_test.dart` | runtimes: Flag without a value | green |
 | agent-runtimes → A managed argument is matched with the value it takes | Inline value before a positional argument | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Inline value before a positional argument | red |
 | agent-runtimes → Claude Code settings are set and confirmed before the chat starts | Settings confirmed | `packages/host/test/it/agent_test.dart` | runtimes: Settings confirmed | red |
 | agent-runtimes → Claude Code settings are set and confirmed before the chat starts | Continue applies settings after restoration | `packages/host/test/it/agent_continue_test.dart` | runtimes: Continue applies settings after restoration | red |
@@ -95,7 +95,7 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-sessions → A chat accepts prompts only after showing its settings | Event channel fails first | `packages/desktop/test/agent_test.dart` | sessions: Event channel fails first | red |
 | agent-sessions → A chat accepts prompts only after showing its settings | Settings failure is not a stream failure | `packages/desktop/test/agent_test.dart` | sessions: Settings failure is not a stream failure | red |
 | desktop-host-protocol → Project operations require a compatible host | Discovery spans replies | `packages/host/test/it/project_protocol_test.dart` | P1 Discovery spans replies | green |
-| desktop-host-protocol → Project operations require a compatible host | Stale or incompatible peer | `packages/host/test/it/project_protocol_test.dart` | P2 Stale or incompatible peer | red |
+| desktop-host-protocol → Project operations require a compatible host | Stale or incompatible peer | `packages/host/test/it/project_protocol_test.dart` | P2 Stale or incompatible peer | green |
 | desktop-host-protocol → Runtime profile changes answer with the current list | Save answers with the list | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Save answers with the list | red |
 | desktop-host-protocol → Runtime profile changes answer with the current list | Refused change | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Refused change | red |
 | desktop-host-protocol → Runtime profile changes answer with the current list | List cannot be built after the change | `packages/host/test/it/runtime_profiles_test.dart` | protocol: List cannot be built after the change | red |
@@ -103,7 +103,7 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | desktop-host-protocol → Every runtime list carries a generation | Older list arrives late | `packages/desktop/test/agent_profiles_test.dart` | protocol: Older list arrives late | red |
 | desktop-host-protocol → Every runtime list carries a generation | Failed list request keeps the shown list | `packages/desktop/test/agent_profiles_test.dart` | protocol: Failed list request keeps the shown list | red |
 | desktop-host-protocol → Every runtime list carries a generation | Model report raises the generation | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Model report raises the generation | red |
-| desktop-host-protocol → The runtime list reports what each profile will run with | Largest list | `packages/host_protocol/test/agent_messages_test.dart` | protocol: Largest list | red |
+| desktop-host-protocol → The runtime list reports what each profile will run with | Largest list | `packages/host_protocol/test/agent_messages_test.dart` | protocol: Largest list | green |
 | desktop-host-protocol → The runtime list reports what each profile will run with | One flag repeated with different values | `packages/host/test/it/runtime_profiles_test.dart` | protocol: One flag repeated with different values | red |
 | desktop-host-protocol → Each profile carries a fingerprint of its launch | Inherited level changes the fingerprint | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Inherited level changes the fingerprint | red |
 | desktop-host-protocol → Each profile carries a fingerprint of its launch | Same native mode keeps the fingerprint | `packages/host/test/it/runtime_profiles_test.dart` | protocol: Same native mode keeps the fingerprint | red |
@@ -210,7 +210,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
 
 ## 2. Domain, protocol and store
 
-- [ ] 2.1 Write failing tests in `packages/domain/test/runtime_profile_test.dart`:
+- [x] 2.1 Write failing tests in `packages/domain/test/runtime_profile_test.dart`:
   - the "A profile carries Model, Reasoning effort and Permissions" rows;
   - the "A managed argument is matched with the value it takes" rows;
   - `managedArguments('omp')` spans for `flag=value`, `flag value`, a trailing value-taking flag and a value that starts with `-`;
@@ -218,14 +218,14 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - an unset field left out of the JSON.
 
   Verify they fail for the missing fields and list.
-- [ ] 2.2 Implement in `packages/domain/lib/src/profile/profile.dart`:
+- [x] 2.2 Implement in `packages/domain/lib/src/profile/profile.dart`:
   - `ReasoningEffort` and `PermissionLevel`;
   - the three optional fields with the Model bound;
   - `managedArguments(kind)` with spans and conversions, with the C2 doc comment;
   - validation that refuses a managed argument as `runtime-argument-conflict {flag, field}`.
 
   Verify task 2.1's tests pass and flip their rows green.
-- [ ] 2.3 Write failing tests in `packages/host_protocol/test/agent_messages_test.dart` for:
+- [x] 2.3 Write failing tests in `packages/host_protocol/test/agent_messages_test.dart` for:
   - the wire fields: `model`, `reasoningEffort`, `permissions`, `baseArgs`;
   - `RuntimeListResult.generation`, the per-entry status (`Applied` or `NotApplied`, managed matches without values, edited flag, fingerprint), `retainedEdits` and `models`;
   - the mutation messages `runtime/reset`, `runtime/setLevel` and `runtime/save {profile, makeDefault}`, all answering with `RuntimeListResult`;
@@ -238,9 +238,9 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - the boundary row "Largest list", with escaping strings, 256 arguments, 4 KiB detected paths, pre-upgrade profiles holding every OMP managed flag (from a store fixture), and decoding of every profile.
 
   Verify they fail.
-- [ ] 2.4 Implement the message changes and the version bump in `packages/host_protocol/lib/src/messages.dart` and the event in the agent event types. Verify task 2.3's tests pass, re-run `P1 Discovery spans replies`, make `P2 Stale or incompatible peer` speak version 4 against 5, and flip the rows green. Write C13 and C19 into their spec destinations; verify `openspec validate profile-settings --strict`.
-- [ ] 2.5 Write failing tests in `packages/host/test/store/migrations_test.dart`: "Upgrade keeps a profile's meaning", the new table and columns exist, and a store at 10 migrates in one transaction with no row rewritten. Verify they fail.
-- [ ] 2.6 Implement `_v11ProfileSettings` in `packages/host/lib/src/store/store.dart`. Verify task 2.5's tests pass, flip the row green, and run `mise run test:host_protocol` and `mise run test:domain`.
+- [x] 2.4 Implement the message changes and the version bump in `packages/host_protocol/lib/src/messages.dart` and the event in the agent event types. Verify task 2.3's tests pass, re-run `P1 Discovery spans replies`, make `P2 Stale or incompatible peer` speak version 4 against 5, and flip the rows green. Write C13 and C19 into their spec destinations; verify `openspec validate profile-settings --strict`.
+- [x] 2.5 Write failing tests in `packages/host/test/store/migrations_test.dart`: "Upgrade keeps a profile's meaning", the new table and columns exist, and a store at 10 migrates in one transaction with no row rewritten. Verify they fail.
+- [x] 2.6 Implement `_v11ProfileSettings` in `packages/host/lib/src/store/store.dart`. Verify task 2.5's tests pass, flip the row green, and run `mise run test:host_protocol` and `mise run test:domain`.
 
 ## 3. Host runtime profile service
 
