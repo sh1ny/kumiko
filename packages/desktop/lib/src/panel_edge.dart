@@ -56,8 +56,10 @@ class PanelEdge extends StatefulWidget {
   /// A key asks for [width]; the page clamps and saves it.
   final ValueChanged<double> onWidth;
 
-  /// Double-click or Enter: back to the window-size default.
-  final VoidCallback onReset;
+  /// Double-click or Enter: back to the window-size default. Returns the
+  /// width the edge shows after it, so a key before the next build steps
+  /// from there.
+  final double Function() onReset;
 
   @override
   State<PanelEdge> createState() => _PanelEdgeState();
@@ -130,6 +132,8 @@ class _PanelEdgeState extends State<PanelEdge> {
       _tip.hide();
     }
   }
+
+  void _reset() => _asked = widget.onReset();
 
   /// Asks for [width] within the limits. A step that cannot move the edge
   /// saves nothing, so a width the window squeezed stays saved.
@@ -206,8 +210,7 @@ class _PanelEdgeState extends State<PanelEdge> {
     }
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
-      _asked = null;
-      widget.onReset();
+      _reset();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -256,7 +259,7 @@ class _PanelEdgeState extends State<PanelEdge> {
                   _finish((id) => widget.onDragEnd(id, asked));
                 },
                 onHorizontalDragCancel: () => _finish(widget.onDragCancel),
-                onDoubleTap: widget.onReset,
+                onDoubleTap: _reset,
                 child: OverlayPortal.overlayChildLayoutBuilder(
                   controller: _tip,
                   overlayChildBuilder: _tipBox,

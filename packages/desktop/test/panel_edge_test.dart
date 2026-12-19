@@ -34,7 +34,7 @@ Widget _panel(PanelSide side, {double width = 288}) => MaterialApp(
               onDragEnd: (_, _) {},
               onDragCancel: (_) {},
               onWidth: (_) {},
-              onReset: () {},
+              onReset: () => width,
             ),
           ),
         ],

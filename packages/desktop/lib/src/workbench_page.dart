@@ -161,6 +161,19 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         : edgeWidth(resting, side, width, floating: floating);
   }
 
+  /// The width [side]'s edge shows for the saved widths as they are now,
+  /// before the next build.
+  double _shown(PanelSide side, {required bool floating}) {
+    final layout = resolvePanels(
+      bodyWidth: _bodyWidth,
+      sidebarWidth: controller.panelWidth(PanelSide.sidebar),
+      sessionsWidth: controller.panelWidth(PanelSide.sessions),
+      sidebarCollapsed: controller.document?.sidebarCollapsed ?? false,
+      sessions: _sessionsState,
+    );
+    return floating ? layout.floatWidth(side) : layout.width(side);
+  }
+
   int _dragStart(PanelSide side, double width, {required bool floating}) {
     final id = ++_dragIds;
     setState(
@@ -253,7 +266,10 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         side,
         _clamped(side, width, floating: floating),
       ),
-      onReset: () => controller.setPanelWidth(side, null),
+      onReset: () {
+        controller.setPanelWidth(side, null);
+        return _shown(side, floating: floating);
+      },
     );
   }
 

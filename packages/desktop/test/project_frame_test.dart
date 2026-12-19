@@ -1978,6 +1978,38 @@ void main() {
       await _settleSaves(tester);
     });
 
+    for (final frame in [true, false]) {
+      final between = frame ? 'a frame' : 'no frame';
+      uiTest('H10 click a tab while a panel floats, $between between down '
+          'and up', (tester) async {
+        final rig = await _panels(tester, const Size(1024, 640));
+        final first = await _chat(tester, rig, 'root');
+        final second = await _chat(tester, rig, 'root');
+        expect(rig.layout.activeTab, second.tab);
+        await _click(tester, key('sessions-toggle'));
+        expect(key('panel-float'), findsOneWidget);
+        if (frame) {
+          await _click(tester, key('tab-${first.tab}'));
+        } else {
+          await tester.tap(
+            key('tab-${first.tab}'),
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pump();
+          await tester.pump();
+        }
+        // One click closes the float and switches the tab, and focus goes
+        // where the tab switch puts it, not back to the rail button.
+        expect(key('panel-float'), findsNothing);
+        expect(rig.layout.activeTab, first.tab);
+        expect(
+          FocusManager.instance.primaryFocus,
+          rig.controller.agents.linkOf(first.pane)!.promptFocus,
+        );
+        await _settleSaves(tester);
+      });
+    }
+
     uiTest('H9 choose the current folder or Scratch again', (tester) async {
       for (final (selected, tile, wide) in [
         ('root', 'ws-root', 800.0),
@@ -2036,6 +2068,24 @@ void main() {
       // A cleared width follows the window's default; a saved 340 would not.
       await _resize(tester, const Size(2560, 900));
       expect(_sessionsW, 400);
+      await _settleSaves(tester);
+    });
+
+    uiTest('K8 an arrow straight after Enter steps from the default', (
+      tester,
+    ) async {
+      final rig = await _panels(
+        tester,
+        const Size(1920, 900),
+        widths: const PanelWidths(sessions: 500),
+      );
+      await _focusEdge(tester, 'sessions');
+      // No frame between the keys, so the edge has not rebuilt at 340.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(_sessionsW, 356);
+      expect(rig.controller.panelWidth(PanelSide.sessions), 356);
       await _settleSaves(tester);
     });
 
