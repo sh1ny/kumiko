@@ -76,8 +76,8 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 
 ## 1. Decision records
 
-- [ ] 1.1 Write `docs/adr/0023-panel-widths-and-the-small-window-rule.md` as design.md's ADRs section describes: D1's fit rule replacing the 1440 px switch (amending D59's right-panel line and ADR 0022's 1440 consequence), D5's `panelWidths` field and its two `setting` rows at the save's revision with no store or protocol version change. It carries C3 and C4. Add it to `openspec/architecture.md`'s ADR index, and add `panelWidths` to the project-frame resource row (`openspec/architecture.md:250`) as an addition to the 16 KiB preference budget. Verify with `mise run check` and by reading the ADR for C3 and C4.
-- [ ] 1.2 Check that C5, C6, C7 and C8 are stated at their spec destinations in `specs/workbench-layout/spec.md` (C5 in "Side panels give way in a small window", C6 in "Panel widths are saved with the workbench", C7 in "A panel opened from its rail floats over the centre", C8 in "Side panels resize from their inner edge"); fix any gap there. Verify with `openspec validate resizable-side-panels --strict`.
+- [x] 1.1 Write `docs/adr/0023-panel-widths-and-the-small-window-rule.md` as design.md's ADRs section describes: D1's fit rule replacing the 1440 px switch (amending D59's right-panel line and ADR 0022's 1440 consequence), D5's `panelWidths` field and its two `setting` rows at the save's revision with no store or protocol version change. It carries C3 and C4. Add it to `openspec/architecture.md`'s ADR index, and add `panelWidths` to the project-frame resource row (`openspec/architecture.md:250`) as an addition to the 16 KiB preference budget. Verify with `mise run check` and by reading the ADR for C3 and C4.
+- [x] 1.2 Check that C5, C6, C7 and C8 are stated at their spec destinations in `specs/workbench-layout/spec.md` (C5 in "Side panels give way in a small window", C6 in "Panel widths are saved with the workbench", C7 in "A panel opened from its rail floats over the centre", C8 in "Side panels resize from their inner edge"); fix any gap there. Verify with `openspec validate resizable-side-panels --strict`.
 
 ## 2. Protocol field
 
@@ -93,7 +93,7 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 ## 4. Panel layout rule
 
 - [ ] 4.1 Write failing R3, G1, G2, G3, G5, G6, F3 and F4 (resolver part) in `packages/desktop/test/panel_layout_test.dart` against a pure `resolvePanels`: the window widths 1440, 1300, 1270, 1100, 1024, 820, 800, 640 and 400 from the scenarios, Sessions unavailable/shown/hidden, the inline edge maximum, the floating maximum and `canExpand`. Include the 1100 px recovery case (R5's numbers) and the 1040/1039 boundary. Verify they fail because the function does not exist.
-- [ ] 4.2 Implement `resolvePanels` (D1) and the limit constants (D6) in a new `packages/desktop/lib/src/panel_layout.dart`; verify 4.1's tests pass and flip their resolver rows green.
+- [ ] 4.2 Implement `resolvePanels` (D1) and the limit constants (D6) in `packages/desktop/lib/src/layout_geometry.dart`; verify 4.1's tests pass and flip their resolver rows green.
 
 ## 5. Saved widths in the controller
 
