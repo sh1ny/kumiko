@@ -200,10 +200,13 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
 
 ## 1. Settle assumptions, qualify and record the ADR
 
-- [ ] 1.1 Rebase `feat/profile-settings` onto `main` if anything landed since `8eb26cf3fb`. Take the next protocol and store numbers and write them into design.md D14 if they differ from 5 and 11. Re-check the line numbers cited in design.md Context on the rebased tree. A changed claim is design drift: stop. Verify `git log main..HEAD` shows only this change's commits and `mise run check` passes.
-- [ ] 1.2 Verify A2 and A3 for Claude: on Windows and on Linux or macOS, run the installed `@agentclientprotocol/claude-agent-acp` 0.99.1 through a new session, `session/load` and `session/resume`. For each, set mode, model and effort with `session/set_config_option`, check the last answer shows all three, check `bypassPermissions` is accepted as a non-root user, and check `CLAUDE_CODE_EXECUTABLE` selects the Claude Code program. Record the runs in `docs/qualification/claude-agent-acp.md`. A failed case is design drift: stop.
-- [ ] 1.3 Verify A1 for OMP: with OMP 19.8.4, run `--mode rpc` once per level (`--approval-mode=always-ask`, `write`, `yolo`), plus `--model=` and `--thinking=`. Run each level with a `--config` overlay that sets `tools.approvalMode` to another value, and check that the approval behaviour follows `--approval-mode`. Record the runs and the settings minimum in `docs/qualification/omp-rpc.md`. A failed level becomes unsupported in D4's table under the drift rule.
-- [ ] 1.4 Write `docs/adr/0023-kumiko-managed-agent-settings.md` with the content listed in design.md's ADRs section. It carries C1, C8, C10 and C15 and amends ADR 0004 decision 2, ADR 0012 decisions 4 and 5, ADR 0016 decision 3 and ADR 0018 decision 1 (approval policy only). Add an "Amended by ADR 0023" note to each amended ADR, and update the ADR index and the Runtime protocols line in `openspec/architecture.md`. Verify by reading the diff; `mise run check` passes.
+- [x] 1.1 Rebase `feat/profile-settings` onto `main` if anything landed since `8eb26cf3fb`. Take the next protocol and store numbers and write them into design.md D14 if they differ from 5 and 11. Re-check the line numbers cited in design.md Context on the rebased tree. A changed claim is design drift: stop. Verify `git log main..HEAD` shows only this change's commits and `mise run check` passes.
+- [x] 1.2 Verify A2 and A3 for Claude: on Windows and on Linux or macOS, run the installed `@agentclientprotocol/claude-agent-acp` 0.99.1 through a new session, `session/load` and `session/resume`. For each, set mode, model and effort with `session/set_config_option`, check the last answer shows all three, check `bypassPermissions` is accepted as a non-root user, and check `CLAUDE_CODE_EXECUTABLE` selects the Claude Code program. Record the runs in `docs/qualification/claude-agent-acp.md`. A failed case is design drift: stop.
+- [x] 1.3 Verify A1 for OMP 19.8.4:
+  - Freeze one scratch plan for all three trials with the exact executable, model, effort, overlay settings and allowed operations. Obtain separate owner approval before any live trial. Use its SHA-256 as the approval reference and an exclusive spent marker as for the desktop walk. Keep the workspaces, profile data, session storage and overlays in scratch. Do not write the owner's config.
+  - Use Kumiko's launch order in each trial: `<omp> --approval-mode=<mode> --model=<model> --thinking=<effort> --config <scratch overlay> --mode rpc`, with the scratch session-directory argument in the profile args. Pick `tools.approvalMode` in each overlay so it would change at least one expected outcome. Observe that `always-ask` asks before a scratch file edit; `write` makes a scratch file edit without asking and asks before a scratch shell command; and `yolo` runs a scratch shell command without asking.
+  - Record the approval reference, exact version, OS, Kumiko revision, argv order, selected model and effort, and observations per mode in a separate settings-probe section in `docs/qualification/omp-rpc.md`. State that the settings probe does not qualify that version on Windows. Set the minimum only after all trials pass. Record a missing observation as unverified and stop under the drift rule on a failure.
+- [x] 1.4 Write `docs/adr/0023-kumiko-managed-agent-settings.md` with the content listed in design.md's ADRs section. It carries C1, C8, C10 and C15 and amends ADR 0004 decision 2, ADR 0012 decisions 4 and 5, ADR 0016 decision 3 and ADR 0018 decision 1 (approval policy only). Add an "Amended by ADR 0023" note to each amended ADR, and update the ADR index and the Runtime protocols line in `openspec/architecture.md`. Verify by reading the diff; `mise run check` passes.
 
 ## 2. Domain, protocol and store
 
@@ -362,7 +365,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
 
 ## 6. Documentation and evidence
 
-- [ ] 6.1 Update `openspec/architecture.md`: built-ins are editable through stored edits, the settings path per runtime, and the ownership rows for `runtime_builtin_edit`, `agents.permissions` and the list generation. Verify by reading the diff.
+- [ ] 6.1 Update `openspec/architecture.md`: built-ins are editable through stored edits, the settings path per runtime, and the ownership rows for `runtime_builtin_edit`, `agents.permissions` and the list generation. Update `docs/qualification/omp-rpc.md` so the full desktop walk uses the profile's Model field and Permissions set to Ask. Keep `--config` and `--session-dir` in Arguments. Update the Differences table to match, separately from the settings-probe record. Verify by reading the diff.
 - [ ] 6.2 [evidence] Capture screenshots from a real run of the built desktop and host → evidence/settings-window.png. They show:
   - the Settings window at Agents;
   - the level picker;
@@ -370,7 +373,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - a failed pane with **Start anyway**;
   - a chat's *Started with* line after **Start anyway**.
 - [ ] 6.3 Post the screenshots from task 6.2 to the change's Itsaplan item with one line on what changed. Verify the attachment is listed on the item.
-- [ ] 6.4 [user] The owner checks on the real app:
+- [ ] 6.4 [user] The owner checks on the real app. This check is neither settings-probe evidence nor the full OMP qualification walk:
   - Settings opens with **Ctrl+,** and closes back to the same pane;
   - a Claude Code chat started at Ask shows Ask, confirmed by Claude Code;
   - an OMP chat started at Approve for me shows Accept edits in place of it;
