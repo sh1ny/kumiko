@@ -500,6 +500,53 @@ void main() {
     });
   }
 
+  for (final edited in [false, true]) {
+    uiTest(
+      'leaving a managed argument keeps it and its row mark (edited: $edited)',
+      (tester) async {
+        const legacy = RuntimeProfile(
+          id: 'omp-fast',
+          name: 'OMP fast',
+          runtimeKind: 'omp',
+          executable: '/omp',
+          args: ['--mode', 'rpc', '--approval-mode', 'yolo'],
+        );
+        final host = _host(profiles: [legacy]);
+        await pumpRig(tester, host);
+        await _settings(tester);
+        await _edit(tester, legacy.id);
+        expect(
+          find.text('--approval-mode yolo sets Permissions.'),
+          findsOneWidget,
+        );
+        expect(tester.widget<FilledButton>(_save).onPressed, isNull);
+        if (edited) {
+          final name = key('runtime-profile-name');
+          await tester.ensureVisible(name);
+          await tester.enterText(name, 'Unsaved name');
+        }
+
+        await _tap(tester, key('runtime-profile-cancel'));
+        if (edited) {
+          await _tap(tester, _discard);
+        } else {
+          expect(find.text('Discard changes?'), findsNothing);
+        }
+
+        expect(key('runtime-profile-args'), findsNothing);
+        expect(host.runtimes.profiles.single.args, legacy.args);
+        expect(host.runtimes.profiles.single.name, legacy.name);
+        expect(
+          inside(
+            'runtime-group-omp',
+            find.text('Managed arguments: --approval-mode'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   uiTest(
     'model byte limit and environment errors are shown without losing edits',
     (tester) async {
