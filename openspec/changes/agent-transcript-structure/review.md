@@ -3,80 +3,51 @@
 ## Metadata
 
 - **Change:** `agent-transcript-structure`
-- **Round:** 8
+- **Round:** 9
 - **Tier:** FULL
-- **Scope:** The round 7 fixes: C1, C2 and M1–M4.
+- **Scope:** The round 8 fixes: C1, C2 and M1–M3.
 - **Reviewer:** OpenAI Codex
 
 ## Findings
 
 ### Critical (blocking)
 
-**C1. A draining run can lose protection for its own secret.**
+**C1. Re-encoding mapped records can reject valid OMP child events.**
 
-`packages/host/lib/src/agent/agent_service.dart:497` constructs `DesktopIds` with `_secretsFor(null)`. Unlike the session's redaction callbacks at lines 1692–1693, the mapper does not retain access to the originating run's own grant.
+`packages/host/lib/src/agent/desktop_ids.dart:123-134` calls `AgentEvent.fromJson` twice without `allowOmpChildEvents: true`: first when decoding a candidate `TranscriptLine`, then when rebuilding the mapped event.
 
-This matters because:
+`packages/host_protocol/lib/src/agent_events.dart:155-192` defaults that argument to `false`. A valid OMP child event can omit `parentThreadId` and carry a `viewToken`. The default decoder rejects both cases.
 
-1. `_revoke` removes the grant from the live set and puts its secret in a bounded queue (lines 526–530).
-2. On native exit, the host revokes the grant **before** buffered transcript updates finish draining (lines 2402–2416).
-3. Other runs can revoke enough grants to evict the draining run's secret.
-4. `_redactKeeping` deliberately preserves native identities. When the remaining records reach `DesktopIds`, the mapper no longer recognizes that secret and can send it unchanged.
+The first decode happens before the mapper establishes whether an identity actually needs substitution. Consequently, even an OMP child-history record containing ordinary text such as `redacted-example` can trigger the failure: `_mayHoldId` finds the reserved prefix anywhere in the encoded record.
 
-This violates the requirement that a run secret never reach the desktop. It can also give earlier and later events for the same native identity different desktop identities.
+The existing OMP presentation-redaction path correctly enables child decoding at `omp_driver.dart:871`. The new identity-mapping path must preserve the same event semantics.
 
-The new Codex integration test covers a recently revoked secret, but not eviction while the originating run still has records to deliver.
-
-**C2. Mapping after event encoding can exceed the wire-size limit.**
-
-`packages/host/lib/src/agent/desktop_ids.dart:117-127` decodes an already bounded `TranscriptLine`, substitutes identities and encodes it again without reapplying the event bound.
-
-A native ID of `redacted-x` occupies 10 ASCII bytes. Its stand-in occupies 41. An otherwise valid event that initially fills the 256 KiB limit therefore grows by 31 bytes.
-
-`packages/host_protocol/lib/src/agent_events.dart:621-644` performs content selection against the original identity. The desktop decoder rejects the enlarged record at lines 724–725.
-
-The namespace fix introduces this expansion even when no secret is present. D3's fixed-part headroom does not prevent it: content selection can consume the remaining event budget.
-
-The native identity admission check must remain before substitution, but final wire-size selection must account for the mapped identity.
+The event-kind test in `desktop_ids_test.dart` does not exercise this case. It supplies all three thread identities and no view token.
 
 ### Moderate
 
-**M1. The reverse mapping expires while desktop requests can still be valid.**
+**M1. The boundary test does not verify the required loss markers.**
 
-`desktop_ids.dart:43-53` evicts the oldest stand-in once the shared map exceeds 4096 entries. An evicted stand-in then passes through unchanged.
+`packages/host/test/agent/desktop_ids_test.dart`, in `a short redacted- id at the bound stays within it`, checks the final size, successful decoding and mapped identity.
 
-The protocol promises that a desktop request naming a stand-in the host sent reaches the runtime with its native ID. The implementation and its eviction test explicitly permit the opposite.
+The amended protocol also requires content cuts to retain their loss markers. The test would pass if the mapper silently discarded content without reporting the omission.
 
-For example, a pending question with a mapped native `turnId` can remain unanswered while other transcript activity produces 4096 distinct stand-ins. Its eventual answer fails the native turn comparison in `agent_session.dart:1088-1097`.
+The production encoder appears to preserve those markers through its existing selection logic in `agent_events.dart:605-642`. Assert the observable result in the new boundary test.
 
-The namespace separation itself is correct: native IDs beginning with `redacted-` are remapped, and the collision test covers that case. The remaining problem is the lifetime of the reverse mapping.
+**M2. Notification coverage still does not establish that production senders use the common path.**
 
-The inspected native permission path uses host-generated choice tokens, and OMP child history uses host-generated `$runId:child:$ordinal` keys. Those paths do not depend on reversing native option or child identities. Preserve that distinction.
+The production change is correct: `agent_service.dart:512-513` contains the common notification sender, `_notify` delegates to it, and `agentDraftStoreReady` now uses `_send` at line 2070. I found no remaining direct agent notification bypass.
 
-**M2. One outgoing agent notification still bypasses the choke point.**
+However, `desktop_ids_test.dart` still omits `agentDraftStoreReady` from its manually assembled notification collection. More importantly, that collection exercises `DesktopIds.json` directly rather than the production sending boundary. Reintroducing the bypass would leave these tests green.
 
-`agent_service.dart:2053` sends `Method.agentDraftStoreReady` directly through `connection.notify`, bypassing `DesktopIds`.
-
-Its payload is empty, so this is not a present secret disclosure. It does mean D10's claim that every agent message crosses the mapper is false.
-
-`desktop_ids_test.dart` also omits this notification. Its manually assembled message collection tests mapping in isolation, not whether every production sender uses the mapper. The synthetic RPC result likewise does not establish coverage of the actual RPC result types.
-
-**M3. The general folded-preview requirement still needs the changed-region exception.**
-
-The new display requirement correctly defines changed-region counting and colouring. However, `specs/agent-transcript-display/spec.md:51` still requires counting all received lines and showing the last four received lines for failed or running calls.
-
-For a replacement surrounded by unchanged context, D6 and `AgentToolPreview.scan` instead select the last four **changed** lines from that diff.
-
-Define the line sequence used by the general preview requirement explicitly: ordinary text and unified diffs contribute their received lines; texts diffs carrying old text contribute their removed lines followed by their added lines, excluding shared context.
-
-The former unified-only colouring contradiction is resolved.
+This is a remaining verification gap from round 8, not a current disclosure.
 
 ### Suggestions
 
-- Keep the reserved `redacted-` namespace and its collision test. The distinction between native and generated identities is sound, subject to the documented digest-collision assumption.
-- Keep the revised `changedTextRegion` implementation. It preserves trailing blank lines in both directions and blank lines between shared lines.
-- Keep the in-place `UnifiedHunks` parser. It reads headers only for unified diff items, rejects excessive numeric values without throwing, and copies no candidate header text. The folded preview retains at most 12 head offsets and four tail offsets, with no copied line text.
-- D3 and the new native-identity protocol requirement now express the intended admission order. Cross-reference the exception in the general fixed-part requirement when addressing the final wire-size issue.
+- **Round 8 C1 is resolved for the originating run.** The mapper captures the run's grant at `agent_service.dart:1676`, before registration and relay wiring. `_secretsFor(grant)` retains its own secret independently of the revoked-secret queue. The new drain test uses zero retained revoked secrets and withholds desktop credit until native exit.
+- **Round 8 C2 is resolved for ordinary tool events.** `TranscriptRecord.project` reapplies the encoder's selection against the mapped event. Native identity admission remains separate and precedes substitution. Preserve this approach when fixing OMP decoding.
+- **Round 8 M1 is resolved.** Per-run reverse mappings have no eviction cap, while transcript-only stand-ins are not retained. The 5000-stand-in test covers the previous eviction failure. The Codex integration test separately exercises a real question answer.
+- **Round 8 M3 is resolved.** The amended changed-region requirement explicitly governs every preview rule and line count, including running and failed calls. The running-edit test verifies both the selected four lines and the five-line changed-region count. The amended display and protocol requirements agree with D10 on the reviewed points.
 
 ## Verdict
 
@@ -84,10 +55,8 @@ VERDICT: REVISE
 
 ## Required Changes
 
-1. Keep each originating run's own secret available to identity mapping until all of that run's outbound records and notifications have been processed. Test revoked-secret eviction during a backpressured drain.
-2. Apply desktop identity substitution before final event-size selection, while retaining native identity admission checks. Test an event at the 256 KiB boundary with a short `redacted-` native ID.
-3. Preserve reverse mappings for identities that outstanding desktop interactions can still reference. Test a valid pending answer after more than 4096 unrelated stand-ins.
-4. Route `agentDraftStoreReady` through the common notification boundary and extend coverage to detect production senders that bypass it.
-5. Amend the general folded-preview requirement to define changed-region line selection for running and failed texts diffs as well as completed ones.
+1. Preserve valid OMP child-event semantics in both decoding steps of `DesktopIds.record`. Test a child-history event with a view token, no parent identity, and a reserved-prefix occurrence in presentation text, as well as a child event requiring identity substitution.
+2. Extend the event-bound test to assert content loss, `contentTruncated`, `truncated` and the correct omitted-item count.
+3. Cover `agentDraftStoreReady` and exercise the production notification boundary so a future bypass is detectable.
 
 CHANGES_APPLIED: n/a
