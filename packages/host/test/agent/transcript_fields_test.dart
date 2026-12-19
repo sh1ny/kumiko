@@ -204,10 +204,28 @@ void main() {
 
   test('unified diff counts lines outside headers', () {
     expect(
-      unifiedDiffCounts('--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n+d\n'),
+      unifiedDiffCounts('--- a/x\n+++ b/x\n@@ -1,2 +1,3 @@\n a\n-b\n+c\n+d\n'),
       (added: 2, removed: 1),
     );
     expect(unifiedDiffCounts('+x'), (added: 1, removed: 0));
+  });
+
+  test('unified diff counts follow each hunk header across files', () {
+    const diff =
+        '--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n----old\n+++new\n same\n'
+        '--- a/y\n+++ b/y\n@@ -1 +1 @@\n-y\n+z\n'
+        '\\ No newline at end of file\n';
+    // The changed lines that start with --- and +++ count; the second file's
+    // headers do not.
+    expect(unifiedDiffCounts(diff), (added: 2, removed: 2));
+  });
+
+  test('lines after an unreadable or huge hunk header are not counted', () {
+    expect(unifiedDiffCounts('@@ bad @@\n+a\n-b\n'), (added: 0, removed: 0));
+    expect(unifiedDiffCounts('@@ -1,1 +1,99999999999 @@\n+a\n-b\n'), (
+      added: 0,
+      removed: 0,
+    ));
   });
 
   test('value clipped inside a secret keeps no protected fragment', () {

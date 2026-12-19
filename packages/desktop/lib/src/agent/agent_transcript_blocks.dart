@@ -329,16 +329,16 @@ class AgentToolBlock extends StatelessWidget {
     );
   }
 
-  /// [line] of a unified diff in the diff colours. Inside a counted hunk
-  /// ([hunk]) its first character decides, so `+++counter;` is an addition.
-  /// Elsewhere a `+++` or `---` line is taken for a file header.
+  /// [line] of a unified diff in the diff colours. Only a line inside a
+  /// counted hunk ([hunk]) is coloured, by its first character, so
+  /// `+++counter;` is an addition; file headers and the lines after a header
+  /// that cannot be read stay uncoloured.
   static TextSpan _diffSpan(
     KumikoTheme theme,
     String line, {
     required bool hunk,
   }) {
-    final header = !hunk && (line.startsWith('+++') || line.startsWith('---'));
-    final pair = header
+    final pair = !hunk
         ? null
         : line.startsWith('+')
         ? theme.diff.addition
@@ -392,9 +392,12 @@ class AgentThinkingBlock extends StatelessWidget {
     final muted = TextStyle(color: theme.text.muted);
     final newline = text.indexOf('\n');
     final first = (newline < 0 ? text : text.substring(0, newline)).trimRight();
-    // Trailing newlines end the last line; they do not start a hidden one.
-    final body = text.trimRight();
-    final hidden = body.isEmpty ? 0 : '\n'.allMatches(body).length;
+    // A final newline ends the last line; it starts no hidden one. Every
+    // other line after the first is hidden, a blank one too.
+    final lines = text.isEmpty
+        ? 0
+        : '\n'.allMatches(text).length + (text.endsWith('\n') ? 0 : 1);
+    final hidden = lines > 1 ? lines - 1 : 0;
     return Padding(
       padding: EdgeInsets.only(bottom: theme.spacing.sm),
       child: Column(

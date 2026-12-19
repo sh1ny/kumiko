@@ -420,28 +420,49 @@ int lineCount(String text) => _lines(text).length;
   return (added: next.length - head - tail, removed: old.length - head - tail);
 }
 
-/// Added and removed lines of a unified diff. Lines before the first hunk
-/// header are file headers; without any hunk header, `+++ ` and `--- ` lines
-/// are taken as headers.
+/// Added and removed lines of a unified diff. With hunk headers, only the
+/// lines each `@@ -a,b +c,d @@` header counts are hunk lines, so a changed
+/// line starting with `+++` or `---` counts and the next file's headers do
+/// not; a header it cannot read, or with a count over 2^30, starts no hunk.
+/// Without any hunk header, `+++ ` and `--- ` lines are taken as headers.
 ({int added, int removed}) unifiedDiffCounts(String diff) {
   final lines = _lines(diff);
-  final hunks = lines.any((l) => l.startsWith('@@'));
-  var inHunk = !hunks;
   var added = 0, removed = 0;
+  if (!lines.any((l) => l.startsWith('@@'))) {
+    for (final line in lines) {
+      if (line.startsWith('+++ ') || line.startsWith('--- ')) continue;
+      if (line.startsWith('+')) added++;
+      if (line.startsWith('-')) removed++;
+    }
+    return (added: added, removed: removed);
+  }
+  var old = 0, next = 0;
   for (final line in lines) {
-    if (line.startsWith('@@')) {
-      inHunk = true;
+    if (old > 0 || next > 0) {
+      if (line.startsWith('+')) {
+        added++;
+        next--;
+      } else if (line.startsWith('-')) {
+        removed++;
+        old--;
+      } else if (!line.startsWith(r'\')) {
+        old--;
+        next--;
+      }
       continue;
     }
-    if (!inHunk) continue;
-    if (!hunks && (line.startsWith('+++ ') || line.startsWith('--- '))) {
-      continue;
+    if (_hunkHeader.firstMatch(line) case final m?) {
+      final counts = [m[2], m[4]].map((c) => c == null ? 1 : int.tryParse(c));
+      if (counts.every((c) => c != null && c <= _maxHunkLines)) {
+        (old, next) = (counts.first!, counts.last!);
+      }
     }
-    if (line.startsWith('+')) added++;
-    if (line.startsWith('-')) removed++;
   }
   return (added: added, removed: removed);
 }
+
+final _hunkHeader = RegExp(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@');
+const _maxHunkLines = 1 << 30;
 
 /// OMP built-in tools by native name: the shared category and the one
 /// argument a subject may come from (D8, verified against OMP 18.13.3).

@@ -141,6 +141,15 @@ final class UnifiedHunks {
     return true;
   }
 
+  // Whether the lines [i]..[a] of [old] and [j]..[b] of [next] hold the same
+  // text. A line's CR before its LF is its break, not its text, as the host
+  // counts lines, so CRLF and LF lines with the same text are the same.
+  bool sameLine(int i, int a, int j, int b) {
+    if (a > i && old.codeUnitAt(a - 1) == 13) a--;
+    if (b > j && next.codeUnitAt(b - 1) == 13) b--;
+    return a - i == b - j && same(old, i, next, j, a - i);
+  }
+
   int lineEnd(String text, int from) {
     final at = text.indexOf('\n', from);
     return at < 0 ? text.length : at;
@@ -163,7 +172,7 @@ final class UnifiedHunks {
   while (shared < oldTotal && shared < newTotal) {
     final a = lineEnd(old, i);
     final b = lineEnd(next, j);
-    if (a - i != b - j || !same(old, i, next, j, a - i)) break;
+    if (!sameLine(i, a, j, b)) break;
     i = a + 1;
     j = b + 1;
     shared++;
@@ -175,7 +184,7 @@ final class UnifiedHunks {
   while (shared + suffix < oldTotal && shared + suffix < newTotal) {
     final a = p == 0 ? 0 : old.lastIndexOf('\n', p - 1) + 1;
     final b = q == 0 ? 0 : next.lastIndexOf('\n', q - 1) + 1;
-    if (p - a != q - b || !same(old, a, next, b, p - a)) break;
+    if (!sameLine(a, p, b, q)) break;
     p = a - 1;
     q = b - 1;
     suffix++;

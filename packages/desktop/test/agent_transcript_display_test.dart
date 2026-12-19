@@ -340,6 +340,41 @@ void main() {
       check((text) => c.openText('edit', text));
     });
 
+    uiTest('unified lines outside a counted hunk stay uncoloured', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'edit',
+          title: 'Edit',
+          category: AgentToolCategory.edit,
+          subject: 'a.c',
+          state: AgentToolState.succeeded,
+          content: [
+            {
+              'type': 'diff',
+              'path': 'a.c',
+              'newText': '@@ not a header @@\n-gone\n+came\n',
+            },
+          ],
+          linesAdded: 0,
+          linesRemoved: 0,
+          diffFormat: AgentDiffFormat.unified,
+        ),
+      ]);
+      void check(Finder Function(String) find) {
+        for (final text in ['-gone', '+came']) {
+          expect(background(tester, find(text), text), isNull, reason: text);
+        }
+      }
+
+      check((text) => c.inBlock('edit', text));
+      await tester.tap(c.header(c.tool('edit')));
+      await tester.pump();
+      check((text) => c.openText('edit', text));
+    });
+
     uiTest(
       'truncated tool content shows a cut mark when open and later events arrive',
       (tester) async {
@@ -680,6 +715,22 @@ void main() {
           matching: find.textContaining('more lines hidden'),
         ),
         findsNothing,
+      );
+    });
+
+    uiTest('folded thinking counts trailing blank lines as hidden', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.text(AgentEventKind.thought, 'first\nsecond\n\n'),
+      ]);
+      expect(
+        find.descendant(
+          of: find.byType(AgentThinkingBlock),
+          matching: find.text('2 more lines hidden'),
+        ),
+        findsOneWidget,
       );
     });
 

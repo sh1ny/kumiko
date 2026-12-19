@@ -2706,6 +2706,36 @@ void main() {
       expect(entry.preview.lines, 3);
     });
 
+    test('CRLF and LF lines with the same text are shared context', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'edit',
+            title: 'Edit',
+            category: AgentToolCategory.edit,
+            state: AgentToolState.succeeded,
+            content: [
+              {
+                'type': 'diff',
+                'path': 'a',
+                'oldText': 'keep\r\nold\r\nend\r\n',
+                'newText': 'keep\nnew\nend\n',
+              },
+            ],
+            diffFormat: AgentDiffFormat.texts,
+          ),
+        );
+      final entry = only(model);
+      expect(
+        [
+          for (final line in agentPreviewLines(entry))
+            (entry.lineText(line), line.old),
+        ],
+        [('old', true), ('new', false)],
+      );
+      expect(entry.preview.lines, 2);
+    });
+
     test('a running edit previews the last lines of its changed region', () {
       final context = [for (var i = 0; i < 20; i++) 'same $i'].join('\n');
       final model = AgentTranscript()
