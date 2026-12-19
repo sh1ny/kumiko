@@ -66,7 +66,7 @@ Every `#### Scenario` in this change's specs. New or changed behaviour starts `r
 | agent-runtimes → OMP settings go on its command line | Continue of the OMP built-in | `packages/host/test/it/omp_test.dart` | runtimes: Continue of the OMP built-in | green |
 | agent-runtimes → OMP below the settings minimum is refused | OMP older than the settings minimum | `packages/host/test/it/omp_profiles_test.dart` | runtimes: OMP older than the settings minimum | green |
 | agent-runtimes → A built-in profile stores only the edits made to it | Detection moves the executable | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Detection moves the executable | green |
-| agent-runtimes → A built-in profile stores only the edits made to it | Saving all detected values clears the edits | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Saving all detected values clears the edits (built-in default / user profile default) | pending |
+| agent-runtimes → A built-in profile stores only the edits made to it | Saving all detected values clears the edits | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Saving all detected values clears the edits (built-in default / user profile default) | green |
 | agent-runtimes → A built-in profile stores only the edits made to it | Reset | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Reset | green |
 | agent-runtimes → A built-in profile stores only the edits made to it | Limit reached | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Limit reached | green |
 | agent-runtimes → A built-in profile stores only the edits made to it | Edits too large | `packages/host/test/it/runtime_profiles_test.dart` | runtimes: Edits too large | green |
@@ -370,13 +370,14 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
 ## 6. Documentation and evidence
 
 - [x] 6.1 Update `openspec/architecture.md`: built-ins are editable through stored edits, the settings path per runtime, and the ownership rows for `runtime_builtin_edit`, `agents.permissions` and the list generation. Update `docs/qualification/omp-rpc.md` so the full desktop walk uses the profile's Model field and Permissions set to Ask. Keep `--config` and `--session-dir` in Arguments. Update the Differences table to match, separately from the settings-probe record. Verify by reading the diff.
-- [ ] 6.2 [evidence] Capture screenshots from a real run of the built desktop and host → evidence/settings-window.png. They show:
+- [x] 6.2 [evidence] Capture screenshots from a real run of the built desktop and host → evidence/settings-window.png. They show:
   - the Settings window at Agents;
   - the level picker;
   - a profile form with a managed-argument mark;
   - a failed pane with **Start anyway**;
   - a chat's *Started with* line after **Start anyway**.
-- [ ] 6.3 Send the coordinator the paths to the five screenshots from task 6.2 with one line on what changed. There is no Itsaplan issue for this change; the coordinator posts the evidence for the owner.
+  Evidence: `evidence/settings-window.png`, `evidence/settings-level.png`, `evidence/settings-managed-argument.png`, `evidence/settings-start-anyway.png`, and `evidence/settings-unapplied.png`. Captured on Windows with the bundled release at `de353fcf` and a test-only unqualified ACP adapter. No live provider was started.
+- [x] 6.3 Send the coordinator the paths to the five screenshots from task 6.2 with one line on what changed. There is no Itsaplan issue for this change; the coordinator posts the evidence for the owner.
 - [ ] 6.4 [user] The owner checks on the real app. This check is neither settings-probe evidence nor the full OMP qualification walk:
   - Settings opens with **Ctrl+,** and closes back to the same pane;
   - a Claude Code chat started at Ask shows Ask, confirmed by Claude Code;
