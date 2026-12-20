@@ -2437,6 +2437,56 @@ void main() {
       expect(value.right, lessThanOrEqualTo(block.right));
     });
 
+    uiTest('a long verb beside a long summary fits a narrow pane', (
+      tester,
+    ) async {
+      final c = await openChat(tester, size: const Size(420, 700));
+      c.rig.controller.setSidebarCollapsed(true);
+      await flush(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'wide',
+          title: 'mcp tool',
+          category: AgentToolCategory.mcp,
+          verb: 'v' * maxAgentToolVerbBytes,
+          subject: 'a subject',
+          state: AgentToolState.failed,
+          exitCode: 127,
+          linesAdded: 123456789,
+          linesRemoved: 987654321,
+          content: [
+            for (var i = 0; i < 12; i++)
+              {
+                'type': 'diff',
+                'path': 'f$i.dart',
+                'oldText': 'a',
+                'newText': 'b',
+              },
+          ],
+        ),
+      ]);
+      // Layout overflow fails the test through the framework's error hook.
+      expect(tester.takeException(), isNull);
+      final summary = tester.getRect(
+        find.descendant(
+          of: c.header(c.tool('wide')),
+          matching: find.textContaining('exit 127', findRichText: true),
+        ),
+      );
+      final verbBox = tester.getRect(
+        find.descendant(
+          of: c.block('wide'),
+          matching: find.byKey(const Key('agent-tool-verb')),
+        ),
+      );
+      // The verb takes only the room the summary leaves.
+      expect(
+        verbBox.right,
+        lessThanOrEqualTo(summary.left),
+        reason: '$verbBox $summary',
+      );
+    });
+
     uiTest('an open tool with no subject shows its whole verb', (tester) async {
       final c = await openChat(tester, size: const Size(900, 700));
       final verb = 'v' * maxAgentToolVerbBytes;

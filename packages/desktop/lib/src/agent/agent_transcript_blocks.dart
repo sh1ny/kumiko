@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
@@ -169,21 +171,31 @@ class AgentToolBlock extends StatelessWidget {
       // line.
       header = LayoutBuilder(
         builder: (context, box) {
-          final name = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Open with no subject, the verb wraps so all of it shows.
-              ?verbText(box.maxWidth, open: open),
-              if (subject.isNotEmpty)
-                Flexible(
-                  child: Text(
-                    verb == null ? subject : ' $subject',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: subjectStyle,
+          // The name row gets what the summary leaves, so the verb's share
+          // is of the line but never more than that room.
+          final name = LayoutBuilder(
+            builder: (context, room) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Open with no subject, the verb wraps so all of it shows.
+                ?verbText(
+                  min(
+                    box.maxWidth,
+                    room.maxWidth / LayoutGeometry.agentLabelShare,
                   ),
+                  open: open,
                 ),
-            ],
+                if (subject.isNotEmpty)
+                  Flexible(
+                    child: Text(
+                      verb == null ? subject : ' $subject',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: subjectStyle,
+                    ),
+                  ),
+              ],
+            ),
           );
           if (summaryText == null) return name;
           return Row(
