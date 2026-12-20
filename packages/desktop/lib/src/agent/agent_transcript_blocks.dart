@@ -168,7 +168,8 @@ class AgentToolBlock extends StatelessWidget {
           final name = Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ?verbText(box.maxWidth, open: false),
+              // Open with no subject, the verb wraps so all of it shows.
+              ?verbText(box.maxWidth, open: open),
               if (subject.isNotEmpty)
                 Flexible(
                   child: Text(

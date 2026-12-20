@@ -2414,6 +2414,36 @@ void main() {
       expect(value.right, lessThanOrEqualTo(block.right));
     });
 
+    uiTest('an open tool with no subject shows its whole verb', (tester) async {
+      final c = await openChat(tester, size: const Size(900, 700));
+      final verb = 'v' * maxAgentToolVerbBytes;
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'bare',
+          title: verb,
+          category: AgentToolCategory.mcp,
+          verb: verb,
+          state: AgentToolState.succeeded,
+          content: text(lines(30)),
+        ),
+      ]);
+      RenderParagraph paragraph() => tester.renderObject(
+        find.descendant(
+          of: c.block('bare'),
+          matching: find.byKey(const Key('agent-tool-verb')),
+        ),
+      );
+      expect(paragraph().didExceedMaxLines, isTrue);
+      await tester.tap(c.header(c.tool('bare')));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(paragraph().didExceedMaxLines, isFalse);
+      expect(
+        paragraph().size.height,
+        greaterThan(paragraph().preferredLineHeight),
+      );
+    });
+
     uiTest('turns are 32 apart, blocks 14, and tool lines at least 36', (
       tester,
     ) async {
@@ -2704,6 +2734,39 @@ void main() {
       await tester.pump();
       expect(panel, findsNothing);
       expect(focused(), isTrue);
+    });
+
+    uiTest('Escape closes a hover panel while the composer has focus', (
+      tester,
+    ) async {
+      final c = await ompChat(tester);
+      final button = find.byKey(Key('agent-details-button-${c.pane}'));
+      final panel = find.byKey(Key('agent-details-panel-${c.pane}'));
+      final field = find.descendant(
+        of: find.byKey(Key('agent-composer-${c.pane}')),
+        matching: find.byType(EditableText),
+      );
+      await tester.tap(field);
+      await tester.pump();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(button));
+      await tester.pump();
+      expect(panel, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(panel, findsNothing);
+      expect(
+        tester.widget<EditableText>(field).focusNode.hasPrimaryFocus,
+        isTrue,
+      );
+      // Leaving and coming back shows it again.
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+      await mouse.moveTo(tester.getCenter(button));
+      await tester.pump();
+      expect(panel, findsOneWidget);
     });
 
     uiTest('a click outside closes a panel opened by keyboard focus', (

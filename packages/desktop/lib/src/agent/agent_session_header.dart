@@ -1,4 +1,5 @@
-import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -271,10 +272,12 @@ class _AgentDetailsButtonState extends State<AgentDetailsButton> {
   void initState() {
     super.initState();
     _focus.addListener(_focusChanged);
+    HardwareKeyboard.instance.addHandler(_escapeElsewhere);
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_escapeElsewhere);
     _focus
       ..removeListener(_focusChanged)
       ..dispose();
@@ -287,6 +290,22 @@ class _AgentDetailsButtonState extends State<AgentDetailsButton> {
       _shut = false;
     }
     _sync();
+  }
+
+  /// Escape closes a panel the pointer opened while focus is elsewhere,
+  /// such as in the composer, and leaves that focus where it is. The panel
+  /// shows again once the pointer leaves the button and comes back.
+  bool _escapeElsewhere(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        !_shown ||
+        _focus.hasFocus) {
+      return false;
+    }
+    _pinned = false;
+    _shut = true;
+    _sync();
+    return true;
   }
 
   void _sync() {
