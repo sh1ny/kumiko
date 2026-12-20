@@ -497,7 +497,7 @@ The host SHALL store one all-agents Permissions level, which starts at Full acce
 
 ### Requirement: An agent that cannot do a level uses the nearest stricter one
 
-The levels from strictest to loosest SHALL be Ask, Accept edits, Approve for me, Full access. An agent SHALL run each level it supports as its native mode: Claude Code `default`, `acceptEdits`, `auto`, `bypassPermissions`; OMP `always-ask`, `write`, none, `yolo`. A level an agent lacks SHALL run as the nearest stricter level it supports, never a looser one, and the list SHALL report the level actually used.
+From strictest to loosest: Ask, Accept edits, Approve for me, Full access. Agents SHALL use native modes: Claude Code `default`, `acceptEdits`, `auto`, `bypassPermissions`; OMP `always-ask`, `write`, none, `yolo`. An unsupported level SHALL use the nearest supported stricter level, never a looser one. The list SHALL show the level used. Negotiated Codex SHALL follow the mapping and explicit refusals in `codex-sessions` without retrying with other settings.
 
 #### Scenario: OMP asked to approve for the user
 
@@ -511,12 +511,17 @@ The levels from strictest to loosest SHALL be Ask, Accept edits, Approve for me,
 
 #### Scenario: Codex levels not applied by Kumiko
 
-- **WHEN** the host does not apply Codex settings and a Codex profile is listed while the all-agents level is Ask
+- **WHEN** Codex settings are not negotiated and a Codex profile is listed while the all-agents level is Ask
 - **THEN** the list reports the Codex profile's settings as not applied, decided by Codex's own config, with no effective level, and no Codex start sends them
+
+#### Scenario: Negotiated Codex rejects the effective level
+
+- **WHEN** an admitted Codex server refuses the reviewer for Approve for me
+- **THEN** the run is refused with the effective level and provider reason, without attempting a different level
 
 ### Requirement: Arguments never set what Kumiko manages
 
-For each kind the host SHALL hold a list of arguments that set model, effort or permissions. The check SHALL run on the complete launch arguments, a built-in's detected base included. A save holding one SHALL be refused, the list SHALL flag such a stored profile, and start and Continue with it SHALL be refused before any process starts. Stored profiles SHALL NOT be rewritten.
+For each kind the host SHALL hold a list of arguments that set model, effort or permissions. The check SHALL run on the complete launch arguments, a built-in's detected base included. A save holding one SHALL be refused, the list SHALL flag such a stored profile, and Start and Continue with it SHALL be refused before any process starts. Stored profiles SHALL NOT be rewritten. The Codex check SHALL apply only when Codex session settings are negotiated, and SHALL NOT match hook overrides.
 
 #### Scenario: Save refused
 
@@ -533,9 +538,14 @@ For each kind the host SHALL hold a list of arguments that set model, effort or 
 - **WHEN** a saved OMP chat's profile holds `--model opus` and the user chooses Continue
 - **THEN** Continue fails naming `--model` and the Model field before any process starts, and the saved record is unchanged
 
+#### Scenario: Codex managed overrides are gated
+
+- **WHEN** a Codex profile holds a model, effort or permissions argument and a hook override, and Settings, listing, Start or Continue handles it
+- **THEN** with negotiation, only the managed argument is flagged and the host refuses save or launch without rewriting anything; without negotiation, the new rule neither flags nor refuses it
+
 ### Requirement: A managed argument is matched with the value it takes
 
-The list SHALL say for each managed argument whether it takes a value: for OMP, `--approval-mode`, `--model`, `--provider`, `--thinking` and `--preset` do, and `--auto-approve` and `--plan-yolo` do not. A token SHALL match when it equals the flag or starts with `flag=`. Only the bare spelling of a flag that takes a value SHALL also take the next token, when it exists and does not start with `-`; a `flag=value` token SHALL take only itself.
+For non-Codex agents, match `flag` or `flag=value`. Only a bare value-taking flag consumes the next token if present and not prefixed by `-`. OMP values: `--approval-mode`, `--model`, `--provider`, `--thinking`, `--preset`; no values: `--auto-approve`, `--plan-yolo`. Negotiated Codex adds supported attached short values. `-c` and `--config` (separate, attached short or equals) SHALL match only managed TOML keys, not hooks. Matches SHALL span only flag and value. Unnegotiated Codex is unchanged.
 
 #### Scenario: Flag without a value
 
@@ -546,6 +556,16 @@ The list SHALL say for each managed argument whether it takes a value: for OMP, 
 
 - **WHEN** a stored OMP profile's arguments are `--thinking=high notes.md`
 - **THEN** the match for `--thinking` spans only `--thinking=high`, and `notes.md` is never part of it
+
+#### Scenario: Codex hook override is not managed
+
+- **WHEN** negotiated Codex arguments contain `-c features.hooks=false`
+- **THEN** there is no managed-argument match for the hook override
+
+#### Scenario: Codex model override is managed
+
+- **WHEN** negotiated Codex arguments contain `-c model=x`, `--config=model=x`, `-cmodel=x` or `-mx`
+- **THEN** each spelling is marked as a Model match without consuming an unrelated token
 
 ### Requirement: Claude Code settings are set and confirmed before the chat starts
 

@@ -147,8 +147,8 @@ Every row is new behaviour and starts red. Tests count events and check the sett
 - [x] 10.1 Run `mise run check` and `mise run test:host` (gaming-check first); both passed on Windows. Host: 1,586 passed, 33 skipped.
 - [x] 10.2 Run `openspec validate codex-session-speed --strict`; it passes.
 - [x] 10.3 [evidence] Capture the Windows settings and hook lines, including omitted count, no Windows preparation line, and Send held until verified settings. Run two successive Accept edits sessions, measure the first sandboxed command with private `TEMP`, verify the root and namespace ACLs afterwards, and record cleanup of ordinary sandbox-created files and logging/retry for inaccessible directories. Report the measurement boundaries, not a timing gate. Coordinator posted the images on item 583 on 2026-12-20 → evidence/windows-codex-session.md
-- [ ] 10.4 [user] Acceptance run: in a new worktree, run the same tiny prompt as the report and record the time to the first answer, the model, effort, sandbox, the hook durations Kumiko shows and the measurement's start and end points. Compare with the report's hooks-on Orca-like row (29.1 s) and give the time minus the shown hook durations as an estimate beside the hooks-off row (4.7 s). The owner approves the result and decides whether the prepared-spare follow-up under M2-F4 is built. Record it on item 539.
+- [x] 10.4 [user] Owner accepted the Windows CI bundle walk on item 583 and approved the prepared-spare follow-up under M2-F4 as a separate change after merge. The exact-prompt comparison, reported settings, hook durations, and measurement boundaries are recorded in `evidence/windows-codex-session.md`; item 539 contains the closed baseline report.
 
 ## Workflow follow-up
 
-- Archive the change after the pull request is ready; the archive syncs the `codex-sessions`, `agent-runtimes`, `agent-sessions` and `settings-window` deltas.
+- As requested by the owner after the Windows walk, archive on the feature branch before opening the pull request. The archive syncs the `codex-sessions`, `agent-runtimes`, `agent-sessions` and `settings-window` deltas.

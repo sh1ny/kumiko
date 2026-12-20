@@ -29,4 +29,12 @@ These are desktop-client protocol receipt times measured with a monotonic clock,
 
 Both sandbox commands wrote their marker inside the unit folder. The root and profile namespace still had protected owner-only ACLs after each command, with matching descriptors across trials. Both folders and ordinary sandbox-created files disappeared after settlement. No Windows preparation event was emitted. The Windows integration suite separately exercises inaccessible leftovers: each failed sweep logs the unit, continues reclaiming other folders, and retries on a later start without restricting the workspace. The real restricted-directory fixture from the earlier compatibility probe is still at `%LOCALAPPDATA%\Kumiko-private-temp-probe-private-temp-work-t44p25xr`; the owner will remove it.
 
-The owner's separate acceptance run, the follow-up decision, and CI bundle walk remain open.
+## CI bundle and owner walk
+
+The owner passed the Windows walk on item 583 and approved the prepared-spare follow-up under M2-F4, as a separate change after this merges. The walk used the Windows release bundle from [CI run 50664888902](https://github.com/sh1ny/kumiko/actions/runs/50664888902), which passed on Windows, Linux and macOS.
+
+The worker measured `read AGENTS.md and give me its first heading` with the same release host, using a fresh detached worktree, new Codex process and thread, Full access, reported `gpt-6.3-astra`, requested `medium`, and existing hooks. The clock started immediately before `agent/start`. Verified settings arrived at 1.474 s; the prompt request was sent at 1.475 s. First assistant text arrived at 12.968 s; it was commentary. The final answer was `# Kumiko`; `agent/turnEnded` arrived at 35.650 s.
+
+The original hooks-on Orca-like row reported 29.1 s to first assistant message and 37.3 s to turn completion. It used Codex rollout timestamps, whereas the new run uses client event receipt times. Before first assistant text, Codex reported session-start hooks of 4.844 / 3.262 / 2.476 s and prompt-submit hooks of 2.785 / 1.824 s. Same-event runs shared start times. Subtracting the longest observed run in each group yields a rough 5.339 s estimate beside the original 4.7 s hooks-off row, not a hooks-off measurement. The later tool and Stop hooks are not included in that estimate.
+
+[Settings comparisons](settings-fidelity/differences.md): the owner accepted the current look for this change and chose a separate Settings rebuild to the approved drawing.

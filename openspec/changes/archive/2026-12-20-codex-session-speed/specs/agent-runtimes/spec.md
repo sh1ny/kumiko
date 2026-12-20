@@ -4,7 +4,7 @@
 
 ### Requirement: An agent that cannot do a level uses the nearest stricter one
 
-The levels from strictest to loosest SHALL be Ask, Accept edits, Approve for me, Full access. An agent SHALL run each level it supports as its native mode: Claude Code `default`, `acceptEdits`, `auto`, `bypassPermissions`; OMP `always-ask`, `write`, none, `yolo`. A level an agent lacks SHALL run as the nearest stricter level it supports, never a looser one, and the list SHALL report the level actually used. Negotiated Codex follows the mapping and explicit provider refusal rules in `codex-sessions` rather than retrying with other settings.
+From strictest to loosest: Ask, Accept edits, Approve for me, Full access. Agents SHALL use native modes: Claude Code `default`, `acceptEdits`, `auto`, `bypassPermissions`; OMP `always-ask`, `write`, none, `yolo`. An unsupported level SHALL use the nearest supported stricter level, never a looser one. The list SHALL show the level used. Negotiated Codex SHALL follow the mapping and explicit refusals in `codex-sessions` without retrying with other settings.
 
 #### Scenario: OMP asked to approve for the user
 
@@ -52,7 +52,7 @@ For each kind the host SHALL hold a list of arguments that set model, effort or 
 
 ### Requirement: A managed argument is matched with the value it takes
 
-For non-Codex agents a token SHALL match when it equals the flag or starts with `flag=`. Only a bare flag that takes a value SHALL also take the next token when it exists and does not start with `-`. For OMP, `--approval-mode`, `--model`, `--provider`, `--thinking` and `--preset` take values; `--auto-approve` and `--plan-yolo` do not. Negotiated Codex also matches supported attached short values. For `-c` and `--config`, in separate, attached short or equals forms, only overrides of managed TOML keys match. A match SHALL span only its flag and value. Hooks and other non-managed keys SHALL NOT match. Unnegotiated Codex does not change.
+For non-Codex agents, match `flag` or `flag=value`. Only a bare value-taking flag consumes the next token if present and not prefixed by `-`. OMP values: `--approval-mode`, `--model`, `--provider`, `--thinking`, `--preset`; no values: `--auto-approve`, `--plan-yolo`. Negotiated Codex adds supported attached short values. `-c` and `--config` (separate, attached short or equals) SHALL match only managed TOML keys, not hooks. Matches SHALL span only flag and value. Unnegotiated Codex is unchanged.
 
 #### Scenario: Flag without a value
 
