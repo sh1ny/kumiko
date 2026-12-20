@@ -133,7 +133,7 @@ W15-W20 exist and pass today against the 1440 px switch; the MODIFIED requiremen
 ## 10. Checks and walk
 
 - [x] 10.1 Run `mise run check`, `mise run test` and `mise run test:host`; all pass.
-- [ ] 10.2 [user] On Windows, the owner drags both edges, double-clicks to reset, releases far below the minimum, uses the keyboard on an edge, and resizes the window from 1920 through 1270 × 710, 1024 and 800, opening each panel from its rail. Kumiko behaves as the approved drawing shows, and widths survive a restart.
+- [x] 10.2 [user] On Windows, the owner drags both edges, double-clicks to reset, releases far below the minimum, uses the keyboard on an edge, and resizes the window from 1920 through 1270 × 710, 1024 and 800, opening each panel from its rail. Kumiko behaves as the approved drawing shows, and widths survive a restart.
 - [x] 10.3 [evidence] Capture screenshots at 1920, 1270 × 710, 1024 with Sessions floating, and 800 with both rails, and post them to Ormy item 542 → evidence/screenshots.md
 
 ## Workflow follow-up
