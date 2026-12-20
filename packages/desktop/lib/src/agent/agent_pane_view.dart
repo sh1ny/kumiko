@@ -14,6 +14,7 @@ import 'agent_session_header.dart';
 import 'native_question_form.dart';
 import 'agent_transcript_blocks.dart';
 import 'agent_transcript_list.dart';
+import 'codex_session_lines.dart';
 
 class AgentStatusChip extends StatelessWidget {
   const AgentStatusChip(this.label, {super.key, this.compact = false});
@@ -175,6 +176,16 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 ),
               ),
             ),
+            if (link.codexStatus case final status? when status.visible)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.indent),
+                child: CodexSessionLines(
+                  preparation: status.preparation,
+                  sessionHooks: status.sessionHooks,
+                  turnHooks: status.turnHooks,
+                  style: muted,
+                ),
+              ),
             if (link.canStartAnyway || link.canChangeFailedProfile)
               Padding(
                 padding: EdgeInsets.all(space.sm),

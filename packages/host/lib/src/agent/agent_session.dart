@@ -6,6 +6,7 @@ import 'package:host_protocol/host_protocol.dart';
 
 import 'acp/acp_client.dart';
 import 'codex/codex_client.dart';
+import 'codex/codex_hooks.dart';
 import 'normalizer.dart';
 import 'omp/omp_client.dart';
 import 'omp/omp_driver.dart';
@@ -320,6 +321,57 @@ class AgentSession {
 
   Future<void> reportSettings(AgentRunSettings settings) =>
       _enqueue(_project(AgentEvent.runSettings(settings)));
+
+  void reportCodexPreparation(CodexPreparationState state, String? reason) {
+    if (_disposed) return;
+    _enqueue(
+      _project(
+        AgentEvent.codexPreparation(
+          state,
+          reason: reason == null ? null : _redact(reason),
+        ),
+      ),
+    ).ignore();
+  }
+
+  Future<void> reportCodexHooks(CodexHookSnapshot snapshot) {
+    List<CodexHookLine>? filtered;
+    for (var index = 0; index < snapshot.runs.length; index++) {
+      final run = snapshot.runs[index];
+      // Opaque IDs are never rewritten to a different hook identity.
+      final safeId = _redact(run.runId) == run.runId;
+      final message = run.message == null ? null : _redact(run.message!);
+      if (safeId && message == run.message) {
+        filtered?.add(run);
+      } else {
+        filtered ??= snapshot.runs.take(index).toList();
+        if (safeId) {
+          filtered.add(
+            CodexHookLine(
+              runId: run.runId,
+              event: run.event,
+              status: run.status,
+              startedAt: run.startedAt,
+              durationMs: run.durationMs,
+              message: message,
+            ),
+          );
+        }
+      }
+    }
+    final visible = filtered ?? snapshot.runs;
+    return _enqueue(
+      _project(
+        AgentEvent.codexHookLines(
+          group: snapshot.group,
+          turnId: snapshot.turnId == null ? null : _redact(snapshot.turnId!),
+          runs: visible,
+          omitted: snapshot.omitted + snapshot.runs.length - visible.length,
+          saturated: snapshot.saturated,
+        ),
+      ),
+    );
+  }
 
   void ready({required String nativeSessionId}) {
     if (_state != AgentState.starting) {

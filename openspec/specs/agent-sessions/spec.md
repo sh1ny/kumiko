@@ -647,7 +647,7 @@ When a restored chat pane names a saved session that Kumiko cannot confirm start
 
 ### Requirement: A chat shows the settings it started with
 
-When a session becomes ready, its chat SHALL show one line with the Permissions level, model and effort it runs with. Each value SHALL be marked by how it is known: confirmed by the agent, passed on its command line, or the agent's own choice. When Kumiko's settings were not applied, the line SHALL say so and give the reason, in place of the values. The line SHALL be shown once per run, from that run's own settings event.
+When ready, a chat SHALL show one settings line per run, from that run's settings event. It SHALL identify Permissions, model and effort as confirmed, passed on the command line or agent-owned. For negotiated Codex it SHALL show verified Permissions, the reported model and effort labelled requested or Codex default, omitting effort if neither is known. When Kumiko's settings were not applied, it SHALL say so and give the reason instead of showing values.
 
 #### Scenario: Claude Code confirmed
 
@@ -668,6 +668,11 @@ When a session becomes ready, its chat SHALL show one line with the Permissions 
 
 - **WHEN** a Codex session becomes ready while Kumiko does not apply Codex settings
 - **THEN** the chat says that Codex's own config decides its permissions, model and effort, and shows no Kumiko level
+
+#### Scenario: Negotiated Codex chat
+
+- **WHEN** a negotiated Codex run becomes ready with verified settings
+- **THEN** its line reports the verified level and reported model, says network is off for workspace-write, and labels effort as requested or Codex default rather than as passed on the command line
 
 #### Scenario: Continue shows the settings of this run
 

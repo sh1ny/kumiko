@@ -28,6 +28,11 @@ class NativeFixture {
   Future<void> open({
     Set<String> caps = codexCaps,
     Map<String, String> env = const {},
+    Map<String, String> profileEnv = const {},
+    List<String> profileArgs = const [],
+    PermissionLevel? permissions,
+    String? model,
+    ReasoningEffort? effort,
   }) async {
     report = File(joinPath(work.path, 'native.report.jsonl'));
     scriptFile = File(joinPath(work.path, 'native.script.json'));
@@ -63,8 +68,17 @@ class NativeFixture {
           name: 'Scripted native',
           runtimeKind: 'codex',
           executable: testHostExecutable(),
-          args: ['--test-fixture', 'codex-agent', '--script', scriptFile.path],
-          env: const {'CODEX_PROFILE_CANARY': 'explicit'},
+          args: [
+            '--test-fixture',
+            'codex-agent',
+            '--script',
+            scriptFile.path,
+            ...profileArgs,
+          ],
+          env: {'CODEX_PROFILE_CANARY': 'explicit', ...profileEnv},
+          permissions: permissions,
+          model: model,
+          reasoningEffort: effort,
         ),
       ),
     );

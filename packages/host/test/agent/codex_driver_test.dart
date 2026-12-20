@@ -56,6 +56,255 @@ void main() {
     await driver.close();
     await peer.dispose();
   });
+  for (final (level, mode, kind, approval, reviewer) in [
+    (PermissionLevel.ask, 'read-only', 'readOnly', 'on-request', 'user'),
+    (
+      PermissionLevel.acceptEdits,
+      'workspace-write',
+      'workspaceWrite',
+      'on-request',
+      'user',
+    ),
+    (
+      PermissionLevel.approveForMe,
+      'workspace-write',
+      'workspaceWrite',
+      'on-request',
+      'auto_review',
+    ),
+    (
+      PermissionLevel.fullAccess,
+      'danger-full-access',
+      'dangerFullAccess',
+      'never',
+      'user',
+    ),
+  ]) {
+    test(
+      'verified Codex Start sends $level before publishing the root',
+      () async {
+        await driver.close();
+        await peer.dispose();
+        peer = CodexPeer();
+        driver = CodexRuntimeDriver(peer.client, '0.179.0', permissions: level);
+        late Json params;
+        peer.onWrite = (m) {
+          if (m['method'] != 'thread/start') return;
+          params = m['params']! as Json;
+          peer.result(m['id']!, {
+            'thread': {'id': 'root'},
+            'model': 'fixture',
+            'modelProvider': 'fixture',
+            'cwd': '/fixture',
+            'approvalPolicy': approval,
+            'approvalsReviewer': reviewer == 'auto_review'
+                ? 'guardian_subagent'
+                : reviewer,
+            'sandbox': {
+              'type': kind,
+              if (mode == 'workspace-write') ...{
+                'writableRoots': ['/fixture'],
+                'networkAccess': false,
+                'excludeTmpdirEnvVar': false,
+              },
+            },
+          });
+        };
+        String? created;
+        expect(
+          await driver.newSession('/fixture', onCreated: (id) => created = id),
+          'root',
+        );
+        expect(created, 'root');
+        expect(params, {
+          'cwd': '/fixture',
+          'sandbox': mode,
+          'approvalPolicy': approval,
+          'approvalsReviewer': reviewer,
+          if (mode == 'workspace-write')
+            'config': {'sandbox_workspace_write.network_access': false},
+        });
+        expect(driver.verifiedSettings?.model, 'fixture');
+      },
+    );
+  }
+
+  for (final (key, value) in <(String, Object?)>[
+    ('networkAccess', true),
+    ('networkAccess', null),
+    ('networkAccess', 'false'),
+    ('excludeTmpdirEnvVar', true),
+    ('writableRoots', ['/different']),
+    (
+      'writableRoots',
+      ['/fixture', '/fixture', '/fixture', '/fixture', '/fixture'],
+    ),
+    ('type', 'externalSandbox'),
+  ]) {
+    test(
+      'Codex refuses workspace policy $key=$value before creating a session',
+      () async {
+        await driver.close();
+        await peer.dispose();
+        peer = CodexPeer();
+        driver = CodexRuntimeDriver(
+          peer.client,
+          '0.179.0',
+          permissions: PermissionLevel.acceptEdits,
+        );
+        peer.onWrite = (m) {
+          if (m['method'] != 'thread/start') return;
+          final sandbox = <String, Object?>{
+            'type': 'workspaceWrite',
+            'writableRoots': <String>[],
+            'networkAccess': false,
+            'excludeTmpdirEnvVar': false,
+          };
+          if (value == null) {
+            sandbox.remove(key);
+          } else {
+            sandbox[key] = value;
+          }
+          peer.result(m['id']!, {
+            'thread': {'id': 'root'},
+            'model': 'fixture',
+            'modelProvider': 'fixture',
+            'cwd': '/fixture',
+            'approvalPolicy': 'on-request',
+            'approvalsReviewer': 'user',
+            'sandbox': sandbox,
+          });
+        };
+        var created = false;
+        await expectLater(
+          driver.newSession('/fixture', onCreated: (_) => created = true),
+          throwsA(isA<CodexProtocolException>()),
+        );
+        expect(created, isFalse);
+        expect(driver.verifiedSettings, isNull);
+      },
+    );
+  }
+
+  for (final effort in [ReasoningEffort.medium, null]) {
+    test(
+      'Codex snapshots model and effort, with reported default fallback ($effort)',
+      () async {
+        await driver.close();
+        await peer.dispose();
+        peer = CodexPeer();
+        driver = CodexRuntimeDriver(
+          peer.client,
+          '0.179.0',
+          permissions: PermissionLevel.fullAccess,
+          model: effort == null ? null : 'chosen-model',
+          effort: effort,
+        );
+        driver.consumeNotification = (value) async {
+          if (value is RuntimeDelivery) {
+            value.release();
+            value.after?.call();
+          }
+        };
+        final requests = <Json>[];
+        peer.onWrite = (m) {
+          final method = m['method'];
+          if (method == 'thread/start') {
+            requests.add(m);
+            peer.result(m['id']!, {
+              'thread': {'id': 'root'},
+              'model': 'reported-model',
+              'modelProvider': 'fixture',
+              'cwd': '/fixture',
+              'approvalPolicy': 'never',
+              'approvalsReviewer': 'user',
+              'sandbox': {'type': 'dangerFullAccess'},
+              'reasoningEffort': 'minimal',
+            });
+          } else if (method == 'turn/start') {
+            requests.add(m);
+            final turn = {
+              'id': 'turn-${requests.length}',
+              'status': 'inProgress',
+              'items': <Object?>[],
+            };
+            peer.result(m['id']!, {'turn': turn});
+            peer.event('turn/completed', {
+              'threadId': 'root',
+              'turn': {...turn, 'status': 'completed'},
+            });
+          }
+        };
+        expect(await driver.newSession('/fixture'), 'root');
+        await driver.prompt('root', 'first');
+        await driver.prompt('root', 'second');
+        final params = requests.map((r) => r['params']! as Json).toList();
+        expect(params.first.containsKey('model'), effort != null);
+        expect(params.first['model'], effort == null ? null : 'chosen-model');
+        expect(params.skip(1).map((p) => p.containsKey('effort')), [
+          effort != null,
+          effort != null,
+        ]);
+        expect(params.skip(1).map((p) => p['effort']), [
+          effort?.name,
+          effort?.name,
+        ]);
+        expect(driver.verifiedSettings!.model, 'reported-model');
+        expect(
+          driver.verifiedSettings!.defaultEffort,
+          effort == null ? 'minimal' : null,
+        );
+      },
+    );
+  }
+
+  for (final (field, reported) in <(String, Object)>[
+    ('cwd', '/wrong-folder'),
+    ('approvalPolicy', 'never'),
+    ('approvalPolicy', {'granular': <String, Object?>{}}),
+    ('approvalsReviewer', 'auto_review'),
+  ]) {
+    test(
+      'Codex rejects a mismatched $field before publishing the root',
+      () async {
+        await driver.close();
+        await peer.dispose();
+        peer = CodexPeer();
+        driver = CodexRuntimeDriver(
+          peer.client,
+          '0.179.0',
+          permissions: PermissionLevel.ask,
+        );
+        peer.onWrite = (m) {
+          if (m['method'] != 'thread/start') return;
+          final answer = <String, Object?>{
+            'thread': {'id': 'root'},
+            'model': 'fixture',
+            'modelProvider': 'fixture',
+            'cwd': '/fixture',
+            'approvalPolicy': 'on-request',
+            'approvalsReviewer': 'user',
+            'sandbox': {'type': 'readOnly'},
+          };
+          answer[field] = reported;
+          peer.result(m['id']!, answer);
+        };
+        var created = false;
+        await expectLater(
+          driver.newSession('/fixture', onCreated: (_) => created = true),
+          throwsA(
+            isA<CodexProtocolException>().having(
+              (error) => error.toString(),
+              'reason',
+              allOf(contains(field), contains(reported.toString())),
+            ),
+          ),
+        );
+        expect(created, isFalse);
+      },
+    );
+  }
+
   for (final other in [false, true]) {
     test('a parentless thread/started before the thread/start response is '
         'classified once the root is known other=$other', () async {

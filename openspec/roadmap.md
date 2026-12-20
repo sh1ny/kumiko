@@ -68,6 +68,8 @@ Personal agents come next (D62, replacing the read-only chat role of D54); owner
 
 ## Later
 
+- Direct Claude Code executable - Investigate launching `claude.exe` directly with stream-json instead of the Node ACP adapter (item 539, report technique 8).
+
 - Linux/macOS ports and qualification - Finish platform-specific integration and the full interactive terminal, shell, real-adapter, tools, lifecycle and recovery walks before claiming support. Retain existing CI coverage and unverified observations; schedule this milestone when port work begins.
 - M4 - Team server and collaboration: backend ADR (Serverpod candidate), deployment, identity and onboarding, invitations and access, shared plans, documents and human chat, who besides the owner may ask a personal agent, and capability negotiation in both upgrade orders (D2, D13, D26, D27, D41-D45, D62).
 - M5 - Integrations and attention: the GitHub and GHES integrations that changes 13 and 16 and M3's mention intake leave out (D62), Jira connections, linked external work and per-destination publication, the Needs attention inbox and notifications built on Agents mode's Needs you list, and usage statistics (D12, D17, D21, D37).
@@ -85,6 +87,8 @@ Personal agents come next (D62, replacing the read-only chat role of D54); owner
 - M2-F3: Agent transcript structure (Itsaplan item 538). The `agent-transcript-structure` change gives Claude Code, Codex and OMP chats one transcript structure: one tool-call line, output folded with previews, per-item toggles and Ctrl+O for the whole chat, and a clean top edge. It advances exit criterion 1 and the daily-use criterion. In review: [PR #74](https://github.com/sh1ny/kumiko/pull/74), owner walk passed on 2026-12-20. Status follows the change's archive on main.
 - M2-F5: Turn endings and the working line. Split from `agent-transcript-structure` by the owner on 2026-12-18. A turn's ending settles that turn's still-running calls, with a shared ending field. A working line shows while a turn runs with no call running, so silent Codex code-mode waits (item 539) are visible. Its plan must define the turn boundary under steering, late transcript data, eviction and failure without a result. Not started.
 - M2-F6: Resizable side panels (Ormy item 542). The `resizable-side-panels` change makes the Projects sidebar and the Sessions panel resizable from their inner edge, saves one width per side, and lets both panels give way to icon rails in a small window, as in the owner-approved drawing of 2026-12-19. Status follows the change's archive on main.
+
+- M2-F4: Codex session speed - Apply profile settings to native Codex sessions, keep sandbox temporary folders small on Windows, and show hook timings. Build a prepared spare Codex process only if the owner acceptance run finds startup is still too long. UI evidence.
 
 ## Done
 

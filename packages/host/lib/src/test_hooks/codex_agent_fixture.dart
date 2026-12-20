@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:host_protocol/host_protocol.dart';
 import 'package:path/path.dart' as p;
@@ -31,6 +32,16 @@ Future<int> runCodexFixture(List<String> args) async {
     'profileCanary': Platform.environment.containsKey('CODEX_PROFILE_CANARY'),
     'parentCanary': Platform.environment.containsKey('CODEX_PARENT_CANARY'),
     'secret': Platform.environment.containsKey('KUMIKO_TOOL_SECRET'),
+    if (!probe && script['reportTemp'] == true)
+      'temp': {
+        for (final entry in Platform.environment.entries)
+          if (const {'TEMP', 'TMP'}.contains(entry.key.toUpperCase()))
+            entry.key: entry.value,
+      },
+    if (!probe && script['reportTemp'] == true)
+      if (Platform.environment['TEMP'] case final String temp)
+        'tempEmpty':
+            Directory(temp).existsSync() && Directory(temp).listSync().isEmpty,
   });
   if (probe) {
     await Future<void>.delayed(
@@ -262,8 +273,16 @@ Future<int> runCodexFixture(List<String> args) async {
         await (replies[id] ??= Completer<void>()).future;
       }
       if (action['waitFile'] case final String path) {
-        while (!File(path).existsSync()) {
-          await Future<void>.delayed(const Duration(milliseconds: 10));
+        final gate = File(path);
+        final ready = Completer<void>();
+        final watch = gate.parent.watch().listen((_) {
+          if (!ready.isCompleted && gate.existsSync()) ready.complete();
+        });
+        try {
+          if (!ready.isCompleted && gate.existsSync()) ready.complete();
+          await ready.future;
+        } finally {
+          await watch.cancel();
         }
       }
       if (action['spawnTree'] == true) {
@@ -395,7 +414,10 @@ Future<int> runCodexFixture(List<String> args) async {
           );
         }
         await auditTools(entry is Json ? entry : null);
-        if (script['startError'] case final Json error) {
+        if ((resumed
+                ? script['resumeError'] ?? script['startError']
+                : script['startError'])
+            case final Json error) {
           await send({'id': id, 'error': error});
         } else {
           await send({
@@ -410,8 +432,15 @@ Future<int> runCodexFixture(List<String> args) async {
               'approvalPolicy': script['approvalPolicy'] ?? 'untrusted',
               'approvalsReviewer': 'user',
               'sandbox': {'type': 'workspaceWrite'},
+              ...?(script[resumed ? 'resumeSettings' : 'startSettings']
+                  as Json?),
             },
           });
+        }
+        if (script['holdAfterThreadAnswer'] == true) {
+          final port = ReceivePort();
+          await port.first;
+          port.close();
         }
       case 'thread/read':
         await send({
@@ -467,6 +496,8 @@ Future<int> runCodexFixture(List<String> args) async {
           else
             'error': {'code': -32601, 'message': 'fixture unsupported'},
         });
+      case 'command/exec' when script['preparationResult'] is Json:
+        await send({'id': id, 'result': script['preparationResult']});
       case 'turn/start':
         await runTools('prompt');
         final scripts = script['turns'] as List? ?? const [];

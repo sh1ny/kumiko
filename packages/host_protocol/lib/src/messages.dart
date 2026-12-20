@@ -119,6 +119,9 @@ abstract final class Capability {
   static const String terminal = 'terminal';
   static const String agent = 'agent';
   static const String codex = 'codex';
+
+  /// New Codex behavior applies only when both peers advertise this capability.
+  static const String codexSessionSettings = 'codex-session-settings';
   static const String omp = 'omp';
   static const String ompHistory = 'omp-history';
   static const String agentExtensionsV1 = 'agent-extensions-v1';
@@ -2033,7 +2036,7 @@ String _readFingerprint(Json json) {
 }
 
 /// The native path by which Kumiko applies settings for a runtime.
-enum RuntimeSettingsApplication { confirmed, commandLine }
+enum RuntimeSettingsApplication { confirmed, commandLine, codexThread }
 
 sealed class RuntimeSettings {
   const RuntimeSettings();
@@ -2234,19 +2237,32 @@ class AgentRunSettings {
     required this.fingerprint,
     this.model,
     this.effort,
+    this.codex,
   });
 
-  factory AgentRunSettings.fromJson(Json json) => AgentRunSettings(
-    settings: RuntimeSettings.fromJson(json),
-    fingerprint: _readFingerprint(json),
-    model: _runtimeModel(json),
-    effort: _optEnum(ReasoningEffort.values, json, 'effort'),
-  );
+  factory AgentRunSettings.fromJson(Json json) {
+    final settings = RuntimeSettings.fromJson(json);
+    final codex = _opt<Json>(json, 'codex');
+    final codexApplied =
+        settings is RuntimeSettingsApplied &&
+        settings.appliedBy == RuntimeSettingsApplication.codexThread;
+    if ((codex != null) != codexApplied) {
+      throw RpcException(ErrorCode.invalidParams, 'invalid Codex run settings');
+    }
+    return AgentRunSettings(
+      settings: settings,
+      fingerprint: _readFingerprint(json),
+      model: _runtimeModel(json),
+      effort: _optEnum(ReasoningEffort.values, json, 'effort'),
+      codex: codex == null ? null : CodexRunDetails.fromJson(codex),
+    );
+  }
 
   final RuntimeSettings settings;
   final String fingerprint;
   final String? model;
   final ReasoningEffort? effort;
+  final CodexRunDetails? codex;
 
   Json toJson() => settings.toJson()
     ..remove('nativeMode')
@@ -2254,6 +2270,7 @@ class AgentRunSettings {
       'fingerprint': fingerprint,
       'model': ?model,
       'effort': ?effort?.name,
+      'codex': ?codex?.toJson(),
     });
 }
 

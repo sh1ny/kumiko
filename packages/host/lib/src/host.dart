@@ -11,6 +11,7 @@ import 'agent/runtime_profile_service.dart';
 import 'agent/tools/tool_endpoint.dart';
 import 'agent/tools/tool_service.dart';
 import 'cleanup_service.dart';
+import 'codex_private_temp.dart';
 import 'host_extension.dart';
 import 'host_faults.dart';
 import 'host_log.dart';
@@ -114,6 +115,7 @@ class Host {
         Capability.terminal,
         Capability.agent,
         Capability.codex,
+        Capability.codexSessionSettings,
         Capability.omp,
         Capability.ompHistory,
         Capability.agentExtensionsV1,
@@ -301,6 +303,10 @@ class Host {
             startTime: params.desktopStartTime,
             outerJobHeld: params.outerJobHeld ?? false,
           );
+    if (Platform.isWindows) {
+      final privateTemp = units.codexTemp = CodexPrivateTemp(units, profile);
+      ledger.onUnitRemoved = privateTemp.rowRemoved;
+    }
     final workspaces = _workspaces = WorkspaceService(
       store: store,
       ledger: ledger,
@@ -518,29 +524,38 @@ class Host {
         await _profiles!.setDefault(ProfileSetDefaultParams.fromJson(params));
         return <String, Object?>{};
     }
+    final codexSettings = _connection.negotiated!.capabilities.contains(
+      Capability.codexSessionSettings,
+    );
     switch (method) {
       case Method.runtimeList:
         EmptyParams.fromJson(params);
-        return (await _runtimeProfiles!.list()).toJson();
+        return (await _runtimeProfiles!.list(codexSettings: codexSettings))
+            .toJson();
       case Method.runtimeSave:
         return (await _runtimeProfiles!.save(
           RuntimeSaveParams.fromJson(params),
+          codexSettings: codexSettings,
         )).toJson();
       case Method.runtimeRemove:
         return (await _runtimeProfiles!.remove(
           RuntimeRemoveParams.fromJson(params),
+          codexSettings: codexSettings,
         )).toJson();
       case Method.runtimeSetDefault:
         return (await _runtimeProfiles!.setDefault(
           RuntimeSetDefaultParams.fromJson(params),
+          codexSettings: codexSettings,
         )).toJson();
       case Method.runtimeReset:
         return (await _runtimeProfiles!.reset(
           RuntimeResetParams.fromJson(params),
+          codexSettings: codexSettings,
         )).toJson();
       case Method.runtimeSetLevel:
         return (await _runtimeProfiles!.setLevel(
           RuntimeSetLevelParams.fromJson(params),
+          codexSettings: codexSettings,
         )).toJson();
     }
     switch (method) {

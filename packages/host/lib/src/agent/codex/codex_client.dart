@@ -107,6 +107,7 @@ class CodexClient implements RuntimeTransport {
   Object? Function()? takeBuffered;
   @override
   bool get isClosed => _closed;
+  int get pendingRequests => _pending.length;
   bool get largeLineOwned => _reader.largeLineOwned;
   bool get largeLineWaiting => _reader.largeLineWaiting;
   @override

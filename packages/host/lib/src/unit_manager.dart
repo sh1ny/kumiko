@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:process_containment/process_containment.dart';
 
+import 'codex_private_temp.dart';
 import 'host_faults.dart';
 import 'host_log.dart';
 import 'host_options.dart';
@@ -68,6 +69,10 @@ class WorkspaceAdmission {
 }
 
 /// Starts, tracks and ends this host instance's units (design D2-D4).
+///
+/// A Windows Codex temp directory belongs to a pending unit before it exists;
+/// reclaim only after committed removal, inside the verified owner-only root.
+/// Observed links are never traversed; same-user check/use swaps are excluded.
 class UnitManager {
   UnitManager({
     required this.ledger,
@@ -84,6 +89,7 @@ class UnitManager {
   final Settler settler;
   final HostOptions options;
   final WorkspaceResolver resolver;
+  CodexPrivateTemp? codexTemp;
 
   /// Units with a handle: running, or unresolved and retryable.
   final Map<String, LiveUnit> live = {};
@@ -143,6 +149,7 @@ class UnitManager {
     Map<String, String>? environment,
     PtyOptions? pty,
     bool pipes = false,
+    bool privateTemp = false,
     // Probe launches may replace parent environment; the spawn layer always
     // inserts its own KUMIKO_UNIT after caller variables. Existing runs inherit.
     bool inheritParentEnvironment = true,
@@ -238,10 +245,26 @@ class UnitManager {
       );
       if (faults.crashAfterPendingWrite) _crash();
 
+      if (privateTemp) {
+        try {
+          environment = codexTemp!.create(id, environment!);
+        } on Object {
+          // No native spawn was attempted. Do not mark cleanup unresolved.
+          ledger.delete(id);
+          rethrow;
+        }
+      }
       final failRunningWrite = faults.runningWriteFails;
       final ContainedUnit unit;
       ContainedUnit? spawned;
       try {
+        if (privateTemp) {
+          options.codexTempFaultForTesting?.call(
+            environment!['TEMP']!,
+            id,
+            created: true,
+          );
+        }
         unit = spawned = await _spawn(
           id,
           argv,

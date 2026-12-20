@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:host_protocol/host_protocol.dart';
 
 import 'acp/acp_client.dart';
 import 'codex/codex_auth_signal.dart';
 import 'codex/codex_client.dart';
+import 'codex/codex_hooks.dart';
+import 'codex/codex_preparation.dart';
 import 'qualification.dart';
 import 'qualified_adapters.dart';
 import 'runtime_transport.dart';
@@ -311,8 +314,17 @@ class _EarlyNative {
   final RuntimeTurnResult? terminal;
 }
 
+/// Applies Codex settings through native requests without changing Codex files
+/// or overriding the user's hooks.
 class CodexRuntimeDriver extends RuntimeDriver {
-  CodexRuntimeDriver(this.client, this.version, {this.authSignals = const {}}) {
+  CodexRuntimeDriver(
+    this.client,
+    this.version, {
+    this.authSignals = const {},
+    this.permissions,
+    this.model,
+    this.effort,
+  }) {
     client.normalizeNotification = _dispatchNotification;
     client.onRequest = _request;
     client.takeBuffered = _takeBuffered;
@@ -329,7 +341,232 @@ class CodexRuntimeDriver extends RuntimeDriver {
 
   /// Confirmed Codex sign-in signals; an unconfirmed signal never classifies.
   final Set<CodexAuthSignal> authSignals;
+  final PermissionLevel? permissions;
+  final String? model;
+  final ReasoningEffort? effort;
+  CodexRunDetails? _verifiedSettings;
+  CodexRunDetails? get verifiedSettings => _verifiedSettings;
+  Json? _preparationSandbox;
+  bool _preparationPending = false;
   Json? _privateToolConfig;
+  CodexHookLines? _hookLines;
+  List<CodexHookNotice>? _hookWait;
+  int _hookWaitBytes = 0;
+  bool _hookRootVerified = false;
+  bool _hookPublishing = false;
+  bool _malformedHookReported = false;
+  String? _hookLatestTurn;
+  Future<void> Function(CodexHookSnapshot)? onHookSnapshot;
+  void Function()? onMalformedHook;
+
+  void _hookNotice(String method, Object? raw) {
+    if (permissions == null) return;
+    final hook = CodexHookNotice.parse(method, raw);
+    if (hook == null) {
+      if (!_malformedHookReported) {
+        _malformedHookReported = true;
+        onMalformedHook?.call();
+      }
+      return;
+    }
+    if (!_hookRootVerified) {
+      _holdHook(hook);
+    } else if (hook.threadId == root) {
+      if (hook.turnId == null || hook.turnId == _hookLatestTurn) {
+        _applyHook(hook);
+      } else if (_turn != null && _turnId == null) {
+        _holdHook(hook);
+      }
+    }
+  }
+
+  void _holdHook(CodexHookNotice hook) {
+    final bytes = hook.reservedBytes;
+    _reserveCorrelation(bytes);
+    _hookWaitBytes += bytes;
+    (_hookWait ??= []).add(hook);
+  }
+
+  void _releaseHooks({bool apply = false}) {
+    final waiting = _hookWait;
+    if (waiting == null) return;
+    _hookWait = null;
+    releaseEarly?.call(_hookWaitBytes);
+    _hookWaitBytes = 0;
+    if (!apply) return;
+    for (final hook in waiting) {
+      if (hook.threadId == root &&
+          (hook.turnId == null || hook.turnId == _hookLatestTurn)) {
+        _applyHook(hook);
+      }
+    }
+  }
+
+  void _verifyHookRoot() {
+    _hookRootVerified = true;
+    _releaseHooks(apply: true);
+  }
+
+  void _applyHook(CodexHookNotice hook) {
+    (_hookLines ??= CodexHookLines()).accept(hook);
+    _publishHooks();
+  }
+
+  void _publishHooks() {
+    final send = onHookSnapshot;
+    if (_hookPublishing || send == null) return;
+    _hookPublishing = true;
+    // At most one snapshot in flight. Native updates while the relay is
+    // blocked overwrite the group's state rather than growing another queue.
+    Future<void>(() async {
+      try {
+        while (!client.isClosed) {
+          final snapshot = _hookLines?.take();
+          if (snapshot == null) break;
+          await send(snapshot);
+        }
+      } finally {
+        _hookPublishing = false;
+      }
+    }).ignore(); // AgentSession's ordered relay owns delivery failure.
+  }
+
+  (String, String, String, String)? get _policy => switch (permissions) {
+    PermissionLevel.ask => ('read-only', 'readOnly', 'on-request', 'user'),
+    PermissionLevel.acceptEdits => (
+      'workspace-write',
+      'workspaceWrite',
+      'on-request',
+      'user',
+    ),
+    PermissionLevel.approveForMe => (
+      'workspace-write',
+      'workspaceWrite',
+      'on-request',
+      'auto_review',
+    ),
+    PermissionLevel.fullAccess => (
+      'danger-full-access',
+      'dangerFullAccess',
+      'never',
+      'user',
+    ),
+    null => null,
+  };
+
+  Json _threadSettings() {
+    final policy = _policy;
+    if (policy == null) return {'config': ?_privateToolConfig};
+    final (mode, _, approval, reviewer) = policy;
+    return {
+      'sandbox': mode,
+      'approvalPolicy': approval,
+      'approvalsReviewer': reviewer,
+      'model': ?model,
+      'config': ?(mode == 'workspace-write'
+          ? {
+              ...?_privateToolConfig,
+              'sandbox_workspace_write.network_access': false,
+            }
+          : _privateToolConfig),
+    };
+  }
+
+  /// Verify the working directory, sandbox, approval policy, and approvals
+  /// reviewer on negotiated Start and Continue before publishing run settings.
+  /// Continue also requires successful history restoration. Send is enabled
+  /// only when the run is ready and its verified `runSettings` has arrived.
+  void _checkSettings(String cwd, Json answer, {bool start = false}) {
+    final policy = _policy;
+    if (policy == null) return;
+    final (_, kind, approval, reviewer) = policy;
+    Never mismatch(String field, Object? wanted, Object? actual) =>
+        throw CodexProtocolException(
+          'Codex ${permissions!.name} $field: requested $wanted, reported '
+          '${clampUtf8(actual.toString(), 512)}',
+        );
+    if (answer['cwd'] != cwd) mismatch('cwd', cwd, answer['cwd']);
+    final model = answer['model'];
+    if (model is! String || model.isEmpty) {
+      mismatch('model', 'a model label', model);
+    }
+    final sandbox = answer['sandbox'];
+    if (sandbox is! Json) mismatch('sandbox', kind, sandbox);
+    if (sandbox['type'] != kind) {
+      mismatch('sandbox.type', kind, sandbox['type']);
+    }
+    final nativeApproval = answer['approvalPolicy'];
+    if (nativeApproval != approval) {
+      mismatch('approvalPolicy', approval, nativeApproval);
+    }
+    final nativeReviewer = answer['approvalsReviewer'];
+    if (nativeReviewer != reviewer &&
+        !(nativeReviewer == 'guardian_subagent' && reviewer == 'auto_review')) {
+      mismatch('approvalsReviewer', reviewer, nativeReviewer);
+    }
+    final network = sandbox['networkAccess'];
+    if ((kind == 'workspaceWrite' && network != false) ||
+        (kind == 'readOnly' &&
+            sandbox.containsKey('networkAccess') &&
+            network != false)) {
+      mismatch('sandbox.networkAccess', false, network);
+    }
+    if (kind == 'workspaceWrite') {
+      final roots = sandbox['writableRoots'];
+      if (roots is! List ||
+          roots.length > 4 ||
+          roots.any((root) => root != cwd)) {
+        mismatch(
+          'sandbox.writableRoots',
+          'at most four entries equal to $cwd',
+          roots,
+        );
+      }
+      final exclusion = sandbox['excludeTmpdirEnvVar'];
+      if (sandbox.containsKey('excludeTmpdirEnvVar') && exclusion != false) {
+        mismatch('sandbox.excludeTmpdirEnvVar', false, exclusion);
+      }
+    }
+    if (start &&
+        (Platform.isLinux || Platform.isMacOS) &&
+        kind != 'dangerFullAccess') {
+      _preparationPending = true;
+      if (utf8.encode(jsonEncode(sandbox)).length <= 4096) {
+        _preparationSandbox = sandbox;
+      }
+    }
+    final reportedEffort = answer['reasoningEffort'];
+    _verifiedSettings = CodexRunDetails(
+      cwd: cwd,
+      model: model,
+      defaultEffort: effort == null && reportedEffort is String
+          ? reportedEffort
+          : null,
+    );
+  }
+
+  Future<void> prepareSandbox(
+    void Function(CodexPreparationState, String?) report,
+  ) async {
+    if (!_preparationPending || client.isClosed) return;
+    _preparationPending = false;
+    final sandbox = _preparationSandbox;
+    _preparationSandbox = null;
+    if (sandbox == null) {
+      report(
+        CodexPreparationState.skipped,
+        'Verified sandbox policy is too large.',
+      );
+      return;
+    }
+    await prepareCodexSandbox(
+      client,
+      cwd: _verifiedSettings!.cwd,
+      sandbox: sandbox,
+      report: report,
+    );
+  }
+
   @override
   Future<String?> prepareTools(
     String cwd, {
@@ -910,7 +1147,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
   Future<String> _startThread(String cwd, void Function(String)? onCreated) =>
       client.request(
         'thread/start',
-        {'cwd': cwd, 'config': ?_privateToolConfig},
+        {'cwd': cwd, ..._threadSettings()},
         decodeResult: (result) {
           if (result is! Json || result['thread'] is! Json) {
             throw CodexProtocolException('invalid thread/start');
@@ -934,6 +1171,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
           if (result['sandbox'] is! Json) {
             throw CodexProtocolException('invalid thread/start sandbox');
           }
+          _checkSettings(cwd, result, start: true);
           root = id;
           if (_startupThreads.any((thread) => thread != id)) {
             _childrenIncomplete = true;
@@ -942,6 +1180,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
           _startupThreads.clear();
           _reclassifyHeld();
           onCreated?.call(id);
+          _verifyHookRoot();
           return id;
         },
       );
@@ -996,9 +1235,10 @@ class CodexRuntimeDriver extends RuntimeDriver {
           'threadId': id,
           'cwd': cwd,
           'excludeTurns': mode == 'paginated',
-          'config': ?_privateToolConfig,
+          ..._threadSettings(),
         },
         decodeResult: (result) {
+          if (result is Json) _checkSettings(cwd, result);
           final actualMode = _historyMetadata(result, id);
           if (actualMode != mode) {
             _historyUnavailable('native history mode changed');
@@ -1095,13 +1335,19 @@ class CodexRuntimeDriver extends RuntimeDriver {
         }
       }
       if (_historyFailure case final reason?) _historyUnavailable(reason);
+      _verifyHookRoot();
     } on CodexRemoteException catch (error) {
-      _historyUnavailable('native history request failed: ${error.message}');
+      final level = permissions;
+      final context = level == null ? '' : ' (Codex ${level.name})';
+      _historyUnavailable(
+        'native history request failed$context: ${error.message}',
+      );
     } finally {
       active.stop();
       _historyPending?.release();
       _historyPending = null;
       _historyLoading = false;
+      if (!_hookRootVerified) _releaseHooks();
       _historyLiveKeys.clear();
       releaseEarly?.call(_historyLiveBytes);
       _historyLiveBytes = 0;
@@ -1258,6 +1504,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
         'turn/start',
         {
           'threadId': id,
+          if (permissions != null) 'effort': ?effort?.name,
           'input': [
             {'type': 'text', 'text': text},
           ],
@@ -1272,7 +1519,8 @@ class CodexRuntimeDriver extends RuntimeDriver {
           if (native['status'] is! String || native['items'] is! List) {
             throw CodexProtocolException('invalid turn/start state');
           }
-          _turnId = turn;
+          _turnId = _hookLatestTurn = turn;
+          _releaseHooks(apply: true);
           onTurnIdentity?.call();
           return turn;
         },
@@ -1280,6 +1528,11 @@ class CodexRuntimeDriver extends RuntimeDriver {
     } on Object {
       _turn = null;
       rethrow;
+    }
+    _hookLatestTurn = null;
+    if (_hookLines != null) {
+      _hookLines!.nextTurn();
+      _publishHooks();
     }
     accepted.then<void>(
       (_) {},
@@ -1306,6 +1559,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
     releaseEarly?.call(_earlyBytes);
     _earlyBytes = 0;
     _early.clear();
+    _releaseHooks();
     _delivery?.release();
     _delivery = null;
     _historyPending?.release();
@@ -1398,13 +1652,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
     final bytes =
         charge ??
         (update == null ? 256 : _boundedJsonBytes(value, 256 * 1024) + 1024);
-    if (_early.length >= 64 ||
-        _earlyBytes + bytes > 256 * 1024 ||
-        !(reserveEarly?.call(bytes) ?? true)) {
-      throw CodexProtocolException(
-        'early native correlation capacity exceeded',
-      );
-    }
+    _reserveCorrelation(bytes);
     _earlyBytes += bytes;
     _early.add(
       _EarlyNative(
@@ -1415,6 +1663,16 @@ class CodexRuntimeDriver extends RuntimeDriver {
         interaction: interaction,
       ),
     );
+  }
+
+  void _reserveCorrelation(int bytes) {
+    if (_early.length + (_hookWait?.length ?? 0) >= 64 ||
+        _earlyBytes + _hookWaitBytes + bytes > 256 * 1024 ||
+        !(reserveEarly?.call(bytes) ?? true)) {
+      throw CodexProtocolException(
+        'early native correlation capacity exceeded',
+      );
+    }
   }
 
   Object? _takeBuffered() {
@@ -1515,6 +1773,10 @@ class CodexRuntimeDriver extends RuntimeDriver {
   }
 
   Object? _notification(String method, Object? raw) {
+    if (method == 'hook/started' || method == 'hook/completed') {
+      _hookNotice(method, raw);
+      return null;
+    }
     if (_historyLoading &&
         raw is Json &&
         raw['threadId'] == root &&

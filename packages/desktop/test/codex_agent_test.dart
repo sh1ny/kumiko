@@ -18,9 +18,14 @@ const codexProfile = RuntimeProfile(
   executable: '/codex',
 );
 
-FakeHostLink nativeHost({bool workspace = true}) {
+FakeHostLink nativeHost({bool workspace = true, bool codexSettings = false}) {
   final host = FakeHostLink(
-    hello: helloResult(capabilities: {...agentCapabilitiesForCodex}),
+    hello: helloResult(
+      capabilities: {
+        ...agentCapabilitiesForCodex,
+        if (codexSettings) Capability.codexSessionSettings,
+      },
+    ),
   );
   host.startAgentCapabilities = const ['steer'];
   host.records.add(workspaceRecord('A'));
@@ -238,6 +243,185 @@ void main() {
       expect(link.canSend, isTrue);
     },
   );
+
+  for (final negotiated in [false, true]) {
+    uiTest(
+      'Codex verified settings and separate session lines, negotiated $negotiated',
+      (tester) async {
+        final host = nativeHost(codexSettings: negotiated)
+          ..emitRunSettingsOnAttach = false;
+        final rig = await nativeChat(tester, host);
+        final id = session(rig);
+        final link = agents(rig).linkOf(chat(rig).id)!;
+        host.agentStateSource.add(
+          AgentStateParams(
+            sessionId: id,
+            seq: 4,
+            state: AgentState.idle,
+            runId: 'native-settings-run',
+          ),
+        );
+        await flush(tester);
+        expect(link.canSend, isFalse);
+        host.agentEvent(
+          id,
+          AgentEvent.runSettings(
+            AgentRunSettings(
+              settings: const RuntimeSettingsApplied(
+                level: PermissionLevel.acceptEdits,
+                appliedBy: RuntimeSettingsApplication.codexThread,
+              ),
+              fingerprint: 'd' * 64,
+              model: 'requested-model',
+              effort: ReasoningEffort.medium,
+              codex: CodexRunDetails(
+                cwd: '/verified/folder',
+                model: 'reported-model',
+                defaultEffort: 'xhigh',
+              ),
+            ),
+          ),
+        );
+        host.agentEvent(
+          id,
+          AgentEvent.codexPreparation(CodexPreparationState.running),
+        );
+        host.agentEvent(
+          id,
+          AgentEvent.codexHookLines(
+            group: CodexHookGroup.session,
+            runs: const [
+              CodexHookLine(
+                runId: 'startup',
+                event: 'sessionStart',
+                status: CodexHookStatus.running,
+              ),
+            ],
+            omitted: 0,
+          ),
+        );
+        host.agentEvent(
+          id,
+          AgentEvent.codexHookLines(
+            group: CodexHookGroup.turn,
+            turnId: 'turn1',
+            runs: const [
+              CodexHookLine(
+                runId: 'submit',
+                event: 'userPromptSubmit',
+                status: CodexHookStatus.failed,
+                durationMs: 15900,
+                message: 'provider said no',
+              ),
+            ],
+            omitted: 1,
+          ),
+        );
+        await flush(tester);
+        expect(link.canSend, negotiated);
+        expect(
+          find.textContaining('reported-model (reported by Codex)'),
+          negotiated ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.textContaining('effort medium (requested)'),
+          negotiated ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.textContaining('workspace-write, network off'),
+          negotiated ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.textContaining('/verified/folder'),
+          negotiated ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text('Preparing Codex sandbox'),
+          negotiated ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.textContaining('sessionStart: running'),
+          negotiated ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.textContaining(
+            'userPromptSubmit: failed · 15.9 s · provider said no',
+          ),
+          negotiated ? findsOneWidget : findsNothing,
+        );
+        expect(
+          link.transcript.entries.where(
+            (e) =>
+                e.kind == AgentEventKind.hookLines ||
+                e.kind == AgentEventKind.preparation,
+          ),
+          isEmpty,
+        );
+        host.agentEvent(
+          id,
+          AgentEvent.codexPreparation(CodexPreparationState.done),
+        );
+        host.agentEvent(
+          id,
+          AgentEvent.codexHookLines(
+            group: CodexHookGroup.turn,
+            turnId: 'turn1',
+            runs: const [],
+            omitted: 0,
+          ),
+        );
+        await flush(tester);
+        expect(find.text('Preparing Codex sandbox'), findsNothing);
+        expect(find.textContaining('userPromptSubmit'), findsNothing);
+        if (negotiated) {
+          expect(find.textContaining('sessionStart: running'), findsOneWidget);
+          host.agentExit(id);
+          await flush(tester);
+          await tester.tap(key('agent-continue-${chat(rig).id}'));
+          await flush(tester);
+          host.agentStateSource.add(
+            AgentStateParams(
+              sessionId: id,
+              seq: 4,
+              state: AgentState.idle,
+              runId: 'continued-run',
+            ),
+          );
+          await flush(tester);
+          expect(link.canSend, isFalse);
+          expect(find.textContaining('sessionStart: running'), findsNothing);
+          expect(find.textContaining('reported-model'), findsNothing);
+          host.agentEvent(
+            id,
+            AgentEvent.runSettings(
+              AgentRunSettings(
+                settings: const RuntimeSettingsApplied(
+                  level: PermissionLevel.ask,
+                  appliedBy: RuntimeSettingsApplication.codexThread,
+                ),
+                fingerprint: 'e' * 64,
+                codex: CodexRunDetails(
+                  cwd: '/verified/folder',
+                  model: 'next-model',
+                  defaultEffort: 'minimal',
+                ),
+              ),
+            ),
+          );
+          await flush(tester);
+          expect(link.canSend, isTrue);
+          expect(
+            find.textContaining('next-model (reported by Codex)'),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining('effort minimal (Codex default)'),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+  }
 
   for (final failRefresh in [false, true]) {
     uiTest(

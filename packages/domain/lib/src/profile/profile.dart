@@ -4,6 +4,8 @@ library;
 
 import 'dart:convert';
 
+part 'codex_managed_arguments.dart';
+
 /// Profiles a user may keep.
 const int maxUserProfiles = 64;
 
@@ -125,9 +127,11 @@ enum PermissionLevel {
 /// The level this runtime can apply, or null when its own config decides.
 PermissionLevel? runtimePermissionLevel(
   String kind,
-  PermissionLevel requested,
-) => switch (kind) {
+  PermissionLevel requested, {
+  bool codexSettings = false,
+}) => switch (kind) {
   'claude-code' => requested,
+  'codex' when codexSettings => requested,
   'omp' =>
     requested == PermissionLevel.approveForMe
         ? PermissionLevel.acceptEdits
@@ -240,8 +244,13 @@ List<ManagedArgument> managedArguments(String kind) =>
 /// token, and only if the token does not begin with `-`.
 Iterable<ManagedArgumentMatch> matchManagedArguments(
   String kind,
-  List<String> args,
-) sync* {
+  List<String> args, {
+  bool codexSettings = false,
+}) sync* {
+  if (kind == 'codex' && codexSettings) {
+    yield* _matchCodexArguments(args);
+    return;
+  }
   final managed = managedArguments(kind);
   if (managed.isEmpty) return;
   for (var i = 0; i < args.length; i++) {
@@ -375,7 +384,7 @@ class RuntimeProfileDefinition {
     if (permissions != null) 'permissions': permissions!.name,
   };
 
-  List<ProfileIssue> validate() {
+  List<ProfileIssue> validate({bool codexSettings = false}) {
     final issues = _validateProfileFields(
       id: id,
       name: name,
@@ -398,7 +407,11 @@ class RuntimeProfileDefinition {
         ),
       );
     }
-    for (final match in matchManagedArguments(runtimeKind, args)) {
+    for (final match in matchManagedArguments(
+      runtimeKind,
+      args,
+      codexSettings: codexSettings,
+    )) {
       issues.add(ManagedArgumentConflict(match.argument));
       break;
     }

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math' show min;
 
 import 'package:host_protocol/host_protocol.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
@@ -16,6 +17,10 @@ const _codexCaps = {
   Capability.agentExtensionsV1,
 };
 const _holdStopDeadline = {'KUMIKO_TEST_AGENT_STOP_HELD': '1'};
+
+Future<void> _waitPrivateTemp(Desktop desktop) async {
+  await desktop.connection.request('test/codex.temp.settled', {});
+}
 
 Future<void> _observeControl(
   AgentPeer peer,
@@ -1270,13 +1275,145 @@ void main() {
 /// history deadline. This remains a timing risk under ADR 0017 until tests
 /// can drive that deadline without a real-time budget.
 void nativeCases(Directory Function() profile, Directory Function() work) {
+  const verifiedCaps = {..._codexCaps, Capability.codexSessionSettings};
+  test('negotiated Codex verifies and reports initial Full access', () async {
+    final f = NativeFixture(
+      profile(),
+      work(),
+      script: {
+        'startSettings': {
+          'approvalPolicy': 'never',
+          'sandbox': {'type': 'dangerFullAccess'},
+        },
+      },
+    );
+    await f.open(caps: verifiedCaps);
+    final peer = AgentPeer(f.desktop);
+    await peer.start(f.workspace, runtime: 'native');
+    final received = Completer<AgentRunSettings>();
+    await peer.attach(
+      onEvent: (event) {
+        if (event['kind'] == 'settings' && !received.isCompleted) {
+          received.complete(AgentEvent.fromJson(event).settings!);
+        }
+      },
+    );
+    final settings = await received.future;
+    final applied = settings.settings as RuntimeSettingsApplied;
+    expect(applied.level, PermissionLevel.fullAccess);
+    expect(applied.appliedBy, RuntimeSettingsApplication.codexThread);
+    expect(settings.codex?.model, 'fixture');
+    final start = f.requests.singleWhere((r) => r['method'] == 'thread/start');
+    expect(start['params'], containsPair('sandbox', 'danger-full-access'));
+    expect(start['params'], containsPair('approvalPolicy', 'never'));
+    expect(start['params'], containsPair('approvalsReviewer', 'user'));
+    await peer.close();
+  });
+
+  test(
+    'negotiated Codex refuses a different sandbox without saving a chat',
+    () async {
+      final f = NativeFixture(profile(), work());
+      await f.open(caps: verifiedCaps);
+      final error = await rpcFailure(
+        f.desktop.connection.request(Method.agentStart, {
+          'workspaceId': f.workspace,
+          'runtimeProfileId': 'native',
+        }),
+      );
+      expect(error.message, contains('fullAccess'));
+      expect(agentRows(profile()), isEmpty);
+    },
+  );
+
+  test(
+    'negotiated Codex refusal retains an unresolved contained unit',
+    () async {
+      final gate = File(joinPath(work().path, 'allow-thread-answer'));
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'newActions': [
+            {'waitFile': gate.path},
+          ],
+          'holdAfterThreadAnswer': true,
+        },
+      );
+      await f.open(caps: verifiedCaps);
+      final received = StreamIterator(
+        f.report.parent.watch().where(
+          (_) => f.requests.any((r) => r['method'] == 'thread/start'),
+        ),
+      );
+      final seen = received.moveNext();
+      final start = rpcFailure(
+        f.desktop.connection.request(Method.agentStart, {
+          'workspaceId': f.workspace,
+          'runtimeProfileId': 'native',
+        }),
+      );
+      try {
+        expect(await seen, isTrue);
+        await f.desktop.setFault(TestFault.killFails);
+        gate.createSync();
+        final result = await start;
+        expect(result.reason, ErrorCode.adapterProtocol);
+        expect(result.message, contains('sandbox.type'));
+        expect(agentRows(profile()), isEmpty);
+        expect(LedgerView(profile()).units(), [
+          containsPair('state', 'unresolved'),
+        ]);
+      } finally {
+        await received.cancel();
+        if (!gate.existsSync()) gate.createSync();
+        await f.desktop.setFault(TestFault.killFails, enabled: false);
+      }
+    },
+  );
+
+  test('negotiated Codex surfaces a provider refusal without retry', () async {
+    final f = NativeFixture(
+      profile(),
+      work(),
+      script: {
+        'startError': {
+          'code': -32602,
+          'message': 'approvalsReviewer auto_review refused',
+        },
+      },
+    );
+    await f.open(caps: verifiedCaps);
+    await f.desktop.connection.request(
+      Method.runtimeSetLevel,
+      RuntimeSetLevelParams(PermissionLevel.approveForMe).toJson(),
+    );
+    final result = await rpcFailure(
+      f.desktop.connection.request(Method.agentStart, {
+        'workspaceId': f.workspace,
+        'runtimeProfileId': 'native',
+      }),
+    );
+    expect(
+      result.message,
+      allOf(contains('approveForMe'), contains('auto_review refused')),
+    );
+    expect(
+      f.requests.where((r) => r['method'] == 'thread/start'),
+      hasLength(1),
+    );
+    expect(agentRows(profile()), isEmpty);
+  });
+
   Future<(AgentPeer, Json)> restore(
     NativeFixture f, {
     Future<void> Function(Json)? beforeContinue,
     String? runtimeProfileId,
     Future<void> Function(AgentPeer)? attach,
+    Set<String> caps = _codexCaps,
+    PermissionLevel? permissions,
   }) async {
-    await f.open();
+    await f.open(caps: caps, permissions: permissions);
     final original = await f.start();
     final row = agentRows(profile()).single;
     await original.close();
@@ -1321,6 +1458,757 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     'historyMode': 'legacy',
     'turns': [oldTurn],
   };
+  for (final (label, resumeSettings, history, shouldRestore) in [
+    (
+      'restores before publishing settings',
+      <String, Object?>{},
+      idleThread,
+      true,
+    ),
+    (
+      'rejects malformed settings',
+      <String, Object?>{'cwd': null},
+      idleThread,
+      false,
+    ),
+    (
+      'rejects different approval settings',
+      <String, Object?>{'approvalPolicy': 'never'},
+      idleThread,
+      false,
+    ),
+    (
+      'rejects different working folder',
+      <String, Object?>{'cwd': '/different'},
+      idleThread,
+      false,
+    ),
+    (
+      'does not publish settings when history fails',
+      <String, Object?>{},
+      {...idleThread, 'turns': <Object?>[]},
+      false,
+    ),
+  ]) {
+    test('negotiated Codex Continue $label', () async {
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'startSettings': {
+            'approvalPolicy': 'never',
+            'sandbox': {'type': 'dangerFullAccess'},
+          },
+          'resumeSettings': {
+            'approvalPolicy': 'on-request',
+            'sandbox': {
+              'type': 'workspaceWrite',
+              'writableRoots': <String>[],
+              'networkAccess': false,
+            },
+            ...resumeSettings,
+          },
+          'resumeThread': history,
+          'resumeActions': [
+            nativeEvent('hook/completed', {
+              'threadId': r'$thread',
+              'turnId': 'turn-before-resume-answer',
+              'run': {
+                'id': 'resume-hook',
+                'eventName': 'sessionStart',
+                'status': 'completed',
+                'startedAt': 1000,
+                'durationMs': 12,
+              },
+            }),
+          ],
+        },
+      );
+      Future<HostNotification>? exited;
+      final seen = Completer<AgentRunSettings>();
+      final resumeHook = Completer<Json>();
+      final (peer, _) = await restore(
+        f,
+        caps: verifiedCaps,
+        beforeContinue: (_) async {
+          await f.desktop.connection.request(
+            Method.runtimeSetLevel,
+            RuntimeSetLevelParams(PermissionLevel.acceptEdits).toJson(),
+          );
+        },
+        attach: (peer) {
+          if (!shouldRestore) {
+            exited = peer.desktop.session.notifications.firstWhere(
+              (n) =>
+                  n.method == Method.agentExited &&
+                  n.params['sessionId'] == peer.id,
+            );
+          }
+          return peer.attach(
+            credit: !shouldRestore,
+            onEvent: (event) {
+              if (event['kind'] == 'settings' && !seen.isCompleted) {
+                seen.complete(AgentEvent.fromJson(event).settings!);
+              }
+              if (event['kind'] == 'hookLines' && !resumeHook.isCompleted) {
+                resumeHook.complete(event);
+              }
+            },
+          );
+        },
+      );
+      if (shouldRestore) {
+        expect(seen.isCompleted, isFalse);
+        f.desktop.connection.grantInitial(peer.started.eventChannel);
+        final settings = await seen.future;
+        expect(
+          (settings.settings as RuntimeSettingsApplied).level,
+          PermissionLevel.acceptEdits,
+        );
+        expect(
+          peer.events.indexWhere(
+            (e) => e['kind'] == 'replay' && e['phase'] == 'end',
+          ),
+          inInclusiveRange(
+            0,
+            peer.events.indexWhere((e) => e['kind'] == 'settings') - 1,
+          ),
+        );
+        final hook = await resumeHook.future;
+        expect(hook['group'], 'session');
+        expect(hook['turnId'], isNull);
+        expect(
+          ((hook['runs']! as List<Object?>).single! as Json)['runId'],
+          'resume-hook',
+        );
+        await peer.close();
+      } else {
+        await exited!;
+        expect(seen.isCompleted, isFalse);
+        expect(resumeHook.isCompleted, isFalse);
+      }
+      final params =
+          f.requests.singleWhere(
+                (r) => r['method'] == 'thread/resume',
+              )['params']
+              as Json;
+      expect(params['sandbox'], 'workspace-write');
+      expect(
+        params['config'],
+        containsPair('sandbox_workspace_write.network_access', false),
+      );
+      expect(f.requests.where((r) => r['method'] == 'command/exec'), isEmpty);
+    });
+  }
+
+  for (final permission in [
+    PermissionLevel.acceptEdits,
+    PermissionLevel.fullAccess,
+  ]) {
+    test('negotiated Codex launch temp for ${permission.name}', () async {
+      final parent = work();
+      final inherited = Directory(joinPath(parent.path, 'inherited'))
+        ..createSync();
+      final overridden = Directory(joinPath(parent.path, 'overridden'))
+        ..createSync();
+      final scratch = Directory(joinPath(parent.path, 'private-base'))
+        ..createSync();
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'reportTemp': true,
+          if (permission == PermissionLevel.acceptEdits)
+            'startSettings': {
+              'approvalPolicy': 'on-request',
+              'sandbox': {
+                'type': 'workspaceWrite',
+                'writableRoots': <String>[],
+                'networkAccess': false,
+              },
+            }
+          else
+            'startSettings': {
+              'approvalPolicy': 'never',
+              'sandbox': {'type': 'dangerFullAccess'},
+            },
+        },
+      );
+      await f.open(
+        caps: verifiedCaps,
+        env: {
+          'TEMP': inherited.path,
+          'TMP': inherited.path,
+          'KUMIKO_TEST_CODEX_TEMP_BASE': scratch.path,
+        },
+        profileEnv: {
+          'TMP': overridden.path,
+          if (Platform.isWindows && permission == PermissionLevel.acceptEdits)
+            'Temp': overridden.path,
+        },
+        permissions: permission,
+      );
+      final peer = AgentPeer(f.desktop);
+      await peer.start(f.workspace, runtime: 'native');
+      final ready = Completer<void>();
+      await peer.attach(
+        onEvent: (event) {
+          if (event['kind'] == 'settings' && !ready.isCompleted) {
+            ready.complete();
+          }
+        },
+      );
+      await ready.future;
+      final row = f.reports.singleWhere((r) => r['launch'] == 'root');
+      final temp = row['temp'] as Json;
+      if (Platform.isWindows && permission == PermissionLevel.acceptEdits) {
+        expect(
+          temp.keys.map((k) => k.toUpperCase()),
+          unorderedEquals(['TEMP', 'TMP']),
+        );
+        final directory = Directory(temp.values.first! as String);
+        expect(temp.values, everyElement(directory.path));
+        expect(directory.path, startsWith(scratch.path));
+        expect(directory.existsSync(), isTrue);
+        expect(row['tempEmpty'], isTrue);
+        final outside = File(joinPath(overridden.path, 'untouched'))
+          ..writeAsStringSync('outside private TEMP');
+        final junction = await Process.run('cmd', [
+          '/d',
+          '/c',
+          'mklink',
+          '/J',
+          joinPath(directory.path, 'external-directory'),
+          overridden.path,
+        ]);
+        expect(junction.exitCode, 0, reason: '${junction.stderr}');
+        await peer.close();
+        await _waitPrivateTemp(f.desktop);
+        expect(directory.existsSync(), isFalse);
+        expect(outside.readAsStringSync(), 'outside private TEMP');
+        // A crash can leave settled folders on disk. A child held without
+        // delete sharing must not block other cleanup or gate the workspace.
+        final namespace = directory.parent;
+        final blocked = Directory(
+          joinPath(namespace.path, 'u0-0000000000000001'),
+        )..createSync();
+        final child = File(joinPath(blocked.path, 'held-open'))
+          ..writeAsStringSync('held through two sweeps');
+        final healthy = joinPath(namespace.path, 'u0-0000000000000002');
+        final olderLink = await Process.run('cmd', [
+          '/d',
+          '/c',
+          'mklink',
+          '/J',
+          healthy,
+          overridden.path,
+        ]);
+        expect(olderLink.exitCode, 0, reason: '${olderLink.stderr}');
+        bool healthyExists() =>
+            FileSystemEntity.typeSync(healthy, followLinks: false) !=
+            FileSystemEntityType.notFound;
+        final powershell = joinPath(
+          Platform.environment['SystemRoot']!,
+          r'System32\WindowsPowerShell\v1.0\powershell.exe',
+        );
+        await f.desktop.session.quit();
+        final holder = await Process.start(
+          powershell,
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            r'''
+$ErrorActionPreference='Stop'
+$file=[IO.File]::Open($env:KUMIKO_HELD_TEMP_FILE,'Open','Read','ReadWrite')
+try {
+  [Console]::WriteLine('READY')
+  [Console]::Out.Flush()
+  [Threading.Thread]::Sleep([Threading.Timeout]::Infinite)
+} finally {
+  $file.Dispose()
+}
+''',
+          ],
+          environment: {'KUMIKO_HELD_TEMP_FILE': child.path},
+        );
+        final holderErrors = holder.stderr.transform(utf8.decoder).join();
+        try {
+          expect(
+            await holder.stdout
+                .transform(utf8.decoder)
+                .transform(const LineSplitter())
+                .first,
+            'READY',
+          );
+          for (var attempt = 1; attempt <= 2; attempt++) {
+            await f.desktop.restart();
+            try {
+              final state = await f.desktop.waitState();
+              expect(state.unresolvedUnits, 0);
+              expect(state.unresolvedWorkspaces, 0);
+              await _waitPrivateTemp(f.desktop);
+              final failures = readHostLog(f.profile)
+                  .where((row) => row['op'] == 'codex-temp-cleanup-failed')
+                  .toList();
+              expect(
+                failures.where((row) => row['unit'] == 'u0-0000000000000001'),
+                hasLength(attempt),
+                reason: 'Startup cleanup log: $failures',
+              );
+              expect(child.existsSync(), isTrue);
+              expect(healthyExists(), isFalse);
+              expect(outside.readAsStringSync(), 'outside private TEMP');
+            } finally {
+              await f.desktop.session.quit();
+            }
+          }
+        } finally {
+          // Wait for process exit, when Windows has closed the file handle.
+          final stopped = holder.kill();
+          await holder.exitCode;
+          expect(stopped, isTrue, reason: await holderErrors);
+        }
+        await f.desktop.restart();
+        try {
+          await f.desktop.waitState();
+          await _waitPrivateTemp(f.desktop);
+          expect(blocked.existsSync(), isFalse);
+        } finally {
+          await f.desktop.session.quit();
+        }
+        return;
+      } else {
+        expect(scratch.listSync(), isEmpty);
+        expect(
+          temp.entries.singleWhere((e) => e.key.toUpperCase() == 'TEMP').value,
+          inherited.path,
+        );
+        expect(
+          temp.entries.singleWhere((e) => e.key.toUpperCase() == 'TMP').value,
+          overridden.path,
+        );
+      }
+      await peer.close();
+      if (permission == PermissionLevel.fullAccess) {
+        expect(f.requests.where((r) => r['method'] == 'command/exec'), isEmpty);
+        expect(peer.events.where((e) => e['kind'] == 'preparation'), isEmpty);
+      }
+    }, timeout: const Timeout(Duration(minutes: 8)));
+  }
+
+  test(
+    'private TEMP refuses a mismatched profile marker after restart',
+    () async {
+      final parent = work();
+      final scratch = Directory(joinPath(parent.path, 'private-base'))
+        ..createSync();
+      final f = NativeFixture(
+        profile(),
+        parent,
+        script: {
+          'reportTemp': true,
+          'startSettings': {
+            'approvalPolicy': 'on-request',
+            'sandbox': {
+              'type': 'workspaceWrite',
+              'writableRoots': <String>[],
+              'networkAccess': false,
+            },
+          },
+        },
+      );
+      await f.open(
+        caps: verifiedCaps,
+        env: {'KUMIKO_TEST_CODEX_TEMP_BASE': scratch.path},
+        permissions: PermissionLevel.acceptEdits,
+      );
+      final peer = await f.start();
+      await peer.close();
+      final report = f.reports.singleWhere((r) => r['launch'] == 'root');
+      final namespace = Directory((report['temp'] as Json)['TEMP']! as String)
+          .parent;
+      await f.desktop.session.quit();
+      final leftover = Directory(
+        joinPath(namespace.path, 'u0-0000000000000003'),
+      )..createSync();
+      final otherWork = Directory(joinPath(parent.path, 'other-work'))
+        ..createSync();
+      final otherProfile = Directory(joinPath(parent.path, 'other-profile'))
+        ..createSync();
+      final other = NativeFixture(otherProfile, otherWork, script: f.script);
+      await other.open(
+        caps: verifiedCaps,
+        env: {'KUMIKO_TEST_CODEX_TEMP_BASE': scratch.path},
+        permissions: PermissionLevel.acceptEdits,
+      );
+      final second = await other.start();
+      final secondReport = other.reports.singleWhere(
+        (r) => r['launch'] == 'root',
+      );
+      final otherNamespace = Directory(
+        (secondReport['temp'] as Json)['TEMP']! as String,
+      ).parent;
+      expect(otherNamespace.parent.path, namespace.parent.path);
+      expect(otherNamespace.path, isNot(namespace.path));
+      await second.close();
+      await other.desktop.session.quit();
+      final otherLeftover = Directory(
+        joinPath(otherNamespace.path, 'u0-0000000000000003'),
+      )..createSync();
+      await other.desktop.restart();
+      await other.desktop.waitState();
+      await _waitPrivateTemp(other.desktop);
+      expect(otherLeftover.existsSync(), isFalse);
+      expect(leftover.existsSync(), isTrue);
+      File(joinPath(namespace.path, 'profile'))
+          .writeAsStringSync('a different locked profile');
+
+      await f.desktop.restart();
+      await f.desktop.waitState();
+      final workspace = (await f.desktop.openWorkspace(parent.path))
+          .workspace
+          .id;
+      final failure = await rpcFailure(
+        AgentPeer(f.desktop).start(workspace, runtime: 'native'),
+      );
+      expect(failure.reason, ErrorCode.targetUnavailable);
+      expect(
+        failure.message,
+        contains('Cannot verify the Windows Codex private TEMP'),
+      );
+      expect(leftover.existsSync(), isTrue);
+      expect(f.reports.where((r) => r['launch'] == 'root'), hasLength(1));
+      await f.desktop.session.quit();
+      await other.desktop.session.quit();
+      final root = namespace.parent;
+      final rootPath = root.path;
+      final original = root.renameSync(joinPath(scratch.path, 'original'));
+      final outside = Directory(joinPath(parent.path, 'outside'))..createSync();
+      final junction = await Process.run('cmd', [
+        '/d',
+        '/c',
+        'mklink',
+        '/J',
+        rootPath,
+        outside.path,
+      ]);
+      expect(junction.exitCode, 0, reason: '${junction.stderr}');
+      addTearDown(() {
+        Link(rootPath).deleteSync();
+        original.renameSync(rootPath);
+      });
+      await f.desktop.restart();
+      await f.desktop.waitState();
+      final reopened = (await f.desktop.openWorkspace(parent.path))
+          .workspace
+          .id;
+      final unsafe = await rpcFailure(
+        AgentPeer(f.desktop).start(reopened, runtime: 'native'),
+      );
+      expect(unsafe.reason, ErrorCode.targetUnavailable);
+      expect(
+        unsafe.message,
+        contains('Cannot verify the Windows Codex private TEMP'),
+      );
+      expect(outside.listSync(), isEmpty);
+      expect(f.reports.where((r) => r['launch'] == 'root'), hasLength(1));
+      await f.desktop.session.quit();
+    },
+    skip: Platform.isWindows ? false : 'Windows private TEMP only',
+  );
+
+  for (final fault in ['occupied', 'clean', 'unconfirmed']) {
+    test('private TEMP settlement after $fault failure', () async {
+      final parent = work();
+      final scratch = Directory(joinPath(parent.path, 'private-base'))
+        ..createSync();
+      final f = NativeFixture(profile(), parent);
+      await f.open(
+        caps: verifiedCaps,
+        env: {
+          'KUMIKO_TEST_CODEX_TEMP_BASE': scratch.path,
+          'KUMIKO_TEST_CODEX_TEMP_FAULT': fault,
+        },
+        permissions: PermissionLevel.acceptEdits,
+      );
+      final error = await rpcFailure(
+        AgentPeer(f.desktop).start(f.workspace, runtime: 'native'),
+      );
+      final marker = File(joinPath(scratch.path, 'temp-fault-unit'));
+      expect(marker.existsSync(), isTrue, reason: 'Unexpected refusal: $error');
+      final folder = Directory(marker.readAsStringSync());
+      final ledger = LedgerView(f.profile);
+      final unit = p.basename(folder.path);
+      expect(f.reports.where((row) => row['launch'] == 'root'), isEmpty);
+
+      if (fault == 'occupied') {
+        expect(error.reason, ErrorCode.workspaceUnavailable);
+        expect(error.message, contains('The unit folder already exists'));
+        expect(ledger.unit(unit), isNull);
+        expect(
+          File(joinPath(folder.path, 'not-owned')).readAsStringSync(),
+          'do not reclaim',
+        );
+        return;
+      }
+
+      var desktop = f.desktop;
+      if (fault == 'unconfirmed') {
+        expect(ledger.unit(unit)?['state'], 'unresolved');
+        expect(folder.existsSync(), isTrue);
+        await desktop.session.quit();
+        // A fresh launcher has no attestation for the earlier job, so the
+        // live desktop's prior unit still requires explicit confirmation.
+        desktop = await Desktop.start(
+          f.profile,
+          environment: {'KUMIKO_TEST_CODEX_TEMP_BASE': scratch.path},
+        );
+        addTearDown(desktop.dispose);
+        final state = await desktop.waitState();
+        expect(state.unresolvedUnits, 1);
+        await _waitPrivateTemp(desktop);
+        expect(folder.existsSync(), isTrue);
+        final workspace = (await desktop.allWorkspaces()).single;
+        final retried = await desktop.retry(workspace.targetIdentity);
+        expect(retried.unresolvedUnits, 1);
+        expect(folder.existsSync(), isTrue);
+        final confirmed = await desktop.confirm(workspace.targetIdentity);
+        expect(confirmed.resolvedUnits, 1);
+      }
+      expect(ledger.unit(unit), isNull);
+      await _waitPrivateTemp(desktop);
+      await desktop.session.quit();
+      await desktop.restart();
+      await desktop.waitState();
+      await _waitPrivateTemp(desktop);
+      expect(folder.existsSync(), isFalse);
+    }, skip: Platform.isWindows ? false : 'Windows private TEMP only');
+  }
+
+  test(
+    'negotiated preparation is POSIX Start only and does not issue a turn',
+    () async {
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'startSettings': {
+            'approvalPolicy': 'on-request',
+            'sandbox': {'type': 'readOnly'},
+          },
+          'preparationResult': {'exitCode': 0, 'stdout': '', 'stderr': ''},
+          'turns': [
+            {
+              'afterResponse': [terminalEvent('completed')],
+            },
+          ],
+        },
+      );
+      await f.open(caps: verifiedCaps, permissions: PermissionLevel.ask);
+      final ready = Completer<void>();
+      final prepared = Completer<void>();
+      final peer = AgentPeer(f.desktop);
+      await peer.start(f.workspace, runtime: 'native');
+      await peer.attach(
+        onEvent: (event) {
+          if (event['kind'] == 'settings' && !ready.isCompleted) {
+            ready.complete();
+          }
+          if (event['kind'] == 'preparation' &&
+              event['state'] == 'done' &&
+              !prepared.isCompleted) {
+            prepared.complete();
+          }
+        },
+      );
+      await ready.future;
+      final prepareHere = Platform.isLinux || Platform.isMacOS;
+      if (prepareHere) await prepared.future;
+      expect(f.requests.where((r) => r['method'] == 'turn/start'), isEmpty);
+      await _promptAndObserve(peer, Method.agentTurnEnded, 'first user prompt');
+      await peer.close();
+      expect(
+        f.requests.where((r) => r['method'] == 'command/exec'),
+        hasLength(prepareHere ? 1 : 0),
+      );
+      expect(
+        peer.events
+            .where((e) => e['kind'] == 'preparation')
+            .map((e) => e['state']),
+        prepareHere ? ['running', 'done'] : <String>[],
+      );
+    },
+  );
+
+  for (final (negotiated, hasUserFlag) in [
+    (false, false),
+    (true, false),
+    (true, true),
+  ]) {
+    test(
+      'Codex hook snapshots respect negotiation $negotiated, user flag $hasUserFlag',
+      () async {
+        Json hook(
+          String method,
+          String name,
+          String id,
+          String? turn,
+          int? duration,
+        ) => nativeEvent(method, {
+          'threadId': r'$thread',
+          'turnId': turn,
+          'run': {
+            'id': id,
+            'eventName': name,
+            'status': method == 'hook/started' ? 'running' : 'completed',
+            'startedAt': 1000,
+            'durationMs': duration,
+          },
+        });
+        final f = NativeFixture(
+          profile(),
+          work(),
+          script: {
+            'startSettings': {
+              'approvalPolicy': 'never',
+              'sandbox': {'type': 'dangerFullAccess'},
+            },
+            'newActions': [
+              hook(
+                'hook/completed',
+                'sessionStart',
+                'start',
+                'from-first-turn',
+                5600,
+              ),
+              hook('hook/started', 'stop', 'malformed', null, null),
+            ],
+            'turns': [
+              {
+                'beforeResponse': [
+                  hook(
+                    'hook/completed',
+                    'userPromptSubmit',
+                    'submit',
+                    r'$turn',
+                    15900,
+                  ),
+                ],
+                'actions': [terminalEvent('completed')],
+              },
+            ],
+          },
+        );
+        await f.open(
+          caps: negotiated ? verifiedCaps : _codexCaps,
+          permissions: PermissionLevel.fullAccess,
+          profileArgs: hasUserFlag
+              ? const ['-c', 'features.hooks=false', '-c', 'user.option=42']
+              : const [],
+        );
+        final peer = AgentPeer(f.desktop);
+        await peer.start(f.workspace, runtime: 'native');
+        final groups = <String, List<Object?>>{};
+        final both = Completer<void>();
+        await peer.attach(
+          onEvent: (event) {
+            if (event['kind'] != 'hookLines') return;
+            groups[event['group']! as String] = event['runs']! as List<Object?>;
+            if (groups.length == 2 && !both.isCompleted) both.complete();
+          },
+        );
+        await _promptAndObserve(
+          peer,
+          Method.agentTurnEnded,
+          'first user prompt',
+        );
+        if (negotiated) {
+          await both.future;
+          expect((groups['session']!.single as Json)['durationMs'], 5600);
+          expect((groups['turn']!.single as Json)['durationMs'], 15900);
+          expect(
+            readHostLog(f.profile)
+                .where((row) => row['op'] == 'codex-hook-malformed'),
+            hasLength(1),
+          );
+        } else {
+          expect(groups, isEmpty);
+        }
+        final process = f.reports.singleWhere((r) => r['launch'] == 'root');
+        final request = f.requests.singleWhere(
+          (r) => r['method'] == 'thread/start',
+        );
+        final argv = process['argv']! as List<Object?>;
+        if (hasUserFlag) {
+          expect(
+            argv,
+            containsAllInOrder([
+              '-c',
+              'features.hooks=false',
+              '-c',
+              'user.option=42',
+            ]),
+          );
+          expect(
+            argv.where((arg) => arg.toString().contains('features.hooks')),
+            ['features.hooks=false'],
+          );
+        } else {
+          expect(argv.toString(), isNot(contains('features.hooks')));
+        }
+        expect(request.toString(), isNot(contains('features.hooks')));
+        await peer.close();
+      },
+    );
+  }
+
+  test(
+    'negotiated Codex Ask profile overrides Full access on Start and Continue',
+    () async {
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'startSettings': {
+            'approvalPolicy': 'on-request',
+            'sandbox': {'type': 'readOnly'},
+          },
+          'resumeSettings': {
+            'approvalPolicy': 'on-request',
+            'sandbox': {'type': 'readOnly'},
+          },
+          'resumeThread': idleThread,
+        },
+      );
+      final seen = Completer<AgentRunSettings>();
+      final (peer, _) = await restore(
+        f,
+        caps: verifiedCaps,
+        permissions: PermissionLevel.ask,
+        attach: (peer) => peer.attach(
+          onEvent: (event) {
+            if (event['kind'] == 'settings' && !seen.isCompleted) {
+              seen.complete(AgentEvent.fromJson(event).settings!);
+            }
+          },
+        ),
+      );
+      expect(
+        ((await seen.future).settings as RuntimeSettingsApplied).level,
+        PermissionLevel.ask,
+      );
+      final calls = f.requests.where(
+        (r) => const {'thread/start', 'thread/resume'}.contains(r['method']),
+      );
+      expect(calls.map((r) => (r['params'] as Json)['sandbox']), [
+        'read-only',
+        'read-only',
+      ]);
+      await peer.close();
+    },
+  );
+
   test('Codex: Nested and restored children', () async {
     Json relation(String id, String parent, String child) => {
       'id': id,

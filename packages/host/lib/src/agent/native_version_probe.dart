@@ -16,14 +16,15 @@ final class NativeVersionProbeException implements Exception {
 
 /// Probe in a separate ledgered unit with no inherited environment or grant.
 /// Settle it before returning an identity that can admit a runtime launch.
-Future<String> probeNativeVersion(
+Future<T> probeNativeVersion<T>(
   UnitManager units,
   Directory profile,
   List<String> argv,
   HostOptions options, {
   required String runtimeName,
-  required String Function(String) parse,
+  required T Function(String) parse,
   required Map<String, String> environment,
+  Duration? exitDeadline = const Duration(seconds: 5),
 }) async {
   final launch = await units.launch(
     target: profile.path,
@@ -66,13 +67,15 @@ Future<String> probeNativeVersion(
     onError: fail,
   );
   try {
-    final status = await Future.any([launch.unit.exitCode, failure.future])
-        .timeout(
-          const Duration(seconds: 5),
-          onTimeout: () => throw NativeVersionProbeException(
-            '$runtimeName version probe timed out',
-          ),
-        );
+    final exit = Future.any([launch.unit.exitCode, failure.future]);
+    final status = await (exitDeadline == null
+        ? exit
+        : exit.timeout(
+            exitDeadline,
+            onTimeout: () => throw NativeVersionProbeException(
+              '$runtimeName version probe timed out',
+            ),
+          ));
     if (status != 0) {
       throw NativeVersionProbeException(
         '$runtimeName version probe exited $status',

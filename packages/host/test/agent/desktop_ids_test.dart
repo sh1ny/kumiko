@@ -86,9 +86,8 @@ void main() {
     ).toJson(),
   };
 
-  /// One transcript event of every kind that has identities, each with a
-  /// run secret in every identity it has. A settings event has none: the
-  /// protocol refuses one that names a thread.
+  /// An event of each kind except settings, with a run secret in its IDs.
+  /// The root-only Codex events cannot carry thread IDs.
   List<AgentEvent> events() {
     final thread = {
       'rootThreadId': id('root'),
@@ -98,21 +97,38 @@ void main() {
     return [
       for (final kind in AgentEventKind.values)
         if (kind != AgentEventKind.settings)
-          AgentEvent.fromJson({
-            'kind': kind.name,
-            ...thread,
-            ...switch (kind) {
-              AgentEventKind.tool || AgentEventKind.toolUpdate => {
-                'toolCallId': id('call'),
-                'title': 'Run',
+          switch (kind) {
+            AgentEventKind.preparation => AgentEvent.codexPreparation(
+              CodexPreparationState.done,
+            ),
+            AgentEventKind.hookLines => AgentEvent.codexHookLines(
+              group: CodexHookGroup.turn,
+              runs: [
+                CodexHookLine(
+                  runId: id('hook'),
+                  event: 'userPromptSubmit',
+                  status: CodexHookStatus.completed,
+                ),
+              ],
+              omitted: 0,
+              turnId: id('turn'),
+            ),
+            _ => AgentEvent.fromJson({
+              'kind': kind.name,
+              ...thread,
+              ...switch (kind) {
+                AgentEventKind.tool || AgentEventKind.toolUpdate => {
+                  'toolCallId': id('call'),
+                  'title': 'Run',
+                },
+                AgentEventKind.replay => {'phase': 'start'},
+                AgentEventKind.plan => {'entries': <Object?>[]},
+                AgentEventKind.turn => {'stopReason': 'end_turn'},
+                AgentEventKind.child => {'status': 'running', 'text': 'child'},
+                _ => {'text': 'text'},
               },
-              AgentEventKind.replay => {'phase': 'start'},
-              AgentEventKind.plan => {'entries': <Object?>[]},
-              AgentEventKind.turn => {'stopReason': 'end_turn'},
-              AgentEventKind.child => {'status': 'running', 'text': 'child'},
-              _ => {'text': 'text'},
-            },
-          }),
+            }),
+          },
     ];
   }
 

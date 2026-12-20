@@ -1,5 +1,108 @@
 part of 'messages.dart';
 
+String _codexDisplayText(String value, int characters) {
+  final clean = value.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ');
+  final prefix = clean.runes.take(characters).toList();
+  if (prefix.length < characters ||
+      String.fromCharCodes(prefix).length == clean.length) {
+    return clean;
+  }
+  return '${String.fromCharCodes(prefix.take(characters - 1))}…';
+}
+
+/// Details returned by Codex for the verified thread.
+class CodexRunDetails {
+  CodexRunDetails({
+    required this.cwd,
+    required String model,
+    String? defaultEffort,
+  }) : model = _codexDisplayText(model, 128),
+       defaultEffort = defaultEffort == null || defaultEffort.isEmpty
+           ? null
+           : _codexDisplayText(defaultEffort, 32);
+
+  factory CodexRunDetails.fromJson(Json json) => CodexRunDetails(
+    cwd: _req<String>(json, 'cwd'),
+    model: _req<String>(json, 'model'),
+    defaultEffort: _opt<String>(json, 'defaultEffort'),
+  );
+
+  final String cwd;
+  final String model;
+  final String? defaultEffort;
+
+  Json toJson() => {
+    'cwd': cwd,
+    'model': model,
+    'defaultEffort': ?defaultEffort,
+  };
+}
+
+enum CodexPreparationState {
+  running,
+  done,
+  failed,
+  unsupported,
+  skipped,
+  busy,
+  notAnswered,
+}
+
+enum CodexHookGroup { session, turn }
+
+enum CodexHookStatus { running, completed, failed, blocked, stopped }
+
+/// One entry in a bounded hook snapshot.
+class CodexHookLine {
+  const CodexHookLine({
+    required this.runId,
+    required this.event,
+    required this.status,
+    this.startedAt,
+    this.durationMs,
+    this.message,
+  });
+
+  factory CodexHookLine.fromJson(Json json) {
+    final runId = _req<String>(json, 'runId');
+    final event = _req<String>(json, 'event');
+    final startedAt = _opt<int>(json, 'startedAt');
+    final durationMs = _opt<int>(json, 'durationMs');
+    if (runId.isEmpty ||
+        utf8.encode(runId).length > 256 ||
+        event.isEmpty ||
+        event.length > 64 ||
+        (startedAt != null && startedAt < 0) ||
+        (durationMs != null && durationMs < 0)) {
+      throw RpcException(ErrorCode.invalidParams, 'invalid Codex hook line');
+    }
+    return CodexHookLine(
+      runId: runId,
+      event: event,
+      status: _enum(CodexHookStatus.values, json, 'status'),
+      startedAt: startedAt,
+      durationMs: durationMs,
+      message: _opt<String>(json, 'message'),
+    );
+  }
+
+  final String runId;
+  final String event;
+  final CodexHookStatus status;
+  final int? startedAt;
+  final int? durationMs;
+  final String? message;
+
+  Json toJson() => {
+    'runId': runId,
+    'event': event,
+    'status': status.name,
+    'startedAt': ?startedAt,
+    'durationMs': ?durationMs,
+    if (message case final value?) 'message': clampJsonString(value, 1024),
+  };
+}
+
 /// Native Codex control is usable only when both peers negotiated this set.
 void requireCodexCapabilities(Set<String> capabilities) {
   for (final needed in const [
