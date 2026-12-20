@@ -28,6 +28,12 @@ Every test task follows `F:/Dev/Orca/Workspace/Mastermind/rules/windows-ci-tests
 - [x] 2.4 In `packages/desktop/integration_test/project_frame_test.dart` opt in only E9 on POSIX, remove inherited option case variants and startup overrides as in D2, and report `closeFailure` rather than waiting indefinitely for a failed shell to end. Preserve the session-specific close assertion, saved chat, real PTY writes, resolver barriers, both sets of refusals, ledger assertion, recovery and teardown. Build with `mise run build:host-test` and run the complete `integration_test/project_frame_test.dart` on the local desktop using the matching `KUMIKO_HOST` invocation in `.github/workflows/ci.yml`. Verify the other cases do not opt in. Keep macOS and Linux runs in CI.
 - [x] 2.5 Verify integration across both groups with `mise run check`, `mise run test:host` and strict OpenSpec validation. Report local platform and native CI evidence separately. A green E9 demonstrates the Git scenario, not the absence of escaped children. Keep the independent native tests in the gate.
 
+## 3. Keep the interrupt latency budget off CI
+
+Owner decision, 2026-12-20, item 585. The 1 s Ctrl+C latency budget applies only to local measurements on the owner's machine. CI logs the measured latency and uses a 15 s hang guard starting at Ctrl+C, after the writer produces output. The guard does not change the terminal behavior requirement. The old CI assertion broke Windows CI rules 1 and 7 by judging latency on a shared runner.
+
+- [x] 3.1 Keep the native terminal test on all three platforms. Wait for output before interrupting the writer, require an exit notification, and report which timing policy is active. Verify both timing modes with a scaled native profile run on Windows. The new commit starts the workflow; do not rerun the failed job.
+
 ## Workflow follow-up
 
 - Claude round 1 had no required changes. Track its nonblocking suggestions in `review.md`: make the normal empty post-reap population explicit, keep the host test locations visible, add a reminder at the opt-in point, and cross-reference the existing stopping requirement when next editing it.

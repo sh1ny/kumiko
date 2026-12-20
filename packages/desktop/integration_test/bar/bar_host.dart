@@ -76,6 +76,9 @@ final class BarHost {
     opened.subscriptions
       ..add(
         channels.output.listen((bytes) {
+          if (opened.received == 0 && bytes.isNotEmpty) {
+            opened.firstOutput.complete();
+          }
           opened.received += bytes.length;
           opened.lastOutput = DateTime.now();
           surface.feed(bytes);
@@ -98,6 +101,7 @@ final class Opened {
   final TerminalChannels channels;
   int received = 0;
   DateTime lastOutput = DateTime.now();
+  final Completer<void> firstOutput = Completer();
   final Completer<TerminalExited> exited = Completer();
   final List<StreamSubscription<Object?>> subscriptions = [];
 
