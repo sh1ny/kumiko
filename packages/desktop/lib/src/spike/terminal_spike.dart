@@ -75,7 +75,7 @@ class _TerminalSpikeViewState extends State<TerminalSpikeView> {
     }
     if (_link != null) return; // opening
     try {
-      final link = _link = await widget.connector();
+      final link = _link = await connectWorkbench(widget.connector);
       final profiles = await link.profileList();
       final profileId = profiles.defaultId;
       if (profileId == null || !profiles.defaultAvailable) {

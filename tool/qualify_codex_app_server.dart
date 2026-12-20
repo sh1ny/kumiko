@@ -1120,6 +1120,7 @@ class _WalkHost {
         profileDir: profile,
         capabilities: {
           Capability.workbench,
+          Capability.projectFrame,
           Capability.agent,
           Capability.codex,
           Capability.agentExtensionsV1,

@@ -265,7 +265,7 @@ void main() {
         );
         await a.prompt('question');
         final request = (await approval).params;
-        expect(request['afterEventCount'], 2);
+        expect(request['afterEventCount'], 3);
         expect(a.events, isEmpty);
         await a.call(Method.agentPermissionReply, {
           'sessionId': a.id,
@@ -277,6 +277,7 @@ void main() {
         f.desktop.connection.grantInitial(a.started.eventChannel);
         await drained.future;
         expect(a.events.map((e) => (e['kind'], e['text'])), [
+          ('settings', null),
           ('user', 'question'),
           ('agentText', 'before approval'),
           ('agentText', 'after approval'),
@@ -1185,6 +1186,7 @@ void main() {
       () async {
         final (workspace, report) = await seed();
         final d = await desktop(_codexCaps.difference({missing}));
+        await d.checkWorkspace(workspace);
         for (var i = 0; i <= maxChannels; i++) {
           final error = await rpcFailure(
             d.connection.request(Method.agentStart, {
@@ -1226,41 +1228,41 @@ void main() {
       expect(agentRows(profile).single['id'], id);
     },
   );
-  test(
-    'Codex: Prior run sends a late answer and steer without native writes',
-    () async {
-      final d = await desktop(_codexCaps);
-      final w = await d.openWorkspace(work.path);
-      final report = await saveAgentFixture(
-        d,
-        work,
-        id: 'claude',
-        script: {'reportLaunch': true},
+  test('Codex: Prior run sends a late answer and steer without native writes', () async {
+    final d = await desktop(_codexCaps);
+    final w = await d.openWorkspace(work.path);
+    final report = await saveAgentFixture(
+      d,
+      work,
+      id: 'claude',
+      script: {'reportLaunch': true},
+    );
+    final a = AgentPeer(d);
+    await a.start(w.workspace.id, runtime: 'claude');
+    await a.attach();
+    // Attach acknowledges the channel before the ACP settings requests finish.
+    await a.wait(Method.agentState, where: (p) => p['state'] == 'idle');
+    final before = fixtureReports(report).length;
+    for (final method in [Method.agentSteer, Method.agentQuestionAnswer]) {
+      final error = await rpcFailure(
+        d.connection.request(method, {
+          'sessionId': a.id,
+          'runId': 'previous-run',
+          'expectedTurnId': 'previous-turn',
+          'turnId': 'previous-turn',
+          'requestId': 'retired',
+          'text': 'do not send',
+          'answers': const <Json>[],
+        }),
       );
-      final a = AgentPeer(d);
-      await a.start(w.workspace.id, runtime: 'claude');
-      await a.attach();
-      final before = fixtureReports(report).length;
-      for (final method in [Method.agentSteer, Method.agentQuestionAnswer]) {
-        final error = await rpcFailure(
-          d.connection.request(method, {
-            'sessionId': a.id,
-            'runId': 'previous-run',
-            'expectedTurnId': 'previous-turn',
-            'turnId': 'previous-turn',
-            'requestId': 'retired',
-            'text': 'do not send',
-            'answers': const <Json>[],
-          }),
-        );
-        expect(error.reason, 'stale-run');
-      }
-      expect(fixtureReports(report).length, before);
-      await a.prompt('Claude still works');
-      await a.wait(Method.agentTurnEnded);
-      await a.close();
-    },
-  );
+      expect(error.reason, 'stale-run');
+    }
+    expect(fixtureReports(report).length, before);
+    await a.prompt('Claude still works');
+    await a.wait(Method.agentTurnEnded);
+    expect(promptTexts(report), ['Claude still works']);
+    await a.close();
+  });
   nativeCases(() => profile, () => work);
 }
 
@@ -1538,6 +1540,86 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     expect(card.toString(), contains('tool refused'));
     await a.close();
   });
+  for (final reuse in [false, true]) {
+    test(
+      reuse
+          ? 'Codex: Saved profile id now belongs to another kind'
+          : 'Codex: Saved Codex profile removed, Codex default available',
+      () async {
+        final f = NativeFixture(
+          profile(),
+          work(),
+          script: {'resumeThread': idleThread},
+        );
+        final (peer, row) = await restore(
+          f,
+          beforeContinue: (_) async {
+            final listed = RuntimeListResult.fromJson(
+              (await f.desktop.connection.request(
+                Method.runtimeList,
+                const EmptyParams(),
+              )) as Json,
+            );
+            final native = listed.profiles.single;
+            await f.desktop.connection.request(
+              Method.runtimeSave,
+              RuntimeSaveParams(
+                RuntimeProfile(
+                  id: 'fallback',
+                  name: 'Fallback',
+                  runtimeKind: 'codex',
+                  executable: native.executable,
+                  args: native.args,
+                ),
+              ),
+            );
+            await f.desktop.connection.request(
+              Method.runtimeSetDefault,
+              const RuntimeSetDefaultParams('fallback', 'codex'),
+            );
+            await f.desktop.connection.request(
+              Method.runtimeRemove,
+              const RuntimeRemoveParams('native'),
+            );
+            if (reuse) {
+              await f.desktop.connection.request(
+                Method.runtimeSave,
+                const RuntimeSaveParams(
+                  RuntimeProfile(
+                    id: 'native',
+                    name: 'Reused id',
+                    runtimeKind: 'claude-code',
+                    executable: 'node',
+                  ),
+                ),
+              );
+            }
+          },
+        );
+        await peer.wait(
+          Method.agentState,
+          where: (params) => params['state'] == 'idle',
+        );
+        final resume = f.requests.singleWhere(
+          (request) => request['method'] == 'thread/resume',
+        );
+        expect(
+          (resume['params'] as Json)['threadId'],
+          row['native_session_id'],
+        );
+        // Only the original profile sets the canary, not `fallback`.
+        expect(
+          f.reports
+              .where((report) => report['launch'] == 'root')
+              .map((report) => report['profileCanary']),
+          [true, false],
+        );
+        expect(agentRows(profile()).single, row);
+        await peer.close();
+      },
+    );
+  }
+
   test('Codex: Another runtime profile is the default', () async {
     final f = NativeFixture(
       profile(),
@@ -1551,7 +1633,7 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         await saveAgentFixture(f.desktop, work(), id: 'claude-default');
         await f.desktop.connection.request(
           Method.runtimeSetDefault,
-          RuntimeSetDefaultParams('claude-default'),
+          RuntimeSetDefaultParams('claude-default', 'claude-code'),
         );
         await f.desktop.connection.request(
           Method.runtimeRemove,
@@ -2246,32 +2328,33 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         'turns': [
           early
               ? {'beforeResponse': actions, 'actions': <Json>[]}
-              : {
-                  'actions': [
-                    {'delayMs': 100},
-                    ...actions,
-                  ],
-                },
+              : {'actions': actions},
         ],
       });
-      final a = await f.start();
-      await a.prompt('one');
-      await a.wait(Method.agentTurnEnded);
+      final a = AgentPeer(f.desktop);
+      await a.start(f.workspace, runtime: 'native');
+      final dataEnded = Completer<void>();
+      await a.attach(
+        onEvent: (record) {
+          if (record['kind'] == 'turn' && !dataEnded.isCompleted) {
+            dataEnded.complete();
+          }
+        },
+      );
+      await _promptAndObserve(a, Method.agentTurnEnded, 'one');
+      // Turn-ended control may reach the peer before its transcript batch.
+      await dataEnded.future;
       expect(
         a.events.where((e) => e['kind'] == 'agentText').map((e) => e['text']),
         ['first'],
       );
-      await a.prompt('two');
-      await a.wait(
-        Method.agentTurnEnded,
-        where: (_) => a.of(Method.agentTurnEnded).length == 2,
-      );
+      await _promptAndObserve(a, Method.agentTurnEnded, 'two');
       expect(
         f.requests.where((r) => r['method'] == 'turn/start'),
         hasLength(2),
       );
       await a.close();
-    });
+    }, timeout: const Timeout(Duration(minutes: 4)));
   }
   for (final status in ['interrupted', 'completed', 'failed']) {
     test('Codex: Native interruption succeeds status=$status', () async {

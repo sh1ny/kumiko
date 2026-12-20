@@ -54,7 +54,7 @@ class AgentHarness {
       executable: host,
       profileDir: profile.absolute.path,
       capabilities: const {
-        Capability.workbench,
+        ...workbenchCapabilities,
         Capability.terminal,
         Capability.agent,
         Capability.lifecycle,
@@ -64,7 +64,7 @@ class AgentHarness {
           [
             'scripted-acp',
             'test-only',
-            ['load', 'resume'],
+            ['load', 'resume', 'settings'],
           ],
         ]),
       },
@@ -174,7 +174,7 @@ class AgentHarness {
         env: {'KUMIKO_TEST_ACP_SCRIPT': jsonEncode(script)},
       ),
     );
-    await workbench.setDefaultRuntimeProfile('fixture-profile');
+    await workbench.setDefaultRuntimeProfile('fixture-profile', 'claude-code');
     await workbench.openFolder();
   }
 
@@ -189,8 +189,8 @@ class AgentHarness {
       () =>
           c.layout!.focusedPane != null &&
           !before.contains(c.layout!.focusedPane) &&
-          agents(tester).linkOf(c.layout!.focusedPane!)?.statusLabel == 'Idle',
-      'new agent idle',
+          agents(tester).linkOf(c.layout!.focusedPane!)?.canSend == true,
+      'new agent can accept prompts',
     );
     return c.layout!.focusedPane!;
   }

@@ -14,6 +14,7 @@ FakeHostLink _folders({bool omp = false}) {
     hello: helloResult(
       capabilities: {
         Capability.workbench,
+        Capability.projectFrame,
         Capability.terminal,
         Capability.agent,
         if (omp) Capability.omp,
@@ -30,8 +31,13 @@ FakeHostLink _folders({bool omp = false}) {
           executable: '/omp',
         ),
       ],
-      defaultId: 'native-omp',
-      defaultAvailable: true,
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'omp',
+          available: true,
+          profileId: 'native-omp',
+        ),
+      ],
     );
   }
   return host;
@@ -94,6 +100,7 @@ void main() {
       hello: helloResult(
         capabilities: {
           Capability.workbench,
+          Capability.projectFrame,
           Capability.terminal,
           Capability.agent,
         },
@@ -149,6 +156,7 @@ void main() {
       hello: helloResult(
         capabilities: {
           Capability.workbench,
+          Capability.projectFrame,
           Capability.terminal,
           Capability.agent,
         },
@@ -172,6 +180,7 @@ void main() {
         hello: helloResult(
           capabilities: {
             Capability.workbench,
+            Capability.projectFrame,
             Capability.terminal,
             Capability.agent,
           },

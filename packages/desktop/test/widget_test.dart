@@ -22,7 +22,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Scratch'), findsOneWidget);
+    expect(find.byKey(const Key('scratch')), findsOneWidget);
     expect(find.text('Host connected'), findsOneWidget);
   });
 

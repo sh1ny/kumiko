@@ -1,0 +1,810 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:host_protocol/host_protocol.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:desktop/main.dart' show KumikoApp;
+
+import 'support/fake_host.dart';
+import 'support/workbench_support.dart';
+import 'terminal_test.dart' show sendShortcut;
+
+const _claude = RuntimeProfile(
+  id: 'claude-opus-long',
+  name: 'Claude long',
+  runtimeKind: 'claude-code',
+  executable: '/adapter',
+);
+const _omp = RuntimeProfile(
+  id: 'omp-fast',
+  name: 'OMP fast',
+  runtimeKind: 'omp',
+  executable: '/omp',
+  args: ['--mode', 'rpc'],
+);
+const _codex = RuntimeProfile(
+  id: 'codex-work',
+  name: 'Codex work',
+  runtimeKind: 'codex',
+  executable: '/codex',
+  args: ['app-server'],
+);
+
+FakeHostLink _host({
+  bool scratch = false,
+  List<RuntimeProfile> profiles = const [_claude, _omp, _codex],
+  PermissionLevel level = PermissionLevel.fullAccess,
+  Map<String, List<String>> models = const {},
+  List<RuntimeRetainedEdit> retainedEdits = const [],
+}) =>
+    linkWith(
+        docOf([], selected: scratch ? null : 'A'),
+        records: [workspaceRecord('A')],
+        hello: helloResult(
+          capabilities: {
+            ...terminalCapabilities,
+            Capability.agent,
+            Capability.agentExtensionsV1,
+            Capability.codex,
+            Capability.omp,
+          },
+        ),
+      )
+      ..runtimes = RuntimeListResult(
+        profiles: profiles,
+        defaults: const [
+          RuntimeDefault(
+            runtimeKind: 'codex',
+            available: false,
+            profileId: 'codex-nightly',
+          ),
+        ],
+        level: level,
+        models: models,
+        retainedEdits: retainedEdits,
+      );
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  expect(finder, findsOneWidget);
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _settings(WidgetTester tester) =>
+    _tap(tester, key('open-settings'));
+
+Future<void> _shortcut(WidgetTester tester) async {
+  final modifier = defaultTargetPlatform == TargetPlatform.macOS
+      ? LogicalKeyboardKey.metaLeft
+      : LogicalKeyboardKey.controlLeft;
+  await tester.sendKeyDownEvent(modifier);
+  await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+  await tester.sendKeyUpEvent(modifier);
+  await tester.pump();
+}
+
+Future<void> _edit(WidgetTester tester, [String id = 'claude-opus-long']) =>
+    _tap(tester, key('runtime-edit-$id'));
+
+Finder get _page => key('settings-page');
+Finder get _model => key('runtime-profile-model');
+Finder get _save => key('runtime-profile-save');
+Finder get _discard => find.text('Discard');
+String _field(WidgetTester tester, Finder finder) =>
+    tester.widget<TextField>(finder).controller!.text;
+
+void main() {
+  uiTest(
+    'shortcut opens above a terminal, never types into it, and restores focus',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final host = _host();
+      final rig = await pumpRig(tester, host);
+      await launch(tester);
+      final surface = rig.surfaces.last;
+      surface.requestFocus();
+      await tester.pump();
+      final focus = FocusManager.instance.primaryFocus;
+      final terminal = host.terminals.values.single;
+      await _shortcut(tester);
+      expect(_page, findsOneWidget);
+      expect(find.text('Agents'), findsWidgets);
+      expect(terminal.written, isEmpty);
+      expect(FocusManager.instance.primaryFocus, isNot(same(focus)));
+      await _shortcut(tester);
+      await tester.pumpAndSettle();
+      expect(_page, findsNothing);
+      expect(FocusManager.instance.primaryFocus, same(focus));
+      expect(terminal.written, isEmpty);
+    },
+  );
+
+  uiTest(
+    'Settings toggles back to the chat composer and leaves keys with an upper dialog',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final rig = await pumpRig(tester, _host());
+      await rig.controller.launchAgent(profileId: _claude.id);
+      await flush(tester);
+      final pane = rig.layout.panes.single;
+      final composer = rig.controller.agents.linkOf(pane.id)!.promptFocus;
+      composer.requestFocus();
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus, same(composer));
+      await _shortcut(tester);
+      expect(_page, findsOneWidget);
+      await _shortcut(tester);
+      await tester.pumpAndSettle();
+      expect(_page, findsNothing);
+      expect(FocusManager.instance.primaryFocus, same(composer));
+
+      await _settings(tester);
+      await _edit(tester);
+      await tester.enterText(_model, 'opus');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await _shortcut(tester);
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await _tap(tester, find.text('Keep editing'));
+      expect(_field(tester, _model), 'opus');
+    },
+  );
+
+  uiTest(
+    'real app root keeps the Settings form and permits host restart while it is open',
+    (tester) async {
+      final first = _host();
+      final second = _host();
+      var launches = 0;
+      await tester.pumpWidget(
+        KumikoApp(
+          connector: () async => launches++ == 0 ? first : second,
+          hostPath: '/scratch/host',
+          onExit: () {},
+          folderPicker: NoPicker(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _settings(tester);
+      await _edit(tester);
+      await tester.enterText(_model, 'opus');
+      first.lose();
+      await tester.pumpAndSettle();
+      expect(_page, findsOneWidget);
+      expect(_field(tester, _model), 'opus');
+      expect(tester.widget<FilledButton>(_save).onPressed, isNull);
+      await _tap(tester, find.widgetWithText(TextButton, 'Restart host'));
+      expect(launches, 2);
+      expect(_field(tester, _model), 'opus');
+      expect(tester.widget<FilledButton>(_save).onPressed, isNotNull);
+    },
+  );
+
+  uiTest('launcher offers Agent settings rather than Runtime profiles', (
+    tester,
+  ) async {
+    await pumpRig(tester, _host());
+    await _tap(tester, key('add-tab'));
+    expect(find.text('Runtime profiles...'), findsNothing);
+    await _tap(tester, find.text('Agent settings...'));
+    expect(_page, findsOneWidget);
+    expect(key('settings-section-agents'), findsOneWidget);
+  });
+
+  uiTest('settings shortcut is inert until the workbench loads', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final host = _host()..loadGate = gate;
+    await pumpRig(tester, host);
+    await _shortcut(tester);
+    expect(find.text('Loading the workbench...'), findsOneWidget);
+    expect(_page, findsNothing);
+    gate.complete();
+    await tester.pumpAndSettle();
+    await _shortcut(tester);
+    expect(_page, findsOneWidget);
+  });
+
+  uiTest(
+    'a terminal keeps receiving output under Settings without changing its layout',
+    (tester) async {
+      final host = _host();
+      final rig = await pumpRig(tester, host);
+      await launch(tester);
+      final terminal = host.terminals.values.single;
+      final surface = rig.surfaces.last;
+      terminal.send(Uint8List.fromList(utf8.encode('first;')));
+      await _settings(tester);
+      terminal.send(Uint8List.fromList(utf8.encode('second;')));
+      await tester.pump();
+      await _tap(tester, find.text('Back to workbench'));
+      expect(utf8.decode(surface.fedAll), 'first;second;');
+      expect(rig.surfaces.last, same(surface));
+      expect(rig.layout.activeTab, rig.layout.tabs.single.id);
+      expect(rig.layout.focusedPane, rig.terminalPanes.single.id);
+    },
+  );
+
+  uiTest('settings opened after host loss show no stale rows or level', (
+    tester,
+  ) async {
+    final host = _host();
+    final rig = await pumpRig(tester, host);
+    host.lose();
+    rig.controller.detach();
+    await tester.pumpAndSettle();
+    await _settings(tester);
+    expect(_page, findsOneWidget);
+    expect(
+      find.textContaining('host is needed', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('Claude long'), findsNothing);
+    expect(find.text('Permissions for all agents'), findsNothing);
+  });
+
+  uiTest(
+    'settings suppress New terminal and preserve an edited form through host loss',
+    (tester) async {
+      final host = _host();
+      final rig = await pumpRig(tester, host);
+      await launch(tester);
+      await _settings(tester);
+      await _edit(tester);
+      await tester.enterText(_model, 'opus');
+      final openBefore = host.opened.length;
+      await sendShortcut(tester);
+      expect(host.opened, hasLength(openBefore));
+      expect(rig.layout.activeTab, rig.layout.tabs.single.id);
+      expect(_field(tester, _model), 'opus');
+      host.lose();
+      rig.controller.detach();
+      await tester.pumpAndSettle();
+      expect(_page, findsOneWidget);
+      expect(_field(tester, _model), 'opus');
+      expect(find.textContaining('host is not connected'), findsWidgets);
+      expect(tester.widget<FilledButton>(_save).onPressed, isNull);
+    },
+  );
+
+  uiTest(
+    'wide Settings shows Agents alone and narrow Settings folds row actions',
+    (tester) async {
+      await pumpRig(tester, _host(), size: const Size(1280, 900));
+      await _settings(tester);
+      expect(key('settings-section-list'), findsOneWidget);
+      expect(
+        inside('settings-section-list', find.text('Agents')),
+        findsOneWidget,
+      );
+      expect(key('settings-section-menu'), findsNothing);
+      expect(key('runtime-edit-claude-opus-long'), findsOneWidget);
+      tester.view.physicalSize = const Size(640, 900);
+      await tester.pumpAndSettle();
+      expect(key('settings-section-list'), findsNothing);
+      expect(key('settings-section-menu'), findsOneWidget);
+      expect(key('runtime-start-claude-opus-long'), findsOneWidget);
+      expect(key('runtime-edit-claude-opus-long'), findsNothing);
+      await _tap(tester, key('runtime-more-claude-opus-long'));
+      for (final action in [
+        'Set default',
+        'Edit',
+        'Copy as new profile',
+        'Remove',
+      ]) {
+        expect(find.text(action), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  uiTest(
+    'Esc closes a clean form but prompts before discarding an edited model',
+    (tester) async {
+      final host = _host();
+      await pumpRig(tester, host);
+      await _settings(tester);
+      await _edit(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_page, findsNothing);
+      expect(find.text('Discard changes?'), findsNothing);
+      await _settings(tester);
+      await _edit(tester);
+      await tester.enterText(_model, 'opus');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await _tap(tester, find.text('Keep editing'));
+      expect(_field(tester, _model), 'opus');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await _tap(tester, _discard);
+      expect(_page, findsNothing);
+      expect(
+        host.runtimes.profiles.singleWhere((p) => p.id == _claude.id).model,
+        isNull,
+      );
+    },
+  );
+
+  uiTest(
+    'profile Start uses the current project and does not change its default',
+    (tester) async {
+      final host = _host();
+      await pumpRig(tester, host);
+      await _settings(tester);
+      await _tap(tester, key('runtime-start-claude-opus-long'));
+      expect(_page, findsNothing);
+      expect(host.agentStarts.single.workspaceId, 'A');
+      expect(host.agentStarts.single.runtimeProfileId, _claude.id);
+      expect(
+        host.calls.where((c) => c.startsWith('runtime/setDefault')),
+        isEmpty,
+      );
+    },
+  );
+
+  uiTest('Scratch disables Start; missing default stays visible in its group', (
+    tester,
+  ) async {
+    await pumpRig(tester, _host(scratch: true));
+    await _settings(tester);
+    final start = key('runtime-start-claude-opus-long');
+    expect(tester.widget<TextButton>(start).onPressed, isNull);
+    expect(
+      find.ancestor(
+        of: start,
+        matching: find.byTooltip('Select a project folder to start a chat.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      inside('runtime-group-codex', find.textContaining('codex-nightly')),
+      findsOneWidget,
+    );
+  });
+
+  uiTest('permissions rows and picker name each agent’s effective level', (
+    tester,
+  ) async {
+    await pumpRig(tester, _host(level: PermissionLevel.approveForMe));
+    await _settings(tester);
+    expect(
+      inside(
+        'runtime-group-claude-code',
+        find.textContaining('Approve for me'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      inside(
+        'runtime-group-omp',
+        find.textContaining('Accept edits in place of Approve for me'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      inside(
+        'runtime-group-codex',
+        find.textContaining('Codex’s own config decides'),
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, key('agents-permissions'));
+    expect(find.textContaining('OMP uses Accept edits instead'), findsWidgets);
+    expect(find.textContaining('from your Codex config'), findsWidgets);
+  });
+
+  uiTest('Claude models are offered with Other; Codex settings are disabled', (
+    tester,
+  ) async {
+    await pumpRig(
+      tester,
+      _host(
+        models: const {
+          'claude-code': ['default', 'opus', 'sonnet'],
+        },
+      ),
+    );
+    await _settings(tester);
+    await _edit(tester);
+    await _tap(tester, key('runtime-model-choice'));
+    for (final label in ['default', 'opus', 'sonnet', 'Other...']) {
+      expect(find.text(label), findsWidgets);
+    }
+    await _tap(tester, find.text('Other...').last);
+    await tester.enterText(_model, 'custom-model');
+    expect(_field(tester, _model), 'custom-model');
+    await _tap(tester, key('runtime-profile-cancel'));
+    await _tap(tester, _discard);
+    await _edit(tester, _codex.id);
+    expect(tester.widget<TextField>(_model).enabled, isFalse);
+    expect(find.textContaining('Codex uses its own config'), findsWidgets);
+    expect(
+      tester.widget<TextField>(key('runtime-profile-executable')).enabled,
+      isTrue,
+    );
+  });
+
+  for (final (args, conversion, remaining)
+      in <(List<String>, String?, List<String>)>[
+        (
+          ['--mode', 'rpc', '--approval-mode', 'yolo'],
+          'Use Full access for this profile',
+          ['--mode', 'rpc'],
+        ),
+        (
+          ['--mode', 'rpc', '--approval-mode', 'always-ask-cached'],
+          null,
+          ['--mode', 'rpc'],
+        ),
+        (
+          ['--approval-mode=write', '--config', 'agent.json', '--auto-approve'],
+          null,
+          ['--config', 'agent.json'],
+        ),
+        (['--mode', 'rpc', '--thinking'], null, ['--mode', 'rpc']),
+        (
+          ['--auto-approve', '--mode', 'rpc', '--auto-approve'],
+          'Use Full access for this profile',
+          ['--mode', 'rpc'],
+        ),
+      ]) {
+    uiTest('managed arguments ${args.join(' ')} require explicit fix', (
+      tester,
+    ) async {
+      final host = _host(
+        profiles: [
+          RuntimeProfile(
+            id: _omp.id,
+            name: _omp.name,
+            runtimeKind: 'omp',
+            executable: '/omp',
+            args: args,
+          ),
+        ],
+      );
+      await pumpRig(tester, host);
+      await _settings(tester);
+      await _edit(tester, _omp.id);
+      expect(tester.widget<FilledButton>(_save).onPressed, isNull);
+      expect(host.runtimes.profiles.single.args, args);
+      final remove = find.text('Remove the argument');
+      expect(remove, findsOneWidget);
+      if (conversion != null) {
+        await _tap(tester, find.text(conversion));
+      } else {
+        expect(find.textContaining(' for this profile'), findsNothing);
+        await _tap(tester, remove);
+      }
+      expect(_field(tester, key('runtime-profile-args')), remaining.join('\n'));
+      expect(host.runtimes.profiles.single.args, args);
+      await _tap(tester, _save);
+      expect(host.runtimes.profiles.single.args, remaining);
+      if (conversion != null) {
+        expect(
+          host.runtimes.profiles.single.permissions,
+          PermissionLevel.fullAccess,
+        );
+      }
+    });
+  }
+
+  for (final edited in [false, true]) {
+    uiTest(
+      'leaving a managed argument keeps it and its row mark (edited: $edited)',
+      (tester) async {
+        const legacy = RuntimeProfile(
+          id: 'omp-fast',
+          name: 'OMP fast',
+          runtimeKind: 'omp',
+          executable: '/omp',
+          args: ['--mode', 'rpc', '--approval-mode', 'yolo'],
+        );
+        final host = _host(profiles: [legacy]);
+        await pumpRig(tester, host);
+        await _settings(tester);
+        await _edit(tester, legacy.id);
+        expect(
+          find.text('--approval-mode yolo sets Permissions.'),
+          findsOneWidget,
+        );
+        expect(tester.widget<FilledButton>(_save).onPressed, isNull);
+        if (edited) {
+          final name = key('runtime-profile-name');
+          await tester.ensureVisible(name);
+          await tester.enterText(name, 'Unsaved name');
+        }
+
+        await _tap(tester, key('runtime-profile-cancel'));
+        if (edited) {
+          await _tap(tester, _discard);
+        } else {
+          expect(find.text('Discard changes?'), findsNothing);
+        }
+
+        expect(key('runtime-profile-args'), findsNothing);
+        expect(host.runtimes.profiles.single.args, legacy.args);
+        expect(host.runtimes.profiles.single.name, legacy.name);
+        expect(
+          inside(
+            'runtime-group-omp',
+            find.text('Managed arguments: --approval-mode'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
+  uiTest(
+    'model byte limit and environment errors are shown without losing edits',
+    (tester) async {
+      final host = _host();
+      await pumpRig(tester, host);
+      await _settings(tester);
+      await _edit(tester);
+      final invalid = '😀' * 65;
+      await tester.enterText(_model, invalid);
+      await _tap(tester, _save);
+      expect(find.textContaining('256 bytes'), findsOneWidget);
+      expect(_field(tester, _model), invalid);
+      expect(
+        host.runtimes.profiles.singleWhere((p) => p.id == _claude.id).model,
+        isNull,
+      );
+    },
+  );
+
+  uiTest(
+    'copy uses composed built-in launch and truncates its name before copy',
+    (tester) async {
+      final builtin = RuntimeProfile(
+        id: 'builtin:claude-code',
+        name: '界' * 85,
+        runtimeKind: 'claude-code',
+        executable: '/node',
+        baseArgs: const ['/acp.js'],
+        program: '/claude',
+        args: const ['--extra'],
+        env: const {'FOO': 'bar'},
+        model: 'opus',
+        reasoningEffort: ReasoningEffort.high,
+        permissions: PermissionLevel.ask,
+      );
+      final host = _host(profiles: [builtin]);
+      await pumpRig(tester, host);
+      await _settings(tester);
+      await _tap(tester, key('runtime-copy-builtin:claude-code'));
+      final name = _field(tester, key('runtime-profile-name'));
+      expect(name, '${'界' * 83} copy');
+      expect(utf8.encode(name).length, lessThanOrEqualTo(256));
+      await _tap(tester, _save);
+      final copy = host.runtimes.profiles.singleWhere((p) => !p.isBuiltin);
+      expect(copy.executable, '/node');
+      expect(copy.args, ['/acp.js', '--extra']);
+      expect(copy.env, {'FOO': 'bar', 'CLAUDE_CODE_EXECUTABLE': '/claude'});
+      expect(
+        (copy.model, copy.reasoningEffort, copy.permissions),
+        ('opus', ReasoningEffort.high, PermissionLevel.ask),
+      );
+    },
+  );
+
+  for (final edited in [false, true]) {
+    uiTest(
+      edited
+          ? 'runtimes: Copy keeps an edited Command'
+          : 'runtimes: Copy of an unedited built-in',
+      (tester) async {
+        const builtin = RuntimeProfile(
+          id: 'builtin:omp',
+          name: 'OMP (built-in)',
+          runtimeKind: 'omp',
+          executable: '/omp',
+          baseArgs: ['--mode', 'rpc'],
+        );
+        final host = _host(profiles: [builtin]);
+        await pumpRig(tester, host);
+        await _settings(tester);
+        if (edited) {
+          await _edit(tester, builtin.id);
+          final command = key('runtime-profile-executable');
+          await tester.ensureVisible(command);
+          await tester.enterText(command, '/omp-override');
+          await _tap(tester, _save);
+        }
+
+        await _tap(tester, key('runtime-copy-${builtin.id}'));
+        await _tap(tester, _save);
+        if (edited) {
+          await _tap(tester, key('runtime-reset-${builtin.id}'));
+          expect(
+            host.runtimes.profiles.singleWhere((p) => p.isBuiltin).executable,
+            '/omp',
+          );
+        }
+        final copy = host.runtimes.profiles.singleWhere((p) => !p.isBuiltin);
+        expect(copy.runtimeKind, 'omp');
+        expect(copy.executable, edited ? '/omp-override' : '/omp');
+        expect(copy.args, ['--mode', 'rpc']);
+      },
+    );
+  }
+
+  uiTest(
+    'choosing a level uses the mutation snapshot and a refused level is not shown',
+    (tester) async {
+      final host = _host();
+      final rig = await pumpRig(tester, host);
+      await _settings(tester);
+      final listRequests = host.calls
+          .where((call) => call == 'runtime/list')
+          .length;
+      await _tap(tester, key('agents-permissions'));
+      await _tap(tester, key('agents-permission-acceptEdits'));
+      expect(rig.controller.runtimes?.level, PermissionLevel.acceptEdits);
+      expect(
+        host.calls.where((call) => call == 'runtime/list'),
+        hasLength(listRequests),
+      );
+      expect(
+        inside('runtime-group-claude-code', find.text('Accept edits')),
+        findsOneWidget,
+      );
+      expect(
+        inside('runtime-group-omp', find.text('Accept edits')),
+        findsOneWidget,
+      );
+      expect(
+        inside(
+          'runtime-group-codex',
+          find.textContaining('own config decides'),
+        ),
+        findsOneWidget,
+      );
+      host.runtimeLevelError = RpcException(
+        ErrorCode.storeError,
+        'level write refused',
+      );
+      await _tap(tester, key('agents-permissions'));
+      await _tap(tester, key('agents-permission-ask'));
+      expect(rig.controller.runtimes?.level, PermissionLevel.acceptEdits);
+      expect(find.text('level write refused'), findsOneWidget);
+    },
+  );
+
+  uiTest(
+    'Save and make default is one mutation and a refused save stays in the form',
+    (tester) async {
+      final host = _host();
+      await pumpRig(tester, host);
+      await _settings(tester);
+      await _tap(tester, key('add-runtime-claude-code'));
+      await tester.enterText(key('runtime-profile-name'), 'Claude long run');
+      await tester.enterText(key('runtime-profile-executable'), '/adapter');
+      await _tap(tester, key('make-runtime-default'));
+      host.runtimeSaveError = RpcException(
+        ErrorCode.invalidProfile,
+        'Environment name cannot contain =.',
+        {'field': 'env'},
+      );
+      await _tap(tester, _save);
+      expect(find.text('Environment name cannot contain =.'), findsOneWidget);
+      expect(_field(tester, key('runtime-profile-name')), 'Claude long run');
+      expect(host.runtimes.profiles, hasLength(3));
+      host.runtimeSaveError = null;
+      await _tap(tester, _save);
+      final added = host.runtimes.profiles.singleWhere(
+        (p) => p.name == 'Claude long run',
+      );
+      expect(host.runtimes.defaultFor('claude-code')?.profileId, added.id);
+      expect(
+        host.calls.where((c) => c.startsWith('runtime/setDefault')),
+        isEmpty,
+      );
+      expect(find.text('Claude long run (default)'), findsOneWidget);
+    },
+  );
+
+  uiTest(
+    'unknown Save outcome preserves the form and Save after reconnect uses its original id',
+    (tester) async {
+      final first = _host();
+      final rig = await pumpRig(tester, first);
+      await _settings(tester);
+      await _tap(tester, key('add-runtime-claude-code'));
+      await tester.enterText(key('runtime-profile-name'), 'Lost answer');
+      await tester.enterText(key('runtime-profile-executable'), '/adapter');
+      final reply = Completer<void>();
+      first.runtimeSaveReply = reply;
+      await _tap(tester, _save);
+      final committed = first.runtimes.profiles.singleWhere(
+        (p) => p.name == 'Lost answer',
+      );
+      first.lose();
+      rig.controller.detach();
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('save may or may not have happened'),
+        findsOneWidget,
+      );
+      expect(_field(tester, key('runtime-profile-name')), 'Lost answer');
+      expect(tester.widget<FilledButton>(_save).onPressed, isNull);
+      final replacement = _host()..runtimes = first.runtimes;
+      await rig.controller.attach(replacement);
+      await tester.pumpAndSettle();
+      await _tap(tester, _save);
+      reply.complete();
+      await tester.pumpAndSettle();
+      expect(
+        replacement.runtimes.profiles
+            .where((p) => p.name == 'Lost answer')
+            .map((p) => p.id),
+        [committed.id],
+      );
+    },
+  );
+
+  uiTest(
+    'built-in Edit and Reset keep the detected adapter and discard the edited model',
+    (tester) async {
+      const builtin = RuntimeProfile(
+        id: 'builtin:claude-code',
+        name: 'Claude (built-in)',
+        runtimeKind: 'claude-code',
+        executable: '/node',
+        baseArgs: ['/acp.js'],
+      );
+      final host = _host(profiles: [builtin]);
+      await pumpRig(tester, host);
+      await _settings(tester);
+      await _edit(tester, builtin.id);
+      expect(_field(tester, key('runtime-profile-executable')), isEmpty);
+      await tester.enterText(_model, 'opus');
+      await _tap(tester, _save);
+      expect(host.runtimes.profiles.single.model, 'opus');
+      expect(host.runtimes.profiles.single.executable, '/node');
+      await _tap(tester, key('runtime-reset-${builtin.id}'));
+      expect(host.runtimes.profiles.single.model, isNull);
+      expect(key('runtime-reset-${builtin.id}'), findsNothing);
+      expect(key('runtime-edit-${builtin.id}'), findsOneWidget);
+    },
+  );
+
+  uiTest('retained built-in edits offer only Reset', (tester) async {
+    await pumpRig(
+      tester,
+      _host(
+        profiles: [_claude],
+        retainedEdits: const [
+          RuntimeRetainedEdit(
+            id: 'builtin:codex',
+            name: 'Codex (built-in)',
+            runtimeKind: 'codex',
+            reason: RuntimeRetainedEditReason.notDetected,
+          ),
+        ],
+      ),
+    );
+    await _settings(tester);
+    expect(
+      inside('runtime-group-codex', find.textContaining('Not detected')),
+      findsOneWidget,
+    );
+    expect(key('runtime-reset-builtin:codex'), findsOneWidget);
+    expect(key('runtime-start-builtin:codex'), findsNothing);
+    expect(key('runtime-edit-builtin:codex'), findsNothing);
+    expect(key('runtime-copy-builtin:codex'), findsNothing);
+  });
+}

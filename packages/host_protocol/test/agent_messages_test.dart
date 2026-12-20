@@ -173,6 +173,352 @@ void main() {
     });
   });
 
+  group('profile settings wire format', () {
+    const fingerprint =
+        '0123456789abcdef'
+        '0123456789abcdef0123456789abcdef0123456789abcdef';
+
+    test(
+      'a built-in profile carries its launch base and explicit settings',
+      () {
+        final wire = {
+          'id': 'builtin:claude-code',
+          'name': 'Claude Code',
+          'runtimeKind': 'claude-code',
+          'executable': 'node',
+          'baseArgs': ['driver.js'],
+          'args': ['--debug'],
+          'env': <String, String>{},
+          'program': 'claude.exe',
+          'model': 'opus',
+          'reasoningEffort': 'high',
+          'permissions': 'acceptEdits',
+        };
+        expect(RuntimeProfile.fromJson(wire).toJson(), wire);
+        for (final (field, bad) in [
+          ('model', '@file'),
+          ('reasoningEffort', 'extreme'),
+          ('permissions', 'trusted'),
+          ('baseArgs', [true]),
+        ]) {
+          expect(
+            () => RuntimeProfile.fromJson({...wire, field: bad}),
+            _invalid(),
+          );
+        }
+      },
+    );
+
+    test('the settings mutations and one-shot override round-trip', () {
+      final save = {'profile': _profile.toJson(), 'makeDefault': true};
+      expect(RuntimeSaveParams.fromJson(save).toJson(), save);
+      final start = {'workspaceId': 'w', 'startAnyway': true};
+      expect(AgentStartParams.fromJson(start).toJson(), start);
+      expect(RuntimeResetParams.fromJson({'id': 'builtin:omp'}).toJson(), {
+        'id': 'builtin:omp',
+      });
+      expect(
+        RuntimeSetLevelParams.fromJson({'level': 'approveForMe'}).toJson(),
+        {'level': 'approveForMe'},
+      );
+      expect(
+        () => RuntimeSetLevelParams.fromJson({'level': 'trusted'}),
+        _invalid(),
+      );
+      expect(methodCapability[Method.runtimeReset], Capability.agent);
+      expect(methodCapability[Method.runtimeSetLevel], Capability.agent);
+    });
+
+    test('protocol: One flag repeated with different values', () {
+      final wire = {
+        'generation': 7,
+        'level': 'approveForMe',
+        'profiles': [
+          {
+            'id': 'p',
+            'name': 'OMP',
+            'runtimeKind': 'omp',
+            'executable': 'omp',
+            'args': [
+              '--mode',
+              'rpc',
+              '--approval-mode=never',
+              '--approval-mode=always-ask',
+            ],
+            'env': <String, String>{},
+          },
+          {..._profile.toJson(), 'id': 'codex-p', 'runtimeKind': 'codex'},
+        ],
+        'defaults': <Json>[],
+        'statuses': {
+          'p': {
+            'settings': {
+              'applied': true,
+              'level': 'acceptEdits',
+              'inPlaceOf': 'approveForMe',
+              'nativeMode': 'write',
+              'appliedBy': 'commandLine',
+            },
+            'edited': false,
+            'fingerprint': fingerprint,
+            'managedArguments': [
+              {
+                'flag': '--approval-mode',
+                'field': 'permissions',
+                'count': 2,
+                'convertible': false,
+              },
+            ],
+          },
+          'codex-p': {
+            'settings': {'applied': false, 'reason': 'agent-config'},
+            'edited': false,
+            'fingerprint': fingerprint,
+            'managedArguments': <Json>[],
+          },
+        },
+        'retainedEdits': [
+          {
+            'id': 'builtin:codex',
+            'name': 'Codex',
+            'runtimeKind': 'codex',
+            'reason': 'not-detected',
+          },
+          {
+            'id': 'builtin:claude-code',
+            'name': 'Claude Code',
+            'runtimeKind': 'claude-code',
+            'reason': 'over-limit',
+          },
+        ],
+        'models': {
+          'claude-code': ['default', 'opus', 'sonnet'],
+        },
+      };
+      expect(RuntimeListResult.fromJson(wire).toJson(), wire);
+      expect(
+        () => RuntimeListResult.fromJson({...wire, 'generation': 0}),
+        _invalid(),
+      );
+    });
+
+    test('run settings have distinct applied and not-applied event shapes', () {
+      for (final wire in <Json>[
+        {
+          'kind': 'settings',
+          'applied': true,
+          'level': 'acceptEdits',
+          'inPlaceOf': 'approveForMe',
+          'model': 'opus',
+          'effort': 'high',
+          'appliedBy': 'commandLine',
+          'fingerprint': fingerprint,
+        },
+        {
+          'kind': 'settings',
+          'applied': false,
+          'reason': 'adapter-unqualified',
+          'adapterVersion': '0.80.0',
+          'fingerprint': fingerprint,
+        },
+      ]) {
+        expect(AgentEvent.fromJson(wire).toJson(), wire);
+        expect(
+          () => AgentEvent.fromJson({...wire, 'fingerprint': 'bad'}),
+          throwsFormatException,
+        );
+      }
+    });
+
+    test('settings refusals keep their distinct reasons on the wire', () {
+      expect(ErrorCode.settingsUnqualified, 'settings-unqualified');
+      expect(
+        ErrorCode.settingsVersionUnsupported,
+        'settings-version-unsupported',
+      );
+      expect(ErrorCode.settingsNotApplied, 'settings-not-applied');
+    });
+  });
+
+  group('per-kind runtime defaults', () {
+    test('wire names the kind and preserves the last known profile name', () {
+      final wire = {
+        'generation': 1,
+        'level': 'fullAccess',
+        'statuses': <String, Json>{},
+        'retainedEdits': <Json>[],
+        'models': <String, List<String>>{},
+        'profiles': <Json>[],
+        'defaults': [
+          {
+            'runtimeKind': 'claude-code',
+            'profileId': 'stored-id',
+            'profileName': 'Last known name',
+            'available': false,
+            'reason': 'Claude Code profile is missing',
+          },
+          {'runtimeKind': 'codex', 'available': false},
+        ],
+      };
+      final result = RuntimeListResult.fromJson(wire);
+      expect(result.defaults.first.profileName, 'Last known name');
+      expect(result.defaults.last.profileId, isNull);
+      expect(result.toJson(), wire);
+    });
+
+    test('setting a default requires a runtime kind on the wire', () {
+      expect(() => RuntimeSetDefaultParams.fromJson({'id': 'p'}), _invalid());
+      expect(
+        RuntimeSetDefaultParams.fromJson({'id': 'p', 'runtimeKind': 'codex'})
+            .toJson(),
+        {'id': 'p', 'runtimeKind': 'codex'},
+      );
+    });
+
+    test('old peers cannot negotiate the profile settings wire format', () {
+      expect(protocolVersions.min, 5);
+      expect(protocolVersions.max, 5);
+    });
+
+    test('protocol: Largest list', () {
+      const flags = {
+        '--approval-mode': 'permissions',
+        '--auto-approve': 'permissions',
+        '--plan-yolo': 'permissions',
+        '--model': 'model',
+        '--provider': 'model',
+        '--preset': 'model',
+        '--thinking': 'reasoningEffort',
+      };
+      // A v10 runtime_profile row: its stored args_json predates the save
+      // refusal for managed flags. This goes through list decoding, not save.
+      const legacyRow = {
+        'runtime_kind': 'omp',
+        'args_json':
+            '["--mode","rpc","--approval-mode=always-ask",'
+            '"--auto-approve","--plan-yolo","--model","old",'
+            '"--provider","old","--preset","old","--thinking=high"]',
+        'env_json': '{}',
+      };
+      final legacyArgs = (jsonDecode(legacyRow['args_json']!) as List)
+          .cast<String>();
+      final legacyEnv = jsonDecode(legacyRow['env_json']!) as Json;
+      int size(Object wire) => utf8.encode(jsonEncode(wire)).length;
+
+      Json profileAtLimit(int index, {String? builtinKind}) {
+        final baseArgs = switch (builtinKind) {
+          'claude-code' => ['x' * maxProfileArgBytes],
+          'codex' => ['app-server'],
+          'omp' => ['--mode', 'rpc'],
+          _ => const <String>[],
+        };
+        final args = List.filled(maxProfileArgs - baseArgs.length, '');
+        if (builtinKind == null) args.setAll(0, legacyArgs);
+        final wire = {
+          'id': builtinKind == null
+              ? '${index.toString().padLeft(2, '0')}${'\u0001' * 126}'
+              : 'builtin:$builtinKind',
+          'name': '\u0001' * 256,
+          'runtimeKind': builtinKind ?? legacyRow['runtime_kind']!,
+          'executable': builtinKind == null ? 'omp' : 'x' * maxProfileArgBytes,
+          'args': args,
+          'env': legacyEnv,
+          if (builtinKind != null) 'baseArgs': baseArgs,
+          if (builtinKind == 'claude-code') ...{
+            'program': 'claude',
+            'model': 'opus',
+            'reasoningEffort': 'xhigh',
+            'permissions': 'fullAccess',
+          },
+        };
+        final limit = maxProfileBytes - (builtinKind == null ? 0 : 256);
+        var remaining = limit - size(wire);
+        for (var i = args.length - 1; remaining > 0; i--) {
+          final length = remaining > maxProfileArgBytes
+              ? maxProfileArgBytes
+              : remaining;
+          args[i] = 'a' * length;
+          remaining -= length;
+        }
+        expect(size(wire), limit);
+        return wire;
+      }
+
+      Json status(Json profile) => {
+        'settings': profile['runtimeKind'] == 'codex'
+            ? {'applied': false, 'reason': 'agent-config'}
+            : {
+                'applied': true,
+                'level': profile['runtimeKind'] == 'omp'
+                    ? 'acceptEdits'
+                    : 'fullAccess',
+                if (profile['runtimeKind'] == 'omp')
+                  'inPlaceOf': 'approveForMe',
+                'nativeMode': profile['runtimeKind'] == 'omp'
+                    ? 'write'
+                    : 'bypassPermissions',
+                'appliedBy': profile['runtimeKind'] == 'omp'
+                    ? 'commandLine'
+                    : 'confirmed',
+              },
+        'edited': (profile['id'] as String).startsWith('builtin:'),
+        'fingerprint': 'f' * 64,
+        'managedArguments': [
+          if (!(profile['id'] as String).startsWith('builtin:'))
+            for (final flag in flags.entries)
+              {
+                'flag': flag.key,
+                'field': flag.value,
+                'count': 1,
+                'convertible':
+                    flag.key != '--plan-yolo' &&
+                    flag.key != '--provider' &&
+                    flag.key != '--preset',
+              },
+        ],
+      };
+
+      final profiles = [
+        for (var i = 0; i < 64; i++) profileAtLimit(i),
+        for (final kind in supportedRuntimeKinds)
+          profileAtLimit(0, builtinKind: kind),
+      ];
+      final wire = {
+        'generation': 1,
+        'level': 'approveForMe',
+        'profiles': profiles,
+        'defaults': [
+          for (final (index, kind) in supportedRuntimeKinds.indexed)
+            RuntimeDefault(
+              runtimeKind: kind,
+              profileId: profiles[64 + index]['id']! as String,
+              profileName: profiles[64 + index]['name']! as String,
+              available: true,
+            ).toJson(),
+        ],
+        'statuses': {
+          for (final profile in profiles)
+            profile['id']! as String: status(profile),
+        },
+        'retainedEdits': <Json>[],
+        'models': {
+          'claude-code': [
+            for (var i = 0; i < 32; i++)
+              '${i.toString().padLeft(2, '0')}${'\\' * 254}',
+          ],
+        },
+      };
+      final reply = {'jsonrpc': '2.0', 'id': 42, 'result': wire};
+      final encoded = jsonEncode(reply);
+      expect(utf8.encode(encoded).length, lessThanOrEqualTo(maxControlMessage));
+      final decoded = jsonDecode(encoded) as Json;
+      expect(
+        RuntimeListResult.fromJson(decoded['result']! as Json).toJson(),
+        wire,
+      );
+    });
+  });
+
   test('typed round-trip of every runtime and agent method result and notification', () {
     void round(Json wire, Json Function(Json) parse) =>
         expect(parse(jsonDecode(jsonEncode(wire)) as Json), wire);
@@ -180,9 +526,14 @@ void main() {
     round(
       const RuntimeListResult(
         profiles: [_profile],
-        defaultId: 'p',
-        defaultAvailable: false,
-        defaultReason: 'missing',
+        defaults: [
+          RuntimeDefault(
+            runtimeKind: 'claude',
+            profileId: 'p',
+            available: false,
+            reason: 'missing',
+          ),
+        ],
       ).toJson(),
       (j) => RuntimeListResult.fromJson(j).toJson(),
     );
@@ -195,7 +546,7 @@ void main() {
       (j) => RuntimeRemoveParams.fromJson(j).toJson(),
     );
     round(
-      const RuntimeSetDefaultParams('p').toJson(),
+      const RuntimeSetDefaultParams('p', 'claude').toJson(),
       (j) => RuntimeSetDefaultParams.fromJson(j).toJson(),
     );
     round(
@@ -698,7 +1049,11 @@ void main() {
 
   test('agent methods fail method-not-available; terminal and workbench keep working', () async {
     for (final absentAtHost in [true, false]) {
-      final common = {Capability.terminal, Capability.workbench};
+      final common = {
+        Capability.terminal,
+        Capability.workbench,
+        Capability.projectFrame,
+      };
       final (desktop, host) = connectedPair(
         capabilitiesA: {...common, if (absentAtHost) Capability.agent},
         capabilitiesB: {...common, if (!absentAtHost) Capability.agent},

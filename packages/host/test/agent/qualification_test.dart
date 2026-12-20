@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 void main() {
   const evidence = [
-    ('fixture', '1.2.3', <String>['load', 'resume']),
+    ('fixture', '1.2.3', <String>['load', 'resume', 'settings']),
   ];
   AcpInitialization init({
     String? version = '1.2.3',

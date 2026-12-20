@@ -5,14 +5,35 @@ import 'qualified_adapters.dart';
 
 /// Per-initialize claims, never a persisted assumption about a saved session.
 class AdapterClaims {
-  AdapterClaims(this.capabilities, this.unavailableReason);
+  AdapterClaims(
+    this.capabilities,
+    this.unavailableReason, {
+    this.settingsQualified = false,
+  });
   final List<String> capabilities;
+
+  /// Version evidence only; the session's configuration is its advertisement.
+  final bool settingsQualified;
+
+  AdapterClaims withSettings() => AdapterClaims(
+    List.unmodifiable([...capabilities, 'settings']),
+    unavailableReason,
+    settingsQualified: settingsQualified,
+  );
 
   /// Continue's reason when neither load nor resume can be claimed.
   final String? unavailableReason;
   bool get canLoad => capabilities.contains('load');
   bool get canResume => capabilities.contains('resume');
 }
+
+const baselineAcpCapabilities = [
+  'prompt',
+  'streaming',
+  'tools',
+  'permissions',
+  'cancel',
+];
 
 AdapterClaims qualifyAdapter(
   AcpInitialization initialization, {
@@ -23,20 +44,12 @@ AdapterClaims qualifyAdapter(
       'unsupported ACP protocol version ${initialization.protocolVersion}',
     );
   }
-  final capabilities = <String>[
-    'prompt',
-    'streaming',
-    'tools',
-    'permissions',
-    'cancel',
-  ];
+  final capabilities = [...baselineAcpCapabilities];
   final evidence = <String>{};
-  var matched = false;
   if (initialization.adapterVersion != null) {
     for (final (name, version, extras) in qualified) {
       if (name == initialization.adapterName &&
           version == initialization.adapterVersion) {
-        matched = true;
         evidence.addAll(extras);
       }
     }
@@ -55,8 +68,9 @@ AdapterClaims qualifyAdapter(
     List.unmodifiable(capabilities),
     capabilities.contains('load') || capabilities.contains('resume')
         ? null
-        : matched
+        : evidence.contains('load') || evidence.contains('resume')
         ? 'not-advertised'
         : 'not-qualified',
+    settingsQualified: evidence.contains('settings'),
   );
 }

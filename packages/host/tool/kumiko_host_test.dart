@@ -12,9 +12,22 @@ import 'package:host/src/test_hooks/test_hooks.dart';
 Future<void> main(List<String> args) async {
   // The fixture can exercise the release argument checks with a real
   // --mode rpc profile, instead of giving Continue a test-only argv exception.
+  var base = 0;
+  while (base < args.length &&
+      (args[base].startsWith('--approval-mode=') ||
+          args[base].startsWith('--model=') ||
+          args[base].startsWith('--thinking='))) {
+    base++;
+  }
   final ompScript = Platform.environment['KUMIKO_TEST_OMP_ROOT_SCRIPT'];
-  if (ompScript != null && args.firstOrNull == '--mode') {
+  if (base < args.length && args[base] == '--mode' && ompScript != null) {
     exit(await runOmpFixture([...args, '--script', ompScript]));
+  }
+  if (base > 0 &&
+      base + 1 < args.length &&
+      args[base] == '--test-fixture' &&
+      args[base + 1] == 'omp-agent') {
+    exit(await runOmpFixture(args));
   }
   final extension = TestHostExtension.fromEnvironment(Platform.environment);
   exit(

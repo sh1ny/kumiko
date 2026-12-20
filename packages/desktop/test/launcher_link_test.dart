@@ -3,8 +3,13 @@ import 'dart:typed_data';
 
 import 'package:desktop/src/agent/agent_controller.dart';
 import 'package:desktop/src/launcher_link.dart';
+import 'package:desktop/src/workbench_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
+
+import 'agent_test.dart' show runSettingsEvent;
+import 'support/fake_host.dart';
+import 'support/workbench_support.dart';
 
 CleanupState stateOf(int revision, {bool reconciling = false}) => CleanupState(
   reconciling: reconciling,
@@ -100,8 +105,13 @@ class _PromptRig {
                   executable: 'scripted-acp',
                 ),
               ],
-              defaultAvailable: true,
-              defaultId: 'scripted',
+              defaults: const [
+                RuntimeDefault(
+                  runtimeKind: 'claude-code',
+                  available: true,
+                  profileId: 'scripted',
+                ),
+              ],
             ).toJson();
           case Method.agentStart:
             final id = 'agent-${++starts}';
@@ -145,8 +155,9 @@ class _PromptRig {
             return <String, Object?>{};
           case Method.agentContinue:
             expiredOwner = false;
+            transcript = host.openOutbound();
             return AgentContinueResult(
-              eventChannel: host.openOutbound().id,
+              eventChannel: transcript.id,
               adapter: const AgentAdapter(name: 'scripted', version: 'test'),
               capabilities: const ['resume'],
               mode: AgentContinueMode.resume,
@@ -196,16 +207,20 @@ class _PromptRig {
       await pumpEventQueue();
       return;
     }
+    await ready();
+  }
+
+  Future<void> ready() async {
     await attached.future;
+    await transcript.write(encodeAgentEvent(runSettingsEvent()).single);
     host.notify(
       Method.agentState,
       AgentStateParams(
-        sessionId: 'agent-1',
+        sessionId: link.sessionId!,
         state: AgentState.idle,
         seq: 1,
       ).toJson(),
     );
-    // The reply follows all prior host control records on the same wire.
     await desktop.request(Method.agentRecords, {'sessionIds': <String>[]});
     expect(link.canSend, isTrue);
   }
@@ -265,7 +280,7 @@ void main() {
               kind: 'allow_once',
             ),
           ],
-          afterEventCount: 2,
+          afterEventCount: 3,
         ).toJson(),
       );
       await write([
@@ -278,10 +293,14 @@ void main() {
         'sessionIds': <String>[],
       });
       expect(
-        rig.link.transcript.entries.map(
-          (entry) =>
-              (entry.kind, entry.permission?.request.requestId ?? entry.text),
-        ),
+        rig.link.transcript.entries
+            .skip(1)
+            .map(
+              (entry) => (
+                entry.kind,
+                entry.permission?.request.requestId ?? entry.text,
+              ),
+            ),
         [
           (AgentEventKind.agentText, 'before request'),
           (AgentEventKind.notice, 'approval'),
@@ -370,20 +389,8 @@ void main() {
       expect(rig.calls, isNot(contains(Method.agentRelease)));
 
       await rig.controller.newSession('pane');
-      await rig.attached.future;
-      rig.host.notify(
-        Method.agentState,
-        AgentStateParams(
-          sessionId: rig.link.sessionId!,
-          state: AgentState.idle,
-          seq: 1,
-        ).toJson(),
-      );
-      await rig.desktop.request(Method.agentRecords, {
-        'sessionIds': <String>[],
-      });
+      await rig.ready();
       expect(rig.link.sessionId, 'agent-2');
-      expect(rig.link.canSend, isTrue);
       expect(rig.link.error, isNull);
       await rig.proveRecovery();
     },
@@ -405,19 +412,9 @@ void main() {
     expect(rig.calls, isNot(contains(Method.agentRelease)));
 
     await rig.controller.continueSession('pane');
-    await rig.attached.future;
-    rig.host.notify(
-      Method.agentState,
-      AgentStateParams(
-        sessionId: 'agent-1',
-        state: AgentState.idle,
-        seq: 1,
-      ).toJson(),
-    );
-    await rig.desktop.request(Method.agentRecords, {'sessionIds': <String>[]});
+    await rig.ready();
     expect(link.sessionId, 'agent-1');
     expect(rig.starts, 1);
-    expect(link.canSend, isTrue);
     expect(link.error, isNull);
     await rig.proveRecovery();
   });
@@ -544,10 +541,10 @@ void main() {
             allOf(contains('256 KiB'), contains('shorten')),
           );
           expect(
-            rig.link.transcript.entries.every(
-              (entry) => entry.kind == AgentEventKind.notice,
+            rig.link.transcript.entries.map((entry) => entry.kind),
+            everyElement(
+              isIn([AgentEventKind.settings, AgentEventKind.notice]),
             ),
-            isTrue,
           );
           await rig.proveRecovery();
         },
@@ -572,14 +569,84 @@ void main() {
       expect(rig.link.errorCode, ErrorCode.invalidParams);
       expect(rig.link.error, allOf(contains('encoded'), contains('shorten')));
       expect(
-        rig.link.transcript.entries.every(
-          (entry) => entry.kind == AgentEventKind.notice,
-        ),
-        isTrue,
+        rig.link.transcript.entries.map((entry) => entry.kind),
+        everyElement(isIn([AgentEventKind.settings, AgentEventKind.notice])),
       );
       await rig.proveRecovery();
     });
   });
+
+  test(
+    'P3 reloads a stale snapshot and preserves its matched preferences',
+    () async {
+      final toHost = _Pipe();
+      final toDesktop = _Pipe();
+      const capabilities = {Capability.workbench, Capability.projectFrame};
+      var revision = 4;
+      final reads = <Object?>[];
+      final saves = <Json>[];
+      final host = Connection(
+        input: toHost.controller.stream,
+        output: toDesktop,
+        capabilities: capabilities,
+        onHello: (_, _) => const HelloInfo.ready('host-1'),
+        onRequest: (method, params) {
+          switch (method) {
+            case Method.workbenchLoad:
+              return WorkbenchLoadResult(
+                revision: revision,
+                workbench: jsonOf(
+                  docOf([], selected: revision == 4 ? 'A' : 'B'),
+                ),
+                workspaces: [workspaceRecord('A'), workspaceRecord('B')],
+                cleanupRevision: 1,
+              ).toJson();
+            case Method.projectPreferences:
+              reads.add(params['revision']);
+              if (revision == 4) {
+                revision = 8;
+                throw staleRevision(revision);
+              }
+              return {
+                'hiddenPanels': ['B'],
+              };
+            case Method.workbenchSave:
+              saves.add(params);
+              return WorkbenchSaveResult(params['revision']! as int).toJson();
+            default:
+              throw RpcException(ErrorCode.methodNotAvailable, method);
+          }
+        },
+      );
+      final desktop = Connection(
+        input: toDesktop.controller.stream,
+        output: toHost,
+        capabilities: capabilities,
+      );
+      addTearDown(() async {
+        await desktop.close();
+        await host.close();
+      });
+      final link = SessionLink(
+        _MemorySession(desktop, await desktop.hello(), const Stream.empty()),
+      );
+      final controller = WorkbenchController(picker: NoPicker());
+      addTearDown(controller.dispose);
+      await controller.attach(link);
+
+      expect(controller.selectedWorkspace, 'B');
+      expect(reads, [4, 8]);
+      expect(saves, isEmpty);
+      controller.setSidebarCollapsed(true);
+      await controller.flush();
+
+      expect(saves.single['revision'], 9);
+      expect(saves.single['hiddenPanels'], ['B']);
+      final document = storedOf(saves.single['workbench']! as Json);
+      expect(document.selected, 'B');
+      expect(document.sidebarCollapsed, isTrue);
+    },
+  );
 
   test('previousExit and announceQuit cross the real wire', () async {
     final toHost = _Pipe();

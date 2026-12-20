@@ -155,7 +155,7 @@ void main() {
   group('OMP Continue profile arguments', () {
     test('preserves passive profile flags including joined values', () {
       expect(
-        supportsOmpContinue([
+        incompatibleOmpContinueArgument([
           '--mode=rpc',
           '--model',
           'my-model',
@@ -163,7 +163,7 @@ void main() {
           '--no-context-files',
           '--approval-mode=write',
         ]),
-        isTrue,
+        isNull,
       );
     });
     for (final unsupported in [
@@ -181,7 +181,13 @@ void main() {
       ['--config', '--offline'],
     ]) {
       test('refuses target or session overrides: ${unsupported.first}', () {
-        expect(supportsOmpContinue(['--mode', 'rpc', ...unsupported]), isFalse);
+        final token = unsupported.first;
+        expect(
+          incompatibleOmpContinueArgument(['--mode', 'rpc', ...unsupported]),
+          token.startsWith('-')
+              ? token.split('=').first
+              : 'a positional argument',
+        );
       });
     }
   });

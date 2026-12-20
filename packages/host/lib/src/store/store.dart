@@ -12,7 +12,7 @@ import 'store_error.dart';
 typedef MigrationStep = void Function(Database db);
 
 /// Forward-only host schema. Version 8 stores one layout per surface
-/// (ADR 0021).
+/// (ADR 0021); version 9 adds preferences independent of layouts (ADR 0022).
 ///
 /// C2: `working_set` holds the layout from before version 8. Nothing reads
 /// or writes it after the version 8 step, which leaves it unchanged as the
@@ -146,7 +146,72 @@ CREATE TABLE agent_session(
     );
   },
   _v8Surfaces,
+  // v9: only folders with Sessions hidden have a row, even without tabs.
+  (db) {
+    db.execute('CREATE TABLE frame_preference(workspace_id TEXT PRIMARY KEY)');
+  },
+  _v10RuntimeDefaults,
+  _v11ProfileSettings,
 ];
+
+/// Keep the existing profiles unset; missing agents.permissions reads as
+/// fullAccess and does not need a row (profile-settings D2–D4).
+void _v11ProfileSettings(Database db) {
+  db.execute('ALTER TABLE runtime_profile ADD COLUMN model TEXT');
+  db.execute('ALTER TABLE runtime_profile ADD COLUMN reasoning_effort TEXT');
+  db.execute('ALTER TABLE runtime_profile ADD COLUMN permissions TEXT');
+  db.execute('''
+CREATE TABLE runtime_builtin_edit(
+  id TEXT PRIMARY KEY,
+  runtime_kind TEXT NOT NULL,
+  edits_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)''');
+}
+
+/// Retains the old setting as historical data. There is no profile foreign
+/// key: a removed profile stays named and is reported as missing.
+void _v10RuntimeDefaults(Database db) {
+  db.execute('''
+CREATE TABLE runtime_default(
+  runtime_kind TEXT PRIMARY KEY,
+  profile_id TEXT NOT NULL,
+  profile_name TEXT NOT NULL
+)''');
+  final legacy = db.select(
+    "SELECT value FROM setting WHERE key = 'default_runtime'",
+  );
+  if (legacy.isEmpty) return;
+  final id = legacy.single['value'] as String;
+  final (kind, name) = switch (id) {
+    'builtin:claude-code' => ('claude-code', 'Claude Code'),
+    'builtin:codex' => ('codex', 'Codex'),
+    'builtin:omp' => ('omp', 'OMP'),
+    _ => _legacyRuntimeProfile(db, id),
+  };
+  if (kind == null) return;
+  db.execute('INSERT INTO runtime_default VALUES (?, ?, ?)', [kind, id, name]);
+}
+
+(String?, String) _legacyRuntimeProfile(Database db, String id) {
+  final profile = db.select(
+    'SELECT runtime_kind, name FROM runtime_profile WHERE id = ?',
+    [id],
+  );
+  if (profile.isNotEmpty) {
+    final row = profile.single;
+    return (row['runtime_kind'] as String, row['name'] as String);
+  }
+  final session = db.select(
+    'SELECT runtime_kind FROM agent_session WHERE runtime_profile_id = ? '
+    'ORDER BY updated_at DESC, rowid DESC LIMIT 1',
+    [id],
+  );
+  return (
+    session.isEmpty ? null : session.single['runtime_kind'] as String,
+    id,
+  );
+}
 
 /// v8 (project-surfaces D1, D5, D6): one `surface` row per workspace or
 /// Scratch with a tab, and the single `workbench_state` row. The format 2

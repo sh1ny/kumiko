@@ -11,6 +11,7 @@ import 'host_options.dart';
 import 'ledger.dart';
 import 'settler.dart';
 import 'workspace_resolver.dart';
+import 'workspace_service.dart';
 
 /// What the desktop told the host in `hello` that unit launches depend on.
 class DesktopInfo {
@@ -34,6 +35,36 @@ class UnitLaunch {
   final ContainedUnit unit;
   final ResolvedDirectory target;
   UnitPipes? get pipes => unit.pipes;
+}
+
+/// The check that authorized a launch, captured before the first await.
+/// A subsequent successful check cannot authorize an older request.
+class WorkspaceAdmission {
+  WorkspaceAdmission(this._workspaces, WorkspaceRow row)
+    : record = _workspaces.record(row) {
+    if (record.availability != Availability.available) throw _unavailable();
+  }
+
+  final WorkspaceService _workspaces;
+  final WorkspaceRecord record;
+
+  RpcException _unavailable() => RpcException(
+    ErrorCode.workspaceUnavailable,
+    'Check ${record.path} again before launching.',
+    {'workspaceId': record.id, 'path': record.path},
+  );
+
+  void _verify(ResolvedDirectory target) {
+    final row = _workspaces.row(record.id);
+    if (row == null) throw _unavailable();
+    final current = _workspaces.record(row);
+    if (current.availability != Availability.available ||
+        current.seq != record.seq ||
+        target.id != record.identity ||
+        target.realPath != record.path) {
+      throw _unavailable();
+    }
+  }
 }
 
 /// Starts, tracks and ends this host instance's units (design D2-D4).
@@ -106,6 +137,7 @@ class UnitManager {
     required String kind,
     required List<String> argv,
     String? expectedIdentity,
+    WorkspaceAdmission? admission,
     ResolvedDirectory? resolved,
     String? workingDirectory,
     Map<String, String>? environment,
@@ -181,6 +213,8 @@ class UnitManager {
           (identity.id != expectedIdentity || identity.realPath != target)) {
         throw const UnitTargetChanged();
       }
+      // No await from here through the ledger gate to the spawn call.
+      admission?._verify(identity);
       if (ledger.isUnresolved(identity: identity.id, path: identity.realPath)) {
         throw RpcException(
           ErrorCode.cleanupUnresolved,

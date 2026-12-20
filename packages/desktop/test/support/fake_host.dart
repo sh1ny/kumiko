@@ -9,10 +9,10 @@ import 'package:host_protocol/host_protocol.dart';
 HelloResult helloResult({
   HostState state = HostState.ready,
   String hostVersion = '0.1.0',
-  int version = 1,
-  Set<String> capabilities = const {Capability.workbench},
+  int? version,
+  Set<String> capabilities = workbenchCapabilities,
 }) => HelloResult(
-  version: version,
+  version: version ?? protocolVersions.max,
   capabilities: capabilities,
   instanceId: 'instance-1',
   hostVersion: hostVersion,
@@ -44,6 +44,8 @@ WorkspaceRecord workspaceRecord(
   String? reason,
   int seq = 1,
   int cleanupGroups = 0,
+  int generation = 1,
+  ProjectMembership? membership,
 }) => WorkspaceRecord(
   id: id,
   path: path ?? '/work/$id',
@@ -53,6 +55,14 @@ WorkspaceRecord workspaceRecord(
   reason: reason,
   seq: seq,
   cleanup: WorkspaceCleanup(groups: cleanupGroups),
+  generation: availability == Availability.checking ? null : generation,
+  membership: availability == Availability.checking
+      ? null
+      : membership ??
+            ProjectMembership(
+              group: 'group-$id',
+              kind: ProjectRowKind.standalone,
+            ),
 );
 
 /// A scripted [HostLink]: no process, no wire.
@@ -91,6 +101,7 @@ class FakeHostLink implements HostLink {
   /// The stored workbench (format 3 surfaces and the window state) and its
   /// revision, as `workbench/load` answers them; null is a fresh store.
   Json? storedLayout;
+  List<String> hiddenPanels = const [];
 
   /// Surfaces the host could not read, as `workbench/load` answers them. A
   /// save that holds a tab of one replaces it, as the host does (design D3).
@@ -113,8 +124,18 @@ class FakeHostLink implements HostLink {
   final Queue<Object> saveAnswers = Queue();
   final Queue<Object> openAnswers = Queue();
   final Queue<Object> checkAnswers = Queue();
+  final Queue<Object> projectListAnswers = Queue();
+  final Queue<Object> projectBranchAnswers = Queue();
+  final Queue<Object> projectPreviewAnswers = Queue();
+  final Queue<Object> projectCreateAnswers = Queue();
+  final List<ProjectPreviewParams> projectPreviews = [];
+  final List<ProjectCreateParams> projectCreates = [];
+  final Queue<Object> projectOpenAnswers = Queue();
+  final List<ProjectListParams> projectLists = [];
+  final List<ProjectOpenParams> projectOpens = [];
   final Queue<Object> listAnswers = Queue();
-  final Queue<Object> removeAnswers = Queue();
+  final Queue<Object> projectForgetAnswers = Queue();
+  final List<ProjectForgetParams> projectForgets = [];
 
   /// Held answers: the call is recorded at once but does not answer until
   /// the gate completes.
@@ -122,8 +143,12 @@ class FakeHostLink implements HostLink {
   Completer<void>? saveGate;
   Completer<void>? openGate;
   Completer<void>? checkGate;
+  Completer<void>? projectListGate;
+  Completer<void>? projectPreviewGate;
+  Completer<void>? projectCreateGate;
+  Completer<void>? projectOpenGate;
   Completer<void>? listGate;
-  Completer<void>? removeGate;
+  Completer<void>? projectForgetGate;
 
   final StreamController<WorkspaceChanged> _changes =
       StreamController.broadcast();
@@ -169,9 +194,17 @@ class FakeHostLink implements HostLink {
   }
 
   @override
+  Future<ProjectPreferencesResult> projectPreferences(int revision) async {
+    calls.add('project/preferences $revision');
+    if (revision != layoutRevision) throw staleRevision(layoutRevision);
+    return ProjectPreferencesResult(hiddenPanels);
+  }
+
+  @override
   Future<WorkbenchSaveResult> workbenchSave(
     Json layout,
     int revision, {
+    List<String> hiddenPanels = const [],
     bool dismissNotice = false,
   }) {
     calls.add('workbench/save $revision');
@@ -184,6 +217,7 @@ class FakeHostLink implements HostLink {
       // The host stores a save only above its stored revision (design D6).
       if (revision <= layoutRevision) throw staleRevision(layoutRevision);
       storedLayout = layout;
+      this.hiddenPanels = hiddenPanels;
       layoutRevision = revision;
       if (dismissNotice) upgradeNotice = null;
       final saved = {
@@ -221,15 +255,62 @@ class FakeHostLink implements HostLink {
   }
 
   @override
-  Future<WorkspaceCheckResult> workspaceCheck(String id) {
-    calls.add('workspace/check $id');
+  Future<ProjectCheckResult> projectCheck(String id) {
+    calls.add('project/check $id');
     return _answer(
       checkAnswers,
       checkGate,
-      () => WorkspaceCheckResult(
+      () => ProjectCheckResult(
         workspace: records.firstWhere((r) => r.id == id),
         cleanupRevision: cleanupRevision,
       ),
+    );
+  }
+
+  @override
+  Future<ProjectListResult> projectList(ProjectListParams params) {
+    calls.add('project/list ${params.repository} ${params.kind.name}');
+    projectLists.add(params);
+    return _answer(
+      params.kind == ProjectListKind.localBranches &&
+              projectBranchAnswers.isNotEmpty
+          ? projectBranchAnswers
+          : projectListAnswers,
+      projectListGate,
+      () => ProjectListResult(generation: params.generation, entries: const []),
+    );
+  }
+
+  @override
+  Future<ProjectOpenResult> projectOpen(ProjectOpenParams params) {
+    calls.add('project/open ${params.handle}');
+    projectOpens.add(params);
+    return _answer(
+      projectOpenAnswers,
+      projectOpenGate,
+      () => throw StateError('unscripted project/open ${params.handle}'),
+    );
+  }
+
+  @override
+  Future<ProjectPreviewResult> projectPreview(ProjectPreviewParams params) {
+    calls.add('project/preview ${params.branch}');
+    projectPreviews.add(params);
+    return _answer(
+      projectPreviewAnswers,
+      projectPreviewGate,
+      () => throw StateError('unscripted project/preview ${params.branch}'),
+    );
+  }
+
+  @override
+  Future<ProjectCreateResult> projectCreate(ProjectCreateParams params) {
+    calls.add('project/create ${params.branch}');
+    projectCreates.add(params);
+    return _answer(
+      projectCreateAnswers,
+      projectCreateGate,
+      () => throw StateError('unscripted project/create ${params.branch}'),
     );
   }
 
@@ -247,11 +328,32 @@ class FakeHostLink implements HostLink {
   }
 
   @override
-  Future<WorkspaceRemoveResult> workspaceRemove(String id) {
-    calls.add('workspace/remove $id');
-    return _answer(removeAnswers, removeGate, () {
-      records.removeWhere((r) => r.id == id);
-      return WorkspaceRemoveResult(++layoutRevision);
+  Future<ProjectForgetResult> projectForget(ProjectForgetParams params) {
+    calls.add('project/forget ${params.group}');
+    projectForgets.add(params);
+    return _answer(projectForgetAnswers, projectForgetGate, () {
+      if (params.revision != layoutRevision) {
+        throw staleRevision(layoutRevision);
+      }
+      final ids = params.ids.toSet();
+      records.removeWhere((r) => ids.contains(r.id));
+      hiddenPanels = hiddenPanels.where((id) => !ids.contains(id)).toList();
+      if (unreadable.isNotEmpty) {
+        unreadable = [
+          for (final u in unreadable)
+            if (!ids.contains(u.workspace)) u,
+        ];
+      }
+      final layout = storedLayout;
+      if (layout != null && ids.contains(layout['selected'])) {
+        storedLayout = {...layout, 'selected': null};
+      }
+      return ProjectForgetResult(
+        generation: params.generation,
+        revision: ++layoutRevision,
+        removed: params.ids,
+        selected: storedLayout?['selected'] as String?,
+      );
     });
   }
 
@@ -576,8 +678,14 @@ class FakeHostLink implements HostLink {
         executable: '/bin/node',
       ),
     ],
-    defaultAvailable: true,
-    defaultId: 'runtime-1',
+    defaults: [
+      RuntimeDefault(
+        runtimeKind: 'claude-code',
+        available: true,
+        profileId: 'runtime-1',
+        profileName: 'Claude Code',
+      ),
+    ],
   );
   final Queue<Object> agentStartAnswers = Queue();
   final questionSource =
@@ -624,6 +732,8 @@ class FakeHostLink implements HostLink {
   final Map<String, AgentRecord> agentRecordMap = {};
   final Map<String, StreamController<AgentEvent>> agentChannels = {};
   final Map<String, int> _agentEventCounts = {};
+  final _agentKinds = <String, String>{};
+  bool emitRunSettingsOnAttach = true;
   final StreamController<AgentStateParams> agentStateSource =
       StreamController.broadcast(sync: true);
   final StreamController<AgentPermissionRequestedParams> agentRequestSource =
@@ -663,47 +773,144 @@ class FakeHostLink implements HostLink {
   @override
   Future<RuntimeListResult> runtimeList() async {
     calls.add('runtime/list');
+    final snapshot = runtimes;
     await runtimeListGate?.future;
-    return runtimes;
+    return snapshot;
   }
 
+  Completer<void>? runtimeSaveReply;
+  Object? runtimeSaveError;
+  Object? runtimeLevelError;
+  final _builtinOriginals = <String, RuntimeProfile>{};
+
+  RuntimeListResult _runtimeUpdate({
+    List<RuntimeProfile>? profiles,
+    List<RuntimeDefault>? defaults,
+    PermissionLevel? level,
+    List<RuntimeRetainedEdit>? retainedEdits,
+    Map<String, RuntimeProfileStatus>? statuses,
+  }) => runtimes = RuntimeListResult(
+    generation: runtimes.generation + 1,
+    profiles: profiles ?? runtimes.profiles,
+    defaults: defaults ?? runtimes.defaults,
+    level: level ?? runtimes.level,
+    models: runtimes.models,
+    retainedEdits: retainedEdits ?? runtimes.retainedEdits,
+    statuses: statuses ?? runtimes.statuses,
+  );
+
+  List<RuntimeDefault> _defaultWith(RuntimeProfile profile) => [
+    for (final entry in runtimes.defaults)
+      if (entry.runtimeKind != profile.runtimeKind) entry,
+    RuntimeDefault(
+      runtimeKind: profile.runtimeKind,
+      available: true,
+      profileId: profile.id,
+      profileName: profile.name,
+    ),
+  ];
+
   @override
-  Future<RuntimeProfile> saveRuntimeProfile(RuntimeProfile profile) async {
+  Future<RuntimeListResult> saveRuntimeProfile(
+    RuntimeProfile profile, {
+    bool makeDefault = false,
+  }) async {
     calls.add('runtime/save ${profile.id}');
-    if (profile.isBuiltin) throw RpcException(ErrorCode.profileLocked);
-    runtimes = RuntimeListResult(
+    if (runtimeSaveError case final error?) throw error;
+    if (profile.isBuiltin && !_builtinOriginals.containsKey(profile.id)) {
+      _builtinOriginals[profile.id] = runtimes.profiles.firstWhere(
+        (p) => p.id == profile.id,
+      );
+    }
+    final defaultId = runtimes.defaultFor(profile.runtimeKind)?.profileId;
+    final snapshot = _runtimeUpdate(
       profiles: [
         for (final p in runtimes.profiles)
           if (p.id != profile.id) p,
         profile,
       ],
-      defaultId: runtimes.defaultId ?? profile.id,
-      defaultAvailable: true,
+      statuses: profile.isBuiltin
+          ? {
+              ...runtimes.statuses,
+              profile.id: RuntimeProfileStatus(
+                settings: const RuntimeSettingsNotApplied(
+                  reason: 'agent-config',
+                ),
+                edited: true,
+                fingerprint: '0' * 64,
+              ),
+            }
+          : null,
+      defaults: makeDefault || defaultId == null || defaultId == profile.id
+          ? _defaultWith(profile)
+          : null,
     );
-    return profile;
+    await runtimeSaveReply?.future;
+    return snapshot;
   }
 
   @override
-  Future<void> removeRuntimeProfile(String id) async {
+  Future<RuntimeListResult> removeRuntimeProfile(String id) async {
     calls.add('runtime/remove $id');
-    runtimes = RuntimeListResult(
+    return _runtimeUpdate(
       profiles: [
         for (final p in runtimes.profiles)
           if (p.id != id) p,
       ],
-      defaultId: runtimes.defaultId,
-      defaultAvailable: runtimes.defaultAvailable && runtimes.defaultId != id,
+      defaults: [
+        for (final entry in runtimes.defaults)
+          if (entry.profileId == id)
+            RuntimeDefault(
+              runtimeKind: entry.runtimeKind,
+              available: false,
+              profileId: id,
+              profileName: entry.profileName,
+            )
+          else
+            entry,
+      ],
     );
   }
 
   @override
-  Future<void> setDefaultRuntimeProfile(String id) async {
+  Future<RuntimeListResult> setDefaultRuntimeProfile(
+    String id,
+    String runtimeKind,
+  ) async {
     calls.add('runtime/setDefault $id');
-    runtimes = RuntimeListResult(
-      profiles: runtimes.profiles,
-      defaultId: id,
-      defaultAvailable: runtimes.profiles.any((p) => p.id == id),
+    final profile = runtimes.profiles
+        .where((p) => p.id == id && p.runtimeKind == runtimeKind)
+        .firstOrNull;
+    if (profile == null) throw RpcException(ErrorCode.invalidProfile);
+    return _runtimeUpdate(defaults: _defaultWith(profile));
+  }
+
+  @override
+  Future<RuntimeListResult> resetRuntimeProfile(String id) async {
+    calls.add('runtime/reset $id');
+    final original = _builtinOriginals.remove(id);
+    return _runtimeUpdate(
+      statuses: {...runtimes.statuses}..remove(id),
+      profiles: original == null
+          ? null
+          : [
+              for (final p in runtimes.profiles)
+                if (p.id == id) original else p,
+            ],
+      retainedEdits: [
+        for (final row in runtimes.retainedEdits)
+          if (row.id != id) row,
+      ],
     );
+  }
+
+  @override
+  Future<RuntimeListResult> setAgentsPermissionLevel(
+    PermissionLevel level,
+  ) async {
+    calls.add('runtime/setLevel ${level.name}');
+    if (runtimeLevelError case final error?) throw error;
+    return _runtimeUpdate(level: level);
   }
 
   @override
@@ -712,6 +919,7 @@ class FakeHostLink implements HostLink {
     agentStarts.add(params);
     return _answer(agentStartAnswers, agentStartGate, () {
       final id = 'agent-${agentStarts.length}';
+      _agentKinds[id] = params.runtimeKind ?? 'claude-code';
       agentRecordMap[id] = AgentRecord(
         known: true,
         workspaceAvailable: true,
@@ -770,8 +978,32 @@ class FakeHostLink implements HostLink {
     calls.add('agent/attach $id');
     final source = StreamController<AgentEvent>(
       sync: true,
-      onListen: () =>
-          scheduleMicrotask(() => agentState(id, AgentState.idle, 0)),
+      onListen: () => scheduleMicrotask(() {
+        agentState(id, AgentState.idle, 0);
+        if (!emitRunSettingsOnAttach || agentChannels[id]?.isClosed != false) {
+          return;
+        }
+        final kind = omp ? 'omp' : _agentKinds[id] ?? 'claude-code';
+        final requested = runtimes.level;
+        final level = runtimePermissionLevel(kind, requested);
+        agentEvent(
+          id,
+          AgentEvent.runSettings(
+            AgentRunSettings(
+              settings: level == null
+                  ? const RuntimeSettingsNotApplied(reason: 'agent-config')
+                  : RuntimeSettingsApplied(
+                      level: level,
+                      inPlaceOf: requested == level ? null : requested,
+                      appliedBy: kind == 'omp'
+                          ? RuntimeSettingsApplication.commandLine
+                          : RuntimeSettingsApplication.confirmed,
+                    ),
+              fingerprint: '0' * 64,
+            ),
+          ),
+        );
+      }),
       // Keep cancellation completion in the test's zone rather than the
       // SDK's shared root-zone completed future, which pump cannot flush.
       onCancel: () => Future<void>.value(),

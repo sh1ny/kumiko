@@ -29,6 +29,7 @@ Future<void> main(List<String> args) async {
       Capability.terminal,
       Capability.agent,
       Capability.workbench,
+      Capability.projectFrame,
     },
   );
   final session = await launcher.start();
@@ -124,9 +125,19 @@ Future<AgentStartResult> _agent(HostSession session, List<String> args) async {
       ),
     )) as Json,
   );
+  final ready = session.notifications.firstWhere(
+    (n) =>
+        (n.method == Method.agentState || n.method == Method.agentExited) &&
+        n.params['sessionId'] == a.sessionId &&
+        (n.params['state'] == 'idle' || n.method == Method.agentExited),
+  );
   c.attachInbound(a.eventChannel, grantInitial: false).listen((_) {});
   await c.request(Method.agentAttach, AgentSessionParams(a.sessionId));
   c.grantInitial(a.eventChannel);
+  final state = await ready;
+  if (state.method != Method.agentState) {
+    throw StateError('agent failed before ready: ${state.params}');
+  }
   return a;
 }
 

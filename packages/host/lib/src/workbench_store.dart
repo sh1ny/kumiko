@@ -16,8 +16,9 @@ const int loadAnswerBudget = maxControlMessage - 1024;
 const String heldBackReason =
     'the workbench is too large to load beside the workspace list';
 
-/// The `surface` rows and the `workbench_state` row of store version 8: one
-/// layout per workspace and one for Scratch, under one revision (design D1).
+const int _maxPreferenceBytes = 16 * 1024;
+
+/// Workbench layouts, window state and panel preferences under one revision.
 class WorkbenchStore {
   WorkbenchStore(this._store, this._ledger);
 
@@ -49,6 +50,21 @@ class WorkbenchStore {
 
   /// The stored revision.
   int get revision => _state().revision;
+
+  /// Reads panel preferences separately from the load answer. A caller that
+  /// lost the race with a save must reload the snapshot too.
+  List<String> hiddenPanels(int revision) => _guard(() {
+    final stored = _state().revision;
+    if (revision != stored) {
+      throw staleRevision(stored, 'revision $revision does not match $stored');
+    }
+    return [
+      for (final row in _store.select(
+        'SELECT workspace_id FROM frame_preference ORDER BY workspace_id',
+      ))
+        row['workspace_id'] as String,
+    ];
+  });
 
   void _mark(String? workspace, String reason) => _guard(
     () => _store.execute('UPDATE surface SET unreadable = ? WHERE id = ?', [
@@ -193,20 +209,47 @@ class WorkbenchStore {
     return document;
   }
 
+  String _encodePanels(List<String> ids) {
+    final encoded = jsonEncode(ids);
+    if (utf8.encode(encoded).length > _maxPreferenceBytes) {
+      throw RpcException(
+        ErrorCode.layoutInvalid,
+        'hiddenPanels exceeds $_maxPreferenceBytes bytes',
+      );
+    }
+    // Check against the saved rows at commit, not an earlier list of folders.
+    final count = _store.select(
+      'SELECT COUNT(DISTINCT w.id) AS n FROM json_each(?) AS p '
+      'JOIN workspace AS w ON w.id = p.value WHERE w.id <> ?',
+      [encoded, scratchSurface],
+    ).single['n'];
+    if (count != ids.length) {
+      throw RpcException(
+        ErrorCode.layoutInvalid,
+        'hiddenPanels must contain unique saved workspace IDs',
+      );
+    }
+    return encoded;
+  }
+
   /// Stores [document] at [revision] when it is above the stored one; call
   /// inside a transaction.
   ///
   /// Every surface of the snapshot replaces its row and clears its mark. A
   /// row the snapshot omits is deleted unless it is marked unreadable.
+  /// Supplying [hiddenPanels] replaces the whole set, even when empty;
+  /// omitting it leaves preferences unchanged.
   void write(
     WorkbenchDocument document,
     int revision, {
     required bool dismissNotice,
+    List<String>? hiddenPanels,
   }) => _guard(() {
     final stored = _state().revision;
     if (revision <= stored) {
       throw staleRevision(stored, 'revision $revision is not above $stored');
     }
+    final panels = hiddenPanels == null ? null : _encodePanels(hiddenPanels);
     final ids = [for (final w in document.surfaces.keys) _rowId(w)];
     _store.execute(
       'DELETE FROM surface WHERE unreadable IS NULL AND id NOT IN '
@@ -220,6 +263,13 @@ class WorkbenchStore {
         [_rowId(e.key), encodeSurface(e.value)],
       );
     }
+    if (panels != null) {
+      _store.execute('DELETE FROM frame_preference');
+      _store.execute(
+        'INSERT INTO frame_preference(workspace_id) SELECT value FROM json_each(?)',
+        [panels],
+      );
+    }
     _store.execute(
       'UPDATE workbench_state SET selected = ?, sidebar_collapsed = ?, '
       'revision = ?, updated_at = $_now'
@@ -229,38 +279,85 @@ class WorkbenchStore {
   });
 
   /// Validates and stores [params] in one transaction.
-  int save(WorkbenchSaveParams params, Set<String> known) {
+  int save(
+    WorkbenchSaveParams params,
+    Set<String> known, {
+    List<String>? hiddenPanels,
+  }) {
     final document = validate(params, known);
     _ledger.inTransaction(
-      () =>
-          write(document, params.revision, dismissNotice: params.dismissNotice),
+      () => write(
+        document,
+        params.revision,
+        dismissNotice: params.dismissNotice,
+        hiddenPanels: hiddenPanels,
+      ),
     );
     return params.revision;
   }
 
-  /// Deletes the surface of workspace [id] before the workspace row goes:
-  /// refused `workspace-in-use` when a readable surface of it is stored; an
-  /// unreadable one is deleted. A selection naming [id] is cleared at the
-  /// next revision. Call inside a transaction; returns the revision.
-  int removeWorkspace(String id) => _guard(() {
-    final row = _store.select('SELECT unreadable FROM surface WHERE id = ?', [
-      id,
-    ]);
-    if (row.isNotEmpty && row.single['unreadable'] == null) {
+  /// The caller holds the transaction and has matched the checked group.
+  /// Compare the persisted decision before deleting any row, including a
+  /// copy that a load may have marked unreadable without changing revision.
+  ProjectForgetResult forgetProject(ProjectForgetParams params) => _guard(() {
+    final state = _state();
+    if (params.revision != state.revision) {
+      throw staleRevision(state.revision, 'The saved workbench changed.');
+    }
+    const members = '(SELECT value FROM json_each(?))';
+    final ids = [jsonEncode(params.ids)];
+    final rows = _store.select(
+      'SELECT w.id, s.id AS surface_id, s.unreadable FROM workspace w '
+      'LEFT JOIN surface s ON s.id = w.id WHERE w.id IN $members',
+      ids,
+    );
+    if (rows.length != params.ids.length) {
       throw RpcException(
-        ErrorCode.workspaceInUse,
-        'a pane is bound to this workspace',
+        ErrorCode.staleGeneration,
+        'The saved folders changed.',
       );
     }
-    _store.execute('DELETE FROM surface WHERE id = ?', [id]);
-    final state = _state();
-    if (state.selected != id) return state.revision;
+    final acknowledged = params.acknowledgedUnreadable.toSet();
+    for (final row in rows) {
+      if (row['surface_id'] == null) continue;
+      if (row['unreadable'] == null) {
+        throw RpcException(
+          ErrorCode.workspaceInUse,
+          'Close all tabs in this project first.',
+        );
+      }
+      if (!acknowledged.remove(row['id'])) {
+        throw RpcException(
+          ErrorCode.staleGeneration,
+          'An unreadable saved copy was not confirmed.',
+        );
+      }
+    }
+    if (acknowledged.isNotEmpty) {
+      throw RpcException(
+        ErrorCode.staleGeneration,
+        'The unreadable saved copies changed.',
+      );
+    }
+    _store.execute('DELETE FROM surface WHERE id IN $members', ids);
+    _store.execute(
+      'DELETE FROM frame_preference WHERE workspace_id IN $members',
+      ids,
+    );
+    _store.execute('DELETE FROM workspace WHERE id IN $members', ids);
+    final selected = params.ids.contains(state.selected)
+        ? null
+        : state.selected;
     final next = state.revision + 1;
     _store.execute(
-      'UPDATE workbench_state SET selected = NULL, revision = ?, '
-      'updated_at = $_now',
-      [next],
+      'UPDATE workbench_state SET selected = ?, revision = ?, updated_at = $_now',
+      [selected, next],
     );
-    return next;
+    return ProjectForgetResult(
+      generation: params.generation,
+      revision: next,
+      removed: params.ids,
+      selected: selected,
+    );
   });
 }

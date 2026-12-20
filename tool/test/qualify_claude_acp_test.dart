@@ -250,8 +250,13 @@ void main() {
       );
       const list = RuntimeListResult(
         profiles: [p],
-        defaultId: 'gone',
-        defaultAvailable: false,
+        defaults: [
+          RuntimeDefault(
+            runtimeKind: 'claude-code',
+            available: false,
+            profileId: 'gone',
+          ),
+        ],
       );
       expect(() => selectQualificationProfile(list, null), throwsStateError);
       expect(
@@ -593,15 +598,19 @@ void main() {
       'confirmed Windows creates only honest Linux and macOS unproven rows',
       () {
         final text = merge('# Evidence\n', 'windows', observations());
-        final report = checkQualification(
-          text,
-          "const qualifiedAdapters = <(String, String, List<String>)>["
-          "('observed-adapter', '0.99.1', <String>['load', 'resume']),];"
-          "\n$_noFailures",
-        );
-        expect(report.failures, isEmpty);
-        expect(report.verdict, 'ACCEPTED');
-        expect(report.unproven, hasLength(21));
+        expect(checkQualification(text, _emptySource).failures, isEmpty);
+        for (final os in ['linux', 'macos']) {
+          final afterHeading = text
+              .split('### $os\n')
+              .last
+              .split('\n### ')
+              .first;
+          expect(afterHeading, isNot(contains('| user | pass |')));
+          expect(
+            '| user | unproven |'.allMatches(afterHeading),
+            hasLength(qualificationItems(os).length),
+          );
+        }
         expect(text, contains('| auth-required observed | user | pass |'));
         expect(text, contains('-32123 | Observed signed-out error'));
       },
@@ -755,7 +764,21 @@ void main() {
                     observed: text,
                   );
         // A listed failure needs the observation on every OS (design D8).
-        var recorded = '# Evidence\n';
+        // The separate settings evidence survives rewriting these tables.
+        var recorded = merge('# Evidence\n', 'windows', observations());
+        for (final os in ['windows', 'linux', 'macos']) {
+          final heading = '### $os\n';
+          final end = recorded.indexOf(
+            '\n### ',
+            recorded.indexOf(heading) + heading.length,
+          );
+          final index = end < 0 ? recorded.length : end;
+          recorded = recorded.replaceRange(
+            index,
+            index,
+            '| settings | user | pass | Separate fixture evidence |  |  |\n',
+          );
+        }
         for (final os in ['windows', 'linux', 'macos']) {
           recorded = merge(recorded, os, rows(os));
         }
@@ -763,7 +786,7 @@ void main() {
         final report = checkQualification(
           recorded,
           "const qualifiedAdapters = <(String, String, List<String>)>["
-          "('observed-adapter', '0.99.1', <String>['load', 'resume']),];\n"
+          "('observed-adapter', '0.99.1', <String>['load', 'resume', 'settings']),];\n"
           "const toolDeliveryFailures = <(String, String, String)>["
           "('observed-adapter', '0.99.1', '$text'),];",
         );

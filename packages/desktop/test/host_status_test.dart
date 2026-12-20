@@ -61,7 +61,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Host connected'), findsOneWidget);
-    expect(find.textContaining('Protocol version 1'), findsOneWidget);
+    expect(
+      find.textContaining('Protocol version ${protocolVersions.max}'),
+      findsOneWidget,
+    );
     expect(find.textContaining('0.1.0'), findsOneWidget);
   });
 
@@ -123,10 +126,7 @@ void main() {
   });
 
   testWidgets('incompatible shows both ranges', (tester) async {
-    final e = incompatibleVersions(
-      const VersionRange(1, 1),
-      const VersionRange(2, 4),
-    );
+    final e = incompatibleVersions(protocolVersions, const VersionRange(2, 2));
     await pumpStatus(
       tester,
       rejecting(
@@ -140,9 +140,36 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Incompatible host'), findsOneWidget);
-    expect(find.textContaining('1..1'), findsOneWidget);
-    expect(find.textContaining('2..4'), findsOneWidget);
+    expect(
+      find.textContaining('${protocolVersions.min}..${protocolVersions.max}'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('2..2'), findsOneWidget);
   });
+
+  for (final (peer, hello) in [
+    ('version 2', helloResult(version: 2)),
+    (
+      'missing projectFrame',
+      helloResult(capabilities: const {Capability.workbench}),
+    ),
+  ]) {
+    test('P2 refuses a $peer peer before attaching the workbench', () async {
+      final link = FakeHostLink(hello: hello);
+      final controller = HostController(
+        connector: () async => link,
+        onExit: () {},
+      );
+      addTearDown(controller.dispose);
+
+      await controller.start();
+
+      expect(controller.phase, HostPhase.incompatible);
+      expect(controller.error?.reason, ErrorCode.incompatibleVersion);
+      expect(controller.link, isNull);
+      expect(link.quitCalled, isTrue);
+    });
+  }
 
   testWidgets('host without workbench capability is incompatible', (
     tester,

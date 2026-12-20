@@ -5,6 +5,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:domain/domain.dart'
+    show ManagedArgumentConflict, matchManagedArguments;
 import 'package:host_protocol/host_protocol.dart';
 import 'package:path/path.dart' as p;
 import 'package:process_containment/process_containment.dart';
@@ -421,12 +423,42 @@ class AgentEventRelay {
   }
 }
 
+enum _SettingsFailureKind {
+  refused('refused'),
+  otherValue('other-value'),
+  missingOption('missing-option'),
+  malformed('malformed'),
+  timeout('timeout'),
+  exited('exited');
+
+  const _SettingsFailureKind(this.wire);
+  final String wire;
+}
+
+final class _SettingsFailure implements Exception {
+  const _SettingsFailure(this.field, this.kind, [this.detail]);
+  final ManagedProfileField field;
+  final _SettingsFailureKind kind;
+  final String? detail;
+
+  String get message => kind == _SettingsFailureKind.exited
+      ? 'Adapter exited while applying ${field.label}.'
+      : '${field.label}: ${kind.wire}${detail == null ? '' : ': $detail'}';
+}
+
+ManagedProfileField _fieldForSetting(String id) => switch (id) {
+  'model' => ManagedProfileField.model,
+  'effort' => ManagedProfileField.reasoningEffort,
+  _ => ManagedProfileField.permissions,
+};
+
 class _Agent {
   _Agent({
     required this.record,
     required this.io,
     required this.reservation,
     required this.runId,
+    required this.runSettings,
     this.mode,
     this.grant,
     this.mcpServers = const [],
@@ -436,6 +468,10 @@ class _Agent {
   final ChannelReservation reservation;
   final String runId;
   final AgentContinueMode? mode;
+  final AgentRunSettings runSettings;
+  ManagedProfileField? settingsPhase;
+  bool get needsSettings =>
+      io.client.acp != null && runSettings.settings is RuntimeSettingsApplied;
 
   /// This run's tool grant, revoked when the run ends; null without an endpoint.
   final ToolGrant? grant;
@@ -499,7 +535,8 @@ class AgentService {
     faults: workspaces.resolver.faults,
     timeout: options.resolveTimeout,
   );
-  final _continuing = <String>{};
+  final _starting = <WorkspaceAdmission>{};
+  final _continuing = <String, String?>{};
   final _agents = <String, _Agent>{};
   final _io = <_AgentIO>{};
   final _random = Random.secure();
@@ -777,6 +814,31 @@ class AgentService {
     if (_current(a)) connection.notify(method, params);
   }
 
+  bool get settingsPaused =>
+      _agents.values.any((a) => a.io.client.acp?.settingsPaused == true);
+
+  bool usesWorkspace(String id) =>
+      _starting.any((a) => a.record.id == id) ||
+      _continuing.containsValue(id) ||
+      _agents.values.any((a) => !a.exited && a.record.target.workspaceId == id);
+
+  Future<RuntimeProfile?> _defaultProfile(String kind) async {
+    final listed = await profiles.list();
+    final selected = listed.defaultFor(kind);
+    if (selected == null || !selected.available) return null;
+    for (final profile in listed.profiles) {
+      if (profile.id == selected.profileId && profile.runtimeKind == kind) {
+        return profile;
+      }
+    }
+    return null;
+  }
+
+  RpcException _noRuntimeProfile(String kind) => RpcException(
+    ErrorCode.noRuntimeProfile,
+    'Choose or add an available $kind runtime profile.',
+  );
+
   Future<AgentStartResult> start(AgentStartParams params) async {
     _toolAuditRunStarted = true;
     _available();
@@ -787,14 +849,27 @@ class AgentService {
       );
     }
     final workspace = workspaces.row(params.workspaceId);
-    if (workspace == null ||
-        workspaces.record(workspace).availability == Availability.unavailable) {
+    if (workspace == null) {
       throw RpcException(
         ErrorCode.workspaceUnavailable,
         'the selected workspace is unavailable',
         {'workspaceId': params.workspaceId},
       );
     }
+    final admission = WorkspaceAdmission(workspaces, workspace);
+    _starting.add(admission);
+    try {
+      return await _start(params, admission);
+    } finally {
+      _starting.remove(admission);
+    }
+  }
+
+  Future<AgentStartResult> _start(
+    AgentStartParams params,
+    WorkspaceAdmission admission,
+  ) async {
+    final workspace = admission.record;
     final resolved = await workspaces.resolver.resolve(
       workspace.path,
       queue: false,
@@ -815,28 +890,21 @@ class AgentService {
       path: resolved.directory.realPath,
       identity: resolved.directory.id,
     );
-    final String? profileId;
-    if (params.runtimeProfileId != null) {
-      profileId = params.runtimeProfileId;
-    } else {
-      final listed = await profiles.list();
-      profileId = listed.defaultId;
+    final kind = params.runtimeKind ?? 'claude-code';
+    final wanted = params.runtimeProfileId;
+    final profile = wanted == null
+        ? await _defaultProfile(kind)
+        : await profiles.find(wanted);
+    if (profile == null ||
+        (params.runtimeKind != null && profile.runtimeKind != kind)) {
+      throw _noRuntimeProfile(kind);
     }
-    final profile = profileId == null ? null : await profiles.find(profileId);
-    if (profile == null) {
-      throw RpcException(
-        ErrorCode.noRuntimeProfile,
-        'Runtime profile "${profileId ?? params.runtimeProfileId ?? 'default'}" is unavailable. Choose or add a runtime profile.',
-      );
-    }
-    if (params.runtimeKind != null &&
-        profile.runtimeKind != params.runtimeKind) {
-      throw RpcException(
-        ErrorCode.noRuntimeProfile,
-        'Choose a compatible ${params.runtimeKind} runtime profile.',
-      );
-    }
-    final (a, adapter, claims) = await _open(target, profile);
+    final (a, adapter, claims) = await _open(
+      target,
+      profile,
+      admission: admission,
+      startAnyway: params.startAnyway,
+    );
     return AgentStartResult(
       sessionId: a.record.id,
       eventChannel: a.channel,
@@ -1002,7 +1070,7 @@ class AgentService {
       _requireCodexPeer();
     }
     final previous = _agents[record.id];
-    if (_continuing.contains(record.id) ||
+    if (_continuing.containsKey(record.id) ||
         (previous != null && !previous.exited)) {
       throw RpcException(
         ErrorCode.turnRunning,
@@ -1012,35 +1080,32 @@ class AgentService {
     }
     // Reserve before target resolution's first await. A second request cannot
     // resolve or spawn while this record is being initialized.
-    _continuing.add(record.id);
+    _continuing[record.id] = record.target.workspaceId;
     try {
+      // Detached history keeps its original target. Only a still-saved
+      // workspace adds a project check; never look up a substitute by path.
+      final id = record.target.workspaceId;
+      final row = id == null ? null : workspaces.row(id);
+      final admission = row == null
+          ? null
+          : WorkspaceAdmission(workspaces, row);
       await _checkContinueTarget(record.target);
       _available();
       if (previous != null) _forget(previous);
       final wanted = params.runtimeProfileId ?? record.runtimeProfileId;
       var profile = wanted == null ? null : await profiles.find(wanted);
-      if (profile == null && params.runtimeProfileId == null) {
-        final listed = await profiles.list();
-        profile = listed.defaultId == null
-            ? null
-            : await profiles.find(listed.defaultId!);
+      if (profile?.runtimeKind != record.runtimeKind &&
+          params.runtimeProfileId == null) {
+        profile = await _defaultProfile(record.runtimeKind);
       }
-      if (profile == null) {
-        throw RpcException(
-          ErrorCode.noRuntimeProfile,
-          'The saved session runtime profile and current default are unavailable. Choose or add a runtime profile.',
-        );
-      }
-      if (profile.runtimeKind != record.runtimeKind) {
-        throw RpcException(
-          ErrorCode.noRuntimeProfile,
-          'Choose a compatible ${record.runtimeKind} runtime profile.',
-        );
+      if (profile == null || profile.runtimeKind != record.runtimeKind) {
+        throw _noRuntimeProfile(record.runtimeKind);
       }
       _available();
       final (a, adapter, claims) = await _open(
         record.target,
         profile,
+        admission: admission,
         saved: record,
       );
       return AgentContinueResult(
@@ -1050,6 +1115,9 @@ class AgentService {
         mode: a.mode!,
         tools: a.session.tools,
       );
+    } on RpcException catch (error) {
+      if (error.reason != ErrorCode.workspaceUnavailable) rethrow;
+      throw _resumeUnavailable(ErrorCode.workspaceUnavailable, error.message);
     } finally {
       _continuing.remove(record.id);
     }
@@ -1060,23 +1128,28 @@ class AgentService {
   /// environment. Keep inherited PATH host-private rather than serializing it
   /// into a bounded profile. Explicit overrides retain their normal authority.
   Map<String, String> _launchEnvironment(
-    RuntimeProfile profile,
-    String executable,
-  ) {
+    LaunchPlan plan,
+    String executable, {
+    String? program,
+  }) {
+    final profile = plan.profile;
     if (profile.runtimeKind == 'codex') {
       return nativeCodexLaunchEnvironment(profile, executable);
     }
-    if (profile.runtimeKind != 'claude-code') return profile.env;
+    final overrides = program == null || program == profile.program
+        ? plan.env
+        : {...plan.env, claudeProgramEnvKey: program};
+    if (profile.runtimeKind != 'claude-code') return overrides;
     final windows = Platform.isWindows;
     final name = executable.substring(
       max(executable.lastIndexOf('/'), executable.lastIndexOf('\\')) + 1,
     );
     if (windows ? name.toLowerCase() != 'node.exe' : name != 'node') {
-      return profile.env;
+      return overrides;
     }
-    for (final key in profile.env.keys) {
+    for (final key in overrides.keys) {
       if (windows ? key.toUpperCase() == 'PATH' : key == 'PATH') {
-        return profile.env;
+        return overrides;
       }
     }
     final inherited =
@@ -1085,26 +1158,45 @@ class AgentService {
     final separator = windows ? ';' : ':';
     return {
       'PATH': '$nodeDir${inherited.isEmpty ? '' : '$separator$inherited'}',
-      ...profile.env,
+      ...overrides,
     };
   }
 
   /// Start and Continue share exactly the contained launch, initialization,
-  /// reservation, callback ownership and failed-attempt cleanup path.
+  /// reservation, callback ownership and failed-attempt cleanup path. Check
+  /// managed arguments before any probe or process; OMP's settings go before
+  /// every profile argument on both launch paths (C14).
   Future<(_Agent, AgentAdapter, AdapterClaims)> _open(
     AgentTarget target,
     RuntimeProfile profile, {
+    required WorkspaceAdmission? admission,
     AgentSessionRecord? saved,
+    bool startAnyway = false,
   }) async {
     if (profile.runtimeKind == 'codex') {
       _requireCodexPeer();
     }
+    // Capture one launch plan for Start or Continue (C17). Every later step
+    // uses this plan; profile or level edits only affect a future run.
+    final plan = profiles.capture(profile);
     final omp = profile.runtimeKind == 'omp';
+    for (final match in matchManagedArguments(profile.runtimeKind, plan.args)) {
+      final issue = ManagedArgumentConflict(match.argument);
+      throw RpcException(
+        ErrorCode.runtimeArgumentConflict,
+        issue.message,
+        issue.data,
+      );
+    }
+    final args = plan.processArgs;
     final resumeFile = omp ? saved?.ompSessionFile : null;
-    if (resumeFile != null && !supportsOmpContinue(profile.args)) {
+    final incompatible = resumeFile == null
+        ? null
+        : incompatibleOmpContinueArgument(args);
+    if (incompatible != null) {
       throw RpcException(
         ErrorCode.noRuntimeProfile,
-        'Choose an OMP RPC profile with compatible Continue options.',
+        'Choose an OMP RPC profile with compatible Continue options. Not allowed: ${clampUtf8(_redact(incompatible), 256)}.',
         {'resumeReason': 'omp-profile-incompatible'},
       );
     }
@@ -1119,6 +1211,11 @@ class AgentService {
     // resolver; UnitManager verifies the captured identity before spawn for both.
     if (saved != null) await _checkContinueTarget(target);
     final executable = await _executables.resolve(profile.executable);
+    final command = profile.program;
+    final program = command == null
+        ? null
+        : await _executables.resolve(command);
+    final environment = _launchEnvironment(plan, executable, program: program);
     final executableFile = File(executable);
     final identity = await executableFile.stat();
     String? codexVersion;
@@ -1134,8 +1231,14 @@ class AgentService {
           ],
           options,
           runtimeName: 'OMP',
-          parse: parseOmpVersion,
+          parse: (output) => parseOmpVersion(output, requireSettings: true),
           environment: ompProbeEnvironment(Platform.environment),
+        );
+      } on OmpSettingsVersionException catch (error) {
+        throw RpcException(
+          ErrorCode.settingsVersionUnsupported,
+          error.message,
+          {'version': error.version, 'minimum': error.minimum},
         );
       } on NativeVersionProbeException catch (error) {
         throw RpcException(ErrorCode.adapterProtocol, error.message);
@@ -1157,7 +1260,7 @@ class AgentService {
           profileDirectory,
           executable,
           options,
-          resolutionEnvironment: _launchEnvironment(profile, executable),
+          resolutionEnvironment: environment,
         );
       } on CodexProtocolException catch (e) {
         throw RpcException(ErrorCode.adapterProtocol, e.message);
@@ -1235,14 +1338,15 @@ class AgentService {
       final launch = await units.launch(
         target: target.path,
         expectedIdentity: target.identity,
+        admission: admission,
         kind: 'agent',
         argv: [
           executable,
-          ...profile.args,
+          ...args,
           if (resumeFile != null) ...['--resume', resumeFile],
         ],
         workingDirectory: target.path,
-        environment: _launchEnvironment(profile, executable),
+        environment: environment,
         inheritParentEnvironment: profile.runtimeKind != 'codex',
         pipes: true,
       );
@@ -1255,6 +1359,11 @@ class AgentService {
         qualified: qualifiedAdaptersOverride ?? qualifiedAdapters,
         authSignals: options.codexAuthSignatures,
       );
+      final acp = io.client.acp;
+      if (acp != null) {
+        acp.onModels = profiles.reportClaudeModels;
+        acp.settingsTimer = options.settingsTimer;
+      }
       _io.add(io);
       final mcpServers = <Json>[
         if (grant != null)
@@ -1284,6 +1393,36 @@ class AgentService {
         version: initialization.version,
       );
       grant?.setAdapter(adapter.name, adapter.version);
+      var runSettings = plan.runSettings();
+      if (acp != null) {
+        if (claims.settingsQualified) {
+          acp.desiredSettings = {
+            'mode': (plan.settings as RuntimeSettingsApplied).nativeMode!,
+            'model': ?profile.model,
+            'effort': ?profile.reasoningEffort?.name,
+          };
+        } else if (saved == null) {
+          if (!startAnyway) {
+            throw RpcException(
+              ErrorCode.settingsUnqualified,
+              'Settings are not qualified for ${adapter.name} ${adapter.version}.',
+              {'adapterName': adapter.name, 'adapterVersion': adapter.version},
+            );
+          }
+          claims = AdapterClaims(baselineAcpCapabilities, 'not-qualified');
+          runSettings = plan.runSettings(
+            without: RuntimeSettingsNotApplied(
+              reason: 'adapter-unqualified',
+              adapterVersion: adapter.version,
+            ),
+          );
+        } else if (claims.canLoad || claims.canResume) {
+          throw _resumeUnavailable(
+            'not-qualified',
+            'Adapter ${adapter.name} version ${adapter.version} is not qualified to apply settings on Continue.',
+          );
+        }
+      }
       // A Codex version with a recorded delivery failure (such as a canary
       // found in runtime-written files) never receives a secret again (ADR
       // 0015 decision 8): revoke the unused grant; chat continues without
@@ -1316,6 +1455,14 @@ class AgentService {
         final startingIo = io;
         void created(String native) {
           _available();
+          final reply = acp?.settingsReply;
+          if (acp != null && reply != null && acp.desiredSettings.isNotEmpty) {
+            if (acp.desiredSettings.keys.every(
+              (id) => reply.options[id]?.offered == true,
+            )) {
+              claims = claims.withSettings();
+            }
+          }
           final now = DateTime.now().toUtc().toIso8601String();
           final record = AgentSessionRecord(
             id: _newId(),
@@ -1339,6 +1486,7 @@ class AgentService {
             reservation: reservation,
             runId: runId,
             claims: claims,
+            runSettings: runSettings,
             grant: grant,
             mcpServers: mcpServers,
             toolsUnavailableReason: toolsUnavailableReason,
@@ -1400,6 +1548,7 @@ class AgentService {
           reservation: reservation,
           runId: runId,
           claims: claims,
+          runSettings: runSettings,
           mode: mode,
           toolsUnavailableReason: toolsUnavailableReason,
         );
@@ -1423,6 +1572,7 @@ class AgentService {
           reservation: reservation,
           runId: runId,
           claims: claims,
+          runSettings: runSettings,
           mode: claims.canLoad
               ? AgentContinueMode.load
               : AgentContinueMode.resume,
@@ -1584,6 +1734,7 @@ class AgentService {
     required ChannelReservation reservation,
     required String runId,
     required AdapterClaims claims,
+    required AgentRunSettings runSettings,
     AgentContinueMode? mode,
     ToolGrant? grant,
     List<Json> mcpServers = const [],
@@ -1596,6 +1747,7 @@ class AgentService {
       runId: runId,
       mode: mode,
       grant: grant,
+      runSettings: runSettings,
       mcpServers: mcpServers,
     );
     _agents[record.id] = a;
@@ -1680,7 +1832,7 @@ class AgentService {
         },
       );
     }
-    if (mode == null) {
+    if (mode == null && io.client.acp == null) {
       a.session.ready(nativeSessionId: record.nativeSessionId);
     }
     if (record.runtimeKind == 'codex' &&
@@ -1810,15 +1962,7 @@ class AgentService {
         if (!_current(a)) return;
         a.session.publishState();
         if (!a.ending && !a.exited) {
-          if (a.mode != null) {
-            unawaited(_restore(a));
-          } else if (a.io.client case final OmpRuntimeDriver driver) {
-            unawaited(
-              driver.attachChildren().onError((Object error, _) async {
-                if (_current(a) && !a.ending) await _finishFailure(a, error);
-              }),
-            );
-          }
+          unawaited(_attachRuntime(a));
         }
         final exit = a.exitNotification;
         if (earlyExit && exit != null) {
@@ -1828,6 +1972,120 @@ class AgentService {
         }
       }),
     );
+  }
+
+  Future<void> _attachRuntime(_Agent a) async {
+    try {
+      // An OMP or Codex root may already be ready, but publish its settings
+      // before restoring history or accepting child views. Enqueue through
+      // the normal relay so record positions and byte bounds stay intact (D11).
+      if (!a.needsSettings) await a.session.reportSettings(a.runSettings);
+      if (!_current(a) || a.ending) return;
+      if (a.mode != null) {
+        await _restore(a);
+      } else if (a.io.client.acp case final acp?) {
+        if (a.needsSettings) await _applySettings(a, acp);
+        if (_current(a) && !a.ending) {
+          a.session.ready(nativeSessionId: a.record.nativeSessionId);
+        }
+      } else if (a.io.client case final OmpRuntimeDriver driver) {
+        await driver.attachChildren();
+      }
+    } on Object catch (error) {
+      if (_current(a) && !a.ending) await _finishFailure(a, error);
+    }
+  }
+
+  /// Send the captured values after attach (and after restoration for
+  /// Continue). Each phase owns a deadline, and the final reply has to
+  /// confirm all choices together before the run can become ready (C3).
+  Future<void> _applySettings(_Agent a, AcpClient acp) async {
+    final wanted = acp.desiredSettings;
+    a.session.applyingSettings();
+    AcpOptionConfirmation offered(String id, AcpSettingsReply? reply) {
+      final field = _fieldForSetting(id);
+      final option = reply?.options[id];
+      if (reply?.malformed == true || option?.malformed == true) {
+        throw _SettingsFailure(field, _SettingsFailureKind.malformed);
+      }
+      if (option == null || !option.offered) {
+        throw _SettingsFailure(
+          field,
+          _SettingsFailureKind.missingOption,
+          wanted[id],
+        );
+      }
+      return option;
+    }
+
+    void confirmed(String id, AcpOptionConfirmation option) {
+      if (!option.confirmed) {
+        throw _SettingsFailure(
+          _fieldForSetting(id),
+          _SettingsFailureKind.otherValue,
+          'requested ${wanted[id]}, reported ${option.reported}',
+        );
+      }
+    }
+
+    final advertised = acp.settingsReply;
+    if (advertised != null || a.mode == null) {
+      for (final id in wanted.keys) {
+        offered(id, advertised);
+      }
+    }
+
+    for (final entry in wanted.entries) {
+      final id = entry.key;
+      final field = a.settingsPhase = _fieldForSetting(id);
+      final before = acp.settingsReply;
+      if (id != 'mode') offered(id, before);
+      try {
+        await acp.setConfigOption(
+          a.record.nativeSessionId,
+          id,
+          entry.value,
+          timeout: options.settingsTimeout,
+        );
+      } on TimeoutException {
+        throw _SettingsFailure(field, _SettingsFailureKind.timeout);
+      } on AcpRemoteException catch (error) {
+        throw _SettingsFailure(
+          field,
+          _SettingsFailureKind.refused,
+          error.messageTruncated
+              ? '${error.message} [truncated]'
+              : error.message,
+        );
+      } on AcpProtocolException catch (error) {
+        throw _SettingsFailure(
+          field,
+          _SettingsFailureKind.malformed,
+          error.message,
+        );
+      }
+      if (!_current(a) || a.ending) return;
+      final after = acp.settingsReply;
+      if (after == null) {
+        throw _SettingsFailure(
+          field,
+          _SettingsFailureKind.malformed,
+          'configOptions missing from settings response',
+        );
+      }
+      confirmed(id, offered(id, after));
+      if (before == null) {
+        // Only a restore may defer advertisement to its first settings reply.
+        for (final id in wanted.keys) {
+          offered(id, after);
+        }
+      }
+    }
+    for (final id in wanted.keys) {
+      confirmed(id, offered(id, acp.settingsReply));
+    }
+    a.settingsPhase = null;
+    await a.session.reportSettings(a.runSettings);
   }
 
   Future<void> _restore(_Agent a) async {
@@ -1866,6 +2124,8 @@ class AgentService {
           mcpServers: a.mcpServers,
         );
       }
+      if (!_current(a) || a.ending) return;
+      if (a.needsSettings) await _applySettings(a, a.io.client.acp!);
       if (_current(a) && !a.ending) {
         if (a.record.runtimeKind == 'codex') a.grant?.bind(a.record.id);
         a.session.ready(nativeSessionId: a.record.nativeSessionId);
@@ -2372,6 +2632,20 @@ class AgentService {
   Future<void> _finishFailure(_Agent a, Object error) async {
     if (!_current(a) || a.ending || connection.isClosed) return;
     final restoring = a.restoring;
+    final settingsFailure = switch (error) {
+      final _SettingsFailure failure => failure,
+      _
+          when a.settingsPhase != null &&
+              (error is AcpClosedException || a.io.status != null) =>
+        _SettingsFailure(a.settingsPhase!, _SettingsFailureKind.exited),
+      AcpProtocolException(:final message) when a.settingsPhase != null =>
+        _SettingsFailure(
+          a.settingsPhase!,
+          _SettingsFailureKind.malformed,
+          message,
+        ),
+      _ => null,
+    };
     a.ending = true;
     _revoke(a.grant);
     if (a.attached) a.attachTimer?.cancel();
@@ -2422,17 +2696,23 @@ class AgentService {
             : AgentExitReason.failed,
         eventCount: a.relay.eventCount,
         status: a.io.status,
-        error: restoring
+        error: settingsFailure != null
+            ? settingsFailure.kind == _SettingsFailureKind.exited
+                  ? 'adapter-exited'
+                  : ErrorCode.settingsNotApplied
+            : restoring
             ? ErrorCode.resumeUnavailable
             : protocolMessage != null
             ? ErrorCode.adapterProtocol
             : 'adapter-exited',
-        resumeReason: restoring
+        resumeReason: restoring && settingsFailure == null
             ? error is AcpRemoteException && error.isAuthenticationRequired
                   ? ErrorCode.authRequired
                   : 'adapter-error'
             : null,
-        message: restoring
+        message: settingsFailure != null
+            ? clampUtf8(_redact(settingsFailure.message, a.grant), 4096)
+            : restoring
             ? error is AcpRemoteException && error.messageTruncated
                   ? '${clampUtf8(_redact(error.message, a.grant), 4096 - ' [truncated]'.length)} [truncated]'
                   : clampUtf8(

@@ -166,11 +166,23 @@ Reopen SHALL start no Codex process. Explicit Continue SHALL validate the origin
 
 - **THEN** it is refused visibly as untracked delegated work, never attributed to the root author or auto-approved
 
+#### Scenario: Saved profile id now belongs to another kind
+
+- **WHEN** a saved Codex chat used `work`, `work` was removed, an OMP profile now has the id `work`, and the Codex default `codex-main` is available, and the user chooses Continue
+
+- **THEN** `work` is treated as missing, Continue resumes the same native thread with `codex-main`, and the OMP profile is never used
+
+#### Scenario: Saved Codex profile removed, Codex default available
+
+- **WHEN** the saved Codex profile is removed, the Codex default `codex-work` is available, and the Claude Code default is available too
+
+- **THEN** Continue resumes that native thread with `codex-work` and never launches Claude
+
 #### Scenario: Another runtime profile is the default
 
-- **WHEN** the saved Codex profile is removed and the current default is Claude
+- **WHEN** the saved Codex profile is removed and the Codex default is missing or unset
 
-- **THEN** Continue requires a compatible Codex selection and never launches Claude for that native thread
+- **THEN** Continue requires an explicit Codex profile selection and never launches Claude for that native thread
 
 ### Requirement: Delegated activity preserves child identity
 

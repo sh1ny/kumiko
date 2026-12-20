@@ -87,7 +87,7 @@ Future<void> _runFixture(int port, Directory root, bool openPicker) async {
     final agents = workbench.agents;
     final link = await _afterFrame(() {
       final link = agents.linkOf(pane);
-      return link?.statusLabel == 'Idle' ? link : null;
+      return link?.canSend == true ? link : null;
     });
     link.promptFocus.requestFocus();
     await _afterFrame(() => link.promptFocus.hasFocus ? true : null);

@@ -32,6 +32,222 @@ void main() {
       .map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last)
       .toSet();
 
+  group('runtime_default migration', () {
+    Store old(String id) =>
+        Store.open(profile, lock, migrations: schemaMigrations.take(9).toList())
+          ..execute("INSERT INTO setting VALUES ('default_runtime', ?)", [id]);
+
+    void check(String id, List<Object?>? expected) {
+      final store = Store.open(
+        profile,
+        lock,
+        migrations: schemaMigrations.take(10).toList(),
+      );
+      addTearDown(store.close);
+      expect(store.userVersion, 10);
+      expect(
+        store.select('SELECT * FROM runtime_default').map((row) => row.values),
+        expected == null ? isEmpty : [expected],
+      );
+      expect(
+        store
+            .select("SELECT value FROM setting WHERE key = 'default_runtime'")
+            .single['value'],
+        id,
+      );
+    }
+
+    test('Claude Code built-in was the default', () {
+      old('builtin:claude-code').close();
+      check('builtin:claude-code', [
+        'claude-code',
+        'builtin:claude-code',
+        'Claude Code',
+      ]);
+    });
+
+    test('A user Codex profile was the default', () {
+      old('custom')
+        ..execute(
+          "INSERT INTO runtime_profile VALUES ('custom', 'Nightly', 'codex', 'cmd', '[]', '{}', 'a', 'a')",
+        )
+        ..close();
+      check('custom', ['codex', 'custom', 'Nightly']);
+    });
+
+    test('The default profile was already removed', () {
+      final store = old('gone');
+      for (final (id, kind, updated) in [
+        ('first', 'omp', 'b'),
+        ('second', 'codex', 'b'),
+        ('third', 'claude-code', 'a'),
+      ]) {
+        store.execute(
+          'INSERT INTO agent_session(id, runtime_kind, runtime_profile_id, adapter_name, adapter_version, '
+          'native_session_id, role, target_host, target_path, target_identity, created_at, updated_at) '
+          "VALUES (?, ?, 'gone', 'adapter', '1', 'thread', 'coding', 'local', '/p', 'p', 'a', ?)",
+          [id, kind, updated],
+        );
+      }
+      store.close();
+      check('gone', ['codex', 'gone', 'gone']);
+    });
+
+    test('Removed default with no trace of its kind', () {
+      old('gone').close();
+      check('gone', null);
+    });
+
+    test('Migration fails part way', () {
+      old('builtin:omp').close();
+      final migrate = schemaMigrations[9];
+      final steps = schemaMigrations.take(9).toList()
+        ..add((db) {
+          migrate(db);
+          db.execute('INSERT INTO missing_table VALUES (1)');
+        });
+      expect(
+        () => Store.open(profile, lock, migrations: steps),
+        throwsA(isA<StoreError>()),
+      );
+      final store = Store.open(
+        profile,
+        lock,
+        migrations: schemaMigrations.take(9).toList(),
+      );
+      addTearDown(store.close);
+      expect(store.userVersion, 9);
+      expect(
+        store.select(
+          "SELECT name FROM sqlite_master WHERE name = 'runtime_default'",
+        ),
+        isEmpty,
+      );
+      expect(
+        store
+            .select("SELECT value FROM setting WHERE key = 'default_runtime'")
+            .single['value'],
+        'builtin:omp',
+      );
+    });
+  });
+
+  group('v11 runtime settings schema', () {
+    final v10 = schemaMigrations.take(10).toList();
+    const args =
+        '["--mode","rpc","--approval-mode=never","--thinking",'
+        '"high","--model","old","--provider","old","--preset","old",'
+        '"--auto-approve","--plan-yolo"]';
+
+    void seedV10() {
+      Store.open(profile, lock, migrations: v10)
+        ..execute(
+          "INSERT INTO runtime_profile VALUES ('p', 'OMP work', 'omp', "
+          "'omp', ?, '{\"PROFILE\":\"work\"}', 'created', 'updated')",
+          [args],
+        )
+        ..execute("INSERT INTO runtime_default VALUES ('omp', 'p', 'OMP work')")
+        ..execute('''
+CREATE TRIGGER refuse_runtime_rewrite BEFORE UPDATE ON runtime_profile
+BEGIN SELECT RAISE(ABORT, 'runtime profile rewritten'); END
+''')
+        ..execute('''
+CREATE TRIGGER refuse_runtime_delete BEFORE DELETE ON runtime_profile
+BEGIN SELECT RAISE(ABORT, 'runtime profile deleted'); END
+''')
+        ..close();
+    }
+
+    test('Upgrade keeps a profile\'s meaning', () {
+      seedV10();
+      final store = Store.open(profile, lock);
+      addTearDown(store.close);
+      expect(store.userVersion, 11);
+      expect(store.select('SELECT * FROM runtime_profile').single.values, [
+        'p',
+        'OMP work',
+        'omp',
+        'omp',
+        args,
+        '{"PROFILE":"work"}',
+        'created',
+        'updated',
+        null,
+        null,
+        null,
+      ]);
+      expect(store.select('SELECT * FROM runtime_default').single.values, [
+        'omp',
+        'p',
+        'OMP work',
+      ]);
+      expect(
+        store.select(
+          "SELECT value FROM setting WHERE key = 'agents.permissions'",
+        ),
+        isEmpty,
+      );
+      final settingsColumns = store
+          .select('PRAGMA table_info(runtime_profile)')
+          .skip(8)
+          .map((r) => (r['name'], r['type'], r['notnull']));
+      expect(settingsColumns, [
+        ('model', 'TEXT', 0),
+        ('reasoning_effort', 'TEXT', 0),
+        ('permissions', 'TEXT', 0),
+      ]);
+      expect(
+        store
+            .select('PRAGMA table_info(runtime_builtin_edit)')
+            .map((r) => (r['name'], r['type'], r['notnull'], r['pk'])),
+        [
+          ('id', 'TEXT', 0, 1),
+          ('runtime_kind', 'TEXT', 1, 0),
+          ('edits_json', 'TEXT', 1, 0),
+          ('updated_at', 'TEXT', 1, 0),
+        ],
+      );
+      expect(store.select('SELECT * FROM runtime_builtin_edit'), isEmpty);
+    });
+
+    test(
+      'v11 migration rolls back together with the version and new columns',
+      () {
+        seedV10();
+        final migrate = schemaMigrations[10];
+        expect(
+          () => Store.open(
+            profile,
+            lock,
+            migrations: [
+              ...v10,
+              (db) {
+                migrate(db);
+                db.execute('INSERT INTO missing_table VALUES (1)');
+              },
+            ],
+          ),
+          throwsA(isA<StoreError>()),
+        );
+        final store = Store.open(profile, lock, migrations: v10);
+        addTearDown(store.close);
+        expect(store.userVersion, 10);
+        expect(
+          store.select('PRAGMA table_info(runtime_profile)'),
+          hasLength(8),
+        );
+        expect(
+          store.select('PRAGMA table_info(runtime_builtin_edit)'),
+          isEmpty,
+        );
+        expect(
+          store.select('SELECT args_json FROM runtime_profile').single.values,
+          [args],
+        );
+      },
+    );
+  });
+
   group('v5 runtime schema', () {
     List<MigrationStep> v4() => schemaMigrations.take(4).toList();
 
@@ -558,7 +774,7 @@ void main() {
   test('newer user_version is refused unchanged', () {
     final db = sqlite3.open(dbFile().path);
     db.execute('CREATE TABLE t(x)');
-    db.execute('PRAGMA user_version = 9');
+    db.execute('PRAGMA user_version = ${currentSchemaVersion + 1}');
     db.close();
     final before = dbFile().readAsBytesSync();
     final namesBefore = names();
@@ -568,7 +784,7 @@ void main() {
       throwsA(
         isA<StoreNewer>()
             .having((e) => e.code, 'code', 'store-newer')
-            .having((e) => e.storeVersion, 'store', 9)
+            .having((e) => e.storeVersion, 'store', currentSchemaVersion + 1)
             .having(
               (e) => e.supportedVersion,
               'supported',
@@ -926,7 +1142,7 @@ void main() {
       );
       final store = Store.open(profile, lock);
       addTearDown(store.close);
-      expect(store.userVersion, 8);
+      expect(store.userVersion, currentSchemaVersion);
       final surfaces = {
         for (final r in store.select('SELECT * FROM surface'))
           r['id']: jsonDecode(r['layout'] as String),
@@ -952,7 +1168,7 @@ void main() {
         'surface empty, Scratch selected and no notice', () {
       seedV7();
       final store = Store.open(profile, lock);
-      expect(store.userVersion, 8);
+      expect(store.userVersion, currentSchemaVersion);
       expect(rows(store, 'surface'), isEmpty);
       final state = store.select('SELECT * FROM workbench_state').single;
       expect(state['selected'], isNull);
@@ -1101,7 +1317,7 @@ void main() {
 
       final store = Store.open(profile, lock);
       addTearDown(store.close);
-      expect(store.userVersion, 8);
+      expect(store.userVersion, currentSchemaVersion);
       expect(store.select('SELECT id FROM surface').single['id'], 'A');
     });
   });

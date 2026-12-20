@@ -198,7 +198,7 @@ class LaunchExecutableResolver {
         });
     }
     final result = Completer<String>();
-    final timer = Timer(timeout, () {
+    void expire() {
       result.completeError(
         RpcException(
           ErrorCode.busy,
@@ -206,9 +206,11 @@ class LaunchExecutableResolver {
           {'executable': executable},
         ),
       );
-    });
+    }
+
+    final timer = fault?.manualDeadline == true ? null : Timer(timeout, expire);
     void finished() {
-      timer.cancel();
+      timer?.cancel();
       hangPort?.close();
       _held--;
     }

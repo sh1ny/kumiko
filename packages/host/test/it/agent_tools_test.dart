@@ -11,7 +11,7 @@ import 'support/tool_support.dart';
 
 const _qualified = {
   'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-      '[["scripted-acp","test-only",["load","resume"]]]',
+      '[["scripted-acp","test-only",["load","resume","settings"]]]',
 };
 const _history = <String, Object?>{
   'loadSession': true,
@@ -91,7 +91,7 @@ void main() {
     );
     final a = AgentPeer(d);
     await a.start(w.workspace.id);
-    if (attach) await a.attach();
+    if (attach) await a.attach(waitReady: true);
     return (d, a, report);
   }
 

@@ -20,6 +20,7 @@ import 'fake_terminal_surface.dart';
 
 const Set<String> terminalCapabilities = {
   Capability.workbench,
+  Capability.projectFrame,
   Capability.terminal,
 };
 

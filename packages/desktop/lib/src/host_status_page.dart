@@ -12,17 +12,19 @@ class HostStatusPage extends StatelessWidget {
     super.key,
     required this.controller,
     required this.hostPath,
+    this.embedded = false,
   });
 
   final HostController controller;
 
   /// Where the desktop expects the bundled host, for the start error.
   final String hostPath;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Kumiko')),
+      appBar: embedded ? null : AppBar(title: const Text('Kumiko')),
       body: ListenableBuilder(
         listenable: controller,
         builder: (context, _) => Padding(

@@ -1,86 +1,185 @@
-import 'package:domain/domain.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:host_protocol/host_protocol.dart';
 
 import '../layout_geometry.dart';
+import 'agent_controller.dart' show RuntimeSelection;
 import '../theme/focus_outline.dart';
-import '../theme/kumiko_theme.dart';
 import '../workbench_controller.dart';
-import '../workbench_page.dart' show workbenchContextOf;
+import '../workbench_page.dart' show openAgentSettings, workbenchContextOf;
 
-String runtimeProfileExample(TargetPlatform platform) =>
-    platform == TargetPlatform.windows
-    ? r'node.exe <nodejs dir>\node_modules\npm\bin\npx-cli.js -y @agentclientprotocol/claude-agent-acp@<version>'
-    : 'npx -y @agentclientprotocol/claude-agent-acp@<version>';
-const runtimeInstallMessage =
-    'Install Node ≥ 22 and @agentclientprotocol/claude-agent-acp, or add an argv runtime profile for your installed adapter.';
-const _addProfile = '#add-runtime-profile';
+typedef _RuntimeChoice = ({RuntimeProfile? profile, bool makeDefault});
 
-Future<String?> showRuntimePicker(BuildContext context, AgentLaunch launch) =>
-    showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('runtime-profile-picker'),
-        title: const Text('Choose a runtime profile'),
-        content: SizedBox(
-          width: LayoutGeometry.runtimePickerWidth,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (launch.message != null) Text(launch.message!),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final profile in launch.profiles)
-                      FocusOutline(
-                        key: ValueKey(profile.id),
-                        builder: (node) => ListTile(
-                          key: Key('pick-runtime-${profile.id}'),
-                          focusNode: node,
-                          title: Text(profile.name),
-                          subtitle: Text(profile.executable),
-                          onTap: () => Navigator.of(context).pop(profile.id),
+Future<_RuntimeChoice?> _showRuntimePicker(
+  BuildContext context,
+  AgentLaunch launch, {
+  String? kind,
+}) => showDialog<_RuntimeChoice>(
+  context: context,
+  builder: (_) => _RuntimePicker(launch: launch, kind: kind),
+);
+
+class _RuntimePicker extends StatefulWidget {
+  const _RuntimePicker({required this.launch, required this.kind});
+
+  final AgentLaunch launch;
+  final String? kind;
+
+  @override
+  State<_RuntimePicker> createState() => _RuntimePickerState();
+}
+
+class _RuntimePickerState extends State<_RuntimePicker> {
+  late final _rows = [
+    for (final kind in supportedRuntimeKinds)
+      for (final profile in widget.launch.profiles)
+        if (profile.runtimeKind == kind) profile,
+  ];
+  late final _nodes = [
+    for (final profile in _rows) FocusNode(debugLabel: profile.id),
+  ];
+  late bool _makeDefault = widget.launch.missingDefault;
+
+  @override
+  void dispose() {
+    for (final node in _nodes) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  void _pick(RuntimeProfile profile) =>
+      Navigator.of(context).pop((profile: profile, makeDefault: _makeDefault));
+
+  KeyEventResult _rowKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final index = _nodes.indexWhere((node) => node.hasFocus);
+    if (index < 0) return KeyEventResult.ignored;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
+        final step = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
+        final next = _nodes[(index + step) % _nodes.length];
+        next.requestFocus();
+        if (next.context case final rowContext?) {
+          Scrollable.ensureVisible(
+            rowContext,
+            alignmentPolicy: step > 0
+                ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+                : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          );
+        }
+      case LogicalKeyboardKey.space:
+        setState(() => _makeDefault = !_makeDefault);
+      case LogicalKeyboardKey.enter:
+        _pick(_rows[index]);
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final launch = widget.launch;
+    final kind = widget.kind;
+    return AlertDialog(
+      key: const Key('runtime-profile-picker'),
+      title: const Text('Choose a runtime profile'),
+      content: SizedBox(
+        width: LayoutGeometry.runtimePickerWidth,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (launch.message case final message?) Text(message),
+            Flexible(
+              child: Focus(
+                canRequestFocus: false,
+                onKeyEvent: _rowKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (index, profile) in _rows.indexed) ...[
+                        if (index == 0 ||
+                            _rows[index - 1].runtimeKind != profile.runtimeKind)
+                          Text(
+                            WorkbenchController.runtimeLabel(
+                              profile.runtimeKind,
+                            ),
+                          ),
+                        FocusEdge(
+                          node: _nodes[index],
+                          child: ListTile(
+                            key: Key('pick-runtime-${profile.id}'),
+                            focusNode: _nodes[index],
+                            autofocus: index == 0,
+                            title: Text(
+                              '${profile.name}${launch.runtimeList?.defaultFor(profile.runtimeKind)?.profileId == profile.id ? ' (default)' : ''}',
+                            ),
+                            subtitle: Text(profile.executable),
+                            onTap: () => _pick(profile),
+                          ),
                         ),
-                      ),
-                  ],
+                      ],
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+            CheckboxListTile(
+              key: const Key('make-runtime-default'),
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _makeDefault,
+              onChanged: (value) => setState(() => _makeDefault = value!),
+              title: Text(
+                kind == null
+                    ? 'Make it the default'
+                    : 'Make it the default for ${WorkbenchController.runtimeLabel(kind)}',
+              ),
+            ),
+          ],
         ),
-        actions: [
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        if (kind != null)
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(_addProfile),
+            onPressed: () =>
+                Navigator.of(context)
+                    .pop((profile: null, makeDefault: _makeDefault)),
             child: const Text('Add profile'),
           ),
-        ],
-      ),
+      ],
     );
+  }
+}
 
-Future<void> _configureMissingRuntime(
+String runtimeInstallGuidance(String kind) => switch (kind) {
+  'codex' => 'Install Codex CLI or add an argv profile for your installed Codex executable.',
+  'omp' => 'Install the native OMP executable (19.8.4 or newer) or add an argv profile for your installed OMP executable.',
+  _ => 'Install Node ≥ 22 and @agentclientprotocol/claude-agent-acp, or add an argv runtime profile for your installed adapter.',
+};
+
+Future<RuntimeProfile?> _configureMissingRuntime(
   BuildContext context,
   WorkbenchController controller,
   String? message, {
-  String runtimeKind = 'claude-code',
+  required String runtimeKind,
+  required bool missingDefault,
 }) async {
-  final install = switch (runtimeKind) {
-    'codex' => 'Install Codex CLI or add an argv profile for your installed Codex executable.',
-    'omp' => 'Install the native OMP executable or add an argv profile for your installed OMP executable.',
-    _ => runtimeInstallMessage,
-  };
+  final label = WorkbenchController.runtimeLabel(runtimeKind);
   final add = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       key: const Key('no-runtime-profile-prompt'),
       title: const Text('No runtime profile'),
-      content: Text('$install${message == null ? '' : '\n$message'}'),
+      content: Text(
+        '${runtimeInstallGuidance(runtimeKind)}${message == null ? '' : '\n$message'}',
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
@@ -88,94 +187,209 @@ Future<void> _configureMissingRuntime(
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Add profile'),
+          child: Text('Add $label profile'),
         ),
       ],
     ),
   );
-  if (add == true && context.mounted) {
-    await showRuntimeProfilesDialog(context, controller, startWithNew: true);
-  }
+  if (add != true || !context.mounted) return null;
+  return openAgentSettings(
+    context,
+    newKind: runtimeKind,
+    makeDefault: missingDefault,
+  );
 }
 
-/// Recovery stays in the original pane; configuration never launches another
-/// chat or replaces the saved record before an explicit profile is selected.
-Future<String?> chooseRecoveryRuntime(
+Future<RuntimeSelection?> _selectRuntime(
+  BuildContext context,
+  WorkbenchController controller,
+  AgentLaunch launch, {
+  String? kind,
+}) async {
+  final generation = controller.runtimeHostGeneration;
+  final choice = await _showRuntimePicker(context, launch, kind: kind);
+  if (!context.mounted ||
+      choice == null ||
+      generation != controller.runtimeHostGeneration) {
+    return null;
+  }
+  final profile = choice.profile;
+  if (profile == null) {
+    final added = await openAgentSettings(
+      context,
+      newKind: kind!,
+      makeDefault: choice.makeDefault,
+    );
+    return added == null || generation != controller.runtimeHostGeneration
+        ? null
+        : (profile: added, checked: false);
+  }
+  if (!choice.makeDefault) return (profile: profile, checked: false);
+  try {
+    final snapshot = await controller.setDefaultRuntimeProfile(
+      profile.id,
+      profile.runtimeKind,
+    );
+    if (!snapshot.profiles.any(
+      (entry) =>
+          entry.id == profile.id && entry.runtimeKind == profile.runtimeKind,
+    )) {
+      throw RpcException(ErrorCode.invalidProfile);
+    }
+  } on ConnectionClosedException {
+    if (context.mounted) {
+      _runtimeNotice(context, 'Host lost. No session was started.');
+    }
+    return null;
+  } on RpcException catch (error) {
+    if (error.reason == ErrorCode.invalidProfile) {
+      if (context.mounted) {
+        _runtimeNotice(
+          context,
+          '${profile.name} is no longer a ${WorkbenchController.runtimeLabel(profile.runtimeKind)} profile.',
+        );
+      }
+      await controller.refreshRuntimes();
+      return null;
+    }
+    if (context.mounted) {
+      _runtimeNotice(
+        context,
+        'Could not set the runtime default: ${error.message.isEmpty ? error.reason : error.message}',
+      );
+    }
+  }
+  if (generation != controller.runtimeHostGeneration) return null;
+  return (profile: profile, checked: true);
+}
+
+void _runtimeNotice(BuildContext context, String message) =>
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+
+/// Recovery stays in the original pane and never opens a new tab.
+Future<RuntimeSelection?> chooseRecoveryRuntime(
   BuildContext context,
   WorkbenchController controller,
   RuntimeListResult list, {
   String runtimeKind = 'claude-code',
 }) async {
   if (!context.mounted) return null;
+  final entry = list.defaultFor(runtimeKind);
+  final missing = entry?.available == false && entry?.profileId != null;
+  final message = missing
+      ? 'The default profile ${entry?.profileName ?? entry?.profileId} is missing.'
+      : entry?.reason;
   if (list.profiles.isEmpty) {
-    await _configureMissingRuntime(
+    final profile = await _configureMissingRuntime(
       context,
       controller,
-      list.defaultReason,
+      message,
       runtimeKind: runtimeKind,
+      missingDefault: missing,
     );
-    return null;
+    return profile == null ? null : (profile: profile, checked: false);
   }
-  final id = await showRuntimePicker(
+  return _selectRuntime(
     context,
+    controller,
     AgentLaunch(
       AgentLaunchKind.chooseProfile,
       profiles: list.profiles,
-      message: list.defaultReason ?? 'The default runtime profile is unavailable. Choose or add a profile.',
+      runtimeList: list,
+      missingDefault: missing,
+      message: message,
+    ),
+    kind: runtimeKind,
+  );
+}
+
+Future<void> launchAnyRuntimeProfile(
+  BuildContext context,
+  WorkbenchController controller,
+) async {
+  context = workbenchContextOf(context);
+  final workspace = controller.selectedWorkspace;
+  if (workspace == null) return;
+  final generation = controller.runtimeHostGeneration;
+  final list = await controller.refreshRuntimes();
+  if (!context.mounted ||
+      list == null ||
+      generation != controller.runtimeHostGeneration) {
+    return;
+  }
+  final selected = await _selectRuntime(
+    context,
+    controller,
+    AgentLaunch(
+      AgentLaunchKind.chooseProfile,
+      profiles: list.profiles,
+      runtimeList: list,
     ),
   );
-  if (!context.mounted) return null;
-  if (id == _addProfile) {
-    await showRuntimeProfilesDialog(context, controller, startWithNew: true);
-    return null;
-  }
-  return id;
+  if (!context.mounted || selected == null) return;
+  await launchAgentFlow(
+    context,
+    controller,
+    workspaceId: workspace,
+    runtimeKind: selected.profile.runtimeKind,
+    selection: selected,
+  );
 }
 
 Future<void> launchAgentFlow(
   BuildContext context,
   WorkbenchController controller, {
-  bool choose = false,
-  String? profileId,
   String? workspaceId,
   String runtimeKind = 'claude-code',
+  RuntimeSelection? selection,
 }) async {
-  // The page's context: the button that started the launch may leave on a
-  // switch before the profile answer (design D8).
   context = workbenchContextOf(context);
+  final generation = controller.runtimeHostGeneration;
   final result = await controller.launchAgent(
-    choose: choose,
-    profileId: profileId,
     workspaceId: workspaceId,
     runtimeKind: runtimeKind,
+    selection: selection,
   );
-  if (!context.mounted) return;
+  if (!context.mounted || generation != controller.runtimeHostGeneration) {
+    return;
+  }
   switch (result.kind) {
     case AgentLaunchKind.opened:
       return;
     case AgentLaunchKind.chooseProfile:
-      final id = await showRuntimePicker(context, result);
-      if (!context.mounted) return;
-      if (id == _addProfile) {
-        await showRuntimeProfilesDialog(
-          context,
-          controller,
-          startWithNew: true,
-        );
-      } else if (id != null) {
-        await launchAgentFlow(
-          context,
-          controller,
-          profileId: id,
-          workspaceId: result.workspaceId,
-          runtimeKind: runtimeKind,
-        );
-      }
+      final picked = await _selectRuntime(
+        context,
+        controller,
+        result,
+        kind: runtimeKind,
+      );
+      if (!context.mounted || picked == null) return;
+      await launchAgentFlow(
+        context,
+        controller,
+        workspaceId: result.workspaceId,
+        runtimeKind: runtimeKind,
+        selection: picked,
+      );
     case AgentLaunchKind.noProfile:
-      await _configureMissingRuntime(
+      final added = await _configureMissingRuntime(
         context,
         controller,
         result.message,
+        runtimeKind: runtimeKind,
+        missingDefault: result.missingDefault,
+      );
+      if (!context.mounted ||
+          added == null ||
+          generation != controller.runtimeHostGeneration) {
+        return;
+      }
+      await launchAgentFlow(
+        context,
+        controller,
+        selection: (profile: added, checked: false),
+        workspaceId: result.workspaceId,
         runtimeKind: runtimeKind,
       );
     case AgentLaunchKind.noWorkspace:
@@ -211,349 +425,4 @@ Future<void> launchAgentFlow(
             .showSnackBar(SnackBar(content: Text(result.message!)));
       }
   }
-}
-
-Future<void> showRuntimeProfilesDialog(
-  BuildContext context,
-  WorkbenchController controller, {
-  bool startWithNew = false,
-}) => showDialog<void>(
-  context: context,
-  builder: (_) =>
-      RuntimeProfilesDialog(controller: controller, startWithNew: startWithNew),
-);
-
-class RuntimeProfilesDialog extends StatefulWidget {
-  const RuntimeProfilesDialog({
-    super.key,
-    required this.controller,
-    this.startWithNew = false,
-  });
-  final WorkbenchController controller;
-  final bool startWithNew;
-  @override
-  State<RuntimeProfilesDialog> createState() => _RuntimeProfilesDialogState();
-}
-
-class _RuntimeProfilesDialogState extends State<RuntimeProfilesDialog> {
-  final _name = TextEditingController();
-  final _executable = TextEditingController();
-  final _args = TextEditingController();
-  final _env = TextEditingController();
-  String? _editing;
-  String _runtimeKind = 'claude-code';
-  bool get _supportedKind => supportedRuntimeKinds.contains(_runtimeKind);
-  List<String>? _keptArgs;
-  Map<String, String>? _keptEnv;
-  List<String> _issues = const [];
-  String? _error;
-  bool _busy = false;
-  WorkbenchController get controller => widget.controller;
-  @override
-  void initState() {
-    super.initState();
-    if (widget.startWithNew) _edit(null);
-    controller.refreshRuntimes();
-  }
-
-  @override
-  void dispose() {
-    for (final field in [_name, _executable, _args, _env]) {
-      field.dispose();
-    }
-    super.dispose();
-  }
-
-  bool _breaksLine(String value) =>
-      value.contains('\n') || value.contains('\r');
-  void _edit(RuntimeProfile? profile, {bool copy = false}) {
-    _editing = profile == null || copy ? controller.newProfileId() : profile.id;
-    _name.text = profile == null
-        ? ''
-        : copy
-        ? '${profile.name} copy'
-        : profile.name;
-    _runtimeKind = profile?.runtimeKind ?? 'claude-code';
-    _executable.text = profile?.executable ?? '';
-    final args = profile?.args ?? const <String>[];
-    final env = profile?.env ?? const <String, String>{};
-    _keptArgs = args.any((a) => a.isEmpty || _breaksLine(a)) ? args : null;
-    _keptEnv =
-        env.entries.any((e) => _breaksLine(e.key) || _breaksLine(e.value))
-        ? env
-        : null;
-    _args.text = args.join('\n');
-    _env.text = env.entries.map((e) => '${e.key}=${e.value}').join('\n');
-    _error = null;
-    _issues = const [];
-  }
-
-  Future<void> _run(Future<void> Function() operation) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await operation();
-    } on RpcException catch (e) {
-      if (mounted) setState(() => _error = '${e.reason}: ${e.message}');
-    } on ConnectionClosedException {
-      if (mounted) setState(() => _error = 'The host is gone.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _save() async {
-    final issues = <String>[];
-    final env = <String, String>{...?_keptEnv};
-    if (_keptEnv == null) {
-      for (final line in _env.text.split('\n')) {
-        if (line.trim().isEmpty) continue;
-        final separator = line.indexOf('=');
-        if (separator < 0) {
-          issues.add('The environment line "$line" is not NAME=value.');
-        } else {
-          env[line.substring(0, separator)] = line.substring(separator + 1);
-        }
-      }
-    }
-    final definition = RuntimeProfileDefinition(
-      id: _editing!,
-      name: _name.text.trim(),
-      runtimeKind: _runtimeKind,
-      executable: _executable.text.trim(),
-      args:
-          _keptArgs ??
-          [
-            for (final line in _args.text.split('\n'))
-              if (line.isNotEmpty) line,
-          ],
-      env: env,
-    );
-    issues.addAll(definition.validate().map((issue) => issue.message));
-    if (issues.isNotEmpty) {
-      setState(() => _issues = issues);
-      return;
-    }
-    await _run(() async {
-      await controller.saveRuntimeProfile(
-        RuntimeProfile.fromJson(definition.toJson()),
-      );
-      if (mounted) {
-        setState(() {
-          _editing = null;
-          _issues = const [];
-        });
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-    key: const Key('runtime-profiles-dialog'),
-    child: SizedBox(
-      width: LayoutGeometry.runtimeProfilesWidth,
-      child: ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) => SingleChildScrollView(
-          padding: EdgeInsets.all(KumikoTheme.of(context).spacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _editing == null ? 'Runtime profiles' : 'Runtime profile',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              if (_editing == null) ...[
-                if (controller.runtimes == null) const Text('Loading...'),
-                if (controller.runtimes?.profiles.isEmpty == true)
-                  const Text(runtimeInstallMessage),
-                for (final profile
-                    in controller.runtimes?.profiles ??
-                        const <RuntimeProfile>[])
-                  ListTile(
-                    title: Text(
-                      '${profile.name}${controller.runtimes!.defaultId == profile.id ? ' (default)' : ''}',
-                    ),
-                    subtitle: Text(profile.executable),
-                    trailing: Wrap(
-                      children: [
-                        if (controller.runtimes!.defaultId != profile.id)
-                          TextButton(
-                            key: Key('runtime-set-default-${profile.id}'),
-                            onPressed: _busy
-                                ? null
-                                : () => _run(
-                                    () => controller.setDefaultRuntimeProfile(
-                                      profile.id,
-                                    ),
-                                  ),
-                            child: const Text('Set default'),
-                          ),
-                        if (profile.isBuiltin)
-                          TextButton(
-                            key: Key('runtime-copy-${profile.id}'),
-                            onPressed: _busy
-                                ? null
-                                : () => setState(
-                                    () => _edit(profile, copy: true),
-                                  ),
-                            child: const Text('Copy as new profile'),
-                          )
-                        else ...[
-                          TextButton(
-                            key: Key('runtime-edit-${profile.id}'),
-                            onPressed: _busy
-                                ? null
-                                : () => setState(() => _edit(profile)),
-                            child: const Text('Edit'),
-                          ),
-                          TextButton(
-                            key: Key('runtime-remove-${profile.id}'),
-                            onPressed: _busy
-                                ? null
-                                : () => _run(
-                                    () => controller.removeRuntimeProfile(
-                                      profile.id,
-                                    ),
-                                  ),
-                            child: const Text('Remove'),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                Row(
-                  children: [
-                    OutlinedButton(
-                      key: const Key('add-runtime-profile'),
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _edit(null)),
-                      child: const Text('Add profile'),
-                    ),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                DropdownButtonFormField<String>(
-                  key: const Key('runtime-kind'),
-                  isExpanded: true,
-                  initialValue: _runtimeKind,
-                  decoration: const InputDecoration(labelText: 'Runtime kind'),
-                  items: [
-                    if (!_supportedKind)
-                      DropdownMenuItem(
-                        value: _runtimeKind,
-                        child: Text('Unsupported runtime kind: $_runtimeKind'),
-                      ),
-                    const DropdownMenuItem(
-                      value: 'claude-code',
-                      child: Text('Claude Code · ACP adapter'),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'codex',
-                      child: Text('Codex native App Server'),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'omp',
-                      child: Text('OMP native RPC'),
-                    ),
-                  ],
-                  onChanged: _busy || !_supportedKind
-                      ? null
-                      : (value) => setState(() => _runtimeKind = value!),
-                ),
-                SelectableText(
-                  !_supportedKind
-                      ? 'This runtime kind is not supported by this desktop. The stored profile is preserved read-only.'
-                      : switch (_runtimeKind) {
-                          'codex' => 'Codex 0.166.0 or newer. Use an absolute native executable and app-server as an argument. Sign in through Codex in a terminal.',
-                          'omp' => 'OMP 18.20.1 or newer. Use an absolute native executable with --mode and rpc as separate arguments. Run omp in a terminal to set up sign-in and models.',
-                          _ =>
-                            'Example: ${runtimeProfileExample(defaultTargetPlatform)}',
-                        },
-                ),
-                _field('name', 'Name', _name),
-                _field('executable', 'Executable', _executable),
-                _field(
-                  'args',
-                  'Arguments, one per line',
-                  _args,
-                  multiline: true,
-                  kept: _keptArgs != null,
-                ),
-                _field(
-                  'env',
-                  'Environment, NAME=value per line',
-                  _env,
-                  multiline: true,
-                  kept: _keptEnv != null,
-                ),
-                for (final issue in _issues)
-                  Text(
-                    issue,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _editing = null),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      key: const Key('runtime-profile-save'),
-                      onPressed: _busy || !_supportedKind ? null : _save,
-                      child: const Text('Save'),
-                    ),
-                  ],
-                ),
-              ],
-              if (_error != null)
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-  Widget _field(
-    String id,
-    String label,
-    TextEditingController value, {
-    bool multiline = false,
-    bool kept = false,
-  }) => Padding(
-    padding: EdgeInsets.only(top: KumikoTheme.of(context).spacing.sm),
-    child: TextField(
-      key: Key('runtime-profile-$id'),
-      controller: value,
-      enabled: _supportedKind,
-      minLines: multiline ? 2 : 1,
-      maxLines: multiline ? null : 1,
-      readOnly: kept || _busy,
-      decoration: InputDecoration(
-        labelText: label,
-        helperText: kept
-            ? 'Holds an empty entry or a line break; kept unchanged.'
-            : null,
-      ),
-    ),
-  );
 }

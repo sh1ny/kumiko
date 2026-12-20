@@ -64,12 +64,16 @@ class AgentPaneView extends StatefulWidget {
     required this.paneId,
     required this.focused,
     this.chooseRuntimeProfile,
+    this.editFailedProfile,
+    this.closeFailedStream,
   });
   final AgentController controller;
   final String paneId;
   final bool focused;
-  final Future<String?> Function(RuntimeListResult profiles)?
+  final Future<RuntimeSelection?> Function(RuntimeListResult profiles)?
   chooseRuntimeProfile;
+  final VoidCallback? editFailedProfile;
+  final VoidCallback? closeFailedStream;
   @override
   State<AgentPaneView> createState() => _AgentPaneViewState();
 }
@@ -125,6 +129,9 @@ class _AgentPaneViewState extends State<AgentPaneView> {
       );
       final id = widget.paneId;
       final children = link.ompChildren;
+      final launchBlocked =
+          link.phase == AgentLinkPhase.ended &&
+          widget.controller.launchBlocked(link.workspaceId);
       final error = [
         if (link.requiresAuthentication) link.authGuidance,
         ?link.error,
@@ -168,8 +175,8 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: space.sm),
               child: const Text(
-                'OMP settings decide when tools ask. Kumiko only answers '
-                'supported one-shot approvals and does not sandbox OMP.',
+                'The approval mode Kumiko chose for this session decides when OMP asks. '
+                'Kumiko only answers supported one-shot approvals and does not sandbox OMP.',
               ),
             ),
           if (link.transcript.hiddenEntries > 0)
@@ -298,31 +305,84 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                   if (link.canContinue)
                     FilledButton(
                       key: Key('agent-continue-$id'),
-                      onPressed: () => widget.controller.continueSession(
-                        id,
-                        chooseProfile: widget.chooseRuntimeProfile,
-                      ),
+                      onPressed: launchBlocked
+                          ? null
+                          : () => widget.controller.continueSession(
+                              id,
+                              chooseProfile: widget.chooseRuntimeProfile,
+                            ),
                       child: const Text('Continue'),
                     ),
                   if (link.canNewSession)
                     OutlinedButton(
                       key: Key('agent-new-$id'),
-                      onPressed: () => widget.controller.newSession(
-                        id,
-                        chooseProfile: widget.chooseRuntimeProfile,
-                        confirmDraftLoss: (paneId, reason) =>
-                            showCloseWarning(context, [
-                              (
-                                paneId: paneId,
-                                title: 'Agent chat',
-                                folder: widget.controller.folderOf(paneId),
-                                reason: reason,
-                              ),
-                            ]),
-                      ),
+                      onPressed: launchBlocked
+                          ? null
+                          : () => widget.controller.newSession(
+                              id,
+                              chooseProfile: widget.chooseRuntimeProfile,
+                              confirmDraftLoss: (paneId, reason) =>
+                                  showCloseWarning(context, [
+                                    (
+                                      paneId: paneId,
+                                      title: 'Agent chat',
+                                      folder: widget.controller.folderOf(
+                                        paneId,
+                                      ),
+                                      reason: reason,
+                                    ),
+                                  ]),
+                            ),
                       child: const Text('New session'),
                     ),
+                  if (link.canStartAnyway)
+                    FilledButton(
+                      key: Key('agent-start-anyway-$id'),
+                      onPressed: launchBlocked
+                          ? null
+                          : () => widget.controller.startAnyway(id),
+                      child: const Text('Start anyway'),
+                    ),
+                  if (link.canChangeFailedProfile) ...[
+                    OutlinedButton(
+                      key: Key('agent-another-profile-$id'),
+                      onPressed: launchBlocked
+                          ? null
+                          : () => widget.controller.newSession(
+                              id,
+                              chooseProfile: widget.chooseRuntimeProfile,
+                              forcePicker: true,
+                              confirmDraftLoss: (paneId, reason) =>
+                                  showCloseWarning(context, [
+                                    (
+                                      paneId: paneId,
+                                      title: 'Agent chat',
+                                      folder: widget.controller.folderOf(
+                                        paneId,
+                                      ),
+                                      reason: reason,
+                                    ),
+                                  ]),
+                            ),
+                      child: const Text('Start with another profile...'),
+                    ),
+                    if (widget.editFailedProfile != null)
+                      OutlinedButton(
+                        key: Key('agent-edit-profile-$id'),
+                        onPressed: widget.editFailedProfile,
+                        child: const Text('Edit profile'),
+                      ),
+                  ],
                 ],
+              ),
+            ),
+          if (link.streamFailed && widget.closeFailedStream != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton(
+                key: Key('agent-close-stream-$id'),
+                onPressed: widget.closeFailedStream,
+                child: const Text('Close'),
               ),
             ),
           if (link.canRetry)
@@ -332,10 +392,12 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 padding: EdgeInsets.symmetric(horizontal: space.sm),
                 child: FilledButton(
                   key: Key('agent-retry-$id'),
-                  onPressed: () => widget.controller.retry(
-                    id,
-                    chooseProfile: widget.chooseRuntimeProfile,
-                  ),
+                  onPressed: launchBlocked
+                      ? null
+                      : () => widget.controller.retry(
+                          id,
+                          chooseProfile: widget.chooseRuntimeProfile,
+                        ),
                   child: const Text('Retry'),
                 ),
               ),
@@ -344,7 +406,13 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: space.md),
               child: Text(
-                'Load: ${link.capabilities.contains('load') ? 'available' : 'unavailable for ${link.adapter!.version}'} · Resume: ${link.capabilities.contains('resume') ? 'available' : 'unavailable for ${link.adapter!.version}'}',
+                'Load: ${link.capabilities.contains('load') ? 'available' : 'unavailable for ${link.adapter!.version}'}'
+                ' · Resume: ${link.capabilities.contains('resume') ? 'available' : 'unavailable for ${link.adapter!.version}'}'
+                '${link.runtimeKind != 'claude-code' ? '' : ' · Settings: ${link.capabilities.contains('settings')
+                          ? 'available'
+                          : link.waitingForSettings
+                          ? 'checking'
+                          : 'unavailable for ${link.adapter!.version}'}'}',
                 style: muted,
               ),
             ),
@@ -419,7 +487,17 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 key: Key('agent-composer-elsewhere-$id'),
               ),
             )
-          else
+          else ...[
+            if (link.waitingForSettings)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.sm),
+                child: Text(
+                  link.applyingSettings && link.state == AgentState.starting
+                      ? 'Applying settings'
+                      : 'Waiting for the session’s settings',
+                  style: muted,
+                ),
+              ),
             Padding(
               padding: EdgeInsets.all(space.sm),
               child: LayoutBuilder(
@@ -435,6 +513,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                       controller: link.prompt,
                       focusNode: link.promptFocus,
                       autofocus: widget.focused,
+                      enabled: !link.waitingForSettings && !link.streamFailed,
                       minLines: 1,
                       maxLines: 5,
                       decoration: InputDecoration(
@@ -490,6 +569,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 },
               ),
             ),
+          ],
         ],
       );
     },
@@ -593,6 +673,9 @@ class _AgentPaneViewState extends State<AgentPaneView> {
       return Text(
         'Child ${fields['threadId']}: ${fields['status']}${entry.text.isEmpty ? '' : ': ${entry.text}'}',
       );
+    }
+    if (entry.kind == AgentEventKind.settings) {
+      return SelectableText(entry.text);
     }
     return _readOnlyEntry(theme, entry);
   }

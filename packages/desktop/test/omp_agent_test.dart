@@ -23,6 +23,7 @@ FakeHostLink _host({bool supportsOmp = true, bool supportsHistory = false}) {
     hello: helloResult(
       capabilities: {
         Capability.workbench,
+        Capability.projectFrame,
         Capability.terminal,
         Capability.agent,
         if (supportsOmp) Capability.omp,
@@ -34,8 +35,13 @@ FakeHostLink _host({bool supportsOmp = true, bool supportsHistory = false}) {
   host.storedLayout = jsonOf(docOf([], selected: 'A'));
   host.runtimes = const RuntimeListResult(
     profiles: [_profile],
-    defaultId: 'native-omp',
-    defaultAvailable: true,
+    defaults: [
+      RuntimeDefault(
+        runtimeKind: 'omp',
+        available: true,
+        profileId: 'native-omp',
+      ),
+    ],
   );
   return host;
 }
@@ -54,16 +60,93 @@ Future<Rig> _chat(WidgetTester tester, FakeHostLink host) async {
 }
 
 void main() {
-  uiTest('OMP: Compatible host enables both OMP launch items', (tester) async {
+  uiTest(
+    'OMP reports the stricter level and keeps Send disabled until the report',
+    (tester) async {
+      final host = _host()..emitRunSettingsOnAttach = false;
+      final rig = await pumpRig(tester, host);
+      await launch(tester, entry: 'launch-omp');
+      final id = session(rig);
+      final link = agents(rig).linkOf(chat(rig).id)!;
+      expect(link.canSend, isFalse);
+      host.agentEvent(
+        id,
+        AgentEvent.runSettings(
+          AgentRunSettings(
+            settings: const RuntimeSettingsApplied(
+              level: PermissionLevel.acceptEdits,
+              inPlaceOf: PermissionLevel.approveForMe,
+              appliedBy: RuntimeSettingsApplication.commandLine,
+            ),
+            fingerprint: 'd' * 64,
+          ),
+        ),
+      );
+      await flush(tester);
+      expect(
+        find.text(
+          'Started with Accept edits in place of Approve for me · OMP’s own model · OMP’s own effort, on OMP’s command line',
+        ),
+        findsOneWidget,
+      );
+      expect(link.canSend, isTrue);
+    },
+  );
+
+  uiTest(
+    'OMP below the settings minimum can edit its built-in, never Start anyway',
+    (tester) async {
+      const builtin = RuntimeProfile(
+        id: 'builtin:omp',
+        name: 'OMP (built-in)',
+        runtimeKind: 'omp',
+        executable: '/omp',
+        baseArgs: ['--mode', 'rpc'],
+      );
+      final host = _host()
+        ..runtimes = const RuntimeListResult(
+          profiles: [builtin],
+          defaults: [
+            RuntimeDefault(
+              runtimeKind: 'omp',
+              available: true,
+              profileId: 'builtin:omp',
+            ),
+          ],
+        );
+      host.agentStartAnswers.add(
+        RpcException(
+          ErrorCode.settingsVersionUnsupported,
+          'OMP 19.8.3 is below the settings minimum 19.8.4.',
+        ),
+      );
+      final rig = await _chat(tester, host);
+      expect(find.textContaining('19.8.4'), findsOneWidget);
+      expect(find.text('Start anyway'), findsNothing);
+      await tester.tap(key('agent-edit-profile-${chat(rig).id}'));
+      await tester.pumpAndSettle();
+      expect(key('settings-page'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(key('runtime-profile-name')).controller!.text,
+        builtin.name,
+      );
+    },
+  );
+
+  uiTest('OMP: Compatible host enables the launcher and shared picker', (
+    tester,
+  ) async {
     final host = _host();
     await pumpRig(tester, host);
     await _menu(tester);
-    for (final id in ['launch-omp', 'launch-omp-profile']) {
-      expect(tester.widget<PopupMenuItem<String>>(key(id)).enabled, isTrue);
-    }
-    await tester.tap(key('launch-omp-profile'));
+    expect(
+      tester.widget<PopupMenuItem<String>>(key('launch-omp')).enabled,
+      isTrue,
+    );
+    expect(key('launch-omp-profile'), findsNothing);
+    await tester.tap(key('launch-agent-profile'));
     await flush(tester);
-    await tester.tap(find.text('Native OMP'));
+    await tester.tap(key('pick-runtime-native-omp'));
     await flush(tester);
     expect(host.agentStarts.single.runtimeProfileId, _profile.id);
   });
@@ -74,18 +157,16 @@ void main() {
     final host = _host(supportsOmp: false);
     await pumpRig(tester, host);
     await _menu(tester);
-    for (final id in ['launch-omp', 'launch-omp-profile']) {
-      final item = tester.widget<PopupMenuItem<String>>(key(id));
-      expect(item.enabled, isFalse);
-      expect((item.child as Text).data, contains('OMP requires omp'));
-    }
+    final item = tester.widget<PopupMenuItem<String>>(key('launch-omp'));
+    expect(item.enabled, isFalse);
+    expect(find.textContaining('OMP requires omp'), findsWidgets);
     expect(host.agentStarts, isEmpty);
   });
 
   uiTest('OMP: Runtime profiles offer the native RPC kind', (tester) async {
     await pumpRig(tester, _host());
     await _menu(tester);
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
     await tester.tap(key('add-runtime-profile'));
     await flush(tester);
@@ -191,7 +272,9 @@ void main() {
   ) async {
     await _chat(tester, _host());
     expect(
-      find.textContaining('OMP settings decide when tools ask'),
+      find.textContaining(
+        'The approval mode Kumiko chose for this session decides when OMP asks.',
+      ),
       findsOneWidget,
     );
     expect(find.textContaining('does not sandbox OMP'), findsOneWidget);

@@ -27,14 +27,20 @@ FakeHostLink nativeHost({bool workspace = true}) {
   host.storedLayout = jsonOf(docOf([], selected: workspace ? 'A' : null));
   host.runtimes = const RuntimeListResult(
     profiles: [codexProfile],
-    defaultId: 'native',
-    defaultAvailable: true,
+    defaults: [
+      RuntimeDefault(
+        runtimeKind: 'codex',
+        available: true,
+        profileId: 'native',
+      ),
+    ],
   );
   return host;
 }
 
 const agentCapabilitiesForCodex = {
   Capability.workbench,
+  Capability.projectFrame,
   Capability.terminal,
   Capability.agent,
   Capability.codex,
@@ -105,7 +111,11 @@ const pickerClaude = RuntimeProfile(
   runtimeKind: 'claude-code',
   executable: '/claude',
 );
-Future<Rig> nativeContinuePicker(WidgetTester tester, FakeHostLink host) async {
+Future<Rig> nativeContinuePicker(
+  WidgetTester tester,
+  FakeHostLink host, {
+  bool missingDefault = false,
+}) async {
   final rig = await nativeChat(tester, host);
   final saved = session(rig);
   host.agentExit(saved);
@@ -116,10 +126,22 @@ Future<Rig> nativeContinuePicker(WidgetTester tester, FakeHostLink host) async {
   link.transcript.add(
     AgentEvent.text(AgentEventKind.agentText, 'retained transcript'),
   );
-  host.runtimes = const RuntimeListResult(
-    profiles: [replacementCodex, pickerClaude],
-    defaultId: 'claude',
-    defaultAvailable: true,
+  host.runtimes = RuntimeListResult(
+    profiles: const [replacementCodex, pickerClaude],
+    defaults: [
+      RuntimeDefault(
+        runtimeKind: 'claude-code',
+        available: true,
+        profileId: 'claude',
+      ),
+      if (missingDefault)
+        const RuntimeDefault(
+          runtimeKind: 'codex',
+          available: false,
+          profileId: 'native',
+          profileName: 'Old Codex',
+        ),
+    ],
   );
   host.agentContinueAnswers.add(
     RpcException(
@@ -127,17 +149,135 @@ Future<Rig> nativeContinuePicker(WidgetTester tester, FakeHostLink host) async {
       'Choose a compatible codex runtime profile.',
     ),
   );
-  host.agentContinueAnswers.add(
-    RpcException(ErrorCode.resumeUnavailable, 'native history unavailable', {
-      'resumeReason': 'native-history-unavailable',
-    }),
-  );
+  if (!missingDefault) {
+    host.agentContinueAnswers.add(
+      RpcException(ErrorCode.resumeUnavailable, 'native history unavailable', {
+        'resumeReason': 'native-history-unavailable',
+      }),
+    );
+  }
   await tester.tap(key('agent-continue-${chat(rig).id}'));
   await flush(tester);
   return rig;
 }
 
+class _ContinueDefaultHost extends FakeHostLink {
+  _ContinueDefaultHost(this.failRefresh)
+    : super(hello: helloResult(capabilities: agentCapabilitiesForCodex)) {
+    records.add(workspaceRecord('A'));
+    storedLayout = jsonOf(docOf([], selected: 'A'));
+    runtimes = const RuntimeListResult(
+      profiles: [codexProfile],
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'codex',
+          profileId: 'native',
+          available: true,
+        ),
+      ],
+    );
+  }
+
+  final bool failRefresh;
+  bool stored = false;
+
+  @override
+  Future<RuntimeListResult> setDefaultRuntimeProfile(
+    String id,
+    String runtimeKind,
+  ) async {
+    final result = await super.setDefaultRuntimeProfile(id, runtimeKind);
+    stored = true;
+    return result;
+  }
+
+  @override
+  Future<RuntimeListResult> runtimeList() async {
+    final result = await super.runtimeList();
+    if (stored && failRefresh) {
+      throw RpcException(ErrorCode.storeError, 'list failed');
+    }
+    return result;
+  }
+}
+
 void main() {
+  uiTest(
+    'Codex reports its own config and keeps Send disabled until the report',
+    (tester) async {
+      final host = nativeHost()..emitRunSettingsOnAttach = false;
+      final rig = await nativeChat(tester, host);
+      final id = session(rig);
+      final link = agents(rig).linkOf(chat(rig).id)!;
+      host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: id,
+          seq: 4,
+          state: AgentState.idle,
+          runId: 'native-settings-run',
+        ),
+      );
+      await flush(tester);
+      expect(link.canSend, isFalse);
+      host.agentEvent(
+        id,
+        AgentEvent.runSettings(
+          AgentRunSettings(
+            settings: const RuntimeSettingsNotApplied(reason: 'agent-config'),
+            fingerprint: 'c' * 64,
+          ),
+        ),
+      );
+      await flush(tester);
+      expect(
+        find.text(
+          'Started with Codex’s own config for permissions, model and effort.',
+        ),
+        findsOneWidget,
+      );
+      expect(link.canSend, isTrue);
+    },
+  );
+
+  for (final failRefresh in [false, true]) {
+    uiTest(
+      failRefresh
+          ? 'picker: Continue after the default is stored but the list fails'
+          : 'picker: Continue asks for a profile',
+      (tester) async {
+        final host = _ContinueDefaultHost(failRefresh);
+        final rig = await nativeContinuePicker(
+          tester,
+          host,
+          missingDefault: true,
+        );
+        final pane = chat(rig).id;
+        final saved = session(rig);
+        expect(key('pick-runtime-claude'), findsNothing);
+        expect(
+          tester.widget<CheckboxListTile>(key('make-runtime-default')).value,
+          isTrue,
+        );
+        await tester.tap(key('pick-runtime-replacement'));
+        await flush(tester);
+        expect(host.agentContinues.map((p) => p.runtimeProfileId), [
+          null,
+          'replacement',
+        ]);
+        expect(host.agentContinues.last.sessionId, saved);
+        expect(chat(rig).id, pane);
+        expect(host.agentStarts, hasLength(1));
+        expect(host.runtimes.defaultFor('codex')?.profileId, 'replacement');
+        if (failRefresh) {
+          expect(
+            rig.controller.runtimes?.defaultFor('codex')?.profileId,
+            'replacement',
+          );
+        }
+      },
+    );
+  }
+
   uiTest(
     'Codex: child structured answer retains originating thread and retires once',
     (tester) async {
@@ -286,7 +426,7 @@ void main() {
             .linkOf(chat(rig).id)!
             .transcript
             .entries
-            .single
+            .singleWhere((entry) => entry.kind == AgentEventKind.agentText)
             .fields['threadId'],
         'child',
       );
@@ -859,18 +999,21 @@ void main() {
         ),
         codexProfile,
       ],
-      defaultId: 'claude',
-      defaultAvailable: true,
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'claude-code',
+          available: true,
+          profileId: 'claude',
+        ),
+      ],
     );
     await nativeChat(tester, host);
     expect(host.agentStarts, isEmpty);
     expect(key('pick-runtime-native'), findsOneWidget);
     expect(key('pick-runtime-claude'), findsNothing);
     expect(
-      find.text(
-        'The default profile is for another runtime. Choose a Codex profile below.',
-      ),
-      findsOneWidget,
+      find.textContaining('default profile is for another runtime'),
+      findsNothing,
     );
     await tester.tap(key('pick-runtime-native'));
     await flush(tester);
@@ -887,8 +1030,13 @@ void main() {
     );
     host.runtimes = const RuntimeListResult(
       profiles: [claude, codexProfile],
-      defaultId: 'claude',
-      defaultAvailable: true,
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'claude-code',
+          available: true,
+          profileId: 'claude',
+        ),
+      ],
     );
     final rig = await pumpRig(tester, host);
     await rig.controller.launchAgent();
@@ -906,8 +1054,13 @@ void main() {
         ),
         codexProfile,
       ],
-      defaultId: 'native',
-      defaultAvailable: true,
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'codex',
+          available: true,
+          profileId: 'native',
+        ),
+      ],
     );
     await tester.tap(key('agent-new-$pane'));
     await flush(tester);
@@ -926,10 +1079,7 @@ void main() {
     final saved = session(rig);
     host.agentExit(saved);
     await flush(tester);
-    host.runtimes = const RuntimeListResult(
-      profiles: [],
-      defaultAvailable: false,
-    );
+    host.runtimes = const RuntimeListResult(profiles: [], defaults: []);
     await tester.tap(key('agent-continue-${chat(rig).id}'));
     await flush(tester);
     expect(host.calls.where((c) => c == 'agent/continue $saved'), hasLength(1));
@@ -1006,7 +1156,7 @@ void main() {
     await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
     await tester.tap(key('add-runtime-profile'));
     await flush(tester);
@@ -1088,8 +1238,8 @@ void main() {
     final rig = await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
-    expect(key('launch-codex-profile'), findsOneWidget);
-    await tester.tap(key('launch-codex-profile'));
+    expect(key('launch-codex-profile'), findsNothing);
+    await tester.tap(key('launch-agent-profile'));
     await flush(tester);
     expect(key('pick-runtime-native'), findsOneWidget);
     expect(host.agentStarts, isEmpty);
@@ -1210,7 +1360,11 @@ void main() {
         await flush(tester);
         final oldPeer = FakeHostLink(
           hello: helloResult(
-            capabilities: {Capability.workbench, Capability.agent},
+            capabilities: {
+              Capability.workbench,
+              Capability.projectFrame,
+              Capability.agent,
+            },
           ),
         );
         oldPeer.runtimes = original.runtimes;
@@ -1258,33 +1412,21 @@ void main() {
       runtimeKind: 'future-native',
       executable: '/future',
     );
-    host.runtimes = const RuntimeListResult(
-      profiles: [future],
-      defaultId: 'future',
-      defaultAvailable: false,
-    );
+    host.runtimes = const RuntimeListResult(profiles: [future], defaults: []);
     await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
-    await tester.tap(key('runtime-edit-future'));
-    await flush(tester);
-    expect(tester.takeException(), isNull);
     expect(
-      find.textContaining('Unsupported runtime kind: future-native'),
+      find.textContaining('This version cannot run future-native.'),
       findsOneWidget,
     );
-    expect(
-      tester
-          .widget<DropdownButtonFormField<String>>(key('runtime-kind'))
-          .onChanged,
-      isNull,
-    );
-    expect(
-      tester.widget<FilledButton>(key('runtime-profile-save')).onPressed,
-      isNull,
-    );
+    expect(key('runtime-edit-future'), findsNothing);
+    expect(key('runtime-start-future'), findsNothing);
+    expect(key('runtime-set-default-future'), findsNothing);
+    expect(key('runtime-copy-future'), findsOneWidget);
+    expect(key('runtime-remove-future'), findsOneWidget);
     expect(host.runtimes.profiles.single.runtimeKind, 'future-native');
     expect(host.calls.where((c) => c.startsWith('runtime/save')), isEmpty);
   });
@@ -1395,7 +1537,7 @@ void main() {
     expect(key('pick-runtime-claude'), findsNothing);
     await tester.tap(key('pick-runtime-replacement'));
     await flush(tester);
-    expect(host.runtimes.defaultId, 'claude');
+    expect(host.runtimes.defaultFor('claude-code')?.profileId, 'claude');
     expect(host.agentContinues.map((p) => p.runtimeProfileId), [
       null,
       'replacement',
@@ -1427,8 +1569,13 @@ void main() {
                 executable: '/foreign',
               ),
           ],
-          defaultId: 'claude',
-          defaultAvailable: true,
+          defaults: const [
+            RuntimeDefault(
+              runtimeKind: 'claude-code',
+              available: true,
+              profileId: 'claude',
+            ),
+          ],
         );
         await tester.tap(key('pick-runtime-replacement'));
       }
@@ -1436,7 +1583,7 @@ void main() {
       expect(host.agentContinues, hasLength(1));
       expect(host.agentContinues.single.runtimeProfileId, isNull);
       expect(host.agentStarts, hasLength(1));
-      expect(host.runtimes.defaultId, 'claude');
+      expect(host.runtimes.defaultFor('claude-code')?.profileId, 'claude');
       expect(agents(rig).linkOf(pane), same(link));
       expect(link.sessionId, saved);
       expect(link.saved, true);
@@ -1451,8 +1598,13 @@ void main() {
     final host = nativeHost();
     host.runtimes = const RuntimeListResult(
       profiles: [codexProfile],
-      defaultId: 'native',
-      defaultAvailable: true,
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'codex',
+          available: true,
+          profileId: 'native',
+        ),
+      ],
     );
     final rig = await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
@@ -1470,13 +1622,18 @@ void main() {
     final host = agentHost();
     host.runtimes = const RuntimeListResult(
       profiles: [codexProfile],
-      defaultId: 'native',
-      defaultAvailable: true,
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'codex',
+          available: true,
+          profileId: 'native',
+        ),
+      ],
     );
     await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
     await tester.tap(key('runtime-edit-native'));
     await flush(tester);

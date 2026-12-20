@@ -89,8 +89,12 @@ void main() {
     test('a host without lifecycle answers method-not-available and the '
         'session keeps working', () async {
       final (desktop, host) = await pair(
-        desktop: {Capability.lifecycle, Capability.workbench},
-        host: {Capability.workbench},
+        desktop: {
+          Capability.lifecycle,
+          Capability.workbench,
+          Capability.projectFrame,
+        },
+        host: {Capability.workbench, Capability.projectFrame},
       );
       for (final m in [Method.appQuit, Method.appPreviousExit]) {
         await expectLater(

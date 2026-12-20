@@ -61,7 +61,7 @@ void main() {
           ),
         );
         await c.removeRuntimeProfile('fixture-profile');
-        await c.setDefaultRuntimeProfile('replacement-profile');
+        await c.setDefaultRuntimeProfile('replacement-profile', 'claude-code');
       });
       await tester.pump();
       await tester.tap(find.byKey(Key('agent-continue-$pane')));
@@ -157,11 +157,18 @@ void main() {
       expect(find.textContaining('Ended, not restored'), findsOneWidget);
       expect(harness.agentUnits(), isEmpty);
       final pane = panes.last;
-      await tester.tap(find.byKey(Key('agent-continue-$pane')));
+      final resume = find.byKey(Key('agent-continue-$pane'));
+      // The saved chat can resolve before the host verifies its folder.
+      await harness.until(
+        tester,
+        () => tester.widget<FilledButton>(resume).onPressed != null,
+        'Continue enabled after the workspace check',
+      );
+      await tester.tap(resume);
       await harness.until(
         tester,
         () =>
-            harness.agents(tester).linkOf(pane)!.statusLabel == 'Idle' &&
+            harness.agents(tester).linkOf(pane)!.canSend &&
             find.textContaining('loaded history').evaluate().isNotEmpty,
         'explicit load replay',
       );

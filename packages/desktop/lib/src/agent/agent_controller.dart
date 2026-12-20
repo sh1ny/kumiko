@@ -150,6 +150,7 @@ class AgentLink extends ChangeNotifier {
       !steering &&
       !_promptAdmitting &&
       steeringUnavailable == null &&
+      _settingsReceived &&
       !streamFailed;
 
   String get authGuidance => switch (runtimeKind) {
@@ -165,6 +166,15 @@ class AgentLink extends ChangeNotifier {
   final TextEditingController prompt = TextEditingController();
   final FocusNode promptFocus = FocusNode();
   final Map<String, AgentPermission> _pendingPermissions = {};
+  // State can precede the request itself. A hint drives the approval icon,
+  // never a numeric badge. Delegated totals describe these same requests.
+  bool _waitingHint = false;
+  bool get _acceptsRequests =>
+      live &&
+      !streamFailed &&
+      state != AgentState.failed &&
+      state != AgentState.ended;
+  int get waitingCount => _pendingPermissions.length + questions.length;
   Iterable<AgentPermission> get permissions sync* {
     final retained = <String>{};
     for (final entry in transcript.entries) {
@@ -431,11 +441,21 @@ class AgentLink extends ChangeNotifier {
   AgentExitedParams? _exit;
   Future<void>? _releasing;
   bool get _draining => _exit != null || _releasing != null;
+  bool _settingsReceived = false;
+  bool applyingSettings = false;
+
+  bool get waitingForSettings =>
+      phase == AgentLinkPhase.pending ||
+      (phase == AgentLinkPhase.live &&
+          !streamFailed &&
+          state != AgentState.failed &&
+          (!_settingsReceived || state == AgentState.starting));
 
   bool get canSend =>
       connected &&
       phase == AgentLinkPhase.live &&
       state == AgentState.idle &&
+      _settingsReceived &&
       !sending &&
       !_promptAdmitting &&
       !steering &&
@@ -472,6 +492,17 @@ class AgentLink extends ChangeNotifier {
               lastPrompt != null));
   bool get canNewSession =>
       connected && phase == AgentLinkPhase.ended && !_draining;
+  bool get canStartAnyway =>
+      canNewSession &&
+      !known &&
+      runtimeKind == 'claude-code' &&
+      runtimeProfileId != null &&
+      errorCode == ErrorCode.settingsUnqualified;
+
+  bool get canChangeFailedProfile =>
+      canNewSession &&
+      error != null &&
+      (!known || (runs == 0 && errorCode == ErrorCode.settingsNotApplied));
   bool get live =>
       phase == AgentLinkPhase.live || phase == AgentLinkPhase.closing;
 
@@ -482,14 +513,15 @@ class AgentLink extends ChangeNotifier {
     if (mismatch != null) return null;
     if (hostLost) return FolderAgentStatus.stoppedOrUnknown;
     if (saved) return null;
-    if (state == AgentState.waitingApproval ||
-        _pendingPermissions.isNotEmpty ||
-        (live && (delegated?.waitingRequests ?? 0) > 0)) {
-      return FolderAgentStatus.approval;
-    }
     if (streamFailed || state == AgentState.failed) {
       return FolderAgentStatus.failed;
     }
+    if (_waitingHint || waitingCount > 0) return FolderAgentStatus.approval;
+    return workStatus;
+  }
+
+  /// A request can coexist with work in another thread of the same chat.
+  FolderAgentStatus? get workStatus {
     if (phase == AgentLinkPhase.pending) return FolderAgentStatus.working;
     if (!live) return null;
     switch (state) {
@@ -498,7 +530,12 @@ class AgentLink extends ChangeNotifier {
       case _:
     }
     final activity = delegated;
-    if (activity == null || !activity.hasWork) return null;
+    if (activity == null ||
+        (activity.activeChildren == 0 &&
+            !activity.incomplete &&
+            !activity.nativeWork)) {
+      return null;
+    }
     if (activity.activeChildren > 0) return FolderAgentStatus.delegated;
     // The work cannot be ruled out, but none is seen running.
     return runtimeKind == 'omp'
@@ -551,12 +588,15 @@ class AgentLink extends ChangeNotifier {
 
 /// Owns only desktop display state. Host state notifications are authoritative;
 /// data events never change the turn state, including late trailing data.
+typedef RuntimeSelection = ({RuntimeProfile profile, bool checked});
+
 class AgentController extends ChangeNotifier implements ViewCloser {
   AgentController({
     required this.removePane,
     required this.savePaneState,
     required this.focusPane,
     this.splitOmpChild,
+    this.canLaunch,
     this.reportMessage,
     this.startBatchTimer = Timer.new,
   });
@@ -564,6 +604,14 @@ class AgentController extends ChangeNotifier implements ViewCloser {
   final void Function(String paneId, Json state) savePaneState;
   final void Function(String paneId) focusPane;
   final String? Function(String parentPaneId, Json state)? splitOmpChild;
+  final bool Function(String workspaceId)? canLaunch;
+  bool launchBlocked(String workspaceId) =>
+      canLaunch?.call(workspaceId) == false;
+
+  // Request controls can change without a new turn state. Notify only the
+  // project frame, not the whole workbench or its tabs.
+  final _requests = ValueNotifier<int>(0);
+  Listenable get requests => _requests;
   final void Function(String)? reportMessage;
   final AgentBatchTimerFactory startBatchTimer;
   final Map<String, OmpChildView> _childViews = {};
@@ -818,6 +866,12 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     if (shell) notifyListeners();
   }
 
+  void _requestsChanged(AgentLink link) {
+    link._waitingHint = false;
+    _changed(link: link, shell: false);
+    if (!_disposed) _requests.value++;
+  }
+
   bool _current(HostLink host, int generation) =>
       !_disposed && identical(host, _host) && generation == _generation;
   bool _owns(AgentLink link) =>
@@ -847,7 +901,12 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           link._exit != null) {
         return;
       }
-      final previousStatus = (link.statusLabel, exitWork(link.paneId));
+      final previousStatus = (
+        link.statusLabel,
+        link.folderStatus,
+        link.waitingCount,
+        exitWork(link.paneId),
+      );
       if (link.runtimeKind == 'codex') {
         if (event.runId == null ||
             event.seq <= link.nativeSeq ||
@@ -874,30 +933,43 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       }
       link.seq = event.seq;
       link.state = event.state;
+      link.applyingSettings = event.applyingSettings;
       if (event.delegated != null) link.delegated = event.delegated;
+      if (link.state == AgentState.failed || link.state == AgentState.ended) {
+        _retireRequests(link);
+      } else {
+        link._waitingHint =
+            link.state == AgentState.waitingApproval ||
+            (event.delegated?.waitingRequests ?? 0) > 0;
+      }
       // Tools status rides the same sequence; a message without it changes nothing.
       if (event.tools != null) link.tools = event.tools;
       _changed(
         link: link,
-        shell: previousStatus != (link.statusLabel, exitWork(link.paneId)),
+        shell:
+            previousStatus !=
+            (
+              link.statusLabel,
+              link.folderStatus,
+              link.waitingCount,
+              exitWork(link.paneId),
+            ),
       );
     });
     if (_nativePeer(host)) {
       listen(host.agentQuestions, (event) {
         final link = _bySession[event.sessionId];
         if (link == null ||
-            !link.live ||
+            !link._acceptsRequests ||
             event.seq <= link.nativeSeq ||
             event.runId != link.runId ||
             (event.parentThreadId == null && event.turnId != link.turnId)) {
           return;
         }
         link.nativeSeq = event.seq;
-        link.questions.putIfAbsent(
-          event.requestId,
-          () => NativeQuestion(event),
-        );
-        _changed(link: link, shell: false);
+        if (link.questions.containsKey(event.requestId)) return;
+        link.questions[event.requestId] = NativeQuestion(event);
+        _requestsChanged(link);
       });
       listen(host.agentQuestionResolutions, (event) {
         final link = _bySession[event.sessionId];
@@ -910,13 +982,14 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         final q = link.questions[event.requestId];
         if (q != null && q.request.turnId == event.turnId) {
           link.questions.remove(event.requestId);
+          _requestsChanged(link);
         }
-        _changed(link: link, shell: false);
       });
     }
     listen(host.agentPermissionRequests, (event) {
       final link = _bySession[event.sessionId];
       if (link == null ||
+          !link._acceptsRequests ||
           link._pendingPermissions.containsKey(event.requestId) ||
           (link._deferredPermissions?.any(
                 (permission) => permission.request.requestId == event.requestId,
@@ -936,7 +1009,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       }
       link._pendingPermissions[event.requestId] = permission;
       link._placePermission(permission);
-      _changed(link: link, shell: false);
+      _requestsChanged(link);
     });
     listen(host.agentPermissionResolutions, (event) {
       final link = _bySession[event.sessionId];
@@ -944,7 +1017,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       if (link == null || permission == null) return;
       permission.resolution = event;
       permission.replying = false;
-      _changed(link: link, shell: false);
+      _requestsChanged(link);
     });
     listen(host.agentStopResults, (event) {
       final link = _bySession[event.sessionId];
@@ -1230,10 +1303,12 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     required String runtimeName,
     String? runtimeProfileId,
     String runtimeKind = 'claude-code',
+    bool startAnyway = false,
   }) async {
     final host = _host;
     if (host == null ||
         _disposed ||
+        launchBlocked(workspaceId) ||
         !host.hello.capabilities.contains(Capability.agent)) {
       return;
     }
@@ -1289,6 +1364,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           workspaceId: workspaceId,
           runtimeProfileId: runtimeProfileId,
           runtimeKind: runtimeKind,
+          startAnyway: startAnyway,
         ),
       );
       if (!_current(host, generation) || !_owns(link)) {
@@ -1325,15 +1401,30 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     _changed(link: link);
   }
 
+  Future<void> startAnyway(String paneId) async {
+    final link = _links[paneId];
+    if (link == null || !link.canStartAnyway) return;
+    await start(
+      paneId,
+      workspaceId: link.workspaceId,
+      runtimeName: link.runtimeName,
+      runtimeProfileId: link.runtimeProfileId,
+      runtimeKind: link.runtimeKind,
+      startAnyway: true,
+    );
+  }
+
   Future<void> continueSession(
     String paneId, {
-    Future<String?> Function(RuntimeListResult profiles)? chooseProfile,
+    Future<RuntimeSelection?> Function(RuntimeListResult profiles)?
+    chooseProfile,
   }) async {
     final link = _links[paneId];
     final host = _host;
     if (link == null ||
         host == null ||
         !link.canContinue ||
+        launchBlocked(link.workspaceId) ||
         _freshSelections.contains(link)) {
       return;
     }
@@ -1364,12 +1455,20 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.saved = wasSaved;
     }
 
+    void cancelSelection() {
+      restoreSelection();
+      link.error = oldError;
+      link.errorCode = oldErrorCode;
+      _changed(link: link);
+    }
+
     // Reserve before the await so two Continue clicks cannot race a duplicate.
     _bySession[id] = link;
     link.runs++;
     link.phase = AgentLinkPhase.pending;
     link.saved = false;
     link.state = AgentState.starting;
+    link.applyingSettings = false;
     link.error = null;
     link.errorCode = null;
     link.exitStop = false;
@@ -1412,35 +1511,40 @@ class AgentController extends ChangeNotifier implements ViewCloser {
             link.phase != AgentLinkPhase.pending) {
           return;
         }
+        if (launchBlocked(link.workspaceId)) return cancelSelection();
         final selected = await chooseProfile(profiles);
         if (!_current(host, generation) ||
             !_owns(link) ||
             link.phase != AgentLinkPhase.pending) {
           return;
         }
-        if (selected == null) {
-          restoreSelection();
-          link.error = oldError;
-          link.errorCode = oldErrorCode;
-          _changed(link: link);
-          return;
+        if (selected == null || launchBlocked(link.workspaceId)) {
+          return cancelSelection();
         }
-        final current = _compatibleRuntimes(
-          await host.runtimeList(),
-          link.runtimeKind,
-        );
-        if (!_current(host, generation) ||
-            !_owns(link) ||
-            link.phase != AgentLinkPhase.pending) {
-          return;
-        }
-        if (!current.profiles.any((profile) => profile.id == selected)) {
-          throw RpcException(
-            ErrorCode.noRuntimeProfile,
-            'The selected compatible runtime profile is unavailable. Choose or add a profile.',
+        if (!selected.checked) {
+          final current = _compatibleRuntimes(
+            await host.runtimeList(),
+            link.runtimeKind,
           );
+          if (!_current(host, generation) ||
+              !_owns(link) ||
+              link.phase != AgentLinkPhase.pending) {
+            return;
+          }
+          if (launchBlocked(link.workspaceId)) return cancelSelection();
+          if (!current.profiles.any(
+            (profile) => profile.id == selected.profile.id,
+          )) {
+            throw RpcException(
+              ErrorCode.noRuntimeProfile,
+              'The selected compatible runtime profile is unavailable. Choose or add a profile.',
+            );
+          }
         }
-        result = await host.continueAgent(id, runtimeProfileId: selected);
+        result = await host.continueAgent(
+          id,
+          runtimeProfileId: selected.profile.id,
+        );
       }
       if (!_current(host, generation) || !_owns(link)) {
         if (!_disposed && link.phase != AgentLinkPhase.ended) {
@@ -1480,18 +1584,14 @@ class AgentController extends ChangeNotifier implements ViewCloser {
   RuntimeListResult _compatibleRuntimes(RuntimeListResult list, String kind) =>
       RuntimeListResult(
         profiles: list.profiles.where((p) => p.runtimeKind == kind).toList(),
-        defaultId: list.defaultId,
-        defaultAvailable:
-            list.defaultAvailable &&
-            list.profiles.any(
-              (p) => p.id == list.defaultId && p.runtimeKind == kind,
-            ),
-        defaultReason: list.defaultReason,
+        defaults: [?list.defaultFor(kind)],
       );
 
   Future<void> newSession(
     String paneId, {
-    Future<String?> Function(RuntimeListResult profiles)? chooseProfile,
+    Future<RuntimeSelection?> Function(RuntimeListResult profiles)?
+    chooseProfile,
+    bool forcePicker = false,
     Future<bool> Function(String paneId, String reason)? confirmDraftLoss,
   }) async {
     final link = _links[paneId];
@@ -1499,38 +1599,56 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     if (link == null ||
         host == null ||
         !link.canNewSession ||
+        launchBlocked(link.workspaceId) ||
         _refuseNativePeer(link, host) ||
         !_freshSelections.add(link)) {
       return;
     }
     final generation = _generation;
     bool current() =>
-        _current(host, generation) && _owns(link) && link.canNewSession;
+        _current(host, generation) &&
+        _owns(link) &&
+        link.canNewSession &&
+        !launchBlocked(link.workspaceId);
     try {
       var list = await host.runtimeList();
       list = _compatibleRuntimes(list, link.runtimeKind);
       if (!current()) return;
       // A surviving explicit choice remains authoritative. Only a deleted
       // original choice rejoins the normal default/profile-picker flow.
+      final selectedDefault = list.defaultFor(link.runtimeKind);
       var wanted = link.runtimeProfileId;
       if (!list.profiles.any((profile) => profile.id == wanted)) {
-        wanted = list.defaultAvailable ? list.defaultId : null;
+        wanted = selectedDefault?.available == true
+            ? selectedDefault?.profileId
+            : null;
       }
-      var profile = list.profiles.where((p) => p.id == wanted).firstOrNull;
+      var profile = forcePicker
+          ? null
+          : list.profiles.where((p) => p.id == wanted).firstOrNull;
       if (profile == null) {
         if (chooseProfile == null) {
           throw RpcException(
             ErrorCode.noRuntimeProfile,
-            list.defaultReason ?? 'The default runtime profile is unavailable. Choose or add a profile.',
+            selectedDefault?.reason ?? 'The default runtime profile is unavailable. Choose or add a profile.',
           );
         }
         final selected = await chooseProfile(list);
         if (!current() || selected == null) return;
         // The picker can outlive profile edits. Never replace an explicit
         // selection that disappeared while the dialog was open.
-        list = _compatibleRuntimes(await host.runtimeList(), link.runtimeKind);
-        if (!current()) return;
-        profile = list.profiles.where((p) => p.id == selected).firstOrNull;
+        if (selected.checked) {
+          profile = selected.profile;
+        } else {
+          list = _compatibleRuntimes(
+            await host.runtimeList(),
+            link.runtimeKind,
+          );
+          if (!current()) return;
+          profile = list.profiles
+              .where((p) => p.id == selected.profile.id)
+              .firstOrNull;
+        }
         if (profile == null) {
           throw RpcException(
             ErrorCode.noRuntimeProfile,
@@ -1605,7 +1723,8 @@ class AgentController extends ChangeNotifier implements ViewCloser {
 
   Future<void> retry(
     String paneId, {
-    Future<String?> Function(RuntimeListResult profiles)? chooseProfile,
+    Future<RuntimeSelection?> Function(RuntimeListResult profiles)?
+    chooseProfile,
   }) async {
     final link = _links[paneId];
     if (link == null || !link.canRetry) return;
@@ -1763,12 +1882,29 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.phase = AgentLinkPhase.live;
     }
     link._receivedEvents = 0;
+    link._settingsReceived = false;
     link._lastPermissionPosition = 0;
     link._positionsNegotiated = host.hello.capabilities.contains(
       Capability.agentStreamOrder,
     );
     final ingress = AgentTextIngress((event, textBytes) {
       if (!_current(host, generation) || !_owns(link)) return;
+      if (event.settings case final settings?) {
+        if (!link._settingsReceived) {
+          link._settingsReceived = true;
+          if (settings.settings case RuntimeSettingsApplied(
+            appliedBy: RuntimeSettingsApplication.confirmed,
+          )) {
+            if (!link.capabilities.contains('settings')) {
+              link.capabilities = [...link.capabilities, 'settings'];
+            }
+          }
+          link.transcript.addSettings(link.runtimeKind, settings);
+          link._trimDeferredHistory();
+          link._present();
+        }
+        return;
+      }
       final childEvent = link.runtimeKind == 'omp' && event.isChild;
       if (childEvent) {
         if (_ompChildEvent(link, event, textBytes)) link._present();
@@ -2054,7 +2190,10 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       if (!_current(host, generation) || !_owns(link)) return;
       question.replying = false;
       if (e.reason == ErrorCode.unknownRequest) {
-        link.questions.remove(request.requestId);
+        if (link.questions.remove(request.requestId) != null) {
+          _requestsChanged(link);
+          return;
+        }
       } else if (e.reason == ErrorCode.busy ||
           e.reason == ErrorCode.invalidParams) {
         link.error = _describe(e);
@@ -2128,7 +2267,10 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           requestId: requestId,
           outcome: AgentPermissionOutcome.cancelled,
         );
-        link._pendingPermissions.remove(requestId);
+        if (link._pendingPermissions.remove(requestId) != null) {
+          _requestsChanged(link);
+          return;
+        }
       } else {
         link.error = _describe(e);
         if (link.runtimeKind == 'codex' &&
@@ -2461,10 +2603,15 @@ class AgentController extends ChangeNotifier implements ViewCloser {
   }
 
   void _disablePermissions(AgentLink link) {
-    link.delegated = null;
-    link.questions.clear();
     link.runId = null;
     link.turnId = null;
+    _retireRequests(link);
+  }
+
+  void _retireRequests(AgentLink link) {
+    link.delegated = null;
+    link.questions.clear();
+    link._waitingHint = false;
     for (final permission in link._pendingPermissions.values) {
       permission.unavailable = true;
     }
@@ -2527,6 +2674,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       view.dispose();
     }
     _childViews.clear();
+    _requests.dispose();
     super.dispose();
   }
 }

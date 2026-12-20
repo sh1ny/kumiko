@@ -327,20 +327,53 @@ Opening an item that already has a pane in the working set SHALL focus that pane
 - **WHEN** the user closed the pane holding the Workspace overview of workspace A and then opens it again
 - **THEN** a new tab holding a new overview pane for A opens
 
-### Requirement: The launcher opens Claude Code sessions
-The + menu SHALL offer **Claude Code**, which opens a new tab holding one chat pane bound to the workspace selected in the sidebar and starts a new session with the default runtime profile, with a way to choose another runtime profile. Every launch SHALL start a new session; it SHALL NOT focus an existing one.
+### Requirement: The launcher starts each agent with its default profile
+
+There is one default profile per agent that has been configured, not a default agent for the workbench.
+
+The + menu SHALL offer one entry per supported agent (Claude Code, Codex, OMP, and any kind added later). Each entry SHALL name the profile it will start, and choosing it SHALL open a new tab with one chat pane bound to the selected workspace and start a new session with that agent's default profile, with no prompt. Every launch SHALL start a new session; it SHALL NOT focus an existing one. Source: owner, Itsaplan item 540.
 
 #### Scenario: Open Claude Code from the launcher
+
 - **WHEN** workspace A is selected and the user chooses **Claude Code** from the + menu
+
 - **THEN** a new tab opens, active and focused, holding one chat pane bound to A showing *Starting*
 
+#### Scenario: Codex starts its own default in one click
+
+- **WHEN** workspace A is selected, the Claude Code default is `Claude Code (built-in)`, the Codex default is `codex-work`, and the user chooses **Codex**
+
+- **THEN** no dialog opens, and a new tab starts a Codex session with `codex-work`
+
+#### Scenario: The entry names the default
+
+- **WHEN** the user opens the + menu and the Codex default is `codex-work`
+
+- **THEN** the **Codex** entry shows `codex-work` as the profile it will start
+
 #### Scenario: Second session in the same workspace
+
 - **WHEN** a session already runs in A and the user chooses **Claude Code** again
+
 - **THEN** a second tab with a new session opens, and the first session is unchanged
 
 #### Scenario: No runtime profile
-- **WHEN** no runtime profile exists and the user chooses **Claude Code**
-- **THEN** no tab opens, and the user is asked to add a runtime profile, naming the adapter package
+
+- **WHEN** no OMP profile exists and the user chooses **OMP**
+
+- **THEN** no tab opens, and the user is asked to add an OMP profile, naming how to install OMP; **Add OMP profile** opens the profile editor with runtime kind OMP
+
+#### Scenario: Default names a missing profile
+
+- **WHEN** the Codex default `codex-nightly` no longer exists, `Codex (built-in)` is detected, and the user chooses **Codex**
+
+- **THEN** the entry has shown the default as missing, no tab opens yet, and a picker lists only Codex profiles with a message naming `codex-nightly`, and with **Make it the default for Codex** ticked; picking one starts it and, with the box left ticked, makes it the Codex default
+
+#### Scenario: Missing default and no other profile of that agent
+
+- **WHEN** the OMP default `omp-dev` was removed, no other OMP profile exists, and the user chooses **OMP**
+
+- **THEN** no tab opens, and the user is told that `omp-dev` no longer exists and asked to add an OMP profile; the editor opens with kind OMP and **Make it the default for OMP** ticked, and a profile saved with the box cleared does not become the OMP default
 
 ### Requirement: Chat panes are saved with the layout
 A chat pane SHALL be saved in the layout with its workspace binding and its Kumiko session id, and nothing from the conversation. On reopen it SHALL be restored in its tab and split position. A pane whose session started but has no saved record yet SHALL be restored as *Ended* with New session.
@@ -493,11 +526,11 @@ On load, Scratch SHALL be read first, then the workspaces in list order. A surfa
 - **THEN** B opens with no tabs and a notice that names it, and that pane is shown in no surface
 
 ### Requirement: The sidebar shows agent status for each workspace
-Each workspace in the sidebar SHALL show the most urgent status among the chats in its surface when one is waiting for approval, failed, stopped or unknown, or at work, whether or not that surface is selected. A chat whose root is idle SHALL count as at work while its delegated work runs or cannot be ruled out. Other idle, saved and ended chats SHALL show no status. While the sidebar is collapsed, its expand control SHALL show that a chat waits for approval in any workspace.
+Every visible workspace SHALL show its most urgent chat status: waiting for approval, failed, stopped, unknown or working. An idle root with running or uncertain delegated work SHALL count as working. Other idle, saved and ended chats show no status. Folded descendants contribute waiting and working indicators only; expanding restores individual statuses. The collapsed sidebar SHALL show pending approvals across all workspaces.
 
 #### Scenario: Approval waits in a hidden surface
 - **WHEN** B is selected and a chat in workspace A starts waiting for approval while another chat in A runs a turn
-- **THEN** A's entry shows *Waiting for approval* and B stays selected
+- **THEN** A's visible entry shows *Waiting for approval* and B stays selected
 
 #### Scenario: Approval waits while the sidebar is collapsed
 - **WHEN** the sidebar is collapsed, B is selected and a chat in workspace A starts waiting for approval
@@ -505,15 +538,19 @@ Each workspace in the sidebar SHALL show the most urgent status among the chats 
 
 #### Scenario: Idle root with a running child
 - **WHEN** B is selected and the only chat in workspace A has an idle root and a running child
-- **THEN** A's entry shows that delegated work is running
+- **THEN** A's visible entry shows that delegated work is running
 
 #### Scenario: OMP activity cannot be ruled out
 - **WHEN** the only chat in workspace A is an OMP session whose root is idle but whose work is not confirmed ended
-- **THEN** A's entry shows that OMP may still be working
+- **THEN** A's visible entry shows that OMP may still be working
 
 #### Scenario: Work ends
 - **WHEN** the only working chat in workspace A becomes idle with no delegated work
 - **THEN** A's entry shows no agent status
+
+#### Scenario: Hidden failure
+- **WHEN** a folded worktree's only chat fails
+- **THEN** main does not inherit the failure and expanding reveals it on the worktree
 
 ### Requirement: An upgrade moves saved tabs to their workspaces
 The first start of this build on a store of the previous version SHALL move each saved pane to the surface of the saved workspace it is bound to, and each pane bound to none to Scratch. It SHALL keep the pane's id, view, state and binding, the tab order, and the sidebar selection and state. It SHALL need no access to the folders. Source: D56, D57, ADR 0009 decision 2.
@@ -605,3 +642,246 @@ When the previous layout can be read but a pane is bound to a workspace that is 
 #### Scenario: Every pane names an unknown workspace
 - **WHEN** every pane of the previous layout is bound to a workspace that is not saved
 - **THEN** every surface opens with no tabs, and the notice gives the number of panes left out
+
+### Requirement: The project frame follows the selected surface
+Projects SHALL show the main checkout, foldable children and New worktree for eligible repositories. Scratch SHALL sit under Outside projects. A header above the tabs SHALL identify the selected row, its checkout branch when known and its chat activity. Keep the native themed Windows caption. Folding and hiding panels SHALL NOT change selection, focus history, bindings or process lifetime. Source: D56, D57, D59, D61.
+
+#### Scenario: Fold the active child
+- **WHEN** a linked checkout's folder row is selected and its project folds
+- **THEN** its header still identifies project, checkout and relative folder, and the same tabs, focused pane and sessions remain active
+
+#### Scenario: First launch
+- **WHEN** there is no saved work
+- **THEN** Scratch opens empty with its folder path and New terminal, Open folder is reachable, and no coding chat, branch, project panel or unbuilt mode appears there
+
+#### Scenario: Unknown branch
+- **WHEN** the selected checkout is detached or a repository check failed
+- **THEN** the header shows the verified detached commit or the check problem, never a previous selection's branch
+
+#### Scenario: Empty unavailable folder
+- **WHEN** an unchecked saved folder has no tabs
+- **THEN** New terminal and New agent chat are disabled with the reason, while the existing shell and chat launch choices remain reachable in available folders
+
+#### Scenario: Plain, duplicate and unborn names
+- **WHEN** the user switches from a plain folder to a same-named nested repository and then a repository with no commits
+- **THEN** the header distinguishes the plain path without Git, the nested full path and containing project, and the unborn branch without offering worktree creation there
+
+### Requirement: Waiting counts distinguish a row from its folded children
+Rows and the selected header SHALL count outstanding chat requests once each alongside working status. A folded project SHALL distinguish its own requests from those in hidden descendants. The collapsed sidebar SHALL show the total. Count changes SHALL follow the live requests even off screen. Transcript text alone MUST NOT rebuild these controls. Source: D57, D60.
+
+#### Scenario: Requests in several rows
+- **WHEN** one request waits in main and two in hidden children including a folder row while another chat works
+- **THEN** main shows one of its own and two hidden, working status remains visible, the selected header says **N waiting** for its own count and the collapsed sidebar shows three
+
+#### Scenario: Host loss or chat failure
+- **WHEN** a chat with pending requests fails, ends or loses its host
+- **THEN** its retired requests disappear from header, row, folded and collapsed totals without an answer
+
+#### Scenario: A request disappears
+- **WHEN** a hidden request is withdrawn or answered and the chat streams more text
+- **THEN** the corresponding totals drop once, zero marks clear and text alone causes no further frame rebuild
+
+### Requirement: Each folder remembers its Sessions panel
+The Sessions panel SHALL list only open chat panes of the selected surface with runtime, title and status. Selection SHALL focus the existing pane. Restore panel visibility per opened folder, even without tabs, and sidebar collapse across restarts. Below 1440 logical pixels use an icon strip to toggle Sessions. Do not list saved history or offer unbuilt panels. Source: D57, D59 and M2 change 10.
+
+#### Scenario: Focus a split chat
+- **WHEN** the user chooses one of two same-title chats in different panes
+- **THEN** its own tab and pane gain focus without launching, resuming or duplicating a session
+
+#### Scenario: Small window with mixed chat states
+- **WHEN** Sessions opens beside the strip at 1024 × 640 with long names, ended chats and a missing runtime
+- **THEN** the strip replaces the panel tab row, the header fits two lines with status intact, clipped names show on hover, and the list in tab order marks focus and explains unavailable chats while retaining ended panes
+
+#### Scenario: Closed chat
+- **WHEN** the listed chat closes before the action reaches it
+- **THEN** the list drops the entry without focusing a different chat, and shows an empty message if none remain
+
+#### Scenario: Independent panel state
+- **WHEN** the user hides Sessions on empty A, leaves it visible on B, switches twice and reopens the app
+- **THEN** A still hides Sessions and B shows its own list
+
+#### Scenario: Left, right and both hidden
+- **WHEN** the user hides the sidebar alone, the panel alone, then both, and restarts with both hidden
+- **THEN** each hidden pane gives space to the centre, each can be restored independently and both remain hidden on restart
+
+#### Scenario: Width boundary
+- **WHEN** the width changes from 1440 to 1439 logical pixels and back
+- **THEN** wide tabs give way to a Sessions icon that opens and closes one panel, and resizing alone neither forgets wide visibility nor changes the selected surface
+
+### Requirement: Another profile starts once from one picker
+
+**Start with another profile...** SHALL list all launchable profiles of supported agents, grouped by agent, with each default marked; edits kept for a built-in that is not detected SHALL NOT be listed. A pick SHALL start once in a new tab; Cancel SHALL open no tab. One-off starts from either the picker or the Agents section of Settings SHALL NOT move the default. Only the picker's **Make it the default**, initially unticked here, or the Agents section's **Set default** SHALL move it. The picker SHALL offer **Add profile**, which opens Settings at a new profile form for that agent.
+
+#### Scenario: Start a non-default profile once
+
+- **WHEN** the Codex default is `codex-work` and the user picks `codex-personal` with the box unticked
+
+- **THEN** a Codex session starts with `codex-personal` in a new tab, and the Codex default is still `codex-work`
+
+#### Scenario: Pick and make default
+
+- **WHEN** the user picks `claude-opus-long` and ticks **Make it the default**
+
+- **THEN** the session starts with `claude-opus-long` and it becomes the Claude Code default; the other agents' defaults are unchanged
+
+#### Scenario: The picked profile was removed meanwhile
+
+- **WHEN** the picker is open and `codex-personal` is removed before the user picks it
+
+- **THEN** no session starts with another profile, and the user is told that `codex-personal` no longer exists
+
+#### Scenario: Storing the default fails for a valid pick
+
+- **WHEN** the user picks the Codex profile `codex-personal` with **Make it the default** ticked, `codex-personal` still exists, and the host fails to store the default
+
+- **THEN** the session still starts with `codex-personal`, the default is unchanged, and the failure is shown with its reason
+
+#### Scenario: The pick is no longer valid when setting the default
+
+- **WHEN** the user picks the Codex row `work` with **Make it the default** ticked, and `work` has since been removed or now belongs to another agent
+
+- **THEN** the default is refused, no default changes, no session starts, the user is told `work` is no longer a Codex profile, and the profiles are listed again
+
+#### Scenario: Removed after the default is stored, before the start
+
+- **WHEN** the user picks `codex-personal` with the box ticked, the host stores it as the Codex default, and `codex-personal` is removed before the start request
+
+- **THEN** the start is refused because the profile no longer exists, no other profile starts, and the Codex default is reported missing
+
+#### Scenario: Default stored but the list after it fails
+
+- **WHEN** the user ticks **Make it the default**, the host stores it and answers with the list, and a later profile list request fails
+
+- **THEN** the picked profile starts, the labels show the new default from the host's answer, and the failed list leaves them in place
+
+#### Scenario: The host is lost while making it the default
+
+- **WHEN** the user ticks **Make it the default** and the host connection is lost before the answer
+
+- **THEN** no session starts, host lost is shown, nothing is retried by itself, and the next successful list shows whichever default the host has
+
+#### Scenario: Keyboard use
+
+- **WHEN** the picker is open and the user presses Down twice, Space, then Enter
+
+- **THEN** focus moves to the third profile, **Make it the default** is ticked, and that profile starts with the box's value applied
+
+#### Scenario: Continue after the default is stored but the list fails
+
+- **WHEN** Continue opens the picker for a saved Codex chat, the user picks `codex-work` with the box ticked, the host stores it and answers with the list, and a later list request fails
+
+- **THEN** the same native thread continues once with `codex-work`, and the labels show the new default from the host's answer
+
+#### Scenario: Continue asks for a profile
+
+- **WHEN** the user chooses Continue on a saved Codex chat whose profile was removed and whose Codex default is missing, then picks `codex-work` with **Make it the default** ticked
+
+- **THEN** the picker lists only Codex profiles, the same native thread continues in the same pane with `codex-work`, and `codex-work` becomes the Codex default; cancelling instead leaves the pane saved, with nothing started
+
+### Requirement: An empty folder offers each agent's start button
+
+When a folder's surface has no tab, the empty state SHALL show one button per supported agent beside **New terminal**. Each button SHALL name the agent's default profile, as last listed by the host, and start it as the + menu's agent entry does. Before the first successful list on a host connection, a button SHALL show no profile name and still work. A failed later list SHALL keep the names last shown, and a lost host connection SHALL discard them. An agent without a profile SHALL still show its button, which leads to adding a profile.
+
+#### Scenario: Start Codex from an empty folder
+
+- **WHEN** folder A has no tab, the Codex default is `codex-work`, and the user clicks **Codex**
+
+- **THEN** a new tab in A starts a Codex session with `codex-work`
+
+#### Scenario: Agent with no profile
+
+- **WHEN** no OMP profile exists and the user clicks **OMP** in the empty state
+
+- **THEN** no tab opens, and the user is asked to add an OMP profile
+
+#### Scenario: Labels before the first list
+
+- **WHEN** the host has just connected, the desktop has not yet received a profile list, and folder A has no tab
+
+- **THEN** each agent button shows its agent name without a profile name, a list is requested, and the buttons show the default names once it arrives, without any user action
+
+#### Scenario: Listing fails
+
+- **WHEN** the first profile list request after the host connected fails
+
+- **THEN** the buttons show no profile name, clicking **Codex** lists again and starts the Codex default, and a failure of that list is shown as *Could not list runtime profiles* with nothing started
+
+#### Scenario: A later list fails
+
+- **WHEN** the buttons show `codex-work` from a successful list, and a later list request fails
+
+- **THEN** the buttons keep showing `codex-work`, the failure is shown, and a click whose launch-time list fails starts nothing
+
+#### Scenario: Host connection lost
+
+- **WHEN** the host connection is lost and a new host connects
+
+- **THEN** the buttons show no profile name until the new connection's first list arrives
+
+#### Scenario: Scratch shows no agent buttons
+
+- **WHEN** Scratch is selected and has no tab
+
+- **THEN** the empty state shows **New terminal** and no agent button
+
+### Requirement: Profiles of an unsupported kind are read-only
+
+A group for a kind this version does not support SHALL say it cannot run that kind and offer only **Copy as new profile** and **Remove**. It SHALL NOT claim a default or offer **Start** or **Set default**, and the picker and launcher SHALL NOT list its profiles.
+
+#### Scenario: Profile of an unsupported kind
+
+- **WHEN** a profile `agy-old` of kind `agy`, stored by an earlier version and stored as the `agy` default, is listed by a host that supports only `claude-code`, `codex` and `omp`
+
+- **THEN** an `agy` group shows `agy-old` with **Copy as new profile** and **Remove** only, says this version cannot run `agy`, and the stored `agy` default is unchanged
+
+### Requirement: A failed start offers another profile of the same agent
+
+On a failed start, the pane SHALL show the reason and offer **Start with another profile...** scoped to the same agent, and **Edit profile**, which opens the profile in Settings. Only `settings-unqualified`, emitted for a new Claude Code start without settings evidence, SHALL offer **Start anyway** (C18). Nothing SHALL start without a pick. The chosen profile SHALL start in the failed pane, not a new tab, and SHALL NOT move the default unless **Make it the default** is ticked.
+
+#### Scenario: Default Codex executable is gone
+
+- **WHEN** the Codex default's executable `C:\tools\codex-old\codex.exe` does not exist and the user chooses **Codex**
+
+- **THEN** the new pane shows *Failed* with *executable not found* naming that path, and offers **Start with another profile...**
+
+#### Scenario: Another profile in the same pane
+
+- **WHEN** the user chooses **Start with another profile...** in that failed pane and picks `Codex (built-in)`
+
+- **THEN** the session starts with `Codex (built-in)` in the same pane, no other tab opens, and the Codex default is unchanged
+
+#### Scenario: The user cancels
+
+- **WHEN** the user cancels the picker opened from the failed pane
+
+- **THEN** the pane stays *Failed* with the same reason, and no process starts
+
+#### Scenario: Unqualified Claude Code adapter
+
+- **WHEN** a Claude Code start is refused because adapter 0.80.0 is not qualified for settings
+
+- **THEN** the pane shows the reason naming 0.80.0 and offers **Start anyway**, **Start with another profile...** and **Edit profile**
+
+#### Scenario: Start anyway in the same pane
+
+- **WHEN** the user chooses **Start anyway** in that pane
+
+- **THEN** the session starts in the same pane on the adapter's own settings, and no other tab opens
+
+#### Scenario: Edit a built-in from a failed pane
+
+- **WHEN** a start of `OMP (built-in)` failed because its version is below the settings minimum and the user chooses **Edit profile**
+
+- **THEN** Settings opens with the `OMP (built-in)` form shown, and **Start anyway** is not offered
+
+#### Scenario: Qualified adapter fails its settings
+
+- **WHEN** a Claude Code start with a qualified adapter fails because the adapter refused the model
+
+- **THEN** the pane names the model and offers **Start with another profile...** and **Edit profile**, without **Start anyway**
+
+#### Scenario: Continue fails its settings
+
+- **WHEN** Continue of a saved Claude Code chat fails because its effort was refused
+
+- **THEN** the pane shows the failure without **Start anyway**

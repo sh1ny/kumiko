@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:host/src/git_reader.dart';
+import 'package:host/src/profile_lock.dart';
+import 'package:host/src/store/store.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:process_containment/process_containment.dart';
 import 'package:test/test.dart';
@@ -21,6 +24,13 @@ String _longPath() => List.generate(
 
 void main() {
   setUpAll(buildTestHost);
+  late String gitDirectory;
+  setUpAll(() async {
+    // Keep the synthetic PATH minimal while allowing real checkout checks.
+    gitDirectory = File((await GitReader().installation()).executable)
+        .parent
+        .path;
+  });
   late Directory profile;
   late Directory work;
   late Directory bin;
@@ -36,7 +46,10 @@ void main() {
     await deleteTree(profile);
   });
 
-  Future<Desktop> desktop(String inheritedPath) async {
+  Future<Desktop> desktop(
+    String inheritedPath, {
+    bool fixtureOverride = true,
+  }) async {
     final d = await Desktop.start(
       profile,
       capabilities: {...testCapabilities, Capability.agent},
@@ -44,8 +57,9 @@ void main() {
         'KUMIKO_TEST_RUNTIME_PATH': '',
         'KUMIKO_TEST_RUNTIME_DIRS': bin.path,
         'KUMIKO_TEST_SHELL_PATH': '',
-        'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-            '[["scripted-acp","test-only",["load"]]]',
+        if (fixtureOverride)
+          'KUMIKO_TEST_QUALIFIED_ADAPTERS':
+              '[["scripted-acp","test-only",["load","settings"]]]',
         'PATH': inheritedPath,
         _canary: 'inherited',
       },
@@ -92,8 +106,76 @@ void main() {
     name: 'Editable ${p.name}',
     runtimeKind: p.runtimeKind,
     executable: p.executable,
-    args: p.args,
+    args: [...?p.baseArgs, ...p.args],
     env: env ?? p.env,
+  );
+
+  test(
+    'runtimes: Command set; runtimes: First start after the upgrade',
+    () async {
+      final lock = (await ProfileLock.tryAcquire(profile))!;
+      try {
+        Store.open(
+          profile,
+          lock,
+          migrations: schemaMigrations.take(10).toList(),
+        ).close();
+      } finally {
+        await lock.release();
+      }
+      final driver = install(executable: await buildNodeAgentFixture());
+      final report = File(joinPath(work.path, 'command-report.jsonl'));
+      driver.writeAsStringSync(
+        jsonEncode({
+          'reportFile': report.path,
+          'reportLaunch': true,
+          'reportEnv': ['CLAUDE_CODE_EXECUTABLE'],
+          'agentInfo': qualifiedClaudeInfo,
+          'newConfigOptions': claudeFixtureSettings,
+        }),
+      );
+      final program = File(
+        joinPath(bin.path, Platform.isWindows ? 'claude.exe' : 'claude'),
+      )..createSync();
+      if (!Platform.isWindows) chmodPath(program.path, 0x1c0);
+      final d = await desktop(gitDirectory, fixtureOverride: false);
+      final target = await d.openWorkspace(work.path);
+      final p = (await list(d)).profiles.single;
+      await save(
+        d,
+        RuntimeProfile(
+          id: p.id,
+          name: p.name,
+          runtimeKind: p.runtimeKind,
+          executable: p.executable,
+          baseArgs: p.baseArgs,
+          args: p.args,
+          env: p.env,
+          program: program.path,
+        ),
+      );
+      final a = AgentPeer(d);
+      await a.start(target.workspace.id);
+      await a.attach();
+      final launch = await waitFixture(
+        report,
+        (value) => value.containsKey('env'),
+      );
+      expect(launch['env'], {'CLAUDE_CODE_EXECUTABLE': program.path});
+      final argv = (launch['argv']! as List).cast<String>();
+      expect(argv, hasLength(4));
+      expect(argv.take(3), ['--test-fixture', 'acp-agent', '--script']);
+      // Detection canonicalizes the script path (e.g. /var to /private/var).
+      expect(FileSystemEntity.identicalSync(argv.last, driver.path), isTrue);
+      final settings = await settingsEvent(a);
+      expect(
+        (settings.settings as RuntimeSettingsApplied).level,
+        PermissionLevel.fullAccess,
+      );
+      expect(fixtureSettingsRequests(report), [('mode', 'bypassPermissions')]);
+      await a.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 
   test('long inherited PATH round-trips detected and unrelated custom runtime profiles', () async {
@@ -119,8 +201,8 @@ void main() {
     // This is the real consumer boundary, not an unchecked host-side DTO.
     final result = await list(d);
     expect(result.profiles.map((p) => p.id), ['builtin:claude-code', 'custom']);
-    expect(result.defaultAvailable, isTrue);
-    expect(result.defaultReason, isNull);
+    expect(result.defaultFor('claude-code')?.available, isTrue);
+    expect(result.defaultFor('claude-code')?.reason, isNull);
     expect(result.profiles.last.toJson(), custom.toJson());
     expect(
       utf8.encode(jsonEncode(result.profiles.first.toJson())).length,
@@ -142,9 +224,10 @@ void main() {
             'agentCapabilities': {'loadSession': true},
           }),
         );
-        final inherited = long
-            ? _longPath()
-            : ['/inherited/first', '/inherited/last'].join(_separator);
+        final inherited = [
+          gitDirectory,
+          if (long) _longPath() else ...['/inherited/first', '/inherited/last'],
+        ].join(_separator);
         final d = await desktop(inherited);
         final w = await d.openWorkspace(work.path);
         final builtin = (await list(d)).profiles.single;
@@ -200,10 +283,12 @@ void main() {
           // store: the same saved profile uses the next host's environment.
           await d.session.quit();
           final changed = [
+            gitDirectory,
             '/next/host/first',
             '/next/host/last',
           ].join(_separator);
           final next = await desktop(changed);
+          await next.checkWorkspace(w.workspace.id);
           report.writeAsStringSync('');
           final a = AgentPeer(next);
           await a.start(w.workspace.id, runtime: copied.id);
@@ -225,7 +310,11 @@ void main() {
         'reportEnv': [_canary, 'KUMIKO_RUNTIME_PROFILE_ONLY'],
       }),
     );
-    final inherited = ['/inherited/first', '/inherited/last'].join(_separator);
+    final inherited = [
+      gitDirectory,
+      '/inherited/first',
+      '/inherited/last',
+    ].join(_separator);
     final d = await desktop(inherited);
     final w = await d.openWorkspace(work.path);
     final builtin = (await list(d)).profiles.single;

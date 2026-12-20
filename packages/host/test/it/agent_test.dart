@@ -44,19 +44,552 @@ void main() {
   Future<(Desktop, AgentPeer, File)> session({
     Json script = const {},
     bool attach = true,
+    bool startAnyway = false,
   }) async {
     final d = await desktop();
     final workspace = await d.openWorkspace(work.path);
     final report = await saveAgentFixture(d, work, script: script);
     final a = AgentPeer(d);
-    await a.start(workspace.workspace.id);
-    if (attach) await a.attach();
+    await a.start(workspace.workspace.id, startAnyway: startAnyway);
+    if (attach) await a.attach(waitReady: true);
     return (d, a, report);
+  }
+
+  for (final (label, kind) in [
+    ('Fresh Claude recovery with Codex default', 'claude-code'),
+    ('Absent runtimeKind uses Claude Code', null),
+    ('Codex launcher with incompatible default', 'codex'),
+  ]) {
+    test('per-kind default: $label', () async {
+      final d = await desktop(
+        capabilities: {Capability.codex, Capability.agentExtensionsV1},
+      );
+      final workspace = (await d.openWorkspace(work.path)).workspace.id;
+      await saveAgentFixture(d, work, id: 'claude-default');
+      if (kind != 'codex') {
+        await d.connection.request(
+          Method.runtimeSave,
+          const RuntimeSaveParams(
+            RuntimeProfile(
+              id: 'codex-default',
+              name: 'Codex',
+              runtimeKind: 'codex',
+              executable: 'codex',
+            ),
+          ),
+        );
+      }
+      final params = AgentStartParams(
+        workspaceId: workspace,
+        runtimeKind: kind,
+      );
+      if (kind == 'codex') {
+        final error = await rpcFailure(
+          d.connection.request(Method.agentStart, params),
+        );
+        expect(error.reason, ErrorCode.noRuntimeProfile);
+        expect(error.message, contains('codex'));
+        expect(agentRows(profile), isEmpty);
+      } else {
+        final wire = await d.connection.request(Method.agentStart, params);
+        final id = AgentStartResult.fromJson(wire as Json).sessionId;
+        final row = agentRows(profile).single;
+        expect(row['id'], id);
+        expect(row['runtime_profile_id'], 'claude-default');
+        await d.connection.request(Method.agentClose, {'sessionId': id});
+      }
+    });
   }
 
   void noResources() {
     expect(LedgerView(profile).units(), isEmpty);
     expect(agentRows(profile), isEmpty);
+  }
+
+  Future<(Desktop, AgentPeer, File, String)> settingsRun({
+    Json script = const {},
+    String? model,
+    ReasoningEffort? effort,
+    PermissionLevel? permissions,
+    bool startAnyway = false,
+    Map<String, String> env = const {},
+  }) async {
+    final d = await desktop(env: env);
+    final target = (await d.openWorkspace(work.path)).workspace.id;
+    final report = await saveAgentFixture(
+      d,
+      work,
+      script: {
+        'agentInfo': qualifiedClaudeInfo,
+        'newConfigOptions': claudeFixtureSettings,
+        ...script,
+      },
+      model: model,
+      effort: effort,
+      permissions: permissions,
+    );
+    final peer = AgentPeer(d);
+    await peer.start(target, startAnyway: startAnyway);
+    return (d, peer, report, target);
+  }
+
+  test(
+    'runtimes: Settings confirmed; protocol: Desktop attaches late',
+    () async {
+      final allow = File(joinPath(work.path, 'release-mode'));
+      final (_, peer, report, _) = await settingsRun(
+        model: 'opus',
+        effort: ReasoningEffort.high,
+        permissions: PermissionLevel.acceptEdits,
+        script: {
+          'settingsSteps': {
+            'mode': {
+              'beforeReply': [
+                {'waitFile': allow.path},
+              ],
+            },
+          },
+        },
+      );
+      expect(fixtureSettingsRequests(report), isEmpty);
+      await peer.attach();
+      await waitFixture(report, (row) => row.containsKey('settingRequested'));
+      await expectLater(
+        peer.prompt('too early'),
+        rpcCode(ErrorCode.turnRunning),
+      );
+      expect(
+        peer.of(Method.agentState).map((s) => s['state']),
+        isNot(contains('idle')),
+      );
+      expect(promptTexts(report), isEmpty);
+      allow.createSync();
+      await peer.wait(
+        Method.agentState,
+        where: (params) => params['state'] == 'idle',
+      );
+      final settings = await settingsEvent(peer);
+      expect(settings.settings, isA<RuntimeSettingsApplied>());
+      final applied = settings.settings as RuntimeSettingsApplied;
+      expect(
+        (applied.level, applied.appliedBy),
+        (PermissionLevel.acceptEdits, RuntimeSettingsApplication.confirmed),
+      );
+      expect((settings.model, settings.effort), ('opus', ReasoningEffort.high));
+      expect(fixtureSettingsRequests(report), [
+        ('mode', 'acceptEdits'),
+        ('model', 'opus'),
+        ('effort', 'high'),
+      ]);
+      await peer.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  for (final (label, model, effort, key, value, script)
+      in <(String, String?, ReasoningEffort?, String, String, Json)>[
+        (
+          'Qualified version does not advertise an option',
+          null,
+          null,
+          'Permissions',
+          'missing-option',
+          {'newConfigOptions': <Json>[]},
+        ),
+        ('Model not offered', 'opus-9', null, 'Model', 'opus-9', {}),
+        (
+          'Adapter reports another value',
+          null,
+          null,
+          'Permissions',
+          'default',
+          {
+            'settingsSteps': {
+              'mode': {
+                'values': {'mode': 'default'},
+              },
+            },
+          },
+        ),
+        (
+          'A later request resets an earlier value',
+          'opus',
+          null,
+          'Permissions',
+          'default',
+          {
+            'settingsSteps': {
+              'model': {
+                'values': {'mode': 'default'},
+              },
+            },
+          },
+        ),
+        (
+          'Failure while applying',
+          null,
+          ReasoningEffort.high,
+          'Reasoning effort',
+          'fixture refusal',
+          {
+            'settingsSteps': {
+              'effort': {
+                'error': {'code': -32602, 'message': 'fixture refusal'},
+              },
+            },
+          },
+        ),
+      ]) {
+    test(
+      '${label == 'Failure while applying' ? 'protocol' : 'runtimes'}: $label',
+      () async {
+        final (_, peer, report, _) = await settingsRun(
+          model: model,
+          effort: effort,
+          script: script,
+        );
+        await expectLater(
+          peer.prompt('too early'),
+          rpcCode(ErrorCode.turnRunning),
+        );
+        await peer.attach();
+        final exit = await peer.wait(
+          Method.agentExited,
+          within: const Duration(minutes: 2),
+        );
+        expect(exit['error'], ErrorCode.settingsNotApplied);
+        expect(exit['message'], allOf(contains(key), contains(value)));
+        expect(
+          peer.of(Method.agentState).map((s) => s['state']),
+          isNot(contains('idle')),
+        );
+        expect(peer.events.where((e) => e['kind'] == 'settings'), isEmpty);
+        expect(promptTexts(report), isEmpty);
+        expect(agentRows(profile).single['id'], peer.id);
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+  }
+
+  for (final stdoutOnly in [false, true]) {
+    test(
+      'runtimes: Adapter exits while settings are applied (${stdoutOnly ? 'stdout EOF' : 'process exit'})',
+      () async {
+        final (_, peer, report, _) = await settingsRun(
+          script: {
+            'settingsSteps': {
+              'mode': {
+                'beforeReply': [
+                  if (stdoutOnly) {'closeStdout': true} else {'exit': 7},
+                ],
+                if (stdoutOnly) 'noReply': true,
+              },
+            },
+          },
+        );
+        await peer.attach();
+        final exit = await peer.wait(
+          Method.agentExited,
+          within: const Duration(minutes: 2),
+        );
+        expect(exit['error'], 'adapter-exited');
+        expect(exit['message'], contains('while applying Permissions'));
+        expect(fixtureSettingsRequests(report), [
+          ('mode', 'bypassPermissions'),
+        ]);
+        expect(
+          peer.of(Method.agentState).map((s) => s['state']),
+          isNot(contains('idle')),
+        );
+        expect(agentRows(profile).single['id'], peer.id);
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+  }
+
+  test('runtimes: Settings request not answered', () async {
+    final (d, peer, report, _) = await settingsRun(
+      env: {'KUMIKO_TEST_AGENT_SETTINGS_HELD': '1'},
+      script: {
+        'settingsSteps': {
+          'mode': {'noReply': true},
+        },
+      },
+    );
+    await peer.attach();
+    await waitFixture(report, (row) => row.containsKey('settingRequested'));
+    await expectLater(peer.prompt('too early'), rpcCode(ErrorCode.turnRunning));
+    await d.connection.request(
+      'test/agent.settingsDeadline.fire',
+      const EmptyParams(),
+    );
+    final exit = await peer.wait(
+      Method.agentExited,
+      within: const Duration(minutes: 2),
+    );
+    expect(exit['error'], ErrorCode.settingsNotApplied);
+    expect(
+      exit['message'],
+      allOf(contains('Permissions'), contains('timeout')),
+    );
+    expect(
+      peer.of(Method.agentState).map((s) => s['state']),
+      isNot(contains('idle')),
+    );
+    expect(promptTexts(report), isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('runtimes: Credit withheld while settings apply', () async {
+    final (d, peer, report, _) = await settingsRun(
+      env: {'KUMIKO_TEST_AGENT_SETTINGS_HELD': '1'},
+      script: {
+        'settingsSteps': {
+          'mode': {
+            'beforeReply': [
+              {
+                'flood': {'count': 48, 'update': textUpdate('x' * (60 * 1024))},
+              },
+            ],
+          },
+        },
+      },
+    );
+    await peer.attach(credit: false);
+    await waitFixture(report, (row) => row.containsKey('settingRequested'));
+    await eventually(
+      () async =>
+          (await d.connection.request(
+            'test/agent.settingsDeadline.state',
+            const EmptyParams(),
+          ) as Json)['paused'] ==
+          true,
+      within: const Duration(minutes: 2),
+      reason: 'settings were not paused by transcript credit',
+    );
+    final fired = await d.connection.request(
+      'test/agent.settingsDeadline.fire',
+      const EmptyParams(),
+    );
+    expect(fired, containsPair('fired', false));
+    await expectLater(peer.prompt('too early'), rpcCode(ErrorCode.turnRunning));
+    d.connection.grantInitial(peer.started.eventChannel);
+    await peer.wait(
+      Method.agentState,
+      where: (params) => params['state'] == 'idle',
+    );
+    final settings = await settingsEvent(peer);
+    expect(
+      (settings.settings as RuntimeSettingsApplied).level,
+      PermissionLevel.fullAccess,
+    );
+    await peer.close();
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('runtimes: Command not found', () async {
+    final bin = Directory(joinPath(work.path, 'bin'))..createSync();
+    final node = File(
+      joinPath(bin.path, Platform.isWindows ? 'node.exe' : 'node'),
+    )..createSync();
+    final adapter = File(
+      joinPath(
+        bin.path,
+        'node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js',
+      ),
+    )..createSync(recursive: true);
+    if (Platform.isWindows) {
+      File(joinPath(bin.path, 'claude-agent-acp.cmd')).createSync();
+    } else {
+      chmodPath(node.path, 0x1c0);
+      Link(joinPath(bin.path, 'claude-agent-acp')).createSync(adapter.path);
+    }
+    final d = await desktop(env: {'KUMIKO_TEST_RUNTIME_PATH': bin.path});
+    final target = await d.openWorkspace(work.path);
+    final list = RuntimeListResult.fromJson(
+      (await d.connection.request(Method.runtimeList, const EmptyParams()))
+          as Json,
+    );
+    final p = list.profiles.singleWhere((p) => p.id == 'builtin:claude-code');
+    final missing = joinPath(
+      bin.path,
+      Platform.isWindows ? 'missing-claude.exe' : 'missing-claude',
+    );
+    await d.connection.request(
+      Method.runtimeSave,
+      RuntimeSaveParams(
+        RuntimeProfile(
+          id: p.id,
+          name: p.name,
+          runtimeKind: p.runtimeKind,
+          executable: p.executable,
+          args: p.args,
+          baseArgs: p.baseArgs,
+          env: p.env,
+          program: missing,
+        ),
+      ),
+    );
+    final error = await rpcFailure(
+      d.connection.request(
+        Method.agentStart,
+        AgentStartParams(workspaceId: target.workspace.id),
+      ),
+    );
+    expect(error.reason, ErrorCode.executableNotFound);
+    expect(error.message, contains(missing));
+    noResources();
+  });
+
+  for (final (label, startAnyway) in [
+    ('Claude Code at Full access', false),
+    ('Start anyway with a qualified adapter', true),
+  ]) {
+    test('runtimes: $label', () async {
+      final (_, peer, report, _) = await settingsRun(startAnyway: startAnyway);
+      await peer.attach();
+      final settings =
+          (await settingsEvent(peer)).settings as RuntimeSettingsApplied;
+      expect(settings.level, PermissionLevel.fullAccess);
+      expect(fixtureSettingsRequests(report), [('mode', 'bypassPermissions')]);
+      await peer.close();
+    }, timeout: const Timeout(Duration(minutes: 4)));
+  }
+
+  test('runtimes: Refused by default; runtimes: Start anyway; runtimes: Start anyway is not remembered; runtimes: Unqualified version in a new session', () async {
+    final d = await desktop();
+    final target = (await d.openWorkspace(work.path)).workspace.id;
+    final report = await saveAgentFixture(
+      d,
+      work,
+      script: {
+        'agentInfo': {...qualifiedClaudeInfo, 'version': '0.99.0'},
+        'reportLaunch': true,
+      },
+    );
+    Future<void> refuse() async {
+      await expectLater(
+        d.connection.request(
+          Method.agentStart,
+          AgentStartParams(workspaceId: target),
+        ),
+        throwsA(
+          isA<RpcException>()
+              .having((e) => e.reason, 'reason', ErrorCode.settingsUnqualified)
+              .having(
+                (e) => e.data,
+                'version',
+                containsPair('adapterVersion', '0.99.0'),
+              ),
+        ),
+      );
+      expect(
+        fixtureReports(report).where((row) => row.containsKey('newCwd')),
+        hasLength(agentRows(profile).length),
+      );
+    }
+
+    await refuse();
+    noResources();
+    final peer = AgentPeer(d);
+    await peer.start(target, startAnyway: true);
+    await peer.attach();
+    final settings =
+        (await settingsEvent(peer)).settings as RuntimeSettingsNotApplied;
+    expect(settings.reason, 'adapter-unqualified');
+    expect(settings.adapterVersion, '0.99.0');
+    expect(fixtureSettingsRequests(report), isEmpty);
+    await peer.close();
+    await peer.call(Method.agentRelease);
+    await refuse();
+    await expectLater(
+      peer.call(Method.agentContinue),
+      rpcCode(ErrorCode.resumeUnavailable),
+    );
+    expect(agentRows(profile), hasLength(1));
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('runtimes: Edit before the desktop attaches', () async {
+    final (d, peer, report, target) = await settingsRun();
+    final list = RuntimeListResult.fromJson(
+      (await d.connection.request(Method.runtimeList, const EmptyParams()))
+          as Json,
+    );
+    final p = list.profiles.single;
+    await d.connection.request(
+      Method.runtimeSave,
+      RuntimeSaveParams(
+        RuntimeProfile(
+          id: p.id,
+          name: p.name,
+          runtimeKind: p.runtimeKind,
+          executable: p.executable,
+          args: p.args,
+          env: p.env,
+          permissions: PermissionLevel.ask,
+        ),
+      ),
+    );
+    await d.connection.request(
+      Method.runtimeSetLevel,
+      const RuntimeSetLevelParams(PermissionLevel.acceptEdits),
+    );
+    await peer.attach();
+    final original = await settingsEvent(peer);
+    expect(
+      (original.settings as RuntimeSettingsApplied).level,
+      PermissionLevel.fullAccess,
+    );
+    expect(original.fingerprint, list.statuses[p.id]?.fingerprint);
+    final next = AgentPeer(d);
+    await next.start(target);
+    await next.attach();
+    final updated = await settingsEvent(next);
+    expect(
+      (updated.settings as RuntimeSettingsApplied).level,
+      PermissionLevel.ask,
+    );
+    expect(updated.fingerprint, isNot(original.fingerprint));
+    expect(fixtureSettingsRequests(report), [
+      ('mode', 'bypassPermissions'),
+      ('mode', 'default'),
+    ]);
+    await peer.close();
+    await next.close();
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  for (final remove in [false, true]) {
+    test(
+      remove
+          ? 'sessions: Profile removed while a chat runs'
+          : 'sessions: Level changed while a chat runs',
+      () async {
+        final (d, peer, report, _) = await settingsRun();
+        await peer.attach();
+        final started = await settingsEvent(peer);
+        await peer.wait(Method.agentState, where: (s) => s['state'] == 'idle');
+        if (remove) {
+          await d.connection.request(
+            Method.runtimeRemove,
+            const RuntimeRemoveParams('acp'),
+          );
+        } else {
+          await d.connection.request(
+            Method.runtimeSetLevel,
+            const RuntimeSetLevelParams(PermissionLevel.ask),
+          );
+        }
+        await peer.prompt('use original settings');
+        await peer.wait(
+          Method.agentTurnEnded,
+          within: const Duration(minutes: 2),
+        );
+        expect(fixtureSettingsRequests(report), [
+          ('mode', 'bypassPermissions'),
+        ]);
+        expect((await settingsEvent(peer)).fingerprint, started.fingerprint);
+        await peer.close();
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
   }
 
   test(
@@ -169,25 +702,28 @@ void main() {
       },
     );
     await eventually(
-      () => a.events.length == 5,
+      () => a.events.where((event) => event['kind'] != 'settings').length == 5,
       within: const Duration(seconds: 3),
       reason: 'initial ACP updates were lost before session binding',
     );
-    expect(a.events.map((event) => event['kind']), [
+    final transcript = a.events
+        .where((event) => event['kind'] != 'settings')
+        .toList();
+    expect(transcript.map((event) => event['kind']), [
       'agentText',
       'plan',
       'tool',
       'toolUpdate',
       'agentText',
     ]);
-    expect(a.events.first['text'], 'initial message');
+    expect(transcript.first['text'], 'initial message');
     expect(
-      (a.events[1]['entries'] as List).single,
+      (transcript[1]['entries'] as List).single,
       containsPair('content', 'Initial plan'),
     );
-    expect(a.events[2]['toolCallId'], 'initial-tool');
-    expect(a.events[3]['status'], 'completed');
-    expect(a.events.last['text'], 'later message');
+    expect(transcript[2]['toolCallId'], 'initial-tool');
+    expect(transcript[3]['status'], 'completed');
+    expect(transcript.last['text'], 'later message');
     await a.close();
   });
 
@@ -407,6 +943,7 @@ void main() {
   });
   test('unlisted version claims the baseline only; start names the version without load or resume', () async {
     final (_, a, _) = await session(
+      startAnyway: true,
       script: {
         'agentInfo': {'name': 'fixture', 'version': 'unlisted'},
         'agentCapabilities': {
@@ -499,7 +1036,7 @@ void main() {
         final d = await desktop(
           env: {
             'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-                '[["scripted-acp","test-only",["load","resume"]]]',
+                '[["scripted-acp","test-only",["load","resume","settings"]]]',
           },
         );
         final w = await d.openWorkspace(work.path);
@@ -721,6 +1258,7 @@ void main() {
         return started && n.params['state'] == 'idle';
       });
       await a.attach(
+        waitReady: true,
         onEvent: (event) {
           if (event['kind'] == 'turn') dataEnded.complete();
         },
@@ -784,6 +1322,7 @@ void main() {
     await a.wait(Method.agentTurnEnded);
     await eventually(() => a.events.any((e) => e['kind'] == 'turn'));
     expect(a.events.map((e) => e['kind']), [
+      'settings',
       'user',
       'tool',
       'toolUpdate',
@@ -939,12 +1478,18 @@ void main() {
         ],
       },
     );
-    await a.prompt();
-    await waitFixture(report, (p) => p.containsKey('argv'));
+    await expectLater(a.prompt(), rpcCode(ErrorCode.turnRunning));
+    expect(promptTexts(report), isEmpty);
     expect(a.events, isEmpty);
     await a.attach();
+    await a.wait(
+      Method.agentState,
+      where: (params) => params['state'] == 'idle',
+    );
+    await a.prompt();
     await eventually(() => a.events.any((e) => e['text'] == 'first'));
-    expect(a.events.first['kind'], 'user');
+    expect(a.events.first['kind'], 'settings');
+    expect(a.events[1]['kind'], 'user');
     await a.close();
   });
   test('fixture exiting 1 mid-turn yields exited failed status 1 and the record remains', () async {
@@ -998,6 +1543,7 @@ void main() {
       final drained = Completer<void>();
       await a.attach(
         credit: false,
+        waitReady: true,
         onEvent: (e) {
           if (e['kind'] == 'turn') drained.complete();
         },
@@ -1009,7 +1555,7 @@ void main() {
       );
       await a.prompt('question');
       final request = (await approval).params;
-      expect(request['afterEventCount'], 2);
+      expect(request['afterEventCount'], 3);
       expect(a.events, isEmpty);
       await a.call(Method.agentPermissionReply, {
         'sessionId': a.id,
@@ -1019,6 +1565,7 @@ void main() {
       d.connection.grantInitial(a.started.eventChannel);
       await drained.future;
       expect(a.events.map((e) => (e['kind'], e['text'])), [
+        ('settings', null),
         ('user', 'question'),
         ('agentText', 'before approval'),
         ('agentText', 'after approval'),

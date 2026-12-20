@@ -8,6 +8,9 @@ import 'package:test/test.dart';
 import 'agent_support.dart';
 import 'harness.dart';
 
+export 'package:host/src/test_hooks/omp_agent_fixture.dart'
+    show ompFixtureVersion;
+
 export 'agent_support.dart';
 export 'harness.dart';
 
@@ -46,6 +49,9 @@ class OmpFixture {
     Map<String, String> environment = const {},
     Map<String, String> profileEnvironment = const {},
     List<String>? profileArgs,
+    String? model,
+    ReasoningEffort? effort,
+    PermissionLevel? permissions,
     String? executable,
     Duration? quitTimeout,
   }) async {
@@ -73,6 +79,9 @@ class OmpFixture {
           runtimeKind: 'omp',
           executable: executable ?? testHostExecutable(),
           args: profileArgs ?? argv,
+          model: model,
+          reasoningEffort: effort,
+          permissions: permissions,
           env: {
             ...profileEnvironment,
             if (profileArgs != null)

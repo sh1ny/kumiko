@@ -58,12 +58,20 @@ class AgentPeer {
   Future<Json> call(String method, [Json? params]) async =>
       (await desktop.connection.request(method, params ?? {'sessionId': id}))
           as Json;
-  Future<AgentStartResult> start(String workspace, {String? runtime}) async {
+  Future<AgentStartResult> start(
+    String workspace, {
+    String? runtime,
+    bool startAnyway = false,
+  }) async {
     started = AgentStartResult.fromJson(
-      await call(Method.agentStart, {
-        'workspaceId': workspace,
-        'runtimeProfileId': ?runtime,
-      }),
+      await call(
+        Method.agentStart,
+        AgentStartParams(
+          workspaceId: workspace,
+          runtimeProfileId: runtime,
+          startAnyway: startAnyway,
+        ).toJson(),
+      ),
     );
     return started;
   }
@@ -72,6 +80,7 @@ class AgentPeer {
     bool credit = true,
     void Function(Json)? onEvent,
     void Function(int)? onBytes,
+    bool waitReady = false,
   }) async {
     final stream = desktop.connection.attachInbound(
       started.eventChannel,
@@ -92,6 +101,15 @@ class AgentPeer {
     );
     await call(Method.agentAttach);
     if (credit) desktop.connection.grantInitial(started.eventChannel);
+    if (waitReady) await ready();
+  }
+
+  Future<void> ready() async {
+    await wait(
+      Method.agentState,
+      where: (params) => params['state'] == 'idle',
+      within: const Duration(minutes: 2),
+    );
   }
 
   List<Json> of(String method) => [
@@ -142,6 +160,51 @@ class AgentPeer {
   }
 }
 
+const qualifiedClaudeInfo = {
+  'name': '@agentclientprotocol/claude-agent-acp',
+  'version': '0.99.1',
+};
+
+const claudeFixtureModes = [
+  'default',
+  'acceptEdits',
+  'auto',
+  'bypassPermissions',
+];
+
+Json fixtureConfigOption(String id, List<String> values, {String? current}) => {
+  'id': id,
+  'name': id,
+  'category': id == 'effort' ? 'thought_level' : id,
+  'type': 'select',
+  'currentValue': current ?? values.first,
+  'options': [
+    for (final value in values) {'value': value, 'name': value},
+  ],
+};
+
+final claudeFixtureSettings = [
+  fixtureConfigOption('mode', claudeFixtureModes),
+  fixtureConfigOption('model', ['sonnet', 'opus']),
+  fixtureConfigOption('effort', ['low', 'medium', 'high', 'xhigh']),
+];
+
+List<(String, String)> fixtureSettingsRequests(File report) => [
+  for (final row in fixtureReports(report))
+    if (row['settingRequested'] case final Json request)
+      (request['configId']! as String, request['value']! as String),
+];
+
+Future<AgentRunSettings> settingsEvent(AgentPeer peer) async {
+  bool isSettings(Json event) => event['kind'] == 'settings';
+  await eventually(
+    () => peer.events.any(isSettings),
+    within: const Duration(minutes: 2),
+    reason: 'run did not deliver a settings event',
+  );
+  return AgentEvent.fromJson(peer.events.singleWhere(isSettings)).settings!;
+}
+
 /// Scripts and fixture reports live in the workspace, outside Kumiko's private
 /// profile. In particular conversation canaries never enter runtime/env_json.
 Future<File> saveAgentFixture(
@@ -152,6 +215,9 @@ Future<File> saveAgentFixture(
   List<String> args = const [],
   Map<String, String> env = const {},
   String? executable,
+  String? model,
+  ReasoningEffort? effort,
+  PermissionLevel? permissions,
 }) async {
   final file = File(joinPath(work.path, '$id.script.json'));
   final report = File(joinPath(work.path, '$id.report.jsonl'));
@@ -166,6 +232,9 @@ Future<File> saveAgentFixture(
         executable: executable ?? testHostExecutable(),
         args: ['--test-fixture', 'acp-agent', '--script', file.path, ...args],
         env: env,
+        model: model,
+        reasoningEffort: effort,
+        permissions: permissions,
       ),
     ),
   );
@@ -185,6 +254,7 @@ List<Json> fixtureReports(File file) {
 Future<Json> waitFixture(File report, bool Function(Json) test) async {
   await eventually(
     () => fixtureReports(report).any(test),
+    within: const Duration(minutes: 2),
     reason: 'fixture report missing: ${report.path}',
   );
   return fixtureReports(report).lastWhere(test);

@@ -22,6 +22,7 @@ const String fixtureReportSuffix = '.out';
 
 const Set<String> testCapabilities = {
   Capability.workbench,
+  Capability.projectFrame,
   Capability.terminal,
   Capability.lifecycle,
   Capability.testUnits,
@@ -182,6 +183,19 @@ List<Map<String, Object?>> readHostLog(Directory profile) {
   ];
 }
 
+ProjectForgetParams forgetDecision(
+  WorkspaceRecord row, {
+  required int revision,
+  List<String>? ids,
+  List<String> acknowledgedUnreadable = const [],
+}) => ProjectForgetParams(
+  group: row.membership!.group,
+  generation: row.generation!,
+  revision: revision,
+  ids: ids ?? [row.id],
+  acknowledgedUnreadable: acknowledgedUnreadable,
+);
+
 /// The desktop stand-in: the 4.4 launcher with test capabilities and helpers
 /// for the host's test and cleanup methods.
 class Desktop {
@@ -297,26 +311,36 @@ class Desktop {
         await _call(Method.workspaceOpen, WorkspaceOpenParams(path).toJson()),
       );
 
-  Future<WorkspaceCheckResult> checkWorkspace(String id) async =>
-      WorkspaceCheckResult.fromJson(
-        await _call(Method.workspaceCheck, WorkspaceCheckParams(id).toJson()),
+  Future<ProjectCheckResult> checkWorkspace(String id) async =>
+      ProjectCheckResult.fromJson(
+        await _call(Method.projectCheck, ProjectCheckParams(id).toJson()),
       );
 
   Future<WorkspaceListResult> listWorkspaces() async =>
       WorkspaceListResult.fromJson(await _call(Method.workspaceList, {}));
 
-  Future<WorkspaceRemoveResult> removeWorkspace(String id) async =>
-      WorkspaceRemoveResult.fromJson(
-        await _call(Method.workspaceRemove, WorkspaceRemoveParams(id).toJson()),
-      );
+  Future<ProjectForgetResult> forgetProject(
+    ProjectForgetParams decision,
+  ) async => ProjectForgetResult.fromJson(
+    await _call(Method.projectForget, decision.toJson()),
+  );
 
   Future<WorkbenchLoadResult> loadWorkbench() async =>
       WorkbenchLoadResult.fromJson(await _call(Method.workbenchLoad, {}));
+
+  Future<ProjectPreferencesResult> preferences(int revision) async =>
+      ProjectPreferencesResult.fromJson(
+        await _call(
+          Method.projectPreferences,
+          ProjectPreferencesParams(revision).toJson(),
+        ),
+      );
 
   Future<WorkbenchSaveResult> saveWorkbench(
     Json workbench,
     int revision, {
     bool dismissNotice = false,
+    List<String> hiddenPanels = const [],
   }) async => WorkbenchSaveResult.fromJson(
     await _call(
       Method.workbenchSave,
@@ -324,6 +348,7 @@ class Desktop {
         workbench: workbench,
         revision: revision,
         dismissNotice: dismissNotice,
+        hiddenPanels: hiddenPanels,
       ).toJson(),
     ),
   );
@@ -514,6 +539,7 @@ class RawHost {
     Directory profile, {
     Map<String, String>? environment,
     Set<String> capabilities = testCapabilities,
+    VersionRange versions = protocolVersions,
     bool holdInJob = true,
     void Function(List<int> chunk)? tap,
   }) async {
@@ -539,6 +565,7 @@ class RawHost {
     final connection = Connection(
       input: input.stream,
       output: IOSinkAdapter(process.stdin),
+      versions: versions,
       capabilities: capabilities,
       onNotification: (method, params) {
         if (method == Method.cleanupState &&

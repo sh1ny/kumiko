@@ -410,8 +410,12 @@ void main() {
     test('a host without it answers method-not-available and the session '
         'keeps working', () async {
       final (desktop, host) = await pair(
-        desktop: {Capability.terminal, Capability.workbench},
-        host: {Capability.workbench},
+        desktop: {
+          Capability.terminal,
+          Capability.workbench,
+          Capability.projectFrame,
+        },
+        host: {Capability.workbench, Capability.projectFrame},
       );
       for (final m in [Method.profileList, Method.terminalOpen]) {
         await expectLater(

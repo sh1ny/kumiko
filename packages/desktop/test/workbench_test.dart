@@ -52,6 +52,15 @@ Future<WorkbenchController> pumpWorkbench(
 
 const ms500 = Duration(milliseconds: 500);
 
+Future<void> _confirmForget(WidgetTester tester, String id) async {
+  await tester.tap(key('project-menu-$id'));
+  await tester.pumpAndSettle();
+  await tester.tap(key('remove-$id'));
+  await tester.pumpAndSettle();
+  await tester.tap(key('confirm-forget'));
+  await tester.pumpAndSettle();
+}
+
 /// A tab holding [count] panes in a balanced tree of alternating splits, so
 /// every pane keeps a usable size.
 LayoutTabNode gridTab(String id, int count, {String? ws}) {
@@ -102,6 +111,7 @@ void main() {
       hello: helloResult(
         capabilities: {
           Capability.workbench,
+          Capability.projectFrame,
           Capability.terminal,
           Capability.agent,
         },
@@ -709,7 +719,7 @@ void main() {
       expect(c.layout!.activeTab, isNull);
       expect(c.layout!.tabs, isEmpty);
       expect(key('empty-state'), findsOneWidget);
-      expect(find.text('No tab is open.'), findsOneWidget);
+      expect(find.text('Nothing open here yet.'), findsOneWidget);
       expect(inside('new-terminal', find.text('New terminal')), findsOneWidget);
       expect(inside('new-terminal', find.text('Ctrl+Shift+T')), findsOneWidget);
       expect(
@@ -730,7 +740,7 @@ void main() {
       expect(c.layout!.activeTab, isNull);
       expect(c.selectedWorkspace, isNull);
       expect(c.document!.surfaces, isEmpty);
-      expect(find.text('Scratch'), findsOneWidget);
+      expect(key('scratch'), findsOneWidget);
       expect(find.text('Open folder'), findsOneWidget);
       expect(key('empty-state'), findsOneWidget);
       expect(find.byTooltip('New tab'), findsOneWidget);
@@ -1388,7 +1398,8 @@ void main() {
         records: [workspaceRecord('A', label: 'a-rather-long-workspace-label')],
         hello: helloResult(capabilities: terminalCapabilities),
       );
-      final c = await pumpWorkbench(tester, link, size: const Size(183, 600));
+      // The collapsed sidebar and Sessions strip each occupy 44 pixels.
+      final c = await pumpWorkbench(tester, link, size: const Size(231, 600));
       expect(tester.takeException(), isNull);
       expect(tester.getSize(key('central-area')).width, 143);
 
@@ -1406,6 +1417,77 @@ void main() {
   });
 
   group('workbench', () {
+    test(
+      'P3 preserves empty-folder preferences except for forgotten IDs',
+      () async {
+        final host = linkWith(
+          docOf([], selected: 'A'),
+          records: [workspaceRecord('A'), workspaceRecord('B')],
+        )..hiddenPanels = ['A', 'B'];
+        final c = WorkbenchController(picker: NoPicker());
+        addTearDown(c.dispose);
+        await c.attach(host);
+        expect(c.panelHidden('A'), isTrue);
+        expect(c.panelHidden('B'), isTrue);
+        await c.forgetProject(c.projectRemoval('A')!);
+        await c.flush();
+
+        expect(host.hiddenPanels, ['B']);
+        expect(c.selectedWorkspace, isNull);
+        expect(c.workspace('A'), isNull);
+        expect(c.panelHidden('A'), isFalse);
+        c.setPanelHidden('A', true);
+        c.setPanelHidden(null, true);
+        expect(c.saver.dirty, isFalse);
+        c.setPanelHidden('B', false);
+        expect(c.panelHidden('B'), isFalse);
+        await c.flush();
+        expect(host.hiddenPanels, isEmpty);
+        c.setPanelHidden('B', true);
+        await c.flush();
+        expect(host.hiddenPanels, ['B']);
+      },
+    );
+
+    test('P3 refuses preferences outside the loaded workspace set', () async {
+      final host = FakeHostLink()..hiddenPanels = ['gone'];
+      final c = WorkbenchController(picker: NoPicker());
+      addTearDown(c.dispose);
+      await c.attach(host);
+
+      expect(c.loadError, isNotNull);
+      expect(c.document, isNull);
+      c.setSidebarCollapsed(true);
+      await c.flush();
+      expect(host.saves, isEmpty);
+    });
+
+    test('P3 blocks dirty saves while a replacement host loads', () async {
+      final c = WorkbenchController(picker: NoPicker());
+      addTearDown(c.dispose);
+      await c.attach(linkWith(null, records: [workspaceRecord('A')]));
+      c.detach();
+      c.setSidebarCollapsed(true);
+      c.setPanelHidden('A', true);
+
+      final second = FakeHostLink()
+        ..records.addAll([workspaceRecord('A'), workspaceRecord('B')])
+        ..hiddenPanels = ['B']
+        ..layoutRevision = 8
+        ..loadGate = Completer<void>();
+      final attaching = c.attach(second);
+      await c.flush();
+      final premature = second.saves.toList();
+      second.loadGate!.complete();
+      await attaching;
+      await c.flush();
+
+      expect(premature, isEmpty);
+      expect(second.saves.single.revision, 9);
+      expect(second.saves.single.layout['sidebarCollapsed'], isTrue);
+      expect(second.hiddenPanels, unorderedEquals(['A', 'B']));
+    });
+
     uiTest('while the host reconciles, the selected surface and its tabs '
         'show at once', (tester) async {
       final layout = docOf([
@@ -1421,7 +1503,7 @@ void main() {
       );
       await pumpWorkbench(tester, link);
 
-      expect(find.text('Scratch'), findsOneWidget);
+      expect(key('scratch'), findsOneWidget);
       expect(key('tab-t1'), findsOneWidget);
       expect(key('pane-p1'), findsOneWidget);
       expect(key('ws-A'), findsOneWidget);
@@ -1547,13 +1629,16 @@ void main() {
       final link = linkWith(null);
       final c = await pumpWorkbench(tester, link, picker: picker);
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await tester.pump();
       await tester.pump();
 
       expect(link.calls, contains('workspace/open /work/new-project'));
-      expect(find.text('new-project'), findsOneWidget);
-      expect(find.text('/work/new-project'), findsOneWidget);
+      expect(inside('sidebar', find.text('new-project')), findsOneWidget);
+      expect(
+        inside('project-header', find.text('/work/new-project')),
+        findsOneWidget,
+      );
       final id = c.workspaces.single.id;
       expect(c.selectedWorkspace, id);
       await tester.pump(const Duration(seconds: 3));
@@ -1569,7 +1654,7 @@ void main() {
       );
       final c = await pumpWorkbench(tester, link, picker: picker);
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await tester.pump();
       await tester.pump();
 
@@ -1583,12 +1668,11 @@ void main() {
     ) async {
       final layout = docOf([tabOf('t1', paneOf('p1'))]);
       final link = linkWith(layout, records: [workspaceRecord('C')]);
-      link.removeGate = Completer<void>();
+      link.projectForgetGate = Completer<void>();
       final c = await pumpWorkbench(tester, link);
 
-      await tester.tap(key('remove-C'));
-      await tester.pump();
-      expect(link.calls.last, 'workspace/remove C');
+      await _confirmForget(tester, 'C');
+      expect(link.projectForgets.single.ids, ['C']);
 
       c.openView(workspaceOverviewKind);
       c.selectWorkspace('C');
@@ -1597,9 +1681,8 @@ void main() {
       expect(c.selectedWorkspace, isNull);
       expect(find.textContaining('being removed'), findsOneWidget);
 
-      link.removeGate!.complete();
-      await tester.pump();
-      await tester.pump();
+      link.projectForgetGate!.complete();
+      await tester.pumpAndSettle();
       expect(c.workspace('C'), isNull);
       expect(c.layout!.boundWorkspaces, isEmpty);
       await tester.pump(const Duration(seconds: 3));
@@ -1609,8 +1692,8 @@ void main() {
         'save names no tab of it', (tester) async {
       final layout = docOf([tabOf('t1', paneOf('p1'))], selected: 'C');
       final link = linkWith(layout, records: [workspaceRecord('C')]);
-      link.removeAnswers.add(const WorkspaceRemoveResult(9));
-      link.removeGate = Completer<void>();
+      link.layoutRevision = 7;
+      link.projectForgetGate = Completer<void>();
       final c = await pumpWorkbench(tester, link);
 
       // Unsaved changes when Remove is chosen.
@@ -1618,27 +1701,30 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Expand sidebar'));
       await tester.pump();
-      await tester.tap(key('remove-C'));
-      await tester.pump();
-      expect(link.calls.last, 'workspace/remove C');
+      await _confirmForget(tester, 'C');
+      expect(link.projectForgets.single.ids, ['C']);
+      expect(link.projectForgets.single.revision, link.saves.single.revision);
       expect(
         link.calls[link.calls.length - 2],
         startsWith('workbench/save'),
         reason: 'the layout is flushed before the remove',
       );
 
-      // A change made while the remove is out.
+      // Edits are fenced until the reply supplies the new revision.
       c.setSidebarCollapsed(true);
-      link.removeGate!.complete();
-      await tester.pump();
-      await tester.pump();
+      expect(c.document!.sidebarCollapsed, isFalse);
+      link.projectForgetGate!.complete();
+      await tester.pumpAndSettle();
 
       expect(c.selectedWorkspace, isNull);
       expect(c.workspace('C'), isNull);
-      expect(c.saver.counter, greaterThanOrEqualTo(9));
-      await tester.pump(ms500);
+      final revision = link.layoutRevision;
+      expect(revision, greaterThan(link.projectForgets.single.revision));
+      expect(c.saver.counter, greaterThanOrEqualTo(revision));
+      c.setSidebarCollapsed(true);
+      await c.flush();
       await tester.pump();
-      expect(link.saves.last.revision, greaterThan(9));
+      expect(link.saves.last.revision, greaterThan(revision));
       final saved = storedOf(link.saves.last.layout);
       expect(saved.selected, isNull);
       expect(saved.sidebarCollapsed, isTrue);
@@ -1659,12 +1745,22 @@ void main() {
       );
       await pumpWorkbench(tester, link);
 
-      expect(tester.widget<IconButton>(key('remove-A')).onPressed, isNull);
+      await tester.tap(key('project-menu-A'));
+      await tester.pumpAndSettle();
       expect(
-        find.textContaining("A's panes must be closed first"),
-        findsOneWidget,
+        tester.widget<PopupMenuItem<VoidCallback>>(key('remove-A')).enabled,
+        isFalse,
       );
-      expect(tester.widget<IconButton>(key('remove-B')).onPressed, isNotNull);
+      expect(find.textContaining('Close the tabs'), findsOneWidget);
+      expect(inside('blocker-A', find.text('1 tab')), findsOneWidget);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.tap(key('project-menu-B'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<PopupMenuItem<VoidCallback>>(key('remove-B')).enabled,
+        isTrue,
+      );
     });
 
     uiTest('sidebar selection focuses the most recent bound pane and never '
@@ -1707,7 +1803,7 @@ void main() {
       );
       final c = await pumpWorkbench(tester, link, picker: picker);
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await tester.pump();
       await tester.pump();
 
@@ -1722,7 +1818,7 @@ void main() {
       final c = await pumpWorkbench(tester, link, picker: picker);
       final before = jsonOf(c.document!);
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 3));
 
@@ -1737,7 +1833,7 @@ void main() {
       final link = linkWith(null);
       final c = await pumpWorkbench(tester, link, picker: _ThrowingPicker());
 
-      await tester.tap(find.text('Open folder'));
+      await tester.tap(find.byTooltip('Open folder'));
       await tester.pump();
       await tester.pump();
 
@@ -1769,9 +1865,7 @@ void main() {
       await tester.pump();
       expect(link.calls.last, 'workspace/list');
 
-      await tester.tap(key('remove-C'));
-      await tester.pump();
-      await tester.pump();
+      await _confirmForget(tester, 'C');
       expect(c.workspace('C'), isNull);
 
       link.listGate!.complete();
@@ -1851,7 +1945,7 @@ void main() {
 
       expect(c.workspace('A')!.availability, Availability.available);
       expect(c.workspace('B')!.availability, Availability.checking);
-      expect(find.text('Checking...'), findsOneWidget);
+      expect(inside('sidebar', find.text('checking')), findsOneWidget);
     });
 
     uiTest('a cleanup revision received during the load is kept', (
@@ -1992,14 +2086,12 @@ void main() {
 
     uiTest('workspace-in-use on remove is reported', (tester) async {
       final link = linkWith(null, records: [workspaceRecord('A')]);
-      link.removeAnswers.add(
+      link.projectForgetAnswers.add(
         RpcException(ErrorCode.workspaceInUse, 'a tab is bound'),
       );
       final c = await pumpWorkbench(tester, link);
 
-      await tester.tap(key('remove-A'));
-      await tester.pump();
-      await tester.pump();
+      await _confirmForget(tester, 'A');
 
       expect(c.workspace('A'), isNotNull);
       expect(find.textContaining('in use'), findsOneWidget);
@@ -2036,6 +2128,29 @@ void main() {
       expect(c.workspace('Z'), isNull, reason: 'not listed');
     });
 
+    uiTest('a late cleanup update keeps the verified checkout', (tester) async {
+      final link = linkWith(null, records: [workspaceRecord('A', seq: 1)]);
+      final c = await pumpWorkbench(tester, link);
+      link.emitWorkspaceChanged(
+        WorkspaceRecord.fromJson({
+          ...workspaceRecord('A', seq: 3).toJson(),
+          'generation': 7,
+          'membership': const ProjectMembership(
+            group: 'repo',
+            repository: 'repo',
+            checkout: 'main',
+            kind: ProjectRowKind.main,
+            branch: 'trunk',
+          ).toJson(),
+        }),
+      );
+      await tester.pump();
+      link.emitWorkspaceChanged(workspaceRecord('A', seq: 2));
+      await tester.pump();
+      expect(c.workspace('A')!.generation, 7);
+      expect(c.workspace('A')!.membership?.branch, 'trunk');
+    });
+
     uiTest('Check again applies the checked record', (tester) async {
       final link = linkWith(
         null,
@@ -2048,7 +2163,7 @@ void main() {
         ],
       );
       link.checkAnswers.add(
-        WorkspaceCheckResult(
+        ProjectCheckResult(
           workspace: workspaceRecord('A', seq: 2),
           cleanupRevision: 1,
         ),

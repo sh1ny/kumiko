@@ -109,6 +109,7 @@ class Host {
       output: IOSinkAdapter(stdout.nonBlocking),
       capabilities: {
         Capability.workbench,
+        Capability.projectFrame,
         Capability.terminal,
         Capability.agent,
         Capability.codex,
@@ -317,7 +318,7 @@ class Host {
       faults: faults,
       options: options,
     );
-    _terminals = TerminalService(
+    final terminals = _terminals = TerminalService(
       connection: _connection,
       units: units,
       profiles: profiles,
@@ -334,7 +335,7 @@ class Host {
       log: (op, {code}) => log.event(op, code: code),
     );
     faults.onDraftRelease = drafts.releaseHeld;
-    _agents = AgentService(
+    final agents = _agents = AgentService(
       profileDirectory: profile,
       connection: _connection,
       units: units,
@@ -352,6 +353,7 @@ class Host {
       ledger: ledger,
       workspaces: workspaces,
       faults: faults,
+      inUse: (id) => terminals.usesWorkspace(id) || agents.usesWorkspace(id),
     );
     final cleanup = _cleanup = CleanupService(
       ledger: ledger,
@@ -406,17 +408,32 @@ class Host {
         return (await _workbench!.save(p)).toJson();
       case Method.workbenchLoad:
         return _workbench!.load().toJson();
+      case Method.projectPreferences:
+        final p = ProjectPreferencesParams.fromJson(params);
+        return _workbench!.preferences(p.revision).toJson();
       case Method.workspaceList:
         return _workspaces!.list().toJson();
       case Method.workspaceOpen:
         final p = WorkspaceOpenParams.fromJson(params);
         return (await _workspaces!.open(p.path)).toJson();
-      case Method.workspaceCheck:
-        final p = WorkspaceCheckParams.fromJson(params);
+      case Method.projectCheck:
+        final p = ProjectCheckParams.fromJson(params);
         return (await _workspaces!.check(p.id)).toJson();
-      case Method.workspaceRemove:
-        final p = WorkspaceRemoveParams.fromJson(params);
-        return _workbench!.removeWorkspace(p.id).toJson();
+      case Method.projectList:
+        final p = ProjectListParams.fromJson(params);
+        return _workspaces!.listProject(p).toJson();
+      case Method.projectOpen:
+        final p = ProjectOpenParams.fromJson(params);
+        return (await _workspaces!.openProject(p)).toJson();
+      case Method.projectPreview:
+        final p = ProjectPreviewParams.fromJson(params);
+        return (await _workspaces!.previewProject(p)).toJson();
+      case Method.projectCreate:
+        final p = ProjectCreateParams.fromJson(params);
+        return (await _workspaces!.createProject(p)).toJson();
+      case Method.projectForget:
+        final p = ProjectForgetParams.fromJson(params);
+        return _workbench!.forgetProject(p).toJson();
     }
     switch (method) {
       case Method.profileList:
@@ -446,6 +463,14 @@ class Host {
       case Method.runtimeSetDefault:
         return (await _runtimeProfiles!.setDefault(
           RuntimeSetDefaultParams.fromJson(params),
+        )).toJson();
+      case Method.runtimeReset:
+        return (await _runtimeProfiles!.reset(
+          RuntimeResetParams.fromJson(params),
+        )).toJson();
+      case Method.runtimeSetLevel:
+        return (await _runtimeProfiles!.setLevel(
+          RuntimeSetLevelParams.fromJson(params),
         )).toJson();
     }
     switch (method) {
@@ -560,6 +585,9 @@ class Host {
     final clock = Stopwatch()..start();
     Duration remaining() => options.shutdownDeadline - clock.elapsed;
     if (units != null) units.shuttingDown = true;
+    // Git owns a working-directory handle until its process exits. Drain
+    // admitted checks alongside session shutdown within the same budget.
+    final checks = _workspaces?.shutdown();
     // Leave the rest of the shared deadline to containment. Do not give a
     // short configured shutdown budget entirely to the native phase.
     final half = remaining() ~/ 2;
@@ -578,6 +606,7 @@ class Host {
       await units.shutdown(remaining());
       await _agents?.finishShutdown();
     }
+    await checks?.timeout(remaining(), onTimeout: () {});
     // A quit needs both: the desktop said so, and then closed its input. Any
     // other end (broken pipe, violation, overflow) is not recorded as one.
     await _finish(code, quit: quit);

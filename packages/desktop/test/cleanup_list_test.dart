@@ -40,7 +40,11 @@ Future<HostController> pumpConnected(
   return controller;
 }
 
-const _lifecycle = {Capability.workbench, Capability.lifecycle};
+const _lifecycle = {
+  Capability.workbench,
+  Capability.projectFrame,
+  Capability.lifecycle,
+};
 
 const _unexpected = PreviousExitResult(kind: PreviousExitKind.unexpected);
 
@@ -202,7 +206,7 @@ void main() {
     ) async {
       final link = hostAfter(
         _unexpected,
-        capabilities: const {Capability.workbench},
+        capabilities: const {Capability.workbench, Capability.projectFrame},
       );
       await pumpWorkbenchWithNotice(tester, link);
 
