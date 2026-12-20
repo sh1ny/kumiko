@@ -186,6 +186,12 @@ class AgentTranscript {
     final label = switch (settings.settings) {
       RuntimeSettingsApplied(
         :final level,
+        appliedBy: RuntimeSettingsApplication.codexThread,
+      )
+          when settings.codex != null =>
+        _codexSettingsLabel(level, settings),
+      RuntimeSettingsApplied(
+        :final level,
         :final inPlaceOf,
         :final appliedBy,
       ) =>
@@ -205,6 +211,28 @@ class AgentTranscript {
     _entries.add(entry);
     bytes += entry.bytes;
     _evict();
+  }
+
+  static String _codexSettingsLabel(
+    PermissionLevel level,
+    AgentRunSettings settings,
+  ) {
+    final details = settings.codex!;
+    final sandbox = switch (level) {
+      PermissionLevel.ask => 'read-only',
+      PermissionLevel.acceptEdits ||
+      PermissionLevel.approveForMe => 'workspace-write, network off',
+      PermissionLevel.fullAccess => 'danger-full-access',
+    };
+    return [
+      'Started with ${level.label} ($sandbox)',
+      'verified folder: ${details.cwd}',
+      'model ${details.model} (reported by Codex)',
+      if (settings.effort case final effort?)
+        'effort ${effort.name} (requested)'
+      else if (details.defaultEffort case final effort?)
+        'effort $effort (Codex default)',
+    ].join(' · ');
   }
 
   void addPermission(AgentPermission permission) {

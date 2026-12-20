@@ -828,8 +828,12 @@ class AgentService {
       _continuing.containsValue(id) ||
       _agents.values.any((a) => !a.exited && a.record.target.workspaceId == id);
 
+  bool get _codexSettingsPeer => connection.negotiated!.capabilities.contains(
+    Capability.codexSessionSettings,
+  );
+
   Future<RuntimeProfile?> _defaultProfile(String kind) async {
-    final listed = await profiles.list();
+    final listed = await profiles.list(codexSettings: _codexSettingsPeer);
     final selected = listed.defaultFor(kind);
     if (selected == null || !selected.available) return null;
     for (final profile in listed.profiles) {
@@ -1184,14 +1188,14 @@ class AgentService {
     }
     // Capture one launch plan for Start or Continue (C17). Every later step
     // uses this plan; profile or level edits only affect a future run.
-    final codexSettings =
-        profile.runtimeKind == 'codex' &&
-        connection.negotiated!.capabilities.contains(
-          Capability.codexSessionSettings,
-        );
+    final codexSettings = profile.runtimeKind == 'codex' && _codexSettingsPeer;
     final plan = profiles.capture(profile, codexSettings: codexSettings);
     final omp = profile.runtimeKind == 'omp';
-    for (final match in matchManagedArguments(profile.runtimeKind, plan.args)) {
+    for (final match in matchManagedArguments(
+      profile.runtimeKind,
+      plan.args,
+      codexSettings: codexSettings,
+    )) {
       final issue = ManagedArgumentConflict(match.argument);
       throw RpcException(
         ErrorCode.runtimeArgumentConflict,

@@ -312,9 +312,13 @@ class AgentsSettingsState extends State<AgentsSettings> {
     );
   }
 
-  static String _levelLabel(String kind, PermissionLevel requested) {
+  String _levelLabel(String kind, PermissionLevel requested) {
     final label = WorkbenchController.runtimeLabel(kind);
-    final actual = runtimePermissionLevel(kind, requested);
+    final actual = runtimePermissionLevel(
+      kind,
+      requested,
+      codexSettings: _controller.codexSessionSettings,
+    );
     if (actual == null) return '$label: from your Codex config';
     if (actual != requested) return '$label uses ${actual.label} instead';
     return '$label: ${actual.label}';
@@ -382,9 +386,17 @@ class AgentsSettingsState extends State<AgentsSettings> {
     final status = list.statuses[profile.id];
     final effective = status?.settings;
     final requested = profile.permissions ?? list.level;
-    final actual = effective is RuntimeSettingsApplied
-        ? effective.level
-        : runtimePermissionLevel(profile.runtimeKind, requested);
+    final actual = switch (effective) {
+      RuntimeSettingsApplied(:final level) => level,
+      RuntimeSettingsNotApplied() => null,
+      null => runtimePermissionLevel(
+        profile.runtimeKind,
+        requested,
+        codexSettings: _controller.codexSessionSettings,
+      ),
+    };
+    final scopedCodex =
+        profile.runtimeKind == 'codex' && _controller.codexSessionSettings;
     final replaced = effective is RuntimeSettingsApplied
         ? effective.inPlaceOf
         : requested;
@@ -393,6 +405,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
         matchManagedArguments(
           profile.runtimeKind,
           launchArgs(profile),
+          codexSettings: _controller.codexSessionSettings,
         ).map((m) => m.argument.flag).toList();
     final isDefault =
         supported && entry?.available == true && entry?.profileId == profile.id;
@@ -435,7 +448,9 @@ class AgentsSettingsState extends State<AgentsSettings> {
                 if (supported)
                   Text(
                     actual == null
-                        ? 'Codex’s own config decides'
+                        ? '${WorkbenchController.runtimeLabel(profile.runtimeKind)}’s own config decides'
+                        : scopedCodex
+                        ? '${actual.label} (${profile.permissions == null ? 'all-agents level' : 'profile override'})'
                         : '${actual.label}${replaced == null || replaced == actual ? '' : ' in place of ${replaced.label}'}',
                   ),
                 if (flags.isNotEmpty)
@@ -621,7 +636,12 @@ class _ProfileFormState extends State<_ProfileForm> {
       env.entries.map((entry) => '${entry.key}=${entry.value}').join('\n');
 
   bool get _appliesSettings =>
-      runtimePermissionLevel(_kind, PermissionLevel.ask) != null;
+      runtimePermissionLevel(
+        _kind,
+        PermissionLevel.ask,
+        codexSettings: _controller.codexSessionSettings,
+      ) !=
+      null;
   bool get _currentAttempt =>
       _saveAttempt != null &&
       _saveGeneration == _controller.runtimeHostGeneration;
@@ -671,7 +691,9 @@ class _ProfileFormState extends State<_ProfileForm> {
       reasoningEffort: _effort,
       permissions: _level,
     );
-    for (final issue in definition.validate()) {
+    for (final issue in definition.validate(
+      codexSettings: _controller.codexSessionSettings,
+    )) {
       errors[issue.field] = issue.message;
     }
     if (errors.isNotEmpty) {
@@ -787,7 +809,11 @@ class _ProfileFormState extends State<_ProfileForm> {
     final composed = _draft.baseArgs.isEmpty
         ? args
         : [..._draft.baseArgs, ...args];
-    final matches = matchManagedArguments(_kind, composed).toList();
+    final matches = matchManagedArguments(
+      _kind,
+      composed,
+      codexSettings: _controller.codexSessionSettings,
+    ).toList();
     final models = list?.models[_kind] ?? const <String>[];
     final chooseModel = _appliesSettings && models.isNotEmpty;
     final otherModel =

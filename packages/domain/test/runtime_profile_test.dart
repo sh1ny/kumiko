@@ -137,6 +137,51 @@ void main() {
     }
   });
 
+  test(
+    'negotiated Codex managed arguments match parsed keys and exact spans',
+    () {
+      final argv = [
+        '-mattached',
+        '-s=workspace-write',
+        '--ask-for-approval',
+        'never',
+        '-c',
+        r'"m\u006fdel" = "name"',
+        '-custom',
+        '--config',
+        'sandbox_workspace_write . "network_access" = false',
+        '-cmodel_reasoning_effort="high"',
+        '--full-auto',
+        '--dangerously-bypass-approvals-and-sandbox',
+        '--config=approvals_reviewer="user"',
+        '-c',
+        '"model.other"=false',
+        '-c',
+        'features.hooks=false',
+        '-c',
+        'example.text="--model=not-an-argument"',
+      ];
+      expect(matchManagedArguments('codex', argv), isEmpty);
+      final matches = matchManagedArguments(
+        'codex',
+        argv,
+        codexSettings: true,
+      ).toList();
+      expect(matches.map((m) => argv.sublist(m.start, m.end)), [
+        ['-mattached'],
+        ['-s=workspace-write'],
+        ['--ask-for-approval', 'never'],
+        ['-c', r'"m\u006fdel" = "name"'],
+        ['--config', 'sandbox_workspace_write . "network_access" = false'],
+        ['-cmodel_reasoning_effort="high"'],
+        ['--full-auto'],
+        ['--dangerously-bypass-approvals-and-sandbox'],
+        ['--config=approvals_reviewer="user"'],
+      ]);
+      expect(matches.map((m) => m.conversion), everyElement(isNull));
+    },
+  );
+
   test('managed argument spans leave unrelated argv in place', () {
     final matches = matchManagedArguments('omp', [
       '--thinking=high',

@@ -363,6 +363,9 @@ class WorkbenchController extends ChangeNotifier {
   LayoutSaver get saver => _saver;
   HelloResult? get hello => _link?.hello;
   bool get connected => _link != null;
+  bool get codexSessionSettings =>
+      _link?.hello.capabilities.contains(Capability.codexSessionSettings) ??
+      false;
   bool get loading => _loading;
 
   /// Why the workbench could not be loaded, or null.

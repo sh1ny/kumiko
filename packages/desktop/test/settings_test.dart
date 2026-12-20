@@ -36,6 +36,7 @@ const _codex = RuntimeProfile(
 
 FakeHostLink _host({
   bool scratch = false,
+  bool codexSettings = false,
   List<RuntimeProfile> profiles = const [_claude, _omp, _codex],
   PermissionLevel level = PermissionLevel.fullAccess,
   Map<String, List<String>> models = const {},
@@ -50,6 +51,7 @@ FakeHostLink _host({
             Capability.agent,
             Capability.agentExtensionsV1,
             Capability.codex,
+            if (codexSettings) Capability.codexSessionSettings,
             Capability.omp,
           },
         ),
@@ -404,6 +406,38 @@ void main() {
     expect(find.textContaining('OMP uses Accept edits instead'), findsWidgets);
     expect(find.textContaining('from your Codex config'), findsWidgets);
   });
+
+  uiTest(
+    'negotiated Codex Settings shows effective level and permits profile fields',
+    (tester) async {
+      await pumpRig(
+        tester,
+        _host(codexSettings: true, level: PermissionLevel.ask),
+      );
+      await _settings(tester);
+      expect(
+        inside('runtime-group-codex', find.textContaining('Ask')),
+        findsOneWidget,
+      );
+      await _tap(tester, key('agents-permissions'));
+      expect(find.text('Codex: Accept edits'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await _edit(tester, _codex.id);
+      expect(tester.widget<TextField>(_model).enabled, isTrue);
+      expect(find.textContaining('Codex uses its own config'), findsNothing);
+      final args = key('runtime-profile-args');
+      await tester.enterText(
+        args,
+        'app-server\n--model=managed\n-c\nfeatures.hooks=false',
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('--model=managed sets Model'), findsOneWidget);
+      expect(find.textContaining('Use managed for this profile'), findsNothing);
+      await _tap(tester, find.text('Remove the argument'));
+      expect(_field(tester, args), 'app-server\n-c\nfeatures.hooks=false');
+    },
+  );
 
   uiTest('Claude models are offered with Other; Codex settings are disabled', (
     tester,

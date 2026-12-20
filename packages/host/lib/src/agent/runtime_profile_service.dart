@@ -31,6 +31,7 @@ RuntimeProfile composeBuiltin(
   RuntimeProfile detected,
   Json edits, {
   bool allowManaged = true,
+  bool codexSettings = false,
 }) {
   T edited<T>(String field, T original) =>
       edits.containsKey(field) ? edits[field] as T : original;
@@ -62,7 +63,11 @@ RuntimeProfile composeBuiltin(
       'Command and $claudeProgramEnvKey cannot both be set.',
     );
   }
-  _validateProfile(composed, allowManaged: allowManaged);
+  _validateProfile(
+    composed,
+    allowManaged: allowManaged,
+    codexSettings: codexSettings,
+  );
   if (_jsonBytes.convert(composed.toJson()).length > _maxComposedProfileBytes) {
     throw _invalidProfile(
       'profile',
@@ -75,7 +80,11 @@ RuntimeProfile composeBuiltin(
 bool _isClaudeProgramKey(String key) =>
     (Platform.isWindows ? key.toUpperCase() : key) == claudeProgramEnvKey;
 
-void _validateProfile(RuntimeProfile profile, {bool allowManaged = false}) {
+void _validateProfile(
+  RuntimeProfile profile, {
+  bool allowManaged = false,
+  bool codexSettings = false,
+}) {
   final issues = RuntimeProfileDefinition(
     id: profile.id,
     name: profile.name,
@@ -86,7 +95,7 @@ void _validateProfile(RuntimeProfile profile, {bool allowManaged = false}) {
     model: profile.model,
     reasoningEffort: profile.reasoningEffort,
     permissions: profile.permissions,
-  ).validate();
+  ).validate(codexSettings: codexSettings);
   for (final issue in issues) {
     if (issue is ManagedArgumentConflict) {
       if (allowManaged) continue;
@@ -168,10 +177,15 @@ String launchFingerprint(
 
 List<RuntimeManagedArgument> _managedReport(
   RuntimeProfile profile,
-  List<String> args,
-) {
+  List<String> args, {
+  required bool codexSettings,
+}) {
   final reports = <ManagedArgument, (int, String?)>{};
-  for (final match in matchManagedArguments(profile.runtimeKind, args)) {
+  for (final match in matchManagedArguments(
+    profile.runtimeKind,
+    args,
+    codexSettings: codexSettings,
+  )) {
     final old = reports[match.argument];
     reports[match.argument] = old == null
         ? (1, match.conversion)
@@ -499,19 +513,24 @@ class RuntimeProfileService {
     Map<String, _DefaultRow> defaults,
     int generation, {
     bool mutation = false,
+    required bool codexSettings,
   }) {
     final level = _level();
     final status = <String, RuntimeProfileStatus>{};
     final byId = <String, RuntimeProfile>{};
     for (final p in view.profiles) {
       byId[p.id] = p;
-      final settings = effectiveSettings(p, level);
+      final settings = effectiveSettings(
+        p,
+        level,
+        codexSettings: codexSettings,
+      );
       final args = launchArgs(p);
       status[p.id] = RuntimeProfileStatus(
         settings: settings,
         edited: view.edited.contains(p.id),
         fingerprint: launchFingerprint(p, args, launchEnv(p), settings),
-        managedArguments: _managedReport(p, args),
+        managedArguments: _managedReport(p, args, codexSettings: codexSettings),
       );
     }
     RuntimeDefault describe(String kind) {
@@ -549,8 +568,9 @@ class RuntimeProfileService {
 
   RuntimeListResult _change(
     AdapterDetectionResult detection,
-    void Function() change,
-  ) {
+    void Function() change, {
+    required bool codexSettings,
+  }) {
     final answer = _write(() {
       final before = _writes();
       change();
@@ -561,22 +581,35 @@ class RuntimeProfileService {
         defaults[entry.key] = entry.value;
       }
       final generation = _generation + (before == _writes() ? 0 : 1);
-      return _snapshot(detection, view, defaults, generation, mutation: true);
+      return _snapshot(
+        detection,
+        view,
+        defaults,
+        generation,
+        mutation: true,
+        codexSettings: codexSettings,
+      );
     });
     // No await between commit and publishing this generation to other readers.
     _generation = answer.generation;
     return answer;
   }
 
-  Future<RuntimeListResult> list() async {
+  Future<RuntimeListResult> list({bool codexSettings = false}) async {
     final detection = await _detected;
     return _read(() {
       final view = _project(detection);
       final defaults = _defaults();
       if (_neededDefaults(view.profiles, defaults).isEmpty) {
-        return _snapshot(detection, view, defaults, _generation);
+        return _snapshot(
+          detection,
+          view,
+          defaults,
+          _generation,
+          codexSettings: codexSettings,
+        );
       }
-      return _change(detection, () {});
+      return _change(detection, () {}, codexSettings: codexSettings);
     });
   }
 
@@ -625,25 +658,32 @@ class RuntimeProfileService {
     return _read(() => _find(detection, id));
   }
 
-  Future<RuntimeListResult> save(RuntimeSaveParams params) async {
+  Future<RuntimeListResult> save(
+    RuntimeSaveParams params, {
+    bool codexSettings = false,
+  }) async {
     final profile = params.profile;
     _requireSupported(profile.runtimeKind);
     final detection = await _detected;
     final answer = _change(detection, () {
       if (profile.isBuiltin) {
-        _saveBuiltin(detection, profile);
+        _saveBuiltin(detection, profile, codexSettings: codexSettings);
       } else {
-        _saveUser(profile);
+        _saveUser(profile, codexSettings: codexSettings);
       }
       if (params.makeDefault) {
         _setDefault(profile.runtimeKind, (profile.id, profile.name));
       }
-    });
+    }, codexSettings: codexSettings);
     _log.event('runtime-save', ids: {'profile': profile.id});
     return answer;
   }
 
-  void _saveBuiltin(AdapterDetectionResult detection, RuntimeProfile profile) {
+  void _saveBuiltin(
+    AdapterDetectionResult detection,
+    RuntimeProfile profile, {
+    required bool codexSettings,
+  }) {
     final detected = _builtins(detection)
         .where((e) => e.$1 == profile.id)
         .firstOrNull
@@ -689,7 +729,12 @@ class RuntimeProfileService {
         'Built-in edits may be at most $_maxBuiltinEditsBytes bytes.',
       );
     }
-    composeBuiltin(detected, edits, allowManaged: false);
+    composeBuiltin(
+      detected,
+      edits,
+      allowManaged: false,
+      codexSettings: codexSettings,
+    );
     if (edits.isEmpty) {
       _store.execute('DELETE FROM runtime_builtin_edit WHERE id = ?', [
         profile.id,
@@ -704,14 +749,14 @@ class RuntimeProfileService {
     }
   }
 
-  void _saveUser(RuntimeProfile profile) {
+  void _saveUser(RuntimeProfile profile, {required bool codexSettings}) {
     if (profile.program != null || profile.baseArgs != null) {
       throw _invalidProfile(
         'profile',
         'Only a built-in profile has a detected launch base.',
       );
     }
-    _validateProfile(profile);
+    _validateProfile(profile, codexSettings: codexSettings);
     final row = _store.select(
       'SELECT runtime_kind FROM runtime_profile WHERE id = ?',
       [profile.id],
@@ -762,19 +807,25 @@ class RuntimeProfileService {
     );
   }
 
-  Future<RuntimeListResult> remove(RuntimeRemoveParams params) async {
+  Future<RuntimeListResult> remove(
+    RuntimeRemoveParams params, {
+    bool codexSettings = false,
+  }) async {
     if (isBuiltinProfileId(params.id)) throw _readOnly();
     final detection = await _detected;
     final answer = _change(detection, () {
       final before = _writes();
       _store.execute('DELETE FROM runtime_profile WHERE id = ?', [params.id]);
       if (before == _writes()) throw _unknown(params.id);
-    });
+    }, codexSettings: codexSettings);
     _log.event('runtime-remove', ids: {'profile': params.id});
     return answer;
   }
 
-  Future<RuntimeListResult> setDefault(RuntimeSetDefaultParams params) async {
+  Future<RuntimeListResult> setDefault(
+    RuntimeSetDefaultParams params, {
+    bool codexSettings = false,
+  }) async {
     _requireSupported(params.runtimeKind);
     final detection = await _detected;
     final answer = _change(detection, () {
@@ -783,12 +834,15 @@ class RuntimeProfileService {
         throw _unknown(params.id);
       }
       _setDefault(profile.runtimeKind, (profile.id, profile.name));
-    });
+    }, codexSettings: codexSettings);
     _log.event('runtime-default', ids: {'profile': params.id});
     return answer;
   }
 
-  Future<RuntimeListResult> reset(RuntimeResetParams params) async {
+  Future<RuntimeListResult> reset(
+    RuntimeResetParams params, {
+    bool codexSettings = false,
+  }) async {
     final detection = await _detected;
     if (!_builtins(detection).any((b) => b.$1 == params.id)) {
       throw _unknown(params.id);
@@ -797,10 +851,13 @@ class RuntimeProfileService {
       _store.execute('DELETE FROM runtime_builtin_edit WHERE id = ?', [
         params.id,
       ]);
-    });
+    }, codexSettings: codexSettings);
   }
 
-  Future<RuntimeListResult> setLevel(RuntimeSetLevelParams params) async {
+  Future<RuntimeListResult> setLevel(
+    RuntimeSetLevelParams params, {
+    bool codexSettings = false,
+  }) async {
     final detection = await _detected;
     return _change(detection, () {
       if (_level() == params.level) return;
@@ -808,7 +865,7 @@ class RuntimeProfileService {
         'INSERT INTO setting VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
         [_permissionsKey, params.level.name],
       );
-    });
+    }, codexSettings: codexSettings);
   }
 
   void _requireSupported(String kind) {

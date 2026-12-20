@@ -26,6 +26,109 @@ void main() {
   Future<RuntimeListResult> list(Desktop d) async => RuntimeListResult.fromJson(
     await d.connection.request(Method.runtimeList, {}) as Json,
   );
+  test(
+    'negotiated profile snapshots and launch guard use the same Codex settings',
+    () async {
+      final f = NativeFixture(profile, work);
+      await f.open(profileArgs: const ['--model=legacy-model']);
+      final legacy = await list(f.desktop);
+      expect(
+        legacy.statuses['native']!.settings,
+        isA<RuntimeSettingsNotApplied>(),
+      );
+      expect(legacy.statuses['native']!.managedArguments, isEmpty);
+      final first = await f.start();
+      final saved = first.id;
+      await first.close();
+      await f.desktop.session.quit();
+
+      final desktop = await Desktop.start(
+        profile,
+        capabilities: {
+          ...testCapabilities,
+          ...codexCaps,
+          Capability.codexSessionSettings,
+        },
+      );
+      addTearDown(desktop.dispose);
+      await desktop.waitState();
+      Future<RuntimeListResult> save(RuntimeProfile profile) async =>
+          RuntimeListResult.fromJson(
+            await desktop.connection.request(
+              Method.runtimeSave,
+              RuntimeSaveParams(profile).toJson(),
+            ) as Json,
+          );
+      final snapshot = RuntimeListResult.fromJson(
+        await desktop.connection.request(
+          Method.runtimeSetLevel,
+          RuntimeSetLevelParams(PermissionLevel.ask).toJson(),
+        ) as Json,
+      );
+      final inherited = snapshot.statuses['native']!;
+      expect(
+        (inherited.settings as RuntimeSettingsApplied).level,
+        PermissionLevel.ask,
+      );
+      expect(
+        (inherited.settings as RuntimeSettingsApplied).appliedBy,
+        RuntimeSettingsApplication.codexThread,
+      );
+      expect(
+        inherited.fingerprint,
+        isNot(legacy.statuses['native']!.fingerprint),
+      );
+      expect(inherited.managedArguments.single.flag, '--model');
+      final overridden = await save(
+        RuntimeProfile(
+          id: 'override',
+          name: 'Override',
+          runtimeKind: 'codex',
+          executable: testHostExecutable(),
+          permissions: PermissionLevel.acceptEdits,
+        ),
+      );
+      final applies =
+          overridden.statuses['override']!.settings as RuntimeSettingsApplied;
+      expect(applies.level, PermissionLevel.acceptEdits);
+      expect(applies.appliedBy, RuntimeSettingsApplication.codexThread);
+
+      final refusal = await rpcFailure(
+        save(
+          RuntimeProfile(
+            id: 'blocked',
+            name: 'Blocked',
+            runtimeKind: 'codex',
+            executable: testHostExecutable(),
+            args: const [
+              '-csolves=false',
+              r'--config="sandbox_mode"="workspace-write"',
+            ],
+          ),
+        ),
+      );
+      expect(refusal.reason, ErrorCode.runtimeArgumentConflict);
+      final workspace = (await desktop.openWorkspace(work.path)).workspace.id;
+      final start = await rpcFailure(
+        AgentPeer(desktop).start(workspace, runtime: 'native'),
+      );
+      expect(start.reason, ErrorCode.runtimeArgumentConflict);
+      final continued = await rpcFailure(
+        desktop.connection.request(Method.agentContinue, {
+          'sessionId': saved,
+          'runtimeProfileId': 'native',
+        }),
+      );
+      expect(continued.reason, ErrorCode.runtimeArgumentConflict);
+      final latest = await list(desktop);
+      expect(
+        latest.profiles.singleWhere((p) => p.id == 'native').args.last,
+        '--model=legacy-model',
+      );
+      expect(latest.profiles.where((p) => p.id == 'blocked'), isEmpty);
+    },
+  );
+
   const resumableHistory = <String, Object?>{
     'readThread': {
       'id': 'root-thread',
@@ -204,9 +307,14 @@ void main() {
       }
 
       await save(builtin.model, builtin.reasoningEffort);
+      final firstFingerprint = (await list(f.desktop))
+          .statuses[builtin.id]!
+          .fingerprint;
       final first = AgentPeer(f.desktop);
       await first.start(f.workspace, runtime: builtin.id);
-      expect((await attachSettings(first)).effort, ReasoningEffort.medium);
+      final started = await attachSettings(first);
+      expect(started.effort, ReasoningEffort.medium);
+      expect(started.fingerprint, firstFingerprint);
       await save('edited-model', ReasoningEffort.low);
       await prompt(first);
       await first.close();
@@ -222,7 +330,13 @@ void main() {
         adapter: result.adapter,
         capabilities: result.capabilities,
       );
-      expect((await attachSettings(second)).effort, ReasoningEffort.low);
+      final continued = await attachSettings(second);
+      expect(continued.effort, ReasoningEffort.low);
+      expect(
+        continued.fingerprint,
+        (await list(f.desktop)).statuses[builtin.id]!.fingerprint,
+      );
+      expect(continued.fingerprint, isNot(firstFingerprint));
       await second.ready();
       await prompt(second);
       await second.close();

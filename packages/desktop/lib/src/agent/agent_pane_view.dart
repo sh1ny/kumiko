@@ -10,6 +10,7 @@ import '../theme/kumiko_theme.dart';
 import 'agent_controller.dart';
 import 'native_question_form.dart';
 import 'agent_transcript_list.dart';
+import 'codex_session_lines.dart';
 
 class AgentStatusChip extends StatelessWidget {
   const AgentStatusChip(this.label, {super.key, this.compact = false});
@@ -170,6 +171,16 @@ class _AgentPaneViewState extends State<AgentPaneView> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: space.sm),
               child: Text(label, key: Key('agent-tools-$id')),
+            ),
+          if (link.codexStatus case final status? when status.visible)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: space.sm),
+              child: CodexSessionLines(
+                preparation: status.preparation,
+                sessionHooks: status.sessionHooks,
+                turnHooks: status.turnHooks,
+                style: muted,
+              ),
             ),
           if (link.runtimeKind == 'omp')
             Padding(

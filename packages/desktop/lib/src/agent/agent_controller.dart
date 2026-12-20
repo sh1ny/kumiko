@@ -11,6 +11,7 @@ import 'package:host_protocol/host_protocol.dart';
 import '../host_link.dart';
 import '../view_closer.dart';
 import 'agent_transcript.dart';
+import 'codex_session_status.dart';
 import 'agent_text_ingress.dart';
 import 'draft_saver.dart';
 import 'omp_child_view.dart';
@@ -442,6 +443,8 @@ class AgentLink extends ChangeNotifier {
   Future<void>? _releasing;
   bool get _draining => _exit != null || _releasing != null;
   bool _settingsReceived = false;
+  CodexSessionStatus? _codexStatus;
+  CodexSessionStatus? get codexStatus => _codexStatus;
   bool applyingSettings = false;
 
   bool get waitingForSettings =>
@@ -1883,6 +1886,10 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     }
     link._receivedEvents = 0;
     link._settingsReceived = false;
+    link._codexStatus = null;
+    final codexSettings =
+        link.runtimeKind == 'codex' &&
+        host.hello.capabilities.contains(Capability.codexSessionSettings);
     link._lastPermissionPosition = 0;
     link._positionsNegotiated = host.hello.capabilities.contains(
       Capability.agentStreamOrder,
@@ -1890,6 +1897,15 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     final ingress = AgentTextIngress((event, textBytes) {
       if (!_current(host, generation) || !_owns(link)) return;
       if (event.settings case final settings?) {
+        final applied = settings.settings;
+        final codexApplication =
+            applied is RuntimeSettingsApplied &&
+            applied.appliedBy == RuntimeSettingsApplication.codexThread;
+        if (codexSettings
+            ? !codexApplication || settings.codex == null
+            : codexApplication || settings.codex != null) {
+          return;
+        }
         if (!link._settingsReceived) {
           link._settingsReceived = true;
           if (settings.settings case RuntimeSettingsApplied(
@@ -1901,6 +1917,14 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           }
           link.transcript.addSettings(link.runtimeKind, settings);
           link._trimDeferredHistory();
+          link._present();
+        }
+        return;
+      }
+      if (event.kind == AgentEventKind.preparation ||
+          event.kind == AgentEventKind.hookLines) {
+        if (codexSettings) {
+          (link._codexStatus ??= CodexSessionStatus()).accept(event);
           link._present();
         }
         return;
