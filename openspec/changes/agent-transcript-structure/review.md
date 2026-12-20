@@ -3,248 +3,157 @@
 ## Metadata
 
 - **Change:** `agent-transcript-structure`
-- **Round:** 12
+- **Round:** 13
 - **Tier:** FULL
-- **Prior round:** round 11: REVISE, three criticals on the delegated summary, the input filter and the delegated reason
-- **Scope:** the visual amendment in `1becd56` and `a0d9872`
+- **Prior round:** round 12: REVISE, criticals on Claude subjectInput inference, sparse-update replacement and capability reasons
 - **Reviewer:** Fresh-context OMP reviewer
-- **Reviewed:** Amended proposal, design, display, agent-sessions and protocol deltas, group 8 and its test map, round 11 review, HTML drawing, owner's screenshot, relevant main-spec requirements, desktop renderer and controller, theme definitions, host mappings, adapter qualification and protocol models.
-- **Method:** Read-only static review. The drawing was inspected as HTML, CSS and JavaScript, not rendered in a browser. Pixel-level behaviour at the two requested resolutions remains unverified.
+- **Scope:** The visual amendment in `1becd56`, `a0d9872` and `45908fa`
+- **Reviewed:** Current proposal, design, display and protocol deltas, task map, recorded round 12 findings, HTML drawing, owner's screenshot, relevant main-spec requirements and desktop source.
+- **Verification limits:** Static, read-only review. Git commit access was unavailable. The HTML was inspected as source, not rendered in a browser at the two requested resolutions.
 
 ## Findings
 
 ### Critical (blocking)
 
-**C1. D13 still hides meaningful Claude arguments by inferring provenance from equality.**
+None.
 
-The new `subjectInput` field solves the original problem for OMP and Codex commands. Their mappings know which argument supplied the subject. Claude's mapping does not.
+The three round 12 blockers are resolved in the current design.
 
-D13 and `specs/agent-sessions/spec.md:103` instead nominate the sole top-level string whose value equals the subject. Consider an ACP edit:
+**C1 — Claude subject provenance: resolved.** D13 no longer infers provenance from value equality. Claude retains every input entry. OMP uses the verified argument mapping, and Codex identifies `command` for command execution. A Claude `old_string` equal to the edited path is no longer suppressed.
 
-```json
-{
-  "locations": [{"path": "lib/a.dart"}],
-  "rawInput": {
-    "old_string": "lib/a.dart",
-    "new_string": "lib/b.dart"
-  }
-}
-```
+**C2 — Sparse-update replacement: resolved.** D2, D13 and the agent-sessions delta replace `input`, `inputClipped` and `subjectInput` together. An input replacement without provenance clears the previous provenance. Status-only updates retain it. The display requirement additionally protects duplicate retained names and unequal values.
 
-The subject comes from the location. The proposed mapping emits `subjectInput: "old_string"`. The desktop consequently hides the text being replaced, even though the path in the header says nothing about which text the edit replaces.
+**C3 — Capability reasons: resolved.** D14 no longer promises a reason the desktop cannot obtain. It uses admitted capabilities and the adapter version, matching the existing pane's data. Failed Continue remains on its existing error path.
 
-The same problem occurs with `content`, `description` or an unrelated argument on a custom tool. Requiring exactly one match does not establish that the matching argument supplied the subject.
-
-There is also a bounded-work conflict. The conversion requirement permits inspecting at most 256 top-level entries. Establishing that exactly one string matches across a larger object requires inspecting entries beyond that bound, or declining to make the inference when inspection is incomplete.
-
-**Required resolution:** For Claude, nominate only an argument whose semantic role is established by the mapping, not an arbitrary matching value. Otherwise omit `subjectInput` and retain the input. Cover a matching `old_string`, matching `content`, an unrelated matching argument and input beyond the inspection bound. Keep the desktop runtime-independent.
-
-**C2. The new field has no replacement or invalidation rule for sparse updates.**
-
-`specs/agent-sessions/spec.md:137` requires receivers to retain omitted normalized fields. It makes exceptions for the input/clipping pair and the content/diff fields, but not `subjectInput`. D2 repeats that contract.
-
-This produces a concrete failure:
-
-1. A Claude call names `file_path` as `subjectInput`.
-2. A later update replaces its input with two entries whose values equal the subject. Under D13, the host correctly omits `subjectInput`.
-3. The desktop retains the earlier `subjectInput` and suppresses `file_path`, contrary to the new mapping's explicit decision not to identify an entry.
-
-The current merge implementation in `agent_transcript.dart:533–543` removes the old clipping flag and merges the remaining fields. Adding an accessor and renderer filter does not fix that behaviour.
-
-A subject-only replacement creates the same ownership question in the other direction.
-
-The amendment must also define what happens when redacted input names collide. `subjectInput` identifies a name, not a unique list position. The field itself is a mapped presentation string and needs the same redaction and encoded-size treatment as input names.
-
-**Required resolution:** Define `subjectInput` as provenance associated with a particular subject and input snapshot. Invalidate the previous association when either source is replaced without a valid replacement association. Preserve it for unrelated status-only updates. Require a unique retained matching entry after redaction and bounds; otherwise suppress nothing. Update D2, D10, D13, the protocol and merge requirements, and group 8 accordingly.
-
-**C3. D14 promises capability reasons the desktop cannot obtain.**
-
-The revised header correctly separates load from resume. Its details panel now promises the reason for each unavailable capability, including the distinction between an unqualified adapter version and a capability the adapter did not advertise.
-
-The available data does not support that promise:
-
-- `packages/host/lib/src/agent/qualification.dart:17–61` evaluates qualification and advertisement on the host. Its single `unavailableReason` is null when either capability is available.
-- `packages/host_protocol/lib/src/messages.dart:2050–2059` gives `AgentAdapter` a name and version. The session results at lines 2124–2125 and 2208–2209 supply the adapter and the admitted capability list, not per-capability rejection reasons.
-- `agent_controller.dart:1363–1364,1528–1529` stores those results.
-
-The desktop can tell that resume is absent. It cannot reliably tell why. In particular, a host qualifying only one capability and a host whose adapter advertised only one can produce the same desktop-visible result.
-
-Group 8.5 assigns this work to the desktop alone. A widget test that invents the missing reasons would not demonstrate feasibility.
-
-The existing `agent-runtimes` requirement at lines 230–250 also distinguishes a failed resume attempt from capabilities displayed during a live session. The amendment still lacks the failed-resume scenario requested in round 11.
-
-**Required resolution:** Define the authoritative host source and compatible transport for each unavailable capability's reason, including partial capability support and older peers. Specify truthful fallback wording when the reason is not supplied. Preserve the existing failed-Continue error path and test it separately from an unsupported capability. Do not duplicate the host qualification registry in the desktop.
+The amended input filter is materially safer than the original proposal. Empty content, equal-valued unrelated arguments, multiline commands, duplicate retained names and clipped input with no remaining rows all have defined outcomes.
 
 ### Moderate
 
-**M1. The top-edge scenario still refers to a notice that D14 removed.**
+**M1. The drawing still does not implement the narrow-header layout it describes.**
 
-`specs/agent-transcript-display/spec.md:300–302` says:
+`transcript-structure.html:70–81` gives the details container a zero flex basis and allows wrapping inside that container. The enclosing header does not wrap. Each status also has `white-space:nowrap`, defeating the preceding `overflow-wrap:anywhere` rule.
 
-> WHEN the delegated activity notice appears or disappears under the header while the transcript is scrolled
+Consequently, a long title can retain its allocation while the details wrap in a narrow strip beside it. An individual status can overflow that strip. This is different from D14's title-first truncation followed by details using another line below the title.
 
-D14 now keeps the delegated reason in the transcript. The only new notice under the header is the tools-unavailable notice. The test map at `tasks.md:73` already describes the latter.
+The normative requirement is buildable. The reference drawing should demonstrate it correctly.
 
-Replace *delegated activity notice* with *Kumiko tools unavailable notice* and cover both its appearance and disappearance. Also exercise a header height change caused by status wrapping without any notice.
+**M2. Selecting an open subject still conflicts with the drawing's toggle handler.**
 
-**M2. The delegated summary needs explicit precedence for overlapping states.**
+The open subject permits text selection in CSS, but `draw()` at approximately line 399 installs an unconditional click handler on the entire header. That handler replaces the header's DOM and folds the item.
 
-The new header restores the always-visible root summary, which resolves the central issue from round 11. The remaining problem is how it composes counts and warnings.
+A selection gesture that produces a click can therefore destroy the selection. The new display scenario and task 8.3 correctly require the opposite behaviour.
 
-The desktop's current `AgentLink.delegatedLabel` at `agent_controller.dart:310–324` independently preserves counts, incomplete/native-work uncertainty and unavailable child visibility. The drawing's `delegText` at HTML lines 448–450 instead:
+This is a drawing discrepancy, not a remaining defect in D13's data contract.
 
-- returns immediately for incomplete activity, losing known counts;
-- returns *No subagents* for zero counts before considering `maybe`;
-- does not represent `childVisibilityUnavailable`.
+**M3. The details popup has keyboard access, but dismissal and clipping remain imperfect in the drawing.**
 
-Consequently, an OMP root with zero known active children and native work still outstanding can appear idle without the required uncertainty message. An incomplete root with known active children can lose its visible counts.
+The button has an accessible name, a description, focus styling and native keyboard activation. Escape is handled. These are substantial improvements.
 
-The details panel similarly substitutes a reference to a chat notice for all counts when activity is incomplete.
+However:
 
-Define the summary composition explicitly: retain known counts, append applicable warnings independently, and use *No subagents* only when the available facts justify it. Include a distinction between absent delegated state and a confirmed zero count. Test incomplete-with-active-children, native-work-only and unavailable visibility.
+- The panel is still positioned inside the drawing's clipping containers rather than demonstrated as an overlay.
+- The Escape suppression class is removed on mouseout even if the button retains keyboard focus. The focus CSS can consequently reopen a dismissed panel.
+- The fixed 320 px panel width does not accommodate every narrow pane.
 
-**M3. The delegated-reason source is corrected, but the drawing overstates its availability.**
+The drawing acknowledges the clipping limitation. D14's overlay requirement is sufficient for implementation, but the dismissal behaviour deserves a deterministic regression case.
 
-D14 correctly abandons a second reason notice under the header. The host already emits a bounded transcript notice for permanent attribution failures.
+**M4. The drawing's diff classification remains approximate.**
 
-However, `runtime_driver.dart:507,523–544` shows that `incomplete` is also true while `_unknownNative` contains pending attribution. That condition can arise before `_incomplete(reason)` emits any notice. The notice can also be evicted independently of the current control state.
+The revised `isHead()` recognises adjacent `--- ` and `+++ ` lines as file headers without tracking the remaining hunk counts. Such a pair can also occur inside a valid counted hunk.
 
-The HTML tooltip at line 461 states that the reason is in the chat notice whenever `d.incomplete` is true. That is not guaranteed.
+The approved display requirement explicitly distinguishes these cases. `summary()` and `diffLine()` can still disagree with that requirement.
 
-Keep the visible warning based on control state. Show the transcript reason when received, without promising that a notice exists or remains retained. Make the scenario conditional on receipt of the notice and test incomplete state arriving first.
+The visible examples are improved, but the drawing should not present this helper as the authoritative diff algorithm. The existing production requirement must remain unchanged.
 
-This requires no new delegated-reason protocol field.
+**M5. Two input scenarios omit the preconditions that make suppression safe.**
 
-**M4. The drawing still has a broken window layout for the tools-unavailable example.**
+In the display delta:
 
-The window's `.chat` grid at HTML line 209 defines four rows:
+- *Read with only its path* does not state that the named entry equals the subject.
+- *Long command* does not state that `subjectInput` is `command`, that the command entry is unique, or that its retained value equals the subject.
 
-```css
-grid-template-rows:auto auto 1fr auto
-```
+Read literally, the latter scenario also applies to Claude and older hosts, where the design intentionally retains the command entry.
 
-The template at line 518 always inserts an empty `<span>` between `header(...)` and the transcript. `header(...)` also emits an `.alert` sibling whenever tools are unavailable.
+The governing requirement is explicit enough to implement correctly. Tighten the scenarios so their acceptance tests cannot accidentally demand the unsafe behaviour rejected in round 12.
 
-In Redrawn mode, the Claude warning example therefore has five participating children:
+**M6. The test map still contains one stale assertion and a few uncovered interaction details.**
 
-1. Header
-2. Alert
-3. Empty span
-4. Transcript
-5. Composer
+`tasks.md:87` still says *nothing above the composer*. The display requirement and task 8.3 correctly say *no capability line above the composer*. Questions, approvals and other existing controls must remain possible.
 
-The empty span receives the flexible row. The transcript receives an automatic row and the composer falls into an implicit row. This is precisely the warning case that needs to demonstrate a stable, clipped transcript above the composer.
+The amended tasks otherwise cover the important new cases. Remaining useful additions are:
 
-Give the header and optional alert a single grid slot, remove the unconditional spacer and explicitly allocate the remaining height to a shrinkable transcript viewport.
+- Valid replacement input accompanied by malformed `subjectInput`, ensuring earlier provenance cannot survive.
+- Escape followed by pointer movement while the details button remains focused.
+- Copying the selected multiline subject and verifying the copied text, not merely observing a selection.
+- An existing failed Continue regression check when the capability line moves.
 
-The example also uses `.win .chat .tr{overflow:hidden}`, with no interactive scroll or simulated scroll offset. It cannot demonstrate the amended clipping scenario or notice transition at either requested resolution.
-
-**M5. Narrow headers and the details popup remain insufficiently demonstrated.**
-
-D14's layout priority is now coherent. The CSS does not implement that priority reliably:
-
-- `.ph .title` retains a minimum width of `4em`.
-- `.ph .detail` gets the remaining width but remains beside the title.
-- `.ph .detail>span` forbids wrapping inside individual statuses.
-
-A long adapter name, version or compound delegated warning can therefore exceed the available details width. Wrapping flex items is not equivalent to moving the details beneath the title or allowing an oversized item to wrap.
-
-The tooltip remains a fixed-width, absolutely positioned 320 px descendant of the button. The gallery pane no longer clips it, but `.winwrap` still does. D14 specifically promises an overlay that remains readable independently of the pane.
-
-Keyboard interaction has improved: the button has an accessible name, `aria-describedby`, focus disclosure and delegated Escape and click handlers. One issue remains: Escape adds `.shut` to a hovered button, but only `focusout` clears it. A pointer-only dismissal can leave subsequent hover disclosure disabled until the button receives focus or is clicked.
-
-Demonstrate narrow wrapping and popup placement with a constrained pane, a long version and simultaneous warnings. Verify focus-only disclosure before Enter, activation, dismissal, re-entry and accessible description separately.
-
-**M6. Several drawing examples still contradict the approved behaviour or cannot be produced by the mappings.**
-
-The round 11 corrections to the long-result examples, declined output, first-line thinking preview, Codex file count and global toggle logic are visible in the source. Remaining discrepancies include:
-
-| Section | Remaining discrepancy |
-|---|---|
-| Normal turn | `draw()` adds a *Show N more lines* button for every folded Read with retained output. The long-Read scenario explicitly requires only its header. |
-| Multi-tool | The OMP Edit illustrates a coloured diff, but the OMP mapping supplies text output, not the demonstrated diff structure. The unknown `todo_write` call also invents a `3 items` subject. |
-| Running | The drawing's generic preview function tests failure before category, but not running. A running Read or Edit would not follow the required running-first preview rule. |
-| Diff treatment | `summary()` and `diffLine()` exclude every line beginning `+++` or `---`, including changed lines inside a counted hunk. The approved requirements explicitly distinguish these cases. |
-| Failed and endings | The drawing introduces a `stopped` tool state, while the normalized state vocabulary has `incomplete` and the turn uses a separate cancellation reason. |
-| Real-size windows | The scene selector offers header, long, multi and failed only. Normal, running, thinking and endings cannot be inspected in either real-size window. |
-
-The drawing can remain illustrative rather than becoming a second implementation. Where it simplifies behaviour, label the simplification explicitly and ensure the visible examples do not teach a conflicting rule.
-
-**M7. The test map still misses the interactions most likely to regress.**
-
-Group 8 now names `agent_transcript_blocks.dart`, includes host and protocol work and retains the existing preview, folding, anchoring and clipping regressions. Those are meaningful improvements.
-
-Add explicit coverage for:
-
-- The false-positive Claude match and bounded inspection in C1.
-- Replacement, omission, malformed provenance and redacted-name collisions in C2.
-- A negotiated and an older peer receiving events containing the new field.
-- Per-capability reason delivery, missing reasons and a failed Continue in C3.
-- Overlapping delegated states and control-state-before-notice ordering.
-- Showing and removing the tools warning while scrolled.
-- Selecting and copying an open multiline subject without folding its header.
-
-The last case matters because D13 puts selectable text inside an actionable header. The drawing currently redraws and toggles the entire header on click. Selection must not inadvertently collapse the item or lose the selected text.
-
-These cases are suitable for deterministic widget and protocol tests under ADR 0017. Use explicit event sequences, fake input, widget geometry, semantics and focus state. No elapsed-time assertions or real delays are necessary.
+All can be tested using explicit event sequences, fake input, widget geometry, focus and semantics. None needs elapsed-time assertions or real hover delays.
 
 ### Suggestions
 
-**S1. Keep the Lattice muted role.**
+**S1. Keep the Lattice muted colour.**
 
-The actual theme still defines muted text as `#A89F90`. Its contrast is approximately 7.1:1 on the base surface, 6.7:1 on raised and 5.9:1 on selected. The proposed muted roles clear the 4.5:1 normal-text threshold on those surfaces.
+The current `#A89F90` muted role has approximately 7:1 contrast on the base surface, 6.6:1 on the raised surface and 5.9:1 on the selected surface. It clears the normal-text 4.5:1 threshold on the relevant dark surfaces.
 
-The accent focus outline is a sensible direction. Verify its visibility independently from text contrast, particularly against the surrounding warning and raised surfaces.
+The redesign can establish hierarchy through spacing, font size and weight without making muted text darker.
 
-**S2. Reconcile the remaining wording conflicts.**
-
-- D7 still says the header lines keep their content and that project-frame owns them. D14 and S2 now supersede that decision.
-- `specs/agent-sessions/spec.md:50` still describes an open command whose header cuts it off. D13 requires the open header to show the full command.
-- The display spec's *Tool calls show one line* should distinguish a folded single-line header from an open, wrapping header.
-- The quiet-session test-map row still says *nothing above the composer*. Use *no capability line above the composer*, consistent with task 8.8.
-- Task 8.8 should not require a missing `path` row for every runtime regardless of provenance. The amended fallback intentionally preserves entries when the host cannot safely identify one.
-
-**S3. Record the main-spec interpretation explicitly.**
+**S2. Preserve the existing main specs without amendment.**
 
 | Main spec | Assessment |
 |---|---|
-| `agent-tool-access` | No amendment needed if the shortened status remains unambiguous and unavailable retains its full adapter, version and recorded failure. |
-| `agent-runtimes` | The existing requirement can stand. The implementation contract must provide the reasons and preserve failure reporting, as C3 explains. |
-| `omp-sessions` | A discoverable, keyboard-accessible details panel can satisfy *the chat explains*. The requirement does not explicitly demand continuous display. Record the owner's acceptance of that interpretation. |
-| `codex-sessions` | A persistent incomplete warning and the actual transcript reason are compatible. Do not invent a reason or promise a retained notice. |
-| `desktop-host-protocol` | The visible root summary is restored. Keep known counts and uncertainty together and define the new field's replacement and compatibility rules. |
+| `agent-tool-access` | Compatible. The status remains visible, and unavailable retains its full reason in the notice. |
+| `agent-runtimes` | Compatible. Unsupported capabilities remain named independently with the version. Failed Continue must retain its existing specific error. |
+| `omp-sessions` | Compatible. The chat still explains native policy through a discoverable, keyboard-accessible control. The requirement does not demand continuous display. |
+| `codex-sessions` | Compatible with the existing reason-delivery path. The amendment must not remove or suppress the host's transcript notice. |
+| `desktop-host-protocol` | Compatible. The visible root summary retains counts and uncertainty together, independently of transcript delivery. |
 
-**S4. Keep visual evidence distinct from behavioural verification.**
+D14 correctly distinguishes a warning derived from delegated control state from an explanatory notice delivered through transcript events. It does not claim that an evicted or undelivered notice remains available.
 
-The owner's screenshot supports the redesign. The 760 px reading column, 640 px prose limit, differentiated text roles, increased spacing and grouped tool surfaces address the reported density directly.
+**S3. Keep the approved interaction requirements authoritative over the drawing.**
 
-Task 8.7 should include the new warning and partial-capability cases at both requested sizes, plus a scrolled transcript before and after the notice changes. The screenshot evidence should complement, not replace, the geometry and keyboard tests.
+The normative delta retains the approved preview rules, individual folding, keyboard toggling, chat-local Ctrl+O, incoming-item defaults, reading-position anchoring, bottom following, pane remount behaviour and clipping.
 
-## Rebuttals
+The HTML's global Ctrl+O handler operates on every illustrated block. Its fixed-window transcript also uses `overflow:hidden`. Those are demonstration shortcuts, not evidence that per-chat isolation, scrolling or anchoring works.
 
-### Round 11 disposition
+The drawing should identify these limitations explicitly.
 
-| Finding | Status | Round 12 assessment |
-|---|---|---|
-| C1 — Visible delegated summary | Resolved in principle | D14 restores the always-visible summary. Overlapping states still need M2. |
-| C2 — Input filter loses information | Partially resolved | OMP and Codex provenance are substantially improved. Claude equality inference and sparse replacement remain blocking. |
-| C3 — Delegated reason source | Resolved in principle | The reason is no longer promised by the header model. M3 corrects the remaining assumption about notice availability. |
-| M1 — Independent capabilities and failures | Partially resolved | Independent short labels are specified. The reasons and failed-resume path remain unresolved. |
-| M2 — Narrow header | Resolved in the written design | The drawing still needs the layout corrections in M5. |
-| M3 — Drawing discrepancies | Partially resolved | Several examples are corrected; M4 and M6 identify the remaining conflicts. |
-| M4 — Accessible details | Partially resolved | Naming, description, Escape and rebuilt-button handling improved. Popup bounds and interaction edge cases remain. |
-| M5 — Renderer and test coverage | Partially resolved | Correct renderer and broader test scope; missing failure and replacement cases remain. |
-| M6 — Typography contract | Resolved | Logical prose width, spacing, minimum row height and user-message geometry are specified and mapped to tests. |
-| S1 — Muted colour | Resolved | Existing accessible muted role retained. |
-| S2 — Main-spec interpretation | Mostly resolved | D14 records the interpretation. Capability reason transport remains outstanding. |
-| S3 — Interaction regressions | Mostly resolved | Earlier regression tests and the acceptance walk remain. One test-map description is stale. |
-| S4 — Proposal and visual evidence | Partially resolved | S2 is amended and runtime selectors exist. Full scene coverage and scrolled warning evidence are still missing. |
+**S4. Complete the visual evidence during implementation.**
+
+The drawing now exposes all eight scene selectors for all three runtimes and constructs both requested window sizes. The tools-unavailable notice and header are grouped correctly within the window grid.
+
+Source inspection cannot establish pixel-level agreement, popup visibility, actual font metrics or scrolled-edge clipping at either resolution. Task 8.7 appropriately retains screenshot evidence. Include a partial-capability case alongside the warning and scrolled-notice cases.
+
+## Round 12 disposition
+
+| Finding | Round 13 disposition |
+|---|---|
+| C1 — Claude provenance | Resolved |
+| C2 — Sparse replacement | Resolved |
+| C3 — Capability reasons | Resolved |
+| M1 — Removed notice in top-edge scenario | Resolved |
+| M2 — Overlapping delegated states | Resolved |
+| M3 — Delegated reason availability | Resolved |
+| M4 — Tools-unavailable window grid | Resolved in source |
+| M5 — Narrow header and popup | Partially resolved; M1 and M3 above |
+| M6 — Drawing discrepancies | Mostly resolved; M2 and M4 above |
+| M7 — Test coverage | Mostly resolved; M6 above |
+| S1 — Muted colour | Resolved |
+| S2 — Wording conflicts | Mostly resolved; stale test-map wording remains |
+| S3 — Main-spec interpretation | Resolved |
+| S4 — Visual evidence | Planned; rendered verification remains outstanding |
+
+## Required Changes
+
+1. **`specs/agent-transcript-display/spec.md` — Read with only its path:** Replace the WHEN clause with “the user opens a Read whose only input entry is named by `subjectInput` and whose retained value equals the subject”.
+2. **Same file — Long command:** Replace the WHEN clause with “the user opens a Run whose subject is a three-line command wider than the pane, with `subjectInput` `command` and exactly one `command` entry equal to that subject”.
+3. **`tasks.md:87`:** Replace “nothing above the composer” with “no capability line above the composer”.
+4. **`transcript-structure.html` — header CSS:** Allow the details group to occupy a full subsequent row when necessary. Remove the conflicting unconditional `white-space:nowrap` on status spans and preserve the state chip and details button.
+5. **Same drawing — `draw()` and details dismissal:** Prevent a subject-selection gesture from triggering the header toggle. Keep Escape dismissal effective while focus remains on the details button, including after pointer movement.
+6. **Same drawing — interaction and diff documentation:** Explicitly label the global toggle, fixed-window scrolling and simplified diff classification as illustrative. State that the display spec governs per-chat Ctrl+O, anchoring and counted-hunk colouring.
 
 ## Verdict
 
-The revised visual direction preserves the approved folding, preview, Ctrl+O, anchoring and clipping requirements in the normative display spec. The amendment is not ready to implement as written. Claude's inferred provenance can still hide meaningful input, sparse updates can retain invalid provenance, and the proposed capability reasons lack an authoritative desktop data source.
+The revised design is ready to build after these bounded corrections. None requires another architectural decision, a new capability or a change to the approved transcript behaviour.
 
-This is the second consecutive REVISE round. Escalate the outstanding design decisions to the owner under the Specwright review workflow.
-
-VERDICT: REVISE
-CHANGES_APPLIED: n/a
+VERDICT: APPROVE_WITH_CHANGES
+CHANGES_APPLIED: yes

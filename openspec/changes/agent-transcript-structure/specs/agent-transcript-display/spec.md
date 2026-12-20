@@ -162,7 +162,7 @@ An open tool item SHALL leave out the input entry named by `subjectInput` when e
 - **THEN** the item shows its result, then `content` above the six lines in their own block, and no `path` row
 
 #### Scenario: Read with only its path
-- **WHEN** the user opens a Read whose only input entry is the one named by `subjectInput`
+- **WHEN** the user opens a Read whose only input entry is named by `subjectInput` and whose retained value equals the subject
 - **THEN** the item shows its output and no input part
 
 #### Scenario: Run with a working folder equal to the command
@@ -190,7 +190,7 @@ An open tool item SHALL leave out the input entry named by `subjectInput` when e
 - **THEN** that text is selected and the item stays open
 
 #### Scenario: Long command
-- **WHEN** the user opens a Run whose subject is a three-line command wider than the pane
+- **WHEN** the user opens a Run whose subject is a three-line command wider than the pane, with `subjectInput` `command` and exactly one `command` entry equal to that subject
 - **THEN** the header shows all three lines in full and no `command` row
 
 #### Scenario: Clipped input with nothing else left

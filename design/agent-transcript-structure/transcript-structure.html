@@ -67,17 +67,18 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 .mark.codex{background:#CFC6B8}.mark.omp{background:#7FCB8A}
 
 /* ---------- pane header (redrawn) ---------- */
-.ph{display:flex;align-items:center;gap:10px;min-height:38px;padding:7px 14px;border-bottom:1px solid var(--border-subtle);background:var(--surface-sunken)}
-.ph .title{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;max-width:40%;min-width:4em}
+.ph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:38px;padding:7px 14px;border-bottom:1px solid var(--border-subtle);background:var(--surface-sunken)}
+.ph .title{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;max-width:50%;min-width:4em}
+.ph .chip,.ph .info{flex:none}
+.ph .info{margin-left:auto}
 .ph .chip{flex:none}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-secondary);padding:1px 7px;border-radius:999px;background:var(--surface-raised);border:1px solid var(--border-subtle);white-space:nowrap}
 .chip .dot{width:6px;height:6px;border-radius:50%;background:var(--status-ok)}
 .chip.run .dot{background:var(--accent)}
 /* The title truncates first; the details wrap whole items onto further lines and are never cut. */
-.ph .detail{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px 6px;color:var(--text-muted);font-size:12px;flex:1 1 0;min-width:0}
+.ph .detail{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px 6px;color:var(--text-muted);font-size:12px;flex:1 1 240px;min-width:0}
 .ph .info{flex:none}
 .ph .detail>span{overflow-wrap:anywhere}
-.ph .detail>span{white-space:nowrap}
 .ph .detail .sep{opacity:.5}
 .ph .detail .warn{color:var(--status-warn)}
 .ph .info{display:inline-flex;color:var(--text-muted);padding:3px;border-radius:var(--radius-sm);position:relative}
@@ -218,7 +219,7 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 <h1>One transcript structure for every agent</h1>
 <p class="lead">Item 538. Claude Code, Codex and OMP chats show turns, thinking, tool calls, tool output and status in the same shapes. Long output starts folded and opens per item, or all at once with <kbd>Ctrl</kbd>+<kbd>O</kbd>, the way the CLI agents do it.</p>
 <p class="lead"><b>Amendment, 2026-12-20.</b> The owner walked the build: it works, but the chat looks raw. This revision fixes the look and keeps the structure and behaviour approved on 2026-12-18. The type, spacing and colour below are now part of the design, not notes. Use the switch in the bar to compare each section <b>As built</b> (the current build, redrawn here from it) with <b>Redrawn</b>.</p>
-<p class="note">Try it: click any tool or thinking header to fold or open that item. Press <kbd>Ctrl</kbd>+<kbd>O</kbd> anywhere on the page to open or fold every item in all panes at once; in the app, Ctrl+O acts on the focused chat only. Hover or focus the <b>i</b> in a pane header to see the session details. Sample text is invented.</p>
+<p class="note">Try it: click any tool or thinking header to fold or open that item. Press <kbd>Ctrl</kbd>+<kbd>O</kbd> anywhere on the page to open or fold every item in all panes at once; in the app, Ctrl+O acts on the focused chat only. Hover or focus the <b>i</b> in a pane header to see the session details. Sample text is invented. The drawing simplifies three things the display spec governs: Ctrl+O here acts on every pane on the page (in the app, on the focused chat only, with the reading position anchored); the real-size windows do not scroll; and diff colouring marks file headers by a simple pattern, not by counted hunks.</p>
 
 <nav class="toc">
   <a href="#window">Window</a><a href="#look">Type and spacing</a><a href="#header">Pane header</a><a href="#rules">Rules</a><a href="#normal">Normal turn</a><a href="#long">Long result</a><a href="#running">Running tool</a><a href="#failed">Failed tool</a><a href="#thinking">Thinking</a><a href="#multi">Multi-tool turn</a><a href="#ends">Turn endings</a><a href="#map">Adapter mapping</a>
@@ -396,7 +397,7 @@ function draw(div, open){
     if (body) h += `<div class="body">${body}</div>`;
   }
   div.innerHTML = h;
-  div.querySelector('.bh').onclick = () => { div._own = !div.classList.contains('open'); draw(div, div._own); div.querySelector('.bh').focus(); };
+  div.querySelector('.bh').onclick = () => { const sel = getSelection(); if (sel && !sel.isCollapsed && div.querySelector('.bh').contains(sel.anchorNode)) return; div._own = !div.classList.contains('open'); draw(div, div._own); div.querySelector('.bh').focus(); };
   const more = div.querySelector('[data-more]'); if (more) more.onclick = () => { div._own = true; draw(div, true); div.querySelector('.bh').focus(); };
 }
 
@@ -567,7 +568,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   document.querySelectorAll('.info').forEach(i => { i.classList.remove('pin'); if (i === document.activeElement || i.matches(':hover')) i.classList.add('shut'); });
 });
-document.addEventListener('mouseout', e => { const b = e.target.closest && e.target.closest('.info'); if (b && !b.contains(e.relatedTarget)) b.classList.remove('shut'); });
+document.addEventListener('mouseout', e => { const b = e.target.closest && e.target.closest('.info'); if (b && !b.contains(e.relatedTarget) && document.activeElement !== b) b.classList.remove('shut'); });
 document.addEventListener('focusout', e => { const b = e.target.closest && e.target.closest('.info'); if (b) b.classList.remove('shut'); });
 </script>
 </body>
