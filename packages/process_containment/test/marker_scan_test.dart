@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:process_containment/process_containment.dart';
@@ -29,6 +30,7 @@ void main() {
     bool Function()? passExpired,
     Set<String>? markers,
     List<int>? settleClockReads,
+    Duration Function()? settleClock,
   }) => runMarkerScan(
     table: table,
     markers: markers ?? {marker},
@@ -39,13 +41,15 @@ void main() {
     // exit check, so each settle's own 1 s deadline admits three sweeps and
     // then stops them: time is counted in calls, never measured. Each read
     // records how many listings came before it.
-    settleClockForTesting: () {
-      settleClockReads?.add(table.listCount);
-      return Duration(
-        milliseconds:
-            400 * table.calls.where((c) => c.startsWith('confirm:')).length,
-      );
-    },
+    settleClockForTesting:
+        settleClock ??
+        () {
+          settleClockReads?.add(table.listCount);
+          return Duration(
+            milliseconds:
+                400 * table.calls.where((c) => c.startsWith('confirm:')).length,
+          );
+        },
   );
 
   test(
@@ -212,6 +216,237 @@ void main() {
     final result = await scan(table);
 
     expect(result.clean, isTrue);
+  });
+
+  group('first-pass closing check', () {
+    late Map<int, int> clockReads;
+    setUp(() => clockReads = {});
+
+    bool afterLastWait(FakeProcessTable table) =>
+        table.listCount == 1 && clockReads[1] == 3;
+
+    Future<MarkerScanResult> scanToCutoff(
+      FakeProcessTable table, {
+      bool skipFirstSweep = false,
+      bool Function()? passExpired,
+    }) => runZoned(
+      () => scan(
+        table,
+        passExpired: passExpired ?? () => false,
+        settleClock: () {
+          final pass = table.listCount;
+          final read = clockReads.update(pass, (n) => n + 1, ifAbsent: () => 1);
+          // First read sets the origin. Admit one sweep, or jump straight
+          // to the cutoff. The final pass gets its own origin.
+          final cutoffRead = skipFirstSweep && pass == 1 ? 2 : 3;
+          return Duration(seconds: read >= cutoffRead ? 1 : 0);
+        },
+      ),
+      zoneSpecification: ZoneSpecification(
+        createTimer: (_, parent, zone, delay, callback) {
+          table.calls.add('delay');
+          return parent.createTimer(zone, delay, callback);
+        },
+      ),
+    );
+
+    for (final (kind, start, replacement, skipSweep) in [
+      ('known start', 110, null, false),
+      ('unknown start', null, null, false),
+      ('reused PID', 110, 210, false),
+      ('clock jump', 110, null, true),
+    ]) {
+      test('exit or reuse during the last wait clears before verification '
+          '($kind)', () async {
+        late final FakeProcessTable table;
+        const pid = 10;
+        table = FakeProcessTable(
+          pids: [pid],
+          onList: (n) => n == 1 || replacement != null ? [pid] : [],
+          onSnapshot: (_) {
+            if (table.listCount == 2) return _snap(replacement!);
+            return start == null ? null : _snap(start);
+          },
+          onEnvironment: (_) {
+            if (table.listCount == 2) return const [];
+            throw const ProcessReadDenied();
+          },
+          onConfirmedExits: (_, seen) {
+            if (table.listCount != 1 || clockReads[1] != (skipSweep ? 2 : 3)) {
+              return false;
+            }
+            expect(seen, start);
+            return replacement == null || replacement != seen;
+          },
+        );
+
+        final result = await scanToCutoff(table, skipFirstSweep: skipSweep);
+
+        expect(result.failure, isNull);
+        expect(table.calls, [
+          'list',
+          'confirm:10',
+          if (start == null) 'foreign:10',
+          if (!skipSweep) ...['confirm:10', 'delay'],
+          'confirm:10',
+          'list',
+        ]);
+        expect(table.kills, isEmpty);
+      });
+    }
+
+    test('late confirmation exposes the marked child', () async {
+      late final FakeProcessTable table;
+      table = FakeProcessTable(
+        pids: [10],
+        onList: (n) => n == 1 ? [10] : [11],
+        onSnapshot: (pid) => _snap(100 + pid),
+        onEnvironment: (pid) {
+          if (pid == 10) throw const ProcessReadDenied();
+          return ['$unitMarkerVariable=$marker'];
+        },
+        onConfirmedExits: (_, _) => afterLastWait(table),
+      );
+
+      final result = await scanToCutoff(table);
+
+      expect(result.failure, 'marked-survivor:11');
+      expect(table.kills, isEmpty);
+      expect(table.calls, [
+        'list',
+        'confirm:10',
+        'confirm:10',
+        'delay',
+        'confirm:10',
+        'list',
+      ]);
+    });
+
+    test('partial last check preserves first-pass listing order', () async {
+      late final FakeProcessTable table;
+      table = FakeProcessTable(
+        pids: [28, 17, 15, 12, 5],
+        onList: (n) => n == 1 ? [28, 17, 15, 12, 5] : [99],
+        onSnapshot: (pid) => _snap(100 + pid),
+        onEnvironment: (pid) {
+          if (pid == 5 || pid == 99) return ['$unitMarkerVariable=$marker'];
+          throw const ProcessReadDenied();
+        },
+        onConfirmedExits: (pid, _) => switch (pid) {
+          12 => table.confirmCalls[pid] == 2,
+          28 => afterLastWait(table),
+          17 || 15 => table.listCount > 1,
+          _ => false,
+        },
+      );
+
+      final result = await scanToCutoff(table);
+
+      expect(result.failure, 'scan-unreadable:17');
+      expect(result.remaining.single.pid, 99);
+      expect(table.kills, [(5, 105)]);
+      expect(table.calls, [
+        'list',
+        'confirm:28',
+        'confirm:17',
+        'confirm:15',
+        'confirm:12',
+        'confirm:5,28,17,15,12',
+        'delay',
+        'confirm:28,17,15',
+        'list',
+      ]);
+    });
+
+    for (final (description, start) in [('absent', null), ('zombie', 110)]) {
+      test(
+        'no exit proof at the last check stays unreadable ($description)',
+        () async {
+          final table = FakeProcessTable(
+            pids: [10],
+            onList: (n) => n == 1 ? [10] : [],
+            onSnapshot: (_) =>
+                start == null ? null : _snap(start, zombie: true),
+            onEnvironment: (_) => fail('no readable snapshot'),
+          );
+
+          final result = await scanToCutoff(table);
+
+          expect(result.failure, 'scan-unreadable:10');
+          expect(table.calls, [
+            'list',
+            'confirm:10',
+            if (start == null) 'foreign:10',
+            'confirm:10',
+            'delay',
+            'confirm:10',
+            'list',
+          ]);
+        },
+      );
+    }
+
+    test('clearing the first pass admits the final settle', () async {
+      late final FakeProcessTable table;
+      table = FakeProcessTable(
+        pids: [10],
+        onList: (n) => n == 1 ? [10] : [11],
+        onSnapshot: (pid) => _snap(100 + pid),
+        onEnvironment: (_) => throw const ProcessReadDenied(),
+        onConfirmedExits: (pid, _) =>
+            pid == 10 ? afterLastWait(table) : table.confirmCalls[pid] == 2,
+      );
+
+      final result = await scanToCutoff(table);
+
+      expect(result.failure, isNull);
+      expect(table.calls, [
+        'list',
+        'confirm:10',
+        'confirm:10',
+        'delay',
+        'confirm:10',
+        'list',
+        'confirm:11',
+        'confirm:11',
+      ]);
+    });
+
+    for (final reason in ['scan-unlistable', 'scan-timeout']) {
+      test(
+        '$reason takes precedence over an outstanding first-pass read',
+        () async {
+          late final FakeProcessTable table;
+          table = FakeProcessTable(
+            pids: [10],
+            onList: (n) {
+              if (n == 1) return [10];
+              if (reason == 'scan-unlistable') {
+                throw const ProcessTableUnlistable('verification failed');
+              }
+              return [11];
+            },
+            onSnapshot: (pid) => _snap(100 + pid),
+            onEnvironment: (_) => throw const ProcessReadDenied(),
+          );
+
+          final result = await scanToCutoff(
+            table,
+            passExpired: () => table.listCount == 2,
+          );
+
+          expect(result.failure, reason);
+          expect(table.calls, [
+            'list',
+            'confirm:10',
+            'confirm:10',
+            'delay',
+            'confirm:10',
+            'list',
+          ]);
+        },
+      );
+    }
   });
 
   // Issue #40, design D1: a process the first pass cannot read is cleared
@@ -531,14 +766,21 @@ void main() {
         onConfirmedExits: (pid, _) => pid == 50,
       );
 
-      // Each settle measures its own 1 s: the first sweeps 20 three times;
-      // a second settle, if one ran, would sweep 52 three times too, which
-      // the call count below would show.
       final result = await scan(table);
 
       expect(result.failure, 'scan-unreadable:20');
-      expect(table.confirmCalls[20], 4, reason: 'its read and three sweeps');
-      expect(table.confirmCalls[52], 1, reason: 'only the check at its read');
+      expect(
+        table.confirmCalls[20],
+        5,
+        reason: 'its read, three timed sweeps, and the closing check',
+      );
+      expect(
+        table.confirmCalls[52],
+        1,
+        reason:
+            'the first-pass failure '
+            'suppresses the second settle',
+      );
     });
 
     test(
@@ -656,14 +898,17 @@ void main() {
           onEnvironment: (_) => throw const ProcessReadDenied(),
           onConfirmedExits: (_, _) {
             expired = true;
-            return true;
+            return false;
           },
         );
 
         final result = await scan(table, passExpired: () => expired);
 
         expect(result.failure, 'scan-timeout');
-        expect(table.listCount, 1, reason: 'no second pass');
+        expect(table.calls, [
+          'list',
+          'confirm:92',
+        ], reason: 'no settle, closing check, or second listing');
       },
     );
 
