@@ -680,6 +680,33 @@ void main() {
       expect(find.text('still rendering', findRichText: true), findsOneWidget);
     });
 
+    uiTest('a finished tool with no output shows no line count', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'skill',
+          title: 'Skill',
+          category: AgentToolCategory.other,
+          verb: 'Load skill',
+          subject: 'unslop',
+          state: AgentToolState.succeeded,
+        ),
+        AgentEvent.tool(
+          toolCallId: 'run',
+          title: 'Run',
+          category: AgentToolCategory.other,
+          verb: 'Run',
+          subject: 'true',
+          state: AgentToolState.succeeded,
+          content: text('done'),
+        ),
+      ]);
+      expect(c.headerText('skill'), 'Load skill unslop');
+      expect(c.headerText('run'), 'Run true  1 line');
+    });
+
     uiTest('a notice is its own folded item, apart from the reply', (
       tester,
     ) async {
@@ -1212,7 +1239,7 @@ void main() {
           ],
         ),
       ]);
-      expect(c.headerText('img'), 'lookup  0 lines');
+      expect(c.headerText('img'), 'lookup');
       expect(c.inBlock('img', 'Image output is not shown.'), findsOneWidget);
       expect(c.headerText('mixed'), 'lookup  6 lines');
       expect(c.inBlock('mixed', 'line 5'), findsOneWidget);

@@ -72,8 +72,9 @@ class AgentToolBlock extends StatelessWidget {
       );
     }
 
-    // Whether the header gives the received-line count: diff counts take
-    // its place, and the folded body then says what it hides.
+    // Whether the header gives the received-line count: diff counts or an
+    // empty output take its place, and the folded body then says what it
+    // hides.
     var counted = false;
     if (declined) {
       part('Declined');
@@ -88,7 +89,8 @@ class AgentToolBlock extends StatelessWidget {
             if (removed != null) '−$removed',
           ].join(' '),
         );
-      } else if (state != 'running' || preview.lines > 0) {
+      } else if (preview.lines > 0) {
+        // No count for a tool with no output: "0 lines" says nothing.
         counted = true;
         part(preview.lines == 1 ? '1 line' : '${preview.lines} lines');
       }
