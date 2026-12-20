@@ -177,7 +177,6 @@ void main() {
       final opened = await host.open(grid.surface, vttest, const []);
       final failures = await _vttest(grid, (step) async {
         if (step.key != null) {
-          opened.received = 0;
           opened.lastOutput = DateTime.now();
           await opened.channels.write(Uint8List.fromList(step.key!.codeUnits));
         }

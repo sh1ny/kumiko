@@ -94,7 +94,7 @@ void main() {
         rows: rows,
       );
       try {
-        await opened.firstOutput.future;
+        await opened.firstOutput;
         SchedulerBinding.instance.addTimingsCallback(onTimings);
         if (interrupt) {
           expect(
