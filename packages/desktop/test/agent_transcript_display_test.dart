@@ -2009,8 +2009,14 @@ FakeHostLink _ompHost() {
         executable: '/omp',
       ),
     ],
-    defaultId: 'native-omp',
-    defaultAvailable: true,
+    defaults: [
+      RuntimeDefault(
+        runtimeKind: 'omp',
+        available: true,
+        profileId: 'native-omp',
+        profileName: 'Native OMP',
+      ),
+    ],
   );
   return host;
 }
