@@ -92,10 +92,10 @@ Every row is new behaviour and starts red. Tests count events and check the sett
 
 ## 1. Check the dependencies and the assumptions
 
-- [ ] 1.1 Confirm `project-frame`, `per-agent-default-profiles` and `profile-settings` are merged on main and merge `origin/main` into this branch; verify with `git log origin/main --oneline` naming each change's archive commit.
-- [ ] 1.2 Verify A4: read `profile-settings`' archived spec and `RuntimeProfileDefinition` on main and confirm Permissions, Model and Reasoning effort exist, unset for older profiles, with the built-in Codex profile starting at effort `medium`. A difference is design drift: stop and amend D1 and D2 first. Record the result in design.md's A4 line.
-- [ ] 1.3 [evidence] Run the gaming check before using real Codex 0.179.0 on Windows. Use normal sign-in, tiny prompts and scratch under `%TEMP%\kumiko-codex-session-speed`. Record bounded preparation acceptance or rejection, full-access Start and turn, hook thread/turn attribution, and the explicit network-disabled workspace sandbox on Start and Continue. Do not edit Codex config or hooks. Distinguish observations from unmeasured latency and executable resolution → evidence/assumptions.md
-- [ ] 1.4 Verify A6: read the Codex 0.166.0 app-server schema (`codex app-server generate-json-schema` from that release if available, else its changelog) for how unknown thread and turn parameters are handled, and record the result in design.md's A6 line. D1's comparison covers either answer, so only D8's wording depends on it.
+- [x] 1.1 Confirm `project-frame`, `per-agent-default-profiles` and `profile-settings` are merged on main and merge `origin/main` into this branch; verify with `git log origin/main --oneline` naming each change's archive commit.
+- [x] 1.2 Verify A4: read `profile-settings`' archived spec and `RuntimeProfileDefinition` on main and confirm Permissions, Model and Reasoning effort exist, unset for older profiles, with the built-in Codex profile starting at effort `medium`. A difference is design drift: stop and amend D1 and D2 first. Record the result in design.md's A4 line.
+- [x] 1.3 [evidence] Run the gaming check before using real Codex 0.179.0 on Windows. Use normal sign-in, tiny prompts and scratch under `%TEMP%\kumiko-codex-session-speed`. Record bounded preparation acceptance or rejection, full-access Start and turn, hook thread/turn attribution, and the explicit network-disabled workspace sandbox on Start and Continue. Do not edit Codex config or hooks. Distinguish observations from unmeasured latency and executable resolution → evidence/assumptions.md
+- [x] 1.4 Verify A6: read the Codex 0.166.0 app-server schema (`codex app-server generate-json-schema` from that release if available, else its changelog) for how unknown thread and turn parameters are handled, and record the result in design.md's A6 line. D1's comparison covers either answer, so only D8's wording depends on it.
 
 ## 2. Roadmap
 
