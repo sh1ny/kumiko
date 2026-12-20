@@ -144,8 +144,8 @@ Every row is new behaviour and starts red. Tests count events and check the sett
 
 ## 10. Check the whole change on Windows
 
-- [ ] 10.1 Run `mise run check` and `mise run test:host` (gaming-check first); both pass.
-- [ ] 10.2 Run `openspec validate codex-session-speed --strict`; it passes.
+- [x] 10.1 Run `mise run check` and `mise run test:host` (gaming-check first); both passed on Windows. Host: 1,586 passed, 33 skipped.
+- [x] 10.2 Run `openspec validate codex-session-speed --strict`; it passes.
 - [ ] 10.3 [evidence] Capture the Windows settings and hook lines, including omitted count, no Windows preparation line, and Send held until verified settings. Run two successive Accept edits sessions, measure the first sandboxed command with private `TEMP`, verify the root and namespace ACLs afterwards, and record cleanup of ordinary sandbox-created files and logging/retry for inaccessible directories. Report the measurement boundaries, not a timing gate. Give images to the coordinator for item 539 and record when posted → evidence/windows-codex-session.md
 - [ ] 10.4 [user] Acceptance run: in a new worktree, run the same tiny prompt as the report and record the time to the first answer, the model, effort, sandbox, the hook durations Kumiko shows and the measurement's start and end points. Compare with the report's hooks-on Orca-like row (29.1 s) and give the time minus the shown hook durations as an estimate beside the hooks-off row (4.7 s). The owner approves the result and decides whether the prepared-spare follow-up under M2-F4 is built. Record it on item 539.
 
