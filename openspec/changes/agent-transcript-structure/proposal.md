@@ -65,7 +65,7 @@ The branch gate was checked by hand: the coordinator created `feat/agent-transcr
   - `agent_pane_view.dart`: `_readOnlyEntry` and `_toolContent` are replaced by the shared block widgets.
   - `agent_transcript_list.dart`: the top edge, and scroll anchoring when an item opens or folds.
   - The pane: the Ctrl+O shortcut over the list and the composer.
-- **Overlap:** the `project-frame` change (heading to its PR) reworks the shell around chats, including `agent_pane_view.dart`. This change does not touch the pane header lines. It rebases after project-frame merges and resolves any overlap in `agent_pane_view.dart` then.
+- **Overlap:** the `project-frame` change (heading to its PR) reworks the shell around chats, including `agent_pane_view.dart`. Since the 2026-12-20 amendment it also replaces the pane header lines (S2). It rebases after project-frame merges and resolves any overlap in `agent_pane_view.dart` then.
 - **Design:** `design/agent-transcript-structure/transcript-structure.html` holds the drawings. Its working line and its stopped and incomplete marks on a turn's unfinished calls belong to M2-F5 and are not built here.
 - **Roadmap:** two tracked follow-ups are added: M2-F3 (this change) and M2-F5 (turn endings and the working line; M2-F4 is `codex-session-speed`).
 - **UI evidence rule:** screenshots go to Itsaplan item 538 before the change is called ready.

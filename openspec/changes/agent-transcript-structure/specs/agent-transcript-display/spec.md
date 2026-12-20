@@ -155,52 +155,91 @@ Clicking an item's header, or pressing Enter or Space while the header has focus
 - **THEN** its state is dropped with it and no other item opens or folds
 
 ### Requirement: An open item shows only the input its line does not
-An open tool item SHALL leave out each input entry whose value equals the item's subject and each entry whose value is empty. It SHALL show an entry without a line break as its name and value on one row, and an entry with a line break as its name above the value in its own block. With no entry left it SHALL show no input part, except the *clipped* note when the input was clipped.
+An open tool item SHALL leave out the input entry named by `subjectInput` when that entry's value equals the item's subject, and no other entry. Its header SHALL show the whole subject, wrapped and selectable. It SHALL show an entry without a line break as its name and value on one row, and an entry with a line break as its name above the value in its own block. With no entry left it SHALL show no input part, except the *clipped* note when the input was clipped.
 
 #### Scenario: Write with path and content
-- **WHEN** the user opens a completed OMP Write whose subject is `omp-readme.txt` and whose input holds `path` `omp-readme.txt` and a six-line `content`
-- **THEN** the item shows its result, then `content` above the six lines in their own block, and no `path` row and no text that repeats the tool line
+- **WHEN** the user opens a completed OMP Write with subject `omp-readme.txt`, `subjectInput` `path`, and input `path` `omp-readme.txt` and a six-line `content`
+- **THEN** the item shows its result, then `content` above the six lines in their own block, and no `path` row
 
 #### Scenario: Read with only its path
-- **WHEN** the user opens a Read whose only input entry is its subject path
+- **WHEN** the user opens a Read whose only input entry is the one named by `subjectInput`
 - **THEN** the item shows its output and no input part
 
-#### Scenario: Run with a working folder
-- **WHEN** the user opens a Codex Run whose input holds `command`, equal to its subject, and `cwd` `/repo`
-- **THEN** the item shows `cwd` and `/repo` on one row and no `command` row
+#### Scenario: Run with a working folder equal to the command
+- **WHEN** the user opens a Codex Run with subject `pwd`, `subjectInput` `command`, and input `command` `pwd` and `cwd` `pwd`
+- **THEN** the item shows `cwd` and `pwd` on one row and no `command` row
+
+#### Scenario: Write that empties a file
+- **WHEN** the user opens an OMP Write with `subjectInput` `path` and input `path` equal to the subject and an empty `content`
+- **THEN** the item shows a `content` row with an empty value
+
+#### Scenario: Subject entry changed by redaction
+- **WHEN** the entry named by `subjectInput` holds a value that differs from the subject
+- **THEN** the item shows that entry
+
+#### Scenario: No subject entry named
+- **WHEN** the user opens an item without `subjectInput` whose input holds an entry equal to its subject
+- **THEN** the item shows every entry
+
+#### Scenario: Long command
+- **WHEN** the user opens a Run whose subject is a three-line command wider than the pane
+- **THEN** the header shows all three lines in full and no `command` row
 
 #### Scenario: Clipped input with nothing else left
-- **WHEN** the user opens an item whose input holds only its subject and is marked clipped
+- **WHEN** the user opens an item whose only input entry is the subject entry and whose input is marked clipped
 - **THEN** the item shows the *clipped* note and no input rows
 
 ### Requirement: The transcript reads as a column with distinct text roles
-The transcript and the composer SHALL share one column at most 760 logical pixels wide, centred in the pane. The user's message, agent prose, tool lines, tool output and thinking SHALL each use their own theme text style, and the monospace font SHALL be used only for code, paths, commands, tool output and input values.
+The transcript and the composer SHALL share one column at most 760 logical pixels wide, centred in the pane. Agent prose SHALL be at most 640 logical pixels wide. The user's message, agent prose, tool lines, tool output and thinking SHALL each use their own theme text style, and the monospace font SHALL be used only for code, paths, commands, tool output and input values. Turns SHALL be 32 logical pixels apart and the blocks of a turn 14, and a tool line SHALL be at least 36 logical pixels tall.
 
 #### Scenario: Wide window
 - **WHEN** a chat pane is 2,700 logical pixels wide
-- **THEN** the transcript column and the composer are 760 logical pixels wide and centred, and no line of agent prose is wider than the column
+- **THEN** the transcript column and the composer are 760 logical pixels wide and centred, and agent prose is at most 640 wide
 
 #### Scenario: Prose and output
 - **WHEN** a turn holds agent prose and an open Run
 - **THEN** the prose uses the theme's body style and the Run's output uses the theme's monospace style on the terminal surface
 
+#### Scenario: Spacing
+- **WHEN** a chat holds two turns, each with a user message, prose and one tool line
+- **THEN** the turns are 32 logical pixels apart, the blocks of a turn 14 apart, the tool line is at least 36 tall, and the user message is right-aligned and at most 82% of the column
+
 ### Requirement: Session details sit in one header row
-The pane header SHALL be one row holding the session title, its state, a short details line and a details button. The details line SHALL keep the adapter version, the Kumiko tools status and, when load or resume is unavailable, that fact with the version named. The details button SHALL show the full session status, as its scenario lists. No capability line SHALL sit above the composer.
+The pane header SHALL hold the session title, its state, a details line and a details button. The details line SHALL show the adapter version, the Kumiko tools status, a delegated summary at all times, and each of load and resume that is unavailable, with the version named. The details button SHALL show the full session status, as its scenario lists, on hover, on focus and when activated, and close on Escape. No capability line SHALL sit above the composer.
 
 #### Scenario: Quiet OMP session
-- **WHEN** an OMP 19.8.6 session is idle, has not used Kumiko tools and has no delegated activity
-- **THEN** the header row shows the title, Idle, `omp-rpc 19.8.6`, *Tools not yet used* and *No load or resume in 19.8.6*, no other status line shows above the transcript, and none shows above the composer
+- **WHEN** an OMP 19.8.6 session is idle, has not used Kumiko tools, has no delegated activity, and has neither load nor resume
+- **THEN** the header shows the title, Idle, `omp-rpc 19.8.6`, *Tools not yet used*, *No subagents* and *No load or resume in 19.8.6*, no other status line shows above the transcript, and no capability line shows above the composer
 
-#### Scenario: Details on demand
-- **WHEN** the user focuses or hovers the details button of that session
-- **THEN** it shows the full Kumiko tools status, the delegated activity counts, the Load and Resume line, and the explanation that OMP settings decide when tools ask and that Kumiko does not sandbox OMP
+#### Scenario: Active subagents
+- **WHEN** an idle OMP root has two active children and one waiting request
+- **THEN** the details line shows *2 subagents working · 1 waiting*
+
+#### Scenario: One capability unavailable
+- **WHEN** a session supports load but not resume in version 1.2.0
+- **THEN** the details line shows *No resume in 1.2.0* and nothing about load
+
+#### Scenario: Details by keyboard
+- **WHEN** the user moves focus to the details button with Tab and presses Enter
+- **THEN** it shows the full Kumiko tools status, the delegated activity counts, the load and resume capability each with its reason, and for OMP the explanation that OMP settings decide when tools ask and that Kumiko does not sandbox OMP; Escape closes it and focus stays on the button
+
+### Requirement: The header never cuts a status
+The header SHALL truncate the title before any status is cut, keep the state and the details button whole, and wrap the details onto further lines rather than cut them.
+
+#### Scenario: Narrow pane with a long title
+- **WHEN** a pane is too narrow for a long title, the state, the details and a warning on one line
+- **THEN** the title is truncated, the state and the details button stay whole, and the details wrap below the title with the warning shown in full
 
 ### Requirement: Session states that need action stay visible
-A Kumiko tools *unavailable* status and incomplete or unavailable delegated activity SHALL show in the header's details line in the warning colour, with a notice under the header that holds the reason.
+Kumiko tools *unavailable*, incomplete or unavailable delegated activity, and unavailable subagent activity SHALL show in the header's details line in the warning colour. Kumiko tools *unavailable* SHALL also show a notice under the header with its full status text and reason.
 
 #### Scenario: Delegated activity incomplete
-- **WHEN** a Codex session's delegated activity becomes incomplete with a reason
-- **THEN** the details line shows *Delegated activity incomplete* in the warning colour and a notice under the header shows the reason
+- **WHEN** a Codex session's delegated activity becomes incomplete
+- **THEN** the details line shows *Delegated activity incomplete* in the warning colour, and the reason stays in the transcript notice the host sent
+
+#### Scenario: Kumiko tools unavailable
+- **WHEN** a Claude Code session reports Kumiko tools unavailable with a reason
+- **THEN** the details line shows *Tools unavailable* in the warning colour and a notice under the header shows the full text with that reason
 
 ### Requirement: Ctrl+O opens or folds the whole chat
 Pressing Ctrl+O (Cmd+O on macOS) while focus is in a chat, including its composer, SHALL open every retained tool and thinking item in that chat, offscreen ones included, when any is folded, and fold every one otherwise. Items that arrive later SHALL take the chat's last Ctrl+O state. Ctrl+O SHALL not change other chats or an OMP child view's own state, and SHALL not insert text into the composer.

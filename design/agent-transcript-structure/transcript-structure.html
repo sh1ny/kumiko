@@ -61,41 +61,43 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 /* ---------- the three columns ---------- */
 .agents{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px}
 @media (max-width:1200px){.agents{grid-template-columns:1fr}}
-.pane{border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--surface-base);display:flex;flex-direction:column;overflow:hidden;container-type:inline-size}
+.pane{border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--surface-base);display:flex;flex-direction:column}
+.pane>.ph{border-radius:var(--radius-md) var(--radius-md) 0 0}
 .mark{width:18px;height:18px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font:700 10px var(--font-body);color:var(--accent-on);background:var(--accent);flex:none}
 .mark.codex{background:#CFC6B8}.mark.omp{background:#7FCB8A}
 
 /* ---------- pane header (redrawn) ---------- */
-.ph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:38px;padding:7px 14px;border-bottom:1px solid var(--border-subtle);background:var(--surface-sunken)}
-.ph .title{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.ph{display:flex;align-items:center;gap:10px;min-height:38px;padding:7px 14px;border-bottom:1px solid var(--border-subtle);background:var(--surface-sunken)}
+.ph .title{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;max-width:40%;min-width:4em}
 .ph .chip{flex:none}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-secondary);padding:1px 7px;border-radius:999px;background:var(--surface-raised);border:1px solid var(--border-subtle);white-space:nowrap}
 .chip .dot{width:6px;height:6px;border-radius:50%;background:var(--status-ok)}
 .chip.run .dot{background:var(--accent)}
-.ph .detail{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--text-muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ph .info{order:2}
-/* A narrow pane puts the details on their own line under the title, never cut. */
-@container (max-width:700px){.ph .detail{order:3;flex-basis:100%;margin-left:28px;flex-wrap:wrap;white-space:normal}.ph .info{margin-left:auto}}
+/* The title truncates first; the details wrap whole items onto further lines and are never cut. */
+.ph .detail{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px 6px;color:var(--text-muted);font-size:12px;flex:1 1 0;min-width:0}
+.ph .info{flex:none}
+.ph .detail>span{white-space:nowrap}
 .ph .detail .sep{opacity:.5}
 .ph .detail .warn{color:var(--status-warn)}
 .ph .info{display:inline-flex;color:var(--text-muted);padding:3px;border-radius:var(--radius-sm);position:relative}
 .ph .info:hover,.ph .info:focus-visible{color:var(--text-primary);background:var(--hover)}
-.tip{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:20;width:320px;padding:10px 12px;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-md);box-shadow:0 8px 24px rgb(0 0 0 / .45);color:var(--text-secondary);font-size:12px;line-height:1.55;white-space:normal;text-align:left}
+.tip{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:320px;padding:10px 12px;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-md);box-shadow:0 8px 24px rgb(0 0 0 / .45);color:var(--text-secondary);font-size:12px;line-height:1.55;white-space:normal;text-align:left}
 .tip dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;margin:0}
 .tip dt{color:var(--text-muted)}.tip dd{margin:0}
 .tip p{margin:8px 0 0;color:var(--text-muted)}
-.ph .info:hover .tip,.ph .info:focus-visible .tip,.ph .info.pin .tip{display:block}
+.ph .info:hover .tip,.ph .info:focus .tip,.ph .info.pin .tip{display:block}
+.ph .info.shut .tip{display:none}
 .alert{display:flex;gap:8px;align-items:flex-start;margin:10px 14px 0;padding:8px 12px;border-radius:var(--radius-md);background:var(--surface-attention);border:1px solid color-mix(in srgb,var(--status-warn) 35%,var(--border-subtle));color:var(--text-secondary);font-size:12.5px;line-height:1.5}
 .alert svg{color:var(--status-warn);flex:none;margin-top:2px}
 
 /* ---------- transcript (redrawn) ---------- */
-.tr{padding:20px 18px 24px}
+.tr{padding:20px}
 .col{max-width:760px;margin:0 auto;display:flex;flex-direction:column}
 .turn{display:flex;flex-direction:column;gap:14px}
 .turn+.turn{margin-top:32px}
 .msg-u{align-self:flex-end;max-width:82%;background:var(--surface-selected);border-radius:var(--radius-lg) var(--radius-lg) 4px var(--radius-lg);padding:9px 14px;font-size:14px;line-height:1.55;color:var(--text-primary)}
 .who{display:flex;align-items:center;gap:8px;color:var(--text-secondary);font-size:12.5px;font-weight:600;margin-top:4px}
-.text{font-size:14px;line-height:1.65;color:var(--text-primary);max-width:68ch}
+.text{font-size:14px;line-height:1.65;color:var(--text-primary);max-width:640px}
 .text p{margin:0 0 10px}.text p:last-child{margin:0}
 .text code{font:12.5px var(--font-mono);background:var(--surface-raised);border:1px solid var(--border-subtle);padding:0 5px;border-radius:4px;color:var(--text-secondary)}
 .sub{font-size:12px;color:var(--text-muted);font-weight:600;margin-top:6px}
@@ -107,6 +109,9 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 .bh .st{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .bh .vb{font-weight:600;font-size:13px;color:var(--text-primary);flex:none}
 .bh .sj{font:12.5px var(--font-mono);color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+/* Open, the header shows the whole subject, wrapped and selectable. */
+.blk.open .bh{align-items:flex-start}
+.blk.open .bh .sj{white-space:pre-wrap;word-break:break-word;user-select:text;cursor:text}
 .bh .sm{color:var(--text-muted);font-size:12px;white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
 .bh .sm.err{color:var(--status-error)}
 .bh .sm.warn{color:var(--status-warn)}
@@ -135,6 +140,9 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 .endline{display:flex;align-items:center;gap:10px;color:var(--text-muted);font-size:12px}
 .endline::after{content:"";flex:1;height:1px;background:var(--border-subtle)}
 .endline.err{color:var(--status-error)}
+.notice{display:flex;gap:8px;align-items:flex-start;color:var(--text-secondary);font-size:12.5px;line-height:1.5}
+.notice svg{color:var(--status-warn);flex:none;margin-top:2px}
+.built .notice{font-size:11.5px}
 
 /* composer (redrawn) */
 .cmp{border-top:1px solid var(--border-subtle);padding:12px 18px 14px;background:var(--surface-base)}
@@ -184,6 +192,7 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 .built .cmp .ph-t{font-size:12px}
 
 /* ---------- window mocks at real size ---------- */
+.winpick{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;color:var(--text-muted)}
 .winwrap{overflow:hidden;border:1px solid var(--border-subtle);border-radius:var(--radius-md);margin-top:12px}
 .win{display:grid;grid-template-rows:30px 1fr 22px;background:var(--surface-base);transform-origin:0 0}
 .win .bar{display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle);font-size:12px;color:var(--text-muted)}
@@ -197,7 +206,7 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 .win .tabs{display:flex;align-items:flex-end;gap:2px;padding:0 8px;border-bottom:1px solid var(--border-subtle);font-size:12px;color:var(--text-muted)}
 .win .tabs span{padding:6px 12px;border-radius:6px 6px 0 0}
 .win .tabs .on{background:var(--surface-base);color:var(--text-primary);border:1px solid var(--border-subtle);border-bottom-color:var(--surface-base);margin-bottom:-1px}
-.win .chat{display:grid;grid-template-rows:auto auto 1fr auto;min-height:0;overflow:hidden;container-type:inline-size}
+.win .chat{display:grid;grid-template-rows:auto auto 1fr auto;min-height:0}
 .win .chat .tr{overflow:hidden}
 .win .foot{display:flex;align-items:center;gap:14px;padding:0 10px;border-top:1px solid var(--border-subtle);font-size:11px;color:var(--text-muted);background:var(--surface-sunken)}
 </style>
@@ -217,7 +226,8 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 <h2 id="window">The window, at real sizes</h2>
 <p class="note">The owner's screenshot of the build (OMP chat, open Write, 3440 × 1369 window, chat pane only). Three status lines sit above the chat and a capability line above the composer. The open Write repeats its own line as <span class="mono">path:</span>, and every line is the same small grey text from edge to edge of a 2,700 px pane.</p>
 <figure><img src="before-omp-write.png" alt="The current build: an OMP chat with an open Write tool showing Input, path and content as plain lines, three status lines above and a capability line above the composer"><figcaption>Before: the build at <span class="mono">20d5322</span>, cropped to the chat pane.</figcaption></figure>
-<p class="note">The same chat redrawn in a 1266 × 713 window at 1:1, then in the owner's 3440 × 1369 window scaled to fit this page. The transcript is a reading column at most 760 px wide, centred in the pane, so a wide window adds margin, not line length. The switch in the bar shows both windows as built.</p>
+<p class="note">Redrawn in a 1266 × 713 window at 1:1, then in the owner's 3440 × 1369 window scaled to fit this page. Pick the agent and the scene for both windows. The transcript is a reading column at most 760 px wide, centred in the pane, so a wide window adds margin, not line length. The switch in the bar shows both windows as built.</p>
+<div class="winpick"><span class="seg" role="group" aria-label="Agent in the windows"><button data-wrt="claude" aria-pressed="false">Claude Code</button><button data-wrt="codex" aria-pressed="false">Codex</button><button data-wrt="omp" aria-pressed="true">OMP</button></span><span class="seg" role="group" aria-label="Scene in the windows"><button data-wsc="header" aria-pressed="true">Header states</button><button data-wsc="long" aria-pressed="false">Long result</button><button data-wsc="multi" aria-pressed="false">Multi-tool turn</button><button data-wsc="failed" aria-pressed="false">Failed tool</button></span></div>
 <div class="winwrap" id="winSmall"></div>
 <div class="winwrap" id="winWide"></div>
 
@@ -238,7 +248,8 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 </table>
 
 <h2 id="header">Pane header</h2>
-<p class="note">The three status lines and the Load/Resume line become one header row: title, state, then the details in one quiet line on the right. The specs require the Kumiko tools status and the load and resume capability to be shown in the pane, so they stay in that line, shortened. Their full wording, the delegated activity count and OMP's approvals note move to the <b>i</b> button's details. A state that needs action is never quiet: Kumiko tools <i>unavailable</i>, delegated activity <i>incomplete</i>, or <i>resume unavailable</i> show in the warning colour in the row, and an incomplete or unavailable state with a reason gets a notice under the header.</p>
+<p class="note">The three status lines and the Load/Resume line become one header row: title, state, a quiet details line, and an <b>i</b> button. The details line keeps what the specs require the pane to show, shortened: the adapter version, the Kumiko tools status, a delegated summary (always: <i>No subagents</i> when there are none, as the root summary must stay visible), and load or resume when one is unavailable, each named on its own. The <b>i</b> button holds the full text, each with its reason, and OMP's approvals note; it opens on hover, focus, click or Enter and closes on Escape. States that need action show in the warning colour: tools unavailable also gets a notice under the header with its reason; incomplete delegated activity keeps its reason in the chat notice the host already sends. The title truncates first; the details wrap and are never cut.</p>
+<p class="note">Claude Code: tools unavailable, resume unsupported, a long title. Codex: delegated activity incomplete. OMP: two subagents working and one waiting.</p>
 <div class="agents" data-scene="header"></div>
 
 <h2 id="rules">Rules</h2>
@@ -246,23 +257,23 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
   <div class="rule"><b>A turn has one shape</b><p>Your message, then the agent's blocks in the order they arrived: thinking, text, tool calls, plan, questions and approvals. A turn that ends normally shows no end line. Only a stop, a failure or a cut-off answer gets one.</p></div>
   <div class="rule"><b>A tool call is one line</b><p>Status mark, verb, subject, summary, chevron. The verb comes from a shared set: Read, Edit, Write, Run, Search, Fetch, Agent, or <span class="mono">server.tool</span> for MCP. A tool outside the set shows its own name. The status mark is a spinner, a check, a red cross, Declined or Stopped. The raw status history ("in_progress → completed") is never shown.</p></div>
   <div class="rule"><b>Folded keeps a preview</b><p>Read, Search and list tools: the header and a count only ("212 lines", "6 matches"). Run, Fetch, MCP and other tools: the last 4 output lines. Edit and Write: the diff up to 12 lines. Thinking: one line. Then a "Show N more lines" link that opens the item.</p></div>
-  <div class="rule new"><b>Open shows what the line does not</b><p>The whole retained output, then the input entries that add something. An entry whose value is the line's subject is left out (the <span class="mono">path</span> of a Read or Write, the <span class="mono">command</span> of a Run). A one-line value is a label and a value; a multi-line value, such as a Write's <span class="mono">content</span>, is a labelled output block. With nothing left, there is no input part. If the host shortened the output or the input, a note says so.</p></div>
+  <div class="rule new"><b>Open shows what the line does not</b><p>The whole retained output, then the input. The host names the input entry the subject came from (<span class="mono">subjectInput</span>: the <span class="mono">path</span> of an OMP Write, the <span class="mono">command</span> of a Run), and the open item leaves out that one entry when it still equals the subject. Every other entry stays, even an empty one. The open header shows the whole subject, wrapped and selectable. A one-line value is a label and a value; a multi-line value, such as a Write's <span class="mono">content</span>, is a labelled output block. If the host shortened the output or the input, a note says so.</p></div>
   <div class="rule"><b>Ctrl+O folds or opens the whole chat</b><p>In a focused chat, from the transcript or the composer, Ctrl+O switches every foldable item between folded and open, and new items follow. Clicking a header, or Enter/Space on a focused header, changes that one item until the next Ctrl+O. Each chat starts folded. The item under the pointer or focus stays where it is on screen.</p></div>
-  <div class="rule"><b>Failures and running work stay visible</b><p>A failed tool is marked red and shows its last 4 lines even when folded. A running tool shows its live last lines, if the agent streams any. A running thinking block shows its latest line.</p></div>
+  <div class="rule"><b>Failures and running work stay visible</b><p>A failed tool is marked red and shows its last 4 lines even when folded. A running tool shows its live last lines, if the agent streams any. A thinking block shows its first line while it streams and when done.</p></div>
   <div class="rule new"><b>A reading column, quiet chrome</b><p>The transcript and the composer share a column at most 760 px wide, centred in the pane. Prose, user messages, tool lines and output each have their own size, weight and surface (see Type and spacing). Session details sit in one header row; only a state that needs action is shown in the warning colour.</p></div>
 </div>
 <p class="note">Thinking folds with Ctrl+O together with tool output; there is no separate Ctrl+T.</p>
 
 <h2 id="normal">Normal turn</h2>
-<p class="note">One question, short thinking, one tool, an answer. Codex reads files through a shell command, so its call is a Run with a 4-line preview. Claude Code and OMP get a Read with a line count. Opened, none of the three shows input: the path or command is already on the line.</p>
+<p class="note">One question, short thinking, one tool, an answer. Codex reads files through a shell command, so its call is a Run with a 4-line preview. Claude Code and OMP get a Read with a line count. Opened, the entry the subject came from is left out: Claude Code and OMP show no input, and Codex shows only its <span class="mono">cwd</span>.</p>
 <div class="agents" data-scene="normal"></div>
 
 <h2 id="long">Long tool result, folded and open</h2>
-<p class="note">Each column shows the same item folded, then open. OMP's open Write is the owner's case: <span class="mono">path</span> is the subject, so it is dropped, and the written <span class="mono">content</span> is a labelled block under the result.</p>
+<p class="note">Each column shows the same item folded, then open. Open, every received line shows. OMP's open Write is the owner's case: the host names <span class="mono">path</span> as the subject's entry, so it is left out, and the written <span class="mono">content</span> is a labelled block under the result. Claude Code keeps its <span class="mono">description</span>, Codex its <span class="mono">cwd</span>.</p>
 <div class="agents" data-scene="long"></div>
 
 <h2 id="running">Running tool</h2>
-<p class="note">Codex and OMP stream partial output, so the last lines update live. Claude Code sends output when the tool ends, so its line says it is waiting. The elapsed time is counted by the desktop from the first event.</p>
+<p class="note">Codex and OMP stream partial output, so the last lines update live. Claude Code sends output when the tool ends, so its running line has no output under it yet.</p>
 <div class="agents" data-scene="running"></div>
 
 <h2 id="failed">Failed tool</h2>
@@ -270,7 +281,7 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 <div class="agents" data-scene="failed"></div>
 
 <h2 id="thinking">Thinking</h2>
-<p class="note">While it streams: "Thinking" with a spinner and the latest line. When it is done it folds to one line with a line count, and opens to the full text. Codex sends a reasoning summary, which reads the same way.</p>
+<p class="note">Folded, thinking shows its first line: while it streams, with "Thinking" and a spinner; when it is done, with "Thought" and a line count. Open shows the full text. Codex sends a reasoning summary, which reads the same way.</p>
 <div class="agents" data-scene="thinking"></div>
 
 <h2 id="multi">Multi-tool turn</h2>
@@ -303,7 +314,7 @@ figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
 const AG = {
   claude:{name:'Claude Code',mark:'C',cls:'',ver:'claude-code-acp 0.12.4',tools:'Tools connected',caps:'Load: available · Resume: available'},
   codex:{name:'Codex',mark:'X',cls:'codex',ver:'codex 0.77.0',tools:'Tools connected',caps:'Load: available · Resume: available'},
-  omp:{name:'OMP',mark:'O',cls:'omp',ver:'omp-rpc 19.8.6',tools:'Tools not yet used',caps:'Load: unavailable for 19.8.6 · Resume: unavailable for 19.8.6',short:'No load or resume in 19.8.6'},
+  omp:{name:'OMP',mark:'O',cls:'omp',ver:'omp-rpc 19.8.6',tools:'Tools not yet used',caps:'Load: unavailable for 19.8.6 (not advertised by this OMP version) · Resume: unavailable for 19.8.6 (not advertised by this OMP version)',short:'No load or resume in 19.8.6'},
 };
 const lines = (n, f) => Array.from({length:n}, (_, i) => f(i + 1));
 const STEPS = n => lines(n, i => `00:${String(2 + (i>>3)).padStart(2,'0')} +${i}: LayoutDocument ${['saves','loads','splits','merges','clamps'][i%5]} case ${i}`);
@@ -329,7 +340,7 @@ function summary(b){
   if (b.sm !== undefined) return b.sm;
   if (b.st === 'run') return '';
   const n = (b.out||[]).length;
-  if (b.prev === 'diff') { const a=b.out.filter(l=>l.startsWith('+')).length, d=b.out.filter(l=>l.startsWith('-')).length; return `+${a} −${d}`; }
+  if (b.prev === 'diff') { const body=b.out.filter(l=>!l.startsWith('+++')&&!l.startsWith('---')); const a=body.filter(l=>l.startsWith('+')).length, d=body.filter(l=>l.startsWith('-')).length; return `+${a} −${d}` + (b.more ? ` · ${b.more} more file${b.more===1?'':'s'}` : ''); }
   return `${n} line${n===1?'':'s'}`;
 }
 function preview(b){
@@ -343,10 +354,10 @@ function preview(b){
 function inputParts(b){
   const all = Object.entries(b.input || {});
   if (look === 'built') return all.map(([k,v]) => ({k, v:String(v), block:false}));
-  return all.filter(([,v]) => String(v) !== b.sj && String(v) !== '').map(([k,v]) => ({k, v:String(v), block:String(v).includes('\n')}));
+  return all.filter(([k,v]) => !(b.si === k && String(v) === b.sj)).map(([k,v]) => ({k, v:String(v), block:String(v).includes('\n')}));
 }
 const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-const diffLine = l => l.startsWith('+') ? `<span class="add">${esc(l)}</span>` : l.startsWith('-') ? `<span class="del">${esc(l)}</span>` : esc(l);
+const diffLine = l => (l.startsWith('+++')||l.startsWith('---')) ? `<span style="color:var(--text-muted)">${esc(l)}</span>` : l.startsWith('+') ? `<span class="add">${esc(l)}</span>` : l.startsWith('-') ? `<span class="del">${esc(l)}</span>` : esc(l);
 
 function renderBlock(b, open){
   const div = document.createElement('div');
@@ -362,7 +373,7 @@ function draw(div, open){
     const running = b.st === 'run';
     h += `<button class="bh" aria-expanded="${open}"><span class="st">${running?ICON.run:''}</span><span class="vb">${running?'Thinking':'Thought'}</span><span class="sm">${running?'':b.out.length+' lines'}</span>${ICON.chev}</button>`;
     if (open) h += `<div class="body"><div class="out">${esc(b.out.join('\n'))}</div></div>`;
-    else if (running) h += `<div class="live">${esc(b.out[b.out.length-1])}</div>`;
+    else h += `<div class="live">${esc(b.out[0])}</div>`;
   } else {
     const sm = summary(b);
     const label = b.st==='declined' ? '<span class="sm warn">Declined</span>' : b.st==='stopped' ? '<span class="sm warn">Stopped</span>' : '';
@@ -371,7 +382,6 @@ function draw(div, open){
     const shown = open ? out : preview(b);
     const fmt = b.prev === 'diff' ? diffLine : esc;
     let body = '';
-    if (b.st === 'run' && !out.length) body += `<div class="out wait">${esc(b.waiting||'Waiting for output…')}</div>`;
     if (shown.length) body += `<div class="out">${shown.map(fmt).join('\n')}</div>`;
     const hidden = out.length - shown.length;
     if (!open && hidden > 0) body += `<button class="more" data-more>Show ${hidden} more line${hidden===1?'':'s'} <span class="kb"><kbd>Ctrl</kbd>+<kbd>O</kbd></span></button>`;
@@ -383,36 +393,36 @@ function draw(div, open){
     if (body) h += `<div class="body">${body}</div>`;
   }
   div.innerHTML = h;
-  div.querySelector('.bh').onclick = () => { div._own = !div.classList.contains('open'); draw(div, div._own); };
-  const more = div.querySelector('[data-more]'); if (more) more.onclick = () => { div._own = true; draw(div, true); };
+  div.querySelector('.bh').onclick = () => { div._own = !div.classList.contains('open'); draw(div, div._own); div.querySelector('.bh').focus(); };
+  const more = div.querySelector('[data-more]'); if (more) more.onclick = () => { div._own = true; draw(div, true); div.querySelector('.bh').focus(); };
 }
 
 const ASK = 'Why does the layout test fail on Windows only?';
 const ANSWER = '<p>The golden file is compared byte for byte, and Git checks it out with CRLF on Windows. I will compare parsed JSON instead.</p>';
 const S = {
 header:{
-  claude:{head:{state:'Idle'}, parts:[['u','Rename plainText to displayText.'],['who'],['text','<p>Done in 2 files.</p>']]},
-  codex:{head:{state:'Running', alert:'Delegated activity incomplete: the child thread list could not be read (thread/list timed out). Root prompts, approvals and Stop keep working.', warnDetail:'Delegated activity incomplete'}, parts:[['u','Run the desktop tests.'],['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'run',elapsed:'8s',prev:'tail',out:PASS_OUT.slice(0,9)}]]]},
-  omp:{head:{state:'Idle'}, parts:[['u','create a omp-readme.txt and write some fun facts about yourself in it.'],['who'],['stack',[{t:'tool',verb:'Write',sj:'omp-readme.txt',st:'ok',prev:'tail',out:['Successfully wrote 351 bytes to omp-readme.txt'],input:{path:'omp-readme.txt',content:FACTS}}],true],['text','<p>Created <code>omp-readme.txt</code> with four fun facts about me.</p>']]},
+  claude:{head:{state:'Idle', title:'Claude Code · kumiko · rename plainText across the desktop package', tools:'Tools unavailable', toolsWarn:true, toolsFull:'unavailable for claude-code-acp 0.12.4: the Kumiko tool endpoint could not start (pipe in use)', alert:'Kumiko tools unavailable for claude-code-acp 0.12.4: the Kumiko tool endpoint could not start (pipe in use).', caps:'Load: available · Resume: unavailable for 0.12.4 (not advertised by this adapter version)', short:'No resume in 0.12.4'}, parts:[['u','Rename plainText to displayText.'],['who'],['text','<p>Done in 2 files.</p>']]},
+  codex:{head:{state:'Running', deleg:{active:0, waiting:0, incomplete:true}}, parts:[['u','Run the desktop tests.'],['note','Delegated activity incomplete: the child thread list could not be read (thread/list timed out). Root prompts, approvals and Stop keep working.'],['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'run',prev:'tail',out:PASS_OUT.slice(0,9)}]]]},
+  omp:{head:{state:'Idle', deleg:{active:2, waiting:1, maybe:false}}, parts:[['u','create a omp-readme.txt and write some fun facts about yourself in it.'],['who'],['stack',[{t:'tool',verb:'Write',sj:'omp-readme.txt',st:'ok',prev:'tail',out:['Successfully wrote 351 bytes to omp-readme.txt'],input:{path:'omp-readme.txt',content:FACTS},si:'path'}],true],['text','<p>Created <code>omp-readme.txt</code> with four fun facts about me.</p>']]},
 },
 normal:{
-  claude:[['u',ASK],['who'],['stack',[{t:'think',st:'ok',out:THOUGHT}, {t:'tool',verb:'Read',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'none',out:FILE,input:{file_path:'packages/domain/test/layout_test.dart'}}]],['text',ANSWER]],
-  codex:[['u',ASK],['who'],['stack',[{t:'think',st:'ok',out:THOUGHT.slice(0,3)}, {t:'tool',verb:'Run',sj:"sed -n '1,220p' packages/domain/test/layout_test.dart",st:'ok',prev:'tail',sm:'212 lines · exit 0',out:FILE,input:{command:"sed -n '1,220p' packages/domain/test/layout_test.dart",cwd:'F:/Dev/kumiko'}}]],['text',ANSWER]],
-  omp:[['u',ASK],['who'],['stack',[{t:'think',st:'ok',out:THOUGHT}, {t:'tool',verb:'Read',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'none',out:FILE,input:{path:'packages/domain/test/layout_test.dart'}}]],['text',ANSWER]],
+  claude:[['u',ASK],['who'],['stack',[{t:'think',st:'ok',out:THOUGHT}, {t:'tool',verb:'Read',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'none',out:FILE,input:{file_path:'packages/domain/test/layout_test.dart'},si:'file_path'}]],['text',ANSWER]],
+  codex:[['u',ASK],['who'],['stack',[{t:'think',st:'ok',out:THOUGHT.slice(0,3)}, {t:'tool',verb:'Run',sj:"sed -n '1,220p' packages/domain/test/layout_test.dart",st:'ok',prev:'tail',sm:'212 lines · exit 0',out:FILE,input:{command:"sed -n '1,220p' packages/domain/test/layout_test.dart",cwd:'F:/Dev/kumiko'},si:'command'}]],['text',ANSWER]],
+  omp:[['u',ASK],['who'],['stack',[{t:'think',st:'ok',out:THOUGHT}, {t:'tool',verb:'Read',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'none',out:FILE,input:{path:'packages/domain/test/layout_test.dart'},si:'path'}]],['text',ANSWER]],
 },
 long:{
-  claude:[['sub','Folded'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',out:PASS_OUT,input:{command:'mise run test:domain',description:'Run the domain tests'}}]],['sub','Open'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',out:PASS_OUT.slice(-12),sm:'46 lines',input:{command:'mise run test:domain',description:'Run the domain tests'}}],true]],
-  codex:[['sub','Folded'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',sm:'46 lines · exit 0',out:PASS_OUT,input:{command:'mise run test:domain',cwd:'F:/Dev/kumiko'}}]],['sub','Open'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',sm:'46 lines · exit 0',out:PASS_OUT.slice(-12),input:{command:'mise run test:domain',cwd:'F:/Dev/kumiko'},loss:'Output shortened by the host at 64 KiB. Earlier lines are not kept.'}],true]],
-  omp:[['sub','Folded'],['stack',[{t:'tool',verb:'Write',sj:'omp-readme.txt',st:'ok',prev:'tail',out:['Successfully wrote 351 bytes to omp-readme.txt'],input:{path:'omp-readme.txt',content:FACTS}}]],['sub','Open'],['stack',[{t:'tool',verb:'Write',sj:'omp-readme.txt',st:'ok',prev:'tail',out:['Successfully wrote 351 bytes to omp-readme.txt'],input:{path:'omp-readme.txt',content:FACTS}}],true]],
+  claude:[['sub','Folded'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',out:PASS_OUT,input:{command:'mise run test:domain',description:'Run the domain tests'},si:'command'}]],['sub','Open'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',out:PASS_OUT,input:{command:'mise run test:domain',description:'Run the domain tests'},si:'command'}],true]],
+  codex:[['sub','Folded'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',sm:'46 lines · exit 0',out:PASS_OUT,input:{command:'mise run test:domain',cwd:'F:/Dev/kumiko'},si:'command'}]],['sub','Open'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',sm:'46 lines · exit 0',out:PASS_OUT,input:{command:'mise run test:domain',cwd:'F:/Dev/kumiko'},si:'command'}],true]],
+  omp:[['sub','Folded'],['stack',[{t:'tool',verb:'Write',sj:'omp-readme.txt',st:'ok',prev:'tail',out:['Successfully wrote 351 bytes to omp-readme.txt'],input:{path:'omp-readme.txt',content:FACTS},si:'path'}]],['sub','Open'],['stack',[{t:'tool',verb:'Write',sj:'omp-readme.txt',st:'ok',prev:'tail',out:['Successfully wrote 351 bytes to omp-readme.txt'],input:{path:'omp-readme.txt',content:FACTS},si:'path'}],true]],
 },
 running:{
-  claude:[['who'],['stack',[{t:'tool',verb:'Edit',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'diff',out:['-    expect(bytes, golden);','+    expect(jsonDecode(text), jsonDecode(goldenText));']},{t:'tool',verb:'Run',sj:'mise run test:domain',st:'run',elapsed:'12s',out:[],waiting:'Claude Code sends the output when the command ends.'}]]],
-  codex:[['who'],['stack',[{t:'tool',verb:'Edit',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'diff',out:['-    expect(bytes, golden);','+    expect(jsonDecode(text), jsonDecode(goldenText));']},{t:'tool',verb:'Run',sj:'mise run test:domain',st:'run',elapsed:'12s',prev:'tail',out:PASS_OUT.slice(0,20)}]]],
-  omp:[['who'],['stack',[{t:'tool',verb:'Edit',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'diff',out:['-    expect(bytes, golden);','+    expect(jsonDecode(text), jsonDecode(goldenText));']},{t:'tool',verb:'Run',sj:'mise run test:domain',st:'run',elapsed:'12s',prev:'tail',out:PASS_OUT.slice(0,20)}]]],
+  claude:[['who'],['stack',[{t:'tool',verb:'Edit',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'diff',out:['-    expect(bytes, golden);','+    expect(jsonDecode(text), jsonDecode(goldenText));']},{t:'tool',verb:'Run',sj:'mise run test:domain',st:'run',out:[]}]]],
+  codex:[['who'],['stack',[{t:'tool',verb:'Edit',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'diff',out:['-    expect(bytes, golden);','+    expect(jsonDecode(text), jsonDecode(goldenText));']},{t:'tool',verb:'Run',sj:'mise run test:domain',st:'run',prev:'tail',out:PASS_OUT.slice(0,20)}]]],
+  omp:[['who'],['stack',[{t:'tool',verb:'Edit',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'diff',out:['-    expect(bytes, golden);','+    expect(jsonDecode(text), jsonDecode(goldenText));']},{t:'tool',verb:'Run',sj:'mise run test:domain',st:'run',prev:'tail',out:PASS_OUT.slice(0,20)}]]],
 },
 failed:{
-  claude:[['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'bad',prev:'tail',sm:'failed',out:TEST_OUT},{t:'tool',verb:'Edit',sj:'.gitattributes',st:'declined',prev:'diff',sm:'',out:['+packages/domain/test/data/** -text']}]],['text','<p>One test still fails. You declined the <code>.gitattributes</code> edit, so I will fix the test instead.</p>']],
-  codex:[['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'bad',prev:'tail',sm:'exit 1',out:TEST_OUT},{t:'tool',verb:'Edit',sj:'.gitattributes',st:'declined',prev:'diff',sm:'',out:['+packages/domain/test/data/** -text']}]],['text','<p>One test still fails. The <code>.gitattributes</code> change was declined, so I will fix the test instead.</p>']],
+  claude:[['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'bad',prev:'tail',sm:'failed',out:TEST_OUT},{t:'tool',verb:'Edit',sj:'.gitattributes',st:'declined',prev:'diff',sm:'',out:[]}]],['text','<p>One test still fails. You declined the <code>.gitattributes</code> edit, so I will fix the test instead.</p>']],
+  codex:[['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'bad',prev:'tail',sm:'exit 1',out:TEST_OUT},{t:'tool',verb:'Edit',sj:'.gitattributes',st:'declined',prev:'diff',sm:'',out:[]}]],['text','<p>One test still fails. The <code>.gitattributes</code> change was declined, so I will fix the test instead.</p>']],
   omp:[['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'bad',prev:'tail',sm:'failed',out:TEST_OUT},{t:'tool',verb:'Run',sj:'git log --oneline -5',st:'stopped',prev:'tail',sm:'',out:['bbf5322 Merge pull request #67']}]],['end','stopped','Stopped by you']],
 },
 thinking:{
@@ -422,8 +432,8 @@ thinking:{
 },
 multi:{
   claude:[['u','Rename AgentTranscriptEntry.plainText to displayText everywhere.'],['who'],['text','<p>I will find the call sites first.</p>'],['stack',[{t:'tool',verb:'Search',sj:'plainText',st:'ok',prev:'none',sm:'6 matches in 3 files',out:lines(6,i=>`agent_transcript.dart:${70+i}: plainText`)},{t:'tool',verb:'Read',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'none',out:lines(212,i=>`line ${i}`)},{t:'tool',verb:'Edit',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'diff',out:['-  String get plainText {','+  String get displayText {']},{t:'tool',verb:'Edit',sj:'packages/desktop/lib/src/agent/agent_pane_view.dart',st:'ok',prev:'diff',out:['-        AgentPlainText(entry.plainText),','+        AgentPlainText(entry.displayText),']}]],['text','<p>Renamed in 2 files. Running the desktop tests next.</p>'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'ok',prev:'tail',out:lines(40,i=>i===40?'00:31 +412: All tests passed!':`00:${String(i).padStart(2,'0')} +${i*10}: running`)}]]],
-  codex:[['u','Rename AgentTranscriptEntry.plainText to displayText everywhere.'],['who'],['text','<p>I will find the call sites first.</p>'],['stack',[{t:'tool',verb:'Run',sj:'rg -n plainText packages/desktop',st:'ok',prev:'tail',sm:'6 lines · exit 0',out:lines(6,i=>`lib/src/agent/agent_transcript.dart:${70+i}:  plainText`)},{t:'tool',verb:'Edit',sj:'2 files',st:'ok',prev:'diff',out:['--- agent_transcript.dart','-  String get plainText {','+  String get displayText {','--- agent_pane_view.dart','-        AgentPlainText(entry.plainText),','+        AgentPlainText(entry.displayText),']},{t:'tool',verb:'kumiko.open_file',sj:'agent_transcript.dart',st:'ok',prev:'tail',out:['Opened in pane 2.']}]],['text','<p>Renamed in 2 files. Running the desktop tests next.</p>'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'ok',prev:'tail',sm:'40 lines · exit 0',out:lines(40,i=>i===40?'00:31 +412: All tests passed!':`00:${String(i).padStart(2,'0')} +${i*10}: running`)}]]],
-  omp:[['u','Rename AgentTranscriptEntry.plainText to displayText everywhere.'],['who'],['text','<p>I will find the call sites first.</p>'],['stack',[{t:'tool',verb:'Search',sj:'plainText',st:'ok',prev:'none',sm:'6 matches in 3 files',out:lines(6,i=>`agent_transcript.dart:${70+i}`),input:{pattern:'plainText',path:'packages/desktop'}},{t:'tool',verb:'Read',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'none',out:lines(212,i=>`line ${i}`)},{t:'tool',verb:'Edit',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'diff',out:['-  String get plainText {','+  String get displayText {']},{t:'tool',verb:'todo_write',sj:'3 items',st:'ok',prev:'tail',out:['[x] find call sites','[x] rename','[ ] run tests']}]],['text','<p>Renamed in 2 files. Running the desktop tests next.</p>'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'ok',prev:'tail',out:lines(40,i=>i===40?'00:31 +412: All tests passed!':`00:${String(i).padStart(2,'0')} +${i*10}: running`)}]]],
+  codex:[['u','Rename AgentTranscriptEntry.plainText to displayText everywhere.'],['who'],['text','<p>I will find the call sites first.</p>'],['stack',[{t:'tool',verb:'Run',sj:'rg -n plainText packages/desktop',st:'ok',prev:'tail',sm:'6 lines · exit 0',out:lines(6,i=>`lib/src/agent/agent_transcript.dart:${70+i}:  plainText`)},{t:'tool',verb:'Edit',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'diff',more:1,out:['--- agent_transcript.dart','-  String get plainText {','+  String get displayText {','--- agent_pane_view.dart','-        AgentPlainText(entry.plainText),','+        AgentPlainText(entry.displayText),']},{t:'tool',verb:'kumiko.open_file',sj:'agent_transcript.dart',st:'ok',prev:'tail',out:['Opened in pane 2.']}]],['text','<p>Renamed in 2 files. Running the desktop tests next.</p>'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'ok',prev:'tail',sm:'40 lines · exit 0',out:lines(40,i=>i===40?'00:31 +412: All tests passed!':`00:${String(i).padStart(2,'0')} +${i*10}: running`)}]]],
+  omp:[['u','Rename AgentTranscriptEntry.plainText to displayText everywhere.'],['who'],['text','<p>I will find the call sites first.</p>'],['stack',[{t:'tool',verb:'Search',sj:'plainText',st:'ok',prev:'none',sm:'6 matches in 3 files',out:lines(6,i=>`agent_transcript.dart:${70+i}`),input:{pattern:'plainText',path:'packages/desktop'},si:'pattern'},{t:'tool',verb:'Read',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'none',out:lines(212,i=>`line ${i}`)},{t:'tool',verb:'Edit',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'diff',out:['-  String get plainText {','+  String get displayText {']},{t:'tool',verb:'todo_write',sj:'3 items',st:'ok',prev:'tail',out:['[x] find call sites','[x] rename','[ ] run tests']}]],['text','<p>Renamed in 2 files. Running the desktop tests next.</p>'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'ok',prev:'tail',out:lines(40,i=>i===40?'00:31 +412: All tests passed!':`00:${String(i).padStart(2,'0')} +${i*10}: running`)}]]],
 },
 ends:{
   claude:[['sub','Normal end: nothing'],['text','<p>Done. The test now compares parsed JSON.</p>'],['sub','Cut off (max_tokens)'],['text','<p>The three call sites are in…</p>'],['end','warn','Cut off: the answer hit the length limit'],['sub','Refused'],['end','warn','Claude Code declined to answer']],
@@ -433,13 +443,24 @@ ends:{
 };
 
 let globalOpen = false;
+let tipSeq = 0;
+function delegText(d, a){
+  if (d.incomplete) return a.name==='OMP' ? 'Delegated activity incomplete · OMP may still be working' : 'Delegated activity incomplete';
+  if (!d.active && !d.waiting) return 'No subagents';
+  return `${d.active} subagent${d.active===1?'':'s'} working · ${d.waiting} waiting` + (d.maybe ? ' · OMP may still be working' : '');
+}
 function header(a, head){
   const state = head.state || 'Idle';
-  const detail = [a.ver, a.tools, a.short].filter(Boolean);
-  const warn = head.warnDetail ? `<span class="sep">·</span><span class="warn">${esc(head.warnDetail)}</span>` : '';
-  const tip = `<span class="tip" role="tooltip"><dl><dt>Runtime</dt><dd>${esc(a.ver)}</dd><dt>Kumiko tools</dt><dd>${esc(a.tools.replace('Tools ',''))}</dd><dt>Delegated activity</dt><dd>${head.warnDetail?'incomplete':'0 active children, 0 waiting requests'}</dd><dt>Continue</dt><dd>${esc(a.caps)}</dd></dl>${a.name==='OMP'?'<p>OMP settings decide when tools ask. Kumiko only answers supported one-shot approvals and does not sandbox OMP.</p>':''}</span>`;
-  const old = `<div class="oldh"><div class="s"><span>✓ ${state}</span><span>${esc(a.ver)}</span></div>${head.warnDetail?'Delegated activity: incomplete (thread/list timed out)':'Delegated activity: 0 active children, 0 waiting requests'}<br>Kumiko tools: ${esc(a.tools.replace('Tools ',''))}${a.name==='OMP'?'<br>OMP settings decide when tools ask. Kumiko only answers supported one-shot approvals and does not sandbox OMP.':''}</div>`;
-  return `<div class="ph"><span class="mark ${a.cls}">${a.mark}</span><span class="title">${a.name} · kumiko</span><span class="chip${state==='Running'?' run':''}"><span class="dot"></span>${state}</span><span class="detail">${detail.map(esc).join('<span class="sep">·</span>')}${warn}</span><button class="info" aria-label="Session details">${ICON.info}${tip}</button></div>${old}${head.alert?`<div class="alert">${ICON.warn}<span>${esc(head.alert)}</span></div>`:''}`;
+  const d = head.deleg || {active:0, waiting:0};
+  const tools = head.tools || a.tools;
+  const caps = head.caps || a.caps;
+  const short = 'short' in head ? head.short : a.short;
+  const item = (t, warn) => `<span${warn?' class="warn"':''}>${esc(t)}</span>`;
+  const items = [item(a.ver), item(tools, head.toolsWarn), item(delegText(d, a), d.incomplete), short ? item(short) : ''].filter(Boolean);
+  const id = 'tip' + (++tipSeq);
+  const tip = `<span class="tip" role="tooltip" id="${id}"><dl><dt>Runtime</dt><dd>${esc(a.ver)}</dd><dt>Kumiko tools</dt><dd>${esc(head.toolsFull || tools.replace('Tools ',''))}</dd><dt>Delegated activity</dt><dd>${d.incomplete?'incomplete; the reason is in the chat notice':`${d.active} active children, ${d.waiting} waiting requests`}</dd><dt>Continue</dt><dd>${esc(caps)}</dd></dl>${a.name==='OMP'?'<p>OMP settings decide when tools ask. Kumiko only answers supported one-shot approvals and does not sandbox OMP.</p>':''}</span>`;
+  const old = `<div class="oldh"><div class="s"><span>✓ ${state}</span><span>${esc(a.ver)}</span></div>Delegated activity: ${d.incomplete?'incomplete':`${d.active} active children, ${d.waiting} waiting requests`}<br>Kumiko tools: ${esc(head.toolsFull || tools.replace('Tools ',''))}${a.name==='OMP'?'<br>OMP settings decide when tools ask. Kumiko only answers supported one-shot approvals and does not sandbox OMP.':''}</div>`;
+  return `<div class="ph"><span class="mark ${a.cls}">${a.mark}</span><span class="title">${esc(head.title || a.name + ' · kumiko')}</span><span class="chip${state==='Running'?' run':''}"><span class="dot"></span>${state}</span><span class="detail">${items.join('<span class="sep">·</span>')}</span><button class="info" aria-label="Session details" aria-describedby="${id}">${ICON.info}${tip}</button></div>${old}${head.alert?`<div class="alert" role="status">${ICON.warn}<span>${esc(head.alert)}</span></div>`:''}`;
 }
 function fillTranscript(col, a, parts){
   let turn = document.createElement('div'); turn.className = 'turn'; col.append(turn);
@@ -450,6 +471,7 @@ function fillTranscript(col, a, parts){
     else if (k === 'who') { const d=document.createElement('div'); d.className='who'; d.innerHTML=`<span class="mark ${a.cls}">${a.mark}</span>${a.name}`; turn.append(d); }
     else if (k === 'text') { const d=document.createElement('div'); d.className='text'; d.innerHTML=v; turn.append(d); }
     else if (k === 'sub') { const d=document.createElement('div'); d.className='sub'; d.textContent=v; turn.append(d); }
+    else if (k === 'note') { const d=document.createElement('div'); d.className='notice'; d.innerHTML=ICON.warn+`<span>${esc(v)}</span>`; turn.append(d); }
     else if (k === 'end') { const d=document.createElement('div'); d.className='endline'+(v==='err'?' err':''); d.textContent=w; turn.append(d); }
     else if (k === 'stack') {
       const st=document.createElement('div'); st.className='stack';
@@ -475,30 +497,40 @@ function build(){
       host.append(pane);
     }
   }
-  buildWindow('winSmall', 1266, 713, 1, 220, 0);
-  buildWindow('winWide', 3440, 1369, null, 302, 403);
+  buildWindows();
 }
+let winRt = 'omp', winSc = 'header';
+function buildWindows(){ buildWindow('winSmall', 1266, 713, 1, 220, 0); buildWindow('winWide', 3440, 1369, null, 302, 403); }
 function buildWindow(id, w, h, scale, side, sess){
   const wrap = document.getElementById(id);
   const avail = wrap.parentElement.clientWidth - 2;
   const s = scale || Math.min(1, avail / w);
   wrap.style.width = Math.round(w * s + 2) + 'px'; wrap.style.height = Math.round(h * s + 2) + 'px';
-  const a = AG.omp;
+  const a = AG[winRt];
+  const sc = S[winSc][winRt];
+  const parts = Array.isArray(sc) ? sc : sc.parts;
+  const head = Array.isArray(sc) ? {} : sc.head;
   wrap.innerHTML = `<div class="win" style="width:${w}px;height:${h}px;transform:scale(${s})">
     <div class="bar"><b>kumiko</b> › blackgrid › auto-blackgrid-arch-run-8 <span style="margin-left:auto">${w} × ${h}</span></div>
     <div class="main" style="grid-template-columns:${side}px 1fr${sess?` ${sess}px`:''}">
       <div class="side"><span class="h">Projects</span><span>kumiko</span><span>agent-transcript-structure</span><span>codex-session-speed</span><span>blackgrid</span><span class="on">auto-blackgrid-arch-run-8</span><span>tests-without-docs-text</span></div>
-      <div class="center"><div class="tabs"><span>Claude Code · auto-…</span><span class="on">OMP · auto-blackgrid…</span><span>Codex · auto-blackg…</span></div>
-        <div class="chat">${header(a, {state:'Idle'})}<span></span><div class="tr"><div class="col"></div></div>${composer(a)}</div></div>
+      <div class="center"><div class="tabs"><span>Claude Code · auto-…</span><span class="on">${a.name} · auto-blackgrid…</span><span>Codex · auto-blackg…</span></div>
+        <div class="chat">${header(a, head)}<span></span><div class="tr"><div class="col"></div></div>${composer(a)}</div></div>
       ${sess?'<div class="sess"><span class="h" style="color:var(--text-muted);font-size:11px">Sessions</span><span>Claude Code · auto-blackgrid-arch-run-8</span><span>OMP · auto-blackgrid-arch-run-8</span><span>Codex · auto-blackgrid-arch-run-8</span></div>':''}
     </div>
     <div class="foot"><span>Host connected</span><span>F:\\Dev\\Orca\\Workspace\\blackgrid\\auto-blackgrid-arch-run-8</span></div>
   </div>`;
-  fillTranscript(wrap.querySelector('.col'), a, S.header.omp.parts);
+  fillTranscript(wrap.querySelector('.col'), a, parts);
 }
 document.querySelectorAll('[data-look]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.look === look)));
 build();
-window.addEventListener('resize', () => { buildWindow('winSmall', 1266, 713, 1, 220, 0); buildWindow('winWide', 3440, 1369, null, 302, 403); });
+window.addEventListener('resize', buildWindows);
+document.querySelectorAll('[data-wrt],[data-wsc]').forEach(b => b.onclick = () => {
+  const key = b.dataset.wrt ? 'wrt' : 'wsc';
+  if (key === 'wrt') winRt = b.dataset.wrt; else winSc = b.dataset.wsc;
+  document.querySelectorAll(`[data-${key}]`).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  buildWindows();
+});
 document.querySelectorAll('[data-look]').forEach(b => b.onclick = () => {
   look = b.dataset.look;
   document.querySelectorAll('[data-look]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
@@ -507,12 +539,21 @@ document.querySelectorAll('[data-look]').forEach(b => b.onclick = () => {
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
     e.preventDefault();
-    globalOpen = !globalOpen;
+    globalOpen = [...document.querySelectorAll('.blk')].some(el => !el.classList.contains('open'));
     document.getElementById('modeLabel').textContent = globalOpen ? 'Open' : 'Folded';
-    document.querySelectorAll('.blk').forEach(el => { el._own = null; draw(el, el._pinned || globalOpen); });
+    document.querySelectorAll('.blk').forEach(el => { el._own = null; el._pinned = false; draw(el, globalOpen); });
   }
 });
-document.querySelectorAll('.info').forEach(i => i.onclick = () => i.classList.toggle('pin'));
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.info');
+  document.querySelectorAll('.info.pin').forEach(i => { if (i !== btn) i.classList.remove('pin'); });
+  if (btn) { btn.classList.toggle('pin'); btn.classList.remove('shut'); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('.info').forEach(i => { i.classList.remove('pin'); if (i === document.activeElement || i.matches(':hover')) i.classList.add('shut'); });
+});
+document.addEventListener('focusout', e => { const b = e.target.closest && e.target.closest('.info'); if (b) b.classList.remove('shut'); });
 </script>
 </body>
 </html>

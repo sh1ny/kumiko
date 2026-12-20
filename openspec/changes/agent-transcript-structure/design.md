@@ -206,50 +206,66 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **Choice:**
   - The transcript list and the composer share one column, at most 760 logical pixels wide and centred in the pane. A wider pane adds margin, not line length.
   - Each role has its own style, all from Lattice roles in `kumiko_theme.dart` (ADR 0020), not raw values:
-    - agent prose: the body font at 14/1.65 in the primary text role, at most 68 characters a line;
+    - agent prose: the body font at 14/1.65 in the primary text role, at most 640 logical pixels wide;
     - the user's message: the body font at 14/1.55 on the selected surface, right-aligned, at most 82% of the column;
     - the agent's name above its blocks: body font 12.5, weight 600, secondary role, with the runtime's mark;
-    - a tool line: a row of at least 36 px; verb in the body font 13/600 primary; subject in the mono font 12.5 secondary; summary in the body font 12 muted with tabular figures; the chevron at the right end;
+    - a tool line: at least 36 logical pixels tall; verb in the body font 13/600 primary; subject in the mono font 12.5 secondary; summary in the body font 12 muted with tabular figures; the chevron at the right end;
     - consecutive tool and thinking items share one raised surface with a one-pixel border, radius 10 and a hairline between items;
     - tool output: the mono font 12/1.6 on the terminal surface, radius 6, inset to line up under the verb;
     - thinking: the body font 13/1.65 italic in the muted role.
-  - Spacing: 32 px between turns, 14 px between blocks of a turn, 20 px around the transcript.
+  - Spacing: 32 logical pixels between turns, 14 between blocks of a turn, 20 on every side of the transcript.
   - The mono font is used only for code, paths, commands, tool output and input values.
+  - Every rule of the approved structure stays: previews, folding, Ctrl+O, anchoring, the top edge, verbs, subjects and statuses. Only their styling changes.
 - **Rejected:**
   - One small size and one grey for every role, as built. The owner's walk found it dense and hard to scan.
   - Full pane width. Lines of 2,700 px in a 3440 px window are unreadable.
+  - A measure in characters. A proportional font gives no fixed character count, so the measure is a width.
 - **Reversal cost:** low. Styles only; no data or protocol change.
 - **Important:** yes. It changes what users see.
 - **Chosen by:** user. The owner asked for distinct weights and spacing on 2026-12-20; the values are the agent's, shown in the drawing.
 
-### D13: An open item's input shows only what the line does not (amended 2026-12-20)
+### D13: An open item leaves out only the entry its subject came from (amended 2026-12-20)
 
 - **Choice:**
-  - When an item opens, the desktop leaves out every input entry whose value equals the item's subject, and every entry whose value is empty.
-  - A value without a line break shows as a label (body font 12, muted) and the value (mono 12, secondary) in a two-column list under a hairline.
-  - A value with a line break shows as its label over its own output block, the way output is shown.
-  - When no entry is left and the input was not clipped, the item has no input part. A *clipped* note still shows when `inputClipped` is set.
-  - The comparison is on the received strings only, so the host, the protocol and the input bounds do not change.
+  - The host names the input entry it took the subject from, in a new optional field `subjectInput` (the entry's name, at most 64 bytes, the bound on input names), under `agent-transcript-v1`:
+    - OMP: the argument of the D8 table (`path`, `command`, `pattern`, `query`, `task`);
+    - Codex `commandExecution`: `command`;
+    - Claude: the subject comes from `locations[0].path` or the title, not from the input, so the host names the one top-level string entry whose value equals the subject (`file_path` of a read, `command` of a run); with none or several, it sends no `subjectInput`;
+    - every other call: no `subjectInput`.
+  - When an item opens, the desktop leaves out that one entry, and only when its received value still equals the received subject. Redaction or clipping that made them differ keeps the entry. Every other entry stays, including entries whose value is empty or equals the subject.
+  - When an item is open, its header shows the whole subject, wrapped over as many lines as it needs and selectable, so a long or multi-line command is readable even though its input entry is left out.
+  - A value without a line break shows as its name (body font 12, muted) and the value (mono 12, secondary) on one row of a two-column list under a hairline. A value with a line break shows as its name over its own output block.
+  - With no entry left, the item has no input part. A *clipped* note still shows when `inputClipped` is set.
+  - The desktop has no per-runtime branch: it reads `subjectInput` only.
 - **Rejected:**
-  - Showing every entry under an "Input" heading, as built. The OMP Write showed `path:` with the same path as its line.
-  - Dropping input from the open item. A command's `cwd`, a description or a Write's content add information the line does not have.
-- **Reversal cost:** low
-- **Important:** yes. It changes what users see.
-- **Chosen by:** user. The owner asked for it on 2026-12-20.
+  - Leaving out every entry equal to the subject, the first version of this decision. Round 11 of the design review showed it hides real values: a Write whose content equals its path, a `cwd` equal to the command, an empty content that empties a file.
+  - A desktop guess at the subject's entry by name or position. It needs per-runtime knowledge in the desktop.
+  - Showing every entry, as built. The OMP Write showed `path:` with the same path as its line.
+- **Reversal cost:** low. One optional field; an older desktop ignores it.
+- **Important:** yes. It changes what users see and adds a protocol field.
+- **Chosen by:** user. The owner asked for it on 2026-12-20; the field is the agent's choice after review.
 
 ### D14: Session details sit in one quiet header row (amended 2026-12-20)
 
 - **Choice:**
-  - The pane header is one row: the runtime mark, the session title, a state chip, then a details line on the right in the muted role, then a details button.
-  - The details line keeps what the specs require the pane to show, shortened: the adapter and version, the Kumiko tools status (*Tools connected*, *Tools not yet used*, *Tools not started by the adapter*), and, when load or resume is unavailable, *No load or resume in <version>*.
-  - The details button opens the full text on hover, focus or click: the runtime, the full Kumiko tools status, the delegated activity counts, the Continue capability line and, for OMP, the sentence that OMP settings decide when tools ask and that Kumiko does not sandbox OMP.
-  - A state that needs action is never only in the details: Kumiko tools *unavailable*, delegated activity *incomplete* or *unavailable*, and a resume that fails show in the details line in the warning colour, and one with a reason gets a notice under the header that keeps the full text.
-  - In a pane narrower than 700 px the details line wraps under the title instead of being cut.
-  - The Load/Resume line above the composer is removed; its content is in the header.
+  - The pane header is the runtime mark, the session title, a state chip, a details line in the muted role, then a details button.
+  - The details line keeps what the specs require the pane to show, shortened:
+    - the adapter and version;
+    - the Kumiko tools status: *Tools connected*, *Tools not yet used*, *Tools not started by the adapter*, or *Tools unavailable*;
+    - the delegated summary, always: *No subagents* with no activity, else the active and waiting counts (*2 subagents working · 1 waiting*), and *OMP may still be working* when OMP reports native work or incomplete activity. This keeps the root summary the `desktop-host-protocol` spec requires to stay visible;
+    - load and resume, each on its own: nothing when both are available, else *No load in <version>*, *No resume in <version>*, or *No load or resume in <version>* when both are unavailable.
+  - The details button holds the full text: the runtime, the Kumiko tools status with its reason, the delegated counts and flags, the load and resume capability each with its reason as the agent-runtimes spec gives it (an unqualified version or a capability the adapter did not advertise), and for OMP the sentence that OMP settings decide when tools ask and that Kumiko does not sandbox OMP.
+  - The details button is a focusable button with an accessible name, *Session details*. Hover or focus shows its panel and click or Enter pins it; Escape or a click elsewhere closes it, and focus stays on the button. The panel is an overlay, so the pane does not clip it, and it is the button's accessible description.
+  - States that need action show in the details line in the warning colour: Kumiko tools *unavailable*, incomplete or unavailable delegated activity, and subagent activity unavailable. Kumiko tools *unavailable* also gets a notice under the header with the full text the `agent-tool-access` spec gives, reason included, because the session state carries that reason.
+  - The reason for incomplete delegated activity stays where it is shown today, as the transcript notice the host sends (`runtime_driver.dart:523-528`). The delegated state the desktop receives (`AgentDelegated`) carries no reason, so the header does not promise one.
+  - Layout: the title truncates first. The state chip and details button are never cut. When the details do not fit beside the title, they wrap onto a second line below it and keep wrapping rather than cutting a status.
+  - The Load/Resume line above the composer is removed; its content is in the header. Questions, approvals and other controls in the composer area stay.
 - **Rejected:**
   - Keeping four lines of status around the chat. The owner's walk found them noise.
+  - Hiding the delegated summary when it is zero. The `desktop-host-protocol` spec requires the root summary to stay visible; *No subagents* is its shortest form.
+  - Carrying the delegated reason in `AgentDelegated`. A protocol addition for a reason the transcript already shows.
   - Hiding all of it behind a menu. The `agent-tool-access` and `agent-runtimes` specs require the pane to show the Kumiko tools status and the load and resume capability.
-- **Reading of an existing requirement:** `omp-sessions` asks that "the chat explains that OMP settings decide when it asks". The explanation stays in the pane, behind the details button, with the same words. The owner decides this reading together with the drawing.
+- **Reading of an existing requirement:** `omp-sessions` asks that "the chat explains that OMP settings decide when it asks". The explanation stays in the pane, behind the details button, with the same words, reachable by keyboard. The owner decides this reading together with the drawing.
 - **Reversal cost:** low
 - **Important:** yes. It changes what users see.
 - **Chosen by:** user. The owner asked for it on 2026-12-20.
@@ -276,8 +292,8 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 | D10 | Redaction | Every mapped string redacted after mapping, on every route, before bounds; runtime ids that hold a run secret mapped to stand-ins at one choke point | Redact `content` only; rely on pre-mapping JSON redaction | low | yes | agent |
 | D11 | Codex dynamic calls | Text items as output, images noted, not shown | Show the image URL | low | no | agent |
 | D12 | Transcript look | Reading column at most 760 px; separate type, weight and surface per role; mono only for code and output | Keep one size for everything; full pane width | low | yes | user |
-| D13 | Open input | Show only entries that add something; multi-line values as blocks | Show every entry; drop input entirely | low | yes | user |
-| D14 | Pane header | One row: title, state chip, short details, details button; action-needed states stay visible in the warning colour | Keep four lines; hide everything in a menu | low | yes | user |
+| D13 | Open input | Host names the subject's entry (`subjectInput`); the desktop leaves out only that entry; open header shows the whole subject | Drop every entry equal to the subject; desktop guess; show every entry | low | yes | user |
+| D14 | Pane header | Title, state chip, details line (version, tools, delegated summary, load and resume each), details button; action-needed states in the warning colour; details wrap, never cut | Keep four lines; hide the zero delegated summary; reason in `AgentDelegated`; hide everything in a menu | low | yes | user |
 
 ## Assumptions
 

@@ -99,6 +99,17 @@ The host SHALL convert native input with bounded work: an object becomes one ent
 - **WHEN** every input entry has a name longer than 64 bytes
 - **THEN** the event carries an empty input with `inputClipped` set, and the open item shows that input was clipped
 
+### Requirement: The event names the input entry its subject came from
+When the subject came from a named native argument, the host SHALL name that argument in `subjectInput`: the OMP table's argument, `command` for a Codex command, and for Claude the one top-level string entry equal to the subject, when exactly one is. Other events SHALL carry no `subjectInput`.
+
+#### Scenario: Subject entry named
+- **WHEN** an OMP `write` has arguments `path` `a.txt` and `content` `a.txt`
+- **THEN** the event carries subject `a.txt` and `subjectInput` `path`
+
+#### Scenario: Claude path matched by value
+- **WHEN** a Claude edit has location `lib/a.dart` and raw input `file_path` `lib/a.dart` and `old_string` `x`
+- **THEN** the event carries `subjectInput` `file_path`; with two entries equal to `lib/a.dart` it carries no `subjectInput`
+
 ### Requirement: A tool's first event may be terminal
 The host SHALL map a first event's reported status like any other, so a call first seen completed, failed, declined or incomplete, as in history, shows that state with no running step. A first admitted event with an unknown status, or without a status where the runtime allows none, SHALL carry no state and show a neutral mark; a completion envelope SHALL never mean success by itself. Native events the adapter rejects today, such as a Codex command without a status, SHALL stay rejected.
 

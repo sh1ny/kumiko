@@ -22,7 +22,7 @@ The host SHALL add normalized tool fields to agent events, and send tool events 
 - **THEN** the replayed tool events carry the same normalized fields as live events would
 
 ### Requirement: Normalized fields have fixed names and values
-Tool events SHALL carry, when known, `category` (read, edit, write, run, search, fetch, agent, mcp, other), `verb`, `subject`, `state` (running, succeeded, failed, declined, incomplete), `exitCode`, `linesAdded` and `linesRemoved` (integers), `diffFormat` (unified, texts), `input` (a list of `{name, value}` strings) and `inputClipped` (boolean). The existing `status` SHALL keep its native meaning.
+Tool events SHALL carry, when known, `category` (read, edit, write, run, search, fetch, agent, mcp, other), `verb`, `subject`, `state` (running, succeeded, failed, declined, incomplete), `exitCode`, `linesAdded` and `linesRemoved` (integers), `diffFormat` (unified, texts), `input` (a list of `{name, value}` strings), `inputClipped` (boolean) and `subjectInput` (the name of the input entry the subject came from, at most 64 bytes). The existing `status` SHALL keep its native meaning.
 
 #### Scenario: Native status kept
 - **WHEN** an OMP tool completes
