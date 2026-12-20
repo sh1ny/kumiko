@@ -1504,10 +1504,24 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
             ...resumeSettings,
           },
           'resumeThread': history,
+          'resumeActions': [
+            nativeEvent('hook/completed', {
+              'threadId': r'$thread',
+              'turnId': 'turn-before-resume-answer',
+              'run': {
+                'id': 'resume-hook',
+                'eventName': 'sessionStart',
+                'status': 'completed',
+                'startedAt': 1000,
+                'durationMs': 12,
+              },
+            }),
+          ],
         },
       );
       Future<HostNotification>? exited;
       final seen = Completer<AgentRunSettings>();
+      final resumeHook = Completer<Json>();
       final (peer, _) = await restore(
         f,
         caps: verifiedCaps,
@@ -1531,6 +1545,9 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
               if (event['kind'] == 'settings' && !seen.isCompleted) {
                 seen.complete(AgentEvent.fromJson(event).settings!);
               }
+              if (event['kind'] == 'hookLines' && !resumeHook.isCompleted) {
+                resumeHook.complete(event);
+              }
             },
           );
         },
@@ -1552,10 +1569,18 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
             peer.events.indexWhere((e) => e['kind'] == 'settings') - 1,
           ),
         );
+        final hook = await resumeHook.future;
+        expect(hook['group'], 'session');
+        expect(hook['turnId'], isNull);
+        expect(
+          ((hook['runs']! as List<Object?>).single! as Json)['runId'],
+          'resume-hook',
+        );
         await peer.close();
       } else {
         await exited!;
         expect(seen.isCompleted, isFalse);
+        expect(resumeHook.isCompleted, isFalse);
       }
       final params =
           f.requests.singleWhere(
@@ -2018,6 +2043,128 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
       );
     },
   );
+
+  for (final (negotiated, hasUserFlag) in [
+    (false, false),
+    (true, false),
+    (true, true),
+  ]) {
+    test(
+      'Codex hook snapshots respect negotiation $negotiated, user flag $hasUserFlag',
+      () async {
+        Json hook(
+          String method,
+          String name,
+          String id,
+          String? turn,
+          int? duration,
+        ) => nativeEvent(method, {
+          'threadId': r'$thread',
+          'turnId': turn,
+          'run': {
+            'id': id,
+            'eventName': name,
+            'status': method == 'hook/started' ? 'running' : 'completed',
+            'startedAt': 1000,
+            'durationMs': duration,
+          },
+        });
+        final f = NativeFixture(
+          profile(),
+          work(),
+          script: {
+            'startSettings': {
+              'approvalPolicy': 'never',
+              'sandbox': {'type': 'dangerFullAccess'},
+            },
+            'newActions': [
+              hook(
+                'hook/completed',
+                'sessionStart',
+                'start',
+                'from-first-turn',
+                5600,
+              ),
+              hook('hook/started', 'stop', 'malformed', null, null),
+            ],
+            'turns': [
+              {
+                'beforeResponse': [
+                  hook(
+                    'hook/completed',
+                    'userPromptSubmit',
+                    'submit',
+                    r'$turn',
+                    15900,
+                  ),
+                ],
+                'actions': [terminalEvent('completed')],
+              },
+            ],
+          },
+        );
+        await f.open(
+          caps: negotiated ? verifiedCaps : _codexCaps,
+          permissions: PermissionLevel.fullAccess,
+          profileArgs: hasUserFlag
+              ? const ['-c', 'features.hooks=false', '-c', 'user.option=42']
+              : const [],
+        );
+        final peer = AgentPeer(f.desktop);
+        await peer.start(f.workspace, runtime: 'native');
+        final groups = <String, List<Object?>>{};
+        final both = Completer<void>();
+        await peer.attach(
+          onEvent: (event) {
+            if (event['kind'] != 'hookLines') return;
+            groups[event['group']! as String] = event['runs']! as List<Object?>;
+            if (groups.length == 2 && !both.isCompleted) both.complete();
+          },
+        );
+        await _promptAndObserve(
+          peer,
+          Method.agentTurnEnded,
+          'first user prompt',
+        );
+        if (negotiated) {
+          await both.future;
+          expect((groups['session']!.single as Json)['durationMs'], 5600);
+          expect((groups['turn']!.single as Json)['durationMs'], 15900);
+          expect(
+            readHostLog(f.profile)
+                .where((row) => row['op'] == 'codex-hook-malformed'),
+            hasLength(1),
+          );
+        } else {
+          expect(groups, isEmpty);
+        }
+        final process = f.reports.singleWhere((r) => r['launch'] == 'root');
+        final request = f.requests.singleWhere(
+          (r) => r['method'] == 'thread/start',
+        );
+        final argv = process['argv']! as List<Object?>;
+        if (hasUserFlag) {
+          expect(
+            argv,
+            containsAllInOrder([
+              '-c',
+              'features.hooks=false',
+              '-c',
+              'user.option=42',
+            ]),
+          );
+          expect(
+            argv.where((arg) => arg.toString().contains('features.hooks')),
+            ['features.hooks=false'],
+          );
+        } else {
+          expect(argv.toString(), isNot(contains('features.hooks')));
+        }
+        expect(request.toString(), isNot(contains('features.hooks')));
+        await peer.close();
+      },
+    );
+  }
 
   test(
     'negotiated Codex Ask profile overrides Full access on Start and Continue',

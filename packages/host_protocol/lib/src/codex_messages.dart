@@ -50,7 +50,7 @@ enum CodexPreparationState {
 
 enum CodexHookGroup { session, turn }
 
-enum CodexHookStatus { running, completed, failed, blocked }
+enum CodexHookStatus { running, completed, failed, blocked, stopped }
 
 /// One entry in a bounded hook snapshot.
 class CodexHookLine {

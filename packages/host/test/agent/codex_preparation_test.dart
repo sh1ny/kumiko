@@ -191,6 +191,12 @@ void main() {
           'method not found',
         ),
         (
+          'malformed result',
+          {'result': {}},
+          CodexPreparationState.failed,
+          'Malformed Codex preparation result',
+        ),
+        (
           'native refusal',
           {
             'error': {'code': -32600, 'message': 'not permitted'},
@@ -207,6 +213,7 @@ void main() {
         expected,
       ]);
       expect(events.last.$2, contains(reason));
+      expect(peer.client.isClosed, isFalse);
       expect(peer.writes, hasLength(1));
     });
   }

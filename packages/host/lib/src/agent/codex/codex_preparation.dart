@@ -52,7 +52,7 @@ Future<void> prepareCodexSandbox(
       requireAdmission: true,
       decodeResult: (result) {
         if (result is! Json || result['exitCode'] is! int) {
-          throw CodexProtocolException('Malformed Codex preparation result.');
+          return 'Malformed Codex preparation result.';
         }
         final code = result['exitCode']! as int;
         if (code == 0) return null;

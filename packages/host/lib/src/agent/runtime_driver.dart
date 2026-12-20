@@ -7,6 +7,7 @@ import 'package:host_protocol/host_protocol.dart';
 import 'acp/acp_client.dart';
 import 'codex/codex_auth_signal.dart';
 import 'codex/codex_client.dart';
+import 'codex/codex_hooks.dart';
 import 'codex/codex_preparation.dart';
 import 'qualification.dart';
 import 'qualified_adapters.dart';
@@ -338,6 +339,87 @@ class CodexRuntimeDriver extends RuntimeDriver {
   Json? _preparationSandbox;
   bool _preparationPending = false;
   Json? _privateToolConfig;
+  CodexHookLines? _hookLines;
+  List<CodexHookNotice>? _hookWait;
+  int _hookWaitBytes = 0;
+  bool _hookRootVerified = false;
+  bool _hookPublishing = false;
+  bool _malformedHookReported = false;
+  String? _hookLatestTurn;
+  Future<void> Function(CodexHookSnapshot)? onHookSnapshot;
+  void Function()? onMalformedHook;
+
+  void _hookNotice(String method, Object? raw) {
+    if (permissions == null) return;
+    final hook = CodexHookNotice.parse(method, raw);
+    if (hook == null) {
+      if (!_malformedHookReported) {
+        _malformedHookReported = true;
+        onMalformedHook?.call();
+      }
+      return;
+    }
+    if (!_hookRootVerified) {
+      _holdHook(hook);
+    } else if (hook.threadId == root) {
+      if (hook.turnId == null || hook.turnId == _hookLatestTurn) {
+        _applyHook(hook);
+      } else if (_turn != null && _turnId == null) {
+        _holdHook(hook);
+      }
+    }
+  }
+
+  void _holdHook(CodexHookNotice hook) {
+    final bytes = hook.reservedBytes;
+    _reserveCorrelation(bytes);
+    _hookWaitBytes += bytes;
+    (_hookWait ??= []).add(hook);
+  }
+
+  void _releaseHooks({bool apply = false}) {
+    final waiting = _hookWait;
+    if (waiting == null) return;
+    _hookWait = null;
+    releaseEarly?.call(_hookWaitBytes);
+    _hookWaitBytes = 0;
+    if (!apply) return;
+    for (final hook in waiting) {
+      if (hook.threadId == root &&
+          (hook.turnId == null || hook.turnId == _hookLatestTurn)) {
+        _applyHook(hook);
+      }
+    }
+  }
+
+  void _verifyHookRoot() {
+    _hookRootVerified = true;
+    _releaseHooks(apply: true);
+  }
+
+  void _applyHook(CodexHookNotice hook) {
+    (_hookLines ??= CodexHookLines()).accept(hook);
+    _publishHooks();
+  }
+
+  void _publishHooks() {
+    final send = onHookSnapshot;
+    if (_hookPublishing || send == null) return;
+    _hookPublishing = true;
+    // At most one snapshot in flight. Native updates while the relay is
+    // blocked overwrite the group's state rather than growing another queue.
+    Future<void>(() async {
+      try {
+        while (!client.isClosed) {
+          final snapshot = _hookLines?.take();
+          if (snapshot == null) break;
+          await send(snapshot);
+        }
+      } finally {
+        _hookPublishing = false;
+      }
+    }).ignore(); // AgentSession's ordered relay owns delivery failure.
+  }
 
   (String, String, String, String)? get _policy => switch (permissions) {
     PermissionLevel.ask => ('read-only', 'readOnly', 'on-request', 'user'),
@@ -1086,6 +1168,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
           _startupThreads.clear();
           _reclassifyHeld();
           onCreated?.call(id);
+          _verifyHookRoot();
           return id;
         },
       );
@@ -1240,6 +1323,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
         }
       }
       if (_historyFailure case final reason?) _historyUnavailable(reason);
+      _verifyHookRoot();
     } on CodexRemoteException catch (error) {
       final level = permissions;
       final context = level == null ? '' : ' (Codex ${level.name})';
@@ -1251,6 +1335,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
       _historyPending?.release();
       _historyPending = null;
       _historyLoading = false;
+      if (!_hookRootVerified) _releaseHooks();
       _historyLiveKeys.clear();
       releaseEarly?.call(_historyLiveBytes);
       _historyLiveBytes = 0;
@@ -1422,7 +1507,8 @@ class CodexRuntimeDriver extends RuntimeDriver {
           if (native['status'] is! String || native['items'] is! List) {
             throw CodexProtocolException('invalid turn/start state');
           }
-          _turnId = turn;
+          _turnId = _hookLatestTurn = turn;
+          _releaseHooks(apply: true);
           onTurnIdentity?.call();
           return turn;
         },
@@ -1430,6 +1516,11 @@ class CodexRuntimeDriver extends RuntimeDriver {
     } on Object {
       _turn = null;
       rethrow;
+    }
+    _hookLatestTurn = null;
+    if (_hookLines != null) {
+      _hookLines!.nextTurn();
+      _publishHooks();
     }
     accepted.then<void>(
       (_) {},
@@ -1456,6 +1547,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
     releaseEarly?.call(_earlyBytes);
     _earlyBytes = 0;
     _early.clear();
+    _releaseHooks();
     _delivery?.release();
     _delivery = null;
     _historyPending?.release();
@@ -1548,13 +1640,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
     final bytes =
         charge ??
         (update == null ? 256 : _boundedJsonBytes(value, 256 * 1024) + 1024);
-    if (_early.length >= 64 ||
-        _earlyBytes + bytes > 256 * 1024 ||
-        !(reserveEarly?.call(bytes) ?? true)) {
-      throw CodexProtocolException(
-        'early native correlation capacity exceeded',
-      );
-    }
+    _reserveCorrelation(bytes);
     _earlyBytes += bytes;
     _early.add(
       _EarlyNative(
@@ -1565,6 +1651,16 @@ class CodexRuntimeDriver extends RuntimeDriver {
         interaction: interaction,
       ),
     );
+  }
+
+  void _reserveCorrelation(int bytes) {
+    if (_early.length + (_hookWait?.length ?? 0) >= 64 ||
+        _earlyBytes + _hookWaitBytes + bytes > 256 * 1024 ||
+        !(reserveEarly?.call(bytes) ?? true)) {
+      throw CodexProtocolException(
+        'early native correlation capacity exceeded',
+      );
+    }
   }
 
   Object? _takeBuffered() {
@@ -1665,6 +1761,10 @@ class CodexRuntimeDriver extends RuntimeDriver {
   }
 
   Object? _notification(String method, Object? raw) {
+    if (method == 'hook/started' || method == 'hook/completed') {
+      _hookNotice(method, raw);
+      return null;
+    }
     if (_historyLoading &&
         raw is Json &&
         raw['threadId'] == root &&

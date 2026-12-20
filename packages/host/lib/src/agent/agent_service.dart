@@ -1385,6 +1385,10 @@ class AgentService {
         codexModel: codexSettings ? plan.profile.model : null,
         codexEffort: codexSettings ? plan.profile.reasoningEffort : null,
       );
+      if (io.client case final CodexRuntimeDriver driver) {
+        driver.onMalformedHook = () =>
+            units.log.event('codex-hook-malformed', ids: {'unit': launch.id});
+      }
       final acp = io.client.acp;
       if (acp != null) {
         acp.onModels = profiles.reportClaudeModels;
@@ -1864,6 +1868,13 @@ class AgentService {
           if (_current(a) && !a.ending && !a.exited) a.session.toolsCalled();
         },
       );
+    }
+    if (io.client case final CodexRuntimeDriver driver) {
+      driver.onHookSnapshot = (snapshot) async {
+        if (_current(a) && !a.ending && !a.exited) {
+          await a.session.reportCodexHooks(snapshot);
+        }
+      };
     }
     if (mode == null && io.client.acp == null) {
       a.session.ready(nativeSessionId: record.nativeSessionId);
