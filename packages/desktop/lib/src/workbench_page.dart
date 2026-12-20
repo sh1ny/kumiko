@@ -11,10 +11,12 @@ import 'agent/runtime_profiles_dialog.dart';
 import 'cleanup_controller.dart';
 import 'cleanup_list_view.dart';
 import 'layout_geometry.dart';
+import 'panel_edge.dart';
 import 'project_create_dialog.dart';
 import 'project_header.dart';
 import 'project_sessions.dart';
 import 'project_sidebar.dart';
+import 'settings/settings_overlay.dart';
 import 'terminal/profiles_dialog.dart';
 import 'terminal/terminal_pane_view.dart';
 import 'theme/focus_outline.dart';
@@ -28,17 +30,28 @@ const String _terminalProfileValue = '#terminal-profile';
 const String _shellProfilesValue = '#shell-profiles';
 const String _agentPrefix = '#agent:';
 const String _agentProfileValue = '#agent-profile';
-const String _runtimeProfilesValue = '#runtime-profiles';
+const String _agentSettingsValue = '#agent-settings';
 
 /// The project frame, including the surfaces kept alive behind the selection.
 class WorkbenchPage extends StatefulWidget {
-  const WorkbenchPage({super.key, required this.controller, this.cleanup});
+  const WorkbenchPage({
+    super.key,
+    required this.controller,
+    this.cleanup,
+    this.hostStatus,
+    this.restartHost,
+  });
 
   final WorkbenchController controller;
 
   /// The host's whole *cleanup unresolved* list, including entries for
   /// directories that are not (or no longer) workspaces.
   final CleanupController? cleanup;
+
+  /// The app's existing host status surface, shown over a loaded workbench
+  /// during disconnect and restart without unmounting Settings.
+  final Widget? hostStatus;
+  final VoidCallback? restartHost;
 
   @override
   State<WorkbenchPage> createState() => _WorkbenchPageState();
@@ -48,6 +61,33 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   WorkbenchController get controller => widget.controller;
   CleanupController? get cleanup => widget.cleanup;
   final _creation = GlobalKey<WorktreeDialogHostState>();
+  final _settings = GlobalKey<SettingsOverlayState>();
+  SettingsDestination? _settingsDestination;
+  Completer<RuntimeProfile?>? _settingsResult;
+  FocusNode? _returnFocus;
+
+  // Side panels (ADR 0024). The page owns what D1 needs and nothing saves:
+  // the floating side, the live drag and a capacity preview's Sessions
+  // toggle. The controller owns the saved widths, visibility and collapse.
+  PanelSide? _floating;
+  _PanelDrag? _drag;
+  int _dragIds = 0;
+  bool _previewClosed = false;
+  (String?, NotOpened?)? _view;
+  PanelLayout? _resting;
+
+  /// The body's width at the last layout; a release uses it.
+  double _bodyWidth = 0;
+  final _floatGroup = Object();
+
+  /// Where focus was when the current float opened.
+  FocusNode? _beforeFloat;
+  final _sidebarRail = FocusNode(debugLabel: 'Projects rail');
+  final _sessionsRail = FocusNode(debugLabel: 'Sessions rail');
+
+  /// Holds focus for a centre with no pane to take it (an empty folder or a
+  /// preview); Tab goes on from it to the centre's actions.
+  final _centre = FocusNode(debugLabel: 'centre', skipTraversal: true);
 
   @override
   void initState() {
@@ -60,28 +100,285 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   @override
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
+    _sidebarRail.dispose();
+    _sessionsRail.dispose();
+    _centre.dispose();
+    _settingsResult?.complete(null);
     super.dispose();
   }
 
-  /// Ctrl+Shift+T (Cmd+T on macOS): New terminal.
+  void _later(VoidCallback action) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) action();
+      });
+
+  /// The centre's focused pane takes the keyboard, else the centre itself.
+  void _focusCentre() {
+    if (controller.notOpened == null && controller.focusKeyboard()) return;
+    _centre.requestFocus();
+  }
+
+  /// Closes the floating panel without a rebuild; callers outside build
+  /// wrap it in setState.
+  void _close(_Then then) {
+    final side = _floating;
+    if (side == null) return;
+    _floating = null;
+    if (_drag?.floating ?? false) _drag = null;
+    // A drag on another edge holds focus, so Escape still cancels it, and
+    // its end restores the focus it found (D8).
+    if (_drag != null) return;
+    final rail = side == PanelSide.sidebar ? _sidebarRail : _sessionsRail;
+    _later(switch (then) {
+      _Then.rail => () {
+        if (rail.context != null) rail.requestFocus();
+      },
+      _Then.centre => _focusCentre,
+      _Then.outside => () {
+        final focused = FocusManager.instance.primaryFocus;
+        // A control the click reached (a tab, a terminal) holds focus, or it
+        // never left the centre. It was lost only if it sat in the float or
+        // on a rail button.
+        final lost =
+            focused == null ||
+            focused is FocusScopeNode ||
+            focused.context == null ||
+            focused == _sidebarRail ||
+            focused == _sessionsRail;
+        if (!lost) return;
+        final before = _beforeFloat;
+        if (before != null &&
+            before.context != null &&
+            before.canRequestFocus) {
+          before.requestFocus();
+        } else {
+          _focusCentre();
+        }
+      },
+      _Then.choice => () {
+        // A hidden tab's pane can still hold focus it can no longer take.
+        final focused = FocusManager.instance.primaryFocus;
+        if (!_centre.hasFocus || !(focused?.canRequestFocus ?? false)) {
+          _focusCentre();
+        }
+      },
+    });
+  }
+
+  void _open(PanelSide side) {
+    // Opening the other side keeps the focus the first float found.
+    if (_floating == null) _beforeFloat = FocusManager.instance.primaryFocus;
+    _close(_Then.rail);
+    _floating = side;
+  }
+
+  void _sidebarRailTap() => setState(() {
+    if (_floating == PanelSide.sidebar) return _close(_Then.rail);
+    if (controller.document!.sidebarCollapsed &&
+        (_resting?.canExpand ?? false)) {
+      controller.setSidebarCollapsed(false);
+      return;
+    }
+    _open(PanelSide.sidebar);
+  });
+
+  void _sessionsRailTap() => setState(() {
+    if (_floating == PanelSide.sessions) return _close(_Then.rail);
+    _open(PanelSide.sessions);
+  });
+
+  /// Shows or hides Sessions beside the centre: the folder's saved
+  /// preference, or a capacity preview's own toggle.
+  void _setSessionsHidden(bool hidden) {
+    if (controller.notOpened != null) {
+      setState(() => _previewClosed = hidden);
+    } else {
+      controller.setPanelHidden(controller.selectedWorkspace, hidden);
+    }
+  }
+
+  double _clamped(PanelSide side, double width, {required bool floating}) {
+    final resting = _resting;
+    return resting == null
+        ? width.clamp(PanelLimits.min(side), PanelLimits.max(side))
+        : edgeWidth(resting, side, width, floating: floating);
+  }
+
+  int _dragStart(PanelSide side, double width, {required bool floating}) {
+    final id = ++_dragIds;
+    setState(
+      () => _drag = _PanelDrag(id, floating, EdgeDrag.start(side, width)),
+    );
+    return id;
+  }
+
+  void _dragUpdate(int id, double asked) {
+    final drag = _drag;
+    if (drag == null || drag.id != id) return;
+    setState(() => drag.edge = drag.edge.moved(asked));
+  }
+
+  void _dragCancel(int id) {
+    if (_drag?.id != id) return;
+    setState(() => _drag = null);
+  }
+
+  /// A release writes at most once, worked out from where the pointer let
+  /// go and the window as it is now: a width when it moved the edge, or far
+  /// below the minimum a collapse by presentation that leaves the saved
+  /// width as it was.
+  void _dragEnd(int id, double asked) {
+    final drag = _drag;
+    if (drag == null || drag.id != id) return;
+    final edge = drag.edge.moved(asked);
+    final side = edge.side;
+    final release = edge.release(
+      bodyWidth: _bodyWidth,
+      sidebarWidth: controller.panelWidth(PanelSide.sidebar),
+      sessionsWidth: controller.panelWidth(PanelSide.sessions),
+      sidebarCollapsed: controller.document?.sidebarCollapsed ?? false,
+      sessions: _sessionsState,
+      floating: drag.floating,
+    );
+    setState(() {
+      _drag = null;
+      if (release.width case final width?) {
+        // A drag that leaves the edge where it was saves nothing, so a
+        // width the window squeezed stays saved (D6).
+        controller.setPanelWidth(side, width);
+      } else if (!release.collapses) {
+        return;
+      } else if (drag.floating) {
+        _close(_Then.rail);
+      } else if (side == PanelSide.sidebar) {
+        controller.setSidebarCollapsed(true);
+      } else {
+        _setSessionsHidden(true);
+      }
+    });
+  }
+
+  Future<RuntimeProfile?> _openSettings(SettingsDestination destination) {
+    if (controller.layout == null || _settingsDestination != null) {
+      return Future.value();
+    }
+    _returnFocus = FocusManager.instance.primaryFocus;
+    final result = _settingsResult = Completer<RuntimeProfile?>();
+    setState(() => _settingsDestination = destination);
+    return result.future;
+  }
+
+  void _closeSettings(RuntimeProfile? profile) {
+    final result = _settingsResult;
+    final focus = _returnFocus;
+    _settingsResult = null;
+    _returnFocus = null;
+    setState(() => _settingsDestination = null);
+    result?.complete(profile);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _settingsDestination == null &&
+          focus?.context != null &&
+          focus!.canRequestFocus &&
+          ModalRoute.of(context)?.isCurrent != false) {
+        focus.requestFocus();
+      }
+    });
+  }
+
+  Widget _edge(
+    PanelSide side,
+    double width, {
+    required bool floating,
+    required PanelLayout limits,
+  }) {
+    final drag = _drag;
+    final dragging = drag?.side == side && drag?.floating == floating;
+    return PanelEdge(
+      key: ValueKey((side, floating)),
+      side: side,
+      width: width,
+      // The live layout during a drag, so the tip's maximum is the stop.
+      max: limits.edgeMax(side, floating: floating),
+      pastCollapse: dragging && drag!.pastCollapse,
+      releaseLabel:
+          floating || controller.notOpened != null && side == PanelSide.sessions
+          ? 'Release to close ${side == PanelSide.sidebar ? 'Projects' : 'Sessions'}'
+          : side == PanelSide.sidebar
+          ? 'Release to collapse Projects'
+          : 'Release to hide Sessions',
+      onDragStart: () => _dragStart(side, width, floating: floating),
+      onDragUpdate: _dragUpdate,
+      onDragEnd: _dragEnd,
+      onDragCancel: _dragCancel,
+      onKey: (key) {
+        final keyed = edgeKey(
+          key,
+          side: side,
+          floating: floating,
+          bodyWidth: _bodyWidth,
+          sidebarWidth: controller.panelWidth(PanelSide.sidebar),
+          sessionsWidth: controller.panelWidth(PanelSide.sessions),
+          sidebarCollapsed: controller.document?.sidebarCollapsed ?? false,
+          sessions: _sessionsState,
+        );
+        if (keyed.changes) controller.setPanelWidth(side, keyed.width);
+      },
+    );
+  }
+
+  void _toggleSettings() {
+    if (_settingsDestination == null) {
+      unawaited(_openSettings(const SettingsDestination()));
+    } else {
+      unawaited(_settings.currentState?.requestClose());
+    }
+  }
+
+  /// Global chords run before the focused pane, but never above a modal.
   KeyEventResult _onKey(KeyEvent event) {
-    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyT) {
+    // Escape closes a floating panel wherever focus is, unless a drag is
+    // active: then the dragged edge has focus and cancels the drag (D8).
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        _floating != null &&
+        _drag == null &&
+        _settingsDestination == null &&
+        ModalRoute.of(context)?.isCurrent != false &&
+        _creation.currentState?.modal != true) {
+      setState(() => _close(_Then.rail));
+      return KeyEventResult.handled;
+    }
+    if (event is! KeyDownEvent ||
+        controller.layout == null ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        _creation.currentState?.modal == true) {
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
-    final matches = defaultTargetPlatform == TargetPlatform.macOS
-        ? keyboard.isMetaPressed &&
-              !keyboard.isControlPressed &&
-              !keyboard.isShiftPressed &&
-              !keyboard.isAltPressed
-        : keyboard.isControlPressed &&
-              keyboard.isShiftPressed &&
-              !keyboard.isAltPressed &&
-              !keyboard.isMetaPressed;
-    if (!matches || controller.layout == null) return KeyEventResult.ignored;
-    // A dialog or other modal route above the workbench keeps the chord.
-    if (ModalRoute.of(context)?.isCurrent == false ||
-        _creation.currentState?.modal == true) {
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    final modifier =
+        !keyboard.isAltPressed &&
+        (mac
+            ? keyboard.isMetaPressed && !keyboard.isControlPressed
+            : keyboard.isControlPressed && !keyboard.isMetaPressed);
+    if (!modifier) return KeyEventResult.ignored;
+    final settings =
+        event.logicalKey == LogicalKeyboardKey.comma &&
+        !keyboard.isShiftPressed;
+    final terminal =
+        event.logicalKey == LogicalKeyboardKey.keyT &&
+        keyboard.isShiftPressed != mac;
+    if (!settings && !terminal) return KeyEventResult.ignored;
+    // During a drag neither chord acts: Settings or a new terminal would
+    // take focus from the edge, and Escape could no longer cancel the drag
+    // (D8).
+    if (_drag != null) return KeyEventResult.handled;
+    if (settings) {
+      _toggleSettings();
+      return KeyEventResult.handled;
+    }
+    if (_settingsDestination != null) {
       return KeyEventResult.ignored;
     }
     // A worktree refused at capacity has no launch target. Do not send the
@@ -125,32 +422,301 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                       ),
               );
             }
+            final settings = _settingsDestination;
             return Column(
               children: [
-                ..._notices(context),
                 Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, bounds) => Row(
-                      children: [
-                        ProjectSidebar(
-                          controller: controller,
-                          windowWidth: bounds.maxWidth,
-                        ),
-                        Expanded(
-                          child: ProjectSessions(
-                            controller: controller,
-                            windowWidth: bounds.maxWidth,
-                            child: _CentralArea(controller: controller),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ExcludeFocus(
+                        excluding: settings != null,
+                        child: ExcludeSemantics(
+                          excluding: settings != null,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Offstage(
+                                offstage: widget.hostStatus != null,
+                                child: ExcludeFocus(
+                                  excluding: widget.hostStatus != null,
+                                  child: Column(
+                                    children: [
+                                      ..._notices(context),
+                                      Expanded(
+                                        child: LayoutBuilder(
+                                          builder: (context, bounds) {
+                                            final resting = _resolve(
+                                              document,
+                                              bounds.maxWidth,
+                                            );
+                                            _bodyWidth = bounds.maxWidth;
+                                            final drag = _drag;
+                                            final layout =
+                                                drag != null && !drag.floating
+                                                ? drag.edge.layout(
+                                                    bodyWidth: bounds.maxWidth,
+                                                    sidebarWidth: controller
+                                                        .panelWidth(
+                                                          PanelSide.sidebar,
+                                                        ),
+                                                    sessionsWidth: controller
+                                                        .panelWidth(
+                                                          PanelSide.sessions,
+                                                        ),
+                                                    sidebarCollapsed: document
+                                                        .sidebarCollapsed,
+                                                    sessions: _sessionsState,
+                                                  )
+                                                : resting;
+                                            final floating = _floating;
+                                            // The centre's ancestor chain never changes when a
+                                            // panel moves between beside, rail and floating; only
+                                            // siblings and later stack children change (C1, ADR
+                                            // 0024). Terminals and chats keep their state.
+                                            return Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    TapRegion(
+                                                      groupId: _floatGroup,
+                                                      child: keepsTextFocus(
+                                                        enabled:
+                                                            layout.sidebar !=
+                                                            PanelPresentation
+                                                                .beside,
+                                                        child: ProjectSidebar(
+                                                          controller:
+                                                              controller,
+                                                          rail:
+                                                              layout.sidebar !=
+                                                              PanelPresentation
+                                                                  .beside,
+                                                          width: layout
+                                                              .sidebarWidth,
+                                                          onRail:
+                                                              _sidebarRailTap,
+                                                          railFocus:
+                                                              _sidebarRail,
+                                                          railSelected:
+                                                              floating ==
+                                                              PanelSide.sidebar,
+                                                          edge:
+                                                              layout.sidebar ==
+                                                                  PanelPresentation
+                                                                      .beside
+                                                              ? _edge(
+                                                                  PanelSide
+                                                                      .sidebar,
+                                                                  layout
+                                                                      .sidebarWidth,
+                                                                  floating:
+                                                                      false,
+                                                                  limits:
+                                                                      layout,
+                                                                )
+                                                              : null,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    Expanded(
+                                                      child: ProjectSessions(
+                                                        controller: controller,
+                                                        presentation:
+                                                            layout.sessions,
+                                                        width: layout
+                                                            .sessionsWidth,
+                                                        onRail:
+                                                            _sessionsRailTap,
+                                                        railFocus:
+                                                            _sessionsRail,
+                                                        railSelected:
+                                                            floating ==
+                                                            PanelSide.sessions,
+                                                        railGroup: _floatGroup,
+                                                        hide: () =>
+                                                            _setSessionsHidden(
+                                                              true,
+                                                            ),
+                                                        restore:
+                                                            resting.sessions ==
+                                                                    PanelPresentation
+                                                                        .absent &&
+                                                                _sessionsState !=
+                                                                    SessionsState
+                                                                        .unavailable
+                                                            ? () =>
+                                                                  _setSessionsHidden(
+                                                                    false,
+                                                                  )
+                                                            : null,
+                                                        edge:
+                                                            layout.sessions ==
+                                                                PanelPresentation
+                                                                    .beside
+                                                            ? _edge(
+                                                                PanelSide
+                                                                    .sessions,
+                                                                layout
+                                                                    .sessionsWidth,
+                                                                floating: false,
+                                                                limits: layout,
+                                                              )
+                                                            : null,
+                                                        // Tab from the centre node goes on to
+                                                        // the centre's own controls.
+                                                        child: FocusTraversalGroup(
+                                                          child: Focus(
+                                                            focusNode: _centre,
+                                                            child: _CentralArea(
+                                                              controller:
+                                                                  controller,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                if (floating != null)
+                                                  _float(
+                                                    floating,
+                                                    layout,
+                                                    resting,
+                                                  ),
+                                              ],
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              ?widget.hostStatus,
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      if (settings != null)
+                        SettingsOverlay(
+                          key: _settings,
+                          controller: controller,
+                          destination: settings,
+                          onClose: _closeSettings,
+                          onStartProfile: (profile, workspace) => unawaited(
+                            launchAgentFlow(
+                              context,
+                              controller,
+                              workspaceId: workspace,
+                              runtimeKind: profile.runtimeKind,
+                              selection: (profile: profile, checked: false),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                _StatusBar(controller: controller, cleanup: cleanup),
+                _StatusBar(
+                  controller: controller,
+                  cleanup: cleanup,
+                  onSettings: _toggleSettings,
+                  restartHost: settings == null ? null : widget.restartHost,
+                ),
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  SessionsState _sessionsState = SessionsState.unavailable;
+
+  /// Applies D1 to the body width; with [side], as during a drag of that
+  /// side to [width]. Without one it also closes a float or drops a drag
+  /// whose presentation went away (D4, D7).
+  PanelLayout _resolve(WorkbenchDocument document, double bodyWidth) {
+    {
+      final view = (controller.selectedWorkspace, controller.notOpened);
+      if (view != _view) {
+        final first = _view == null;
+        _view = view;
+        _previewClosed = false;
+        if (!first) _close(_Then.choice);
+      }
+      final (folder, preview) = view;
+      _sessionsState = folder == null && preview == null
+          ? SessionsState.unavailable
+          : (preview != null ? _previewClosed : controller.panelHidden(folder))
+          ? SessionsState.hidden
+          : SessionsState.shown;
+    }
+    final layout = resolvePanels(
+      bodyWidth: bodyWidth,
+      sidebarWidth: controller.panelWidth(PanelSide.sidebar),
+      sessionsWidth: controller.panelWidth(PanelSide.sessions),
+      sidebarCollapsed: document.sidebarCollapsed,
+      sessions: _sessionsState,
+    );
+    _resting = layout;
+    if (_floating case final floating?) {
+      if (layout.presentation(floating) != PanelPresentation.rail) {
+        _close(_Then.centre);
+      } else if (floating == PanelSide.sidebar &&
+          document.sidebarCollapsed &&
+          layout.canExpand) {
+        _close(_Then.rail);
+      }
+    }
+    if (_drag case final drag?) {
+      final still = drag.floating
+          ? _floating == drag.side
+          : layout.presentation(drag.side) == PanelPresentation.beside;
+      if (!still) _drag = null;
+    }
+    return layout;
+  }
+
+  /// The floating panel: a later child of the body stack, over the centre
+  /// beside its rail.
+  Widget _float(PanelSide side, PanelLayout layout, PanelLayout resting) {
+    final drag = _drag;
+    final width = drag != null && drag.floating && drag.side == side
+        ? _clamped(side, drag.edge.asked, floating: true)
+        : resting.floatWidth(side);
+    final edge = _edge(side, width, floating: true, limits: resting);
+    return Positioned(
+      key: const Key('panel-float'),
+      top: 0,
+      bottom: 0,
+      left: side == PanelSide.sidebar ? layout.sidebarWidth : null,
+      right: side == PanelSide.sessions ? layout.sessionsWidth : null,
+      width: width,
+      child: TapRegion(
+        groupId: _floatGroup,
+        onTapOutside: (_) => setState(() => _close(_Then.outside)),
+        child: keepsTextFocus(
+          child: Material(
+            elevation: KumikoTheme.of(context).spacing.sm,
+            child: side == PanelSide.sidebar
+                ? ProjectSidebar(
+                    controller: controller,
+                    rail: false,
+                    width: width,
+                    onCollapse: () => setState(() => _close(_Then.rail)),
+                    onChosen: () => setState(() => _close(_Then.choice)),
+                    edge: edge,
+                  )
+                : SessionsPanel(
+                    controller: controller,
+                    width: width,
+                    hide: null,
+                    edge: edge,
+                    onChosen: () => setState(() => _close(_Then.choice)),
+                  ),
+          ),
         ),
       ),
     );
@@ -297,24 +863,33 @@ class _BannerState extends State<_Banner> {
 }
 
 class _StatusBar extends StatelessWidget {
-  const _StatusBar({required this.controller, required this.cleanup});
+  const _StatusBar({
+    required this.controller,
+    required this.cleanup,
+    required this.onSettings,
+    this.restartHost,
+  });
 
   final WorkbenchController controller;
   final CleanupController? cleanup;
+  final VoidCallback onSettings;
+  final VoidCallback? restartHost;
 
   @override
   Widget build(BuildContext context) {
     final hello = controller.hello;
-    if (hello == null) return const SizedBox.shrink();
     final cleanup = this.cleanup;
     final tokens = KumikoTheme.of(context);
     final space = tokens.spacing;
+    final wide =
+        MediaQuery.sizeOf(context).width >= LayoutGeometry.statusBarWide;
     final selected = controller.selectedWorkspace;
-    final path =
-        controller.notOpened?.entry.path ??
-        (selected == null
-            ? controller.scratchPath
-            : controller.workspace(selected)?.path);
+    final path = wide
+        ? controller.notOpened?.entry.path ??
+              (selected == null
+                  ? controller.scratchPath
+                  : controller.workspace(selected)?.path)
+        : null;
     final style = tokens.typography.material.labelSmall!.copyWith(
       color: tokens.text.muted,
     );
@@ -332,12 +907,14 @@ class _StatusBar extends StatelessWidget {
           Icon(
             Icons.circle,
             size: space.sm,
-            color: tokens.status.ok.foreground,
+            color: hello == null
+                ? tokens.status.error.foreground
+                : tokens.status.ok.foreground,
           ),
           SizedBox(width: space.rowInset),
           Flexible(
             child: Text(
-              'Host connected',
+              hello == null ? 'Host disconnected' : 'Host connected',
               style: style,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -364,14 +941,33 @@ class _StatusBar extends StatelessWidget {
               ),
             ),
           ],
-          SizedBox(width: space.indent),
-          Expanded(
-            child: Text(
-              'Protocol version ${hello.version}, host ${hello.hostVersion}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
+          if (wide && hello != null) ...[
+            SizedBox(width: space.indent),
+            Expanded(
+              child: Text(
+                'Protocol version ${hello.version}, host ${hello.hostVersion}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
             ),
+          ],
+          if (restartHost case final restart?)
+            if (wide)
+              TextButton(onPressed: restart, child: const Text('Restart host'))
+            else
+              IconButton(
+                tooltip: 'Restart host',
+                onPressed: restart,
+                style: _compactButton,
+                icon: Icon(Icons.refresh, size: space.icon),
+              ),
+          IconButton(
+            key: const Key('open-settings'),
+            tooltip: 'Settings',
+            style: _compactButton,
+            icon: Icon(Icons.settings_outlined, size: space.icon),
+            onPressed: onSettings,
           ),
           // Always reachable, also with the sidebar collapsed and for
           // entries no workspace badge leads to.
@@ -488,6 +1084,27 @@ String newTerminalShortcutLabel() =>
 /// prompts they asked for must still appear (design D8).
 BuildContext workbenchContextOf(BuildContext context) =>
     context.findAncestorStateOfType<_WorkbenchPageState>()?.context ?? context;
+
+/// Opens a Settings deep link instead of covering the workbench with a route.
+Future<RuntimeProfile?> openAgentSettings(
+  BuildContext context, {
+  String? profileId,
+  String? newKind,
+  bool makeDefault = false,
+}) {
+  final page =
+      context is StatefulElement && context.state is _WorkbenchPageState
+      ? context.state as _WorkbenchPageState
+      : context.findAncestorStateOfType<_WorkbenchPageState>();
+  return page?._openSettings(
+        SettingsDestination(
+          profileId: profileId,
+          newKind: newKind,
+          makeDefault: makeDefault,
+        ),
+      ) ??
+      Future.value();
+}
 
 /// Runs a terminal launch (the launcher, New terminal, the shortcut, or a
 /// pane's split) and the prompts it may need: a profile to choose, or none
@@ -702,8 +1319,8 @@ class _TabStrip extends StatelessWidget {
                         showProfilesDialog(context, controller);
                       case _agentProfileValue:
                         launchAnyRuntimeProfile(context, controller);
-                      case _runtimeProfilesValue:
-                        showRuntimeProfilesDialog(context, controller);
+                      case _agentSettingsValue:
+                        unawaited(openAgentSettings(context));
                       default:
                         if (value.startsWith(_agentPrefix)) {
                           launchAgentFlow(
@@ -763,10 +1380,9 @@ class _TabStrip extends StatelessWidget {
                       child: const Text('Start with another profile...'),
                     ),
                     ThemedPopupMenuItem<String>(
-                      key: const Key('runtime-profiles'),
-                      value: _runtimeProfilesValue,
-                      enabled: controller.agentsUnavailableReason == null,
-                      child: const Text('Runtime profiles...'),
+                      key: const Key('agent-settings'),
+                      value: _agentSettingsValue,
+                      child: const Text('Agent settings...'),
                     ),
                     const PopupMenuDivider(),
                     ThemedPopupMenuItem<String>(
@@ -1474,22 +2090,15 @@ class _PaneBody extends StatelessWidget {
     }
     if (pane.kind == agentChatKind) {
       final profileId = controller.agents.linkOf(pane.id)?.runtimeProfileId;
-      final profile = controller.runtimes?.profiles
-          .where((p) => p.id == profileId && !p.isBuiltin)
-          .firstOrNull;
       return AgentPaneView(
         key: ValueKey('agent-view-${pane.id}'),
         controller: controller.agents,
         paneId: pane.id,
         focused: controller.focusedInSurface(pane.id),
-        editFailedProfile: profile == null
+        closeFailedStream: () => _closePanes(context, controller, [pane.id]),
+        editFailedProfile: profileId == null
             ? null
-            : () => showRuntimeProfilesDialog(
-                workbenchContextOf(context),
-                controller,
-                editProfile: profile,
-                returnSaved: true,
-              ),
+            : () => openAgentSettings(context, profileId: profileId),
         chooseRuntimeProfile: (profiles) => chooseRecoveryRuntime(
           context,
           controller,
@@ -1591,4 +2200,38 @@ class WorkspaceOverview extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What takes focus after a floating panel closes (design D7).
+enum _Then {
+  /// A dismissal: the rail button that opened it.
+  rail,
+
+  /// Its rail went away: the centre's focused pane, or the centre.
+  centre,
+
+  /// A choice in it: where the selection put focus, else the centre.
+  choice,
+
+  /// A click outside it: where the click put focus. When the click put it
+  /// nowhere, where focus was before the float opened.
+  outside,
+}
+
+/// The page's one live drag (design D4). Nothing is saved until it ends.
+class _PanelDrag {
+  _PanelDrag(this.id, this.floating, this.edge);
+
+  final int id;
+
+  /// The presentation the drag started in; it ends cancelled when that
+  /// edge goes away, even if the side gets an edge in the other one.
+  final bool floating;
+
+  /// What the pointer has done since the drag started.
+  EdgeDrag edge;
+
+  PanelSide get side => edge.side;
+
+  bool get pastCollapse => edge.pastCollapse;
 }

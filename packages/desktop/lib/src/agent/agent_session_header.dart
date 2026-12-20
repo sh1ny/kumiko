@@ -117,10 +117,16 @@ List<String> agentDetailLines(AgentLink link) {
     ?link.toolsLabel,
     ?link.delegatedLabel,
     if (adapter != null)
-      'Load: ${capability('load')} · Resume: ${capability('resume')}',
+      'Load: ${capability('load')} · Resume: ${capability('resume')}'
+          '${link.runtimeKind != 'claude-code' ? '' : ' · Settings: ${link.capabilities.contains('settings')
+                    ? 'available'
+                    : link.waitingForSettings
+                    ? 'checking'
+                    : capability('settings')}'}',
     if (link.runtimeKind == 'omp')
-      'OMP settings decide when tools ask. Kumiko only answers supported '
-          'one-shot approvals and does not sandbox OMP.',
+      'The approval mode Kumiko chose for this session decides when OMP '
+          'asks. Kumiko only answers supported one-shot approvals and does '
+          'not sandbox OMP.',
   ];
 }
 

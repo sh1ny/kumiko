@@ -508,7 +508,11 @@ String mergeQualificationEvidence(
       throw StateError('Windows is incomplete; no evidence may be written');
     }
   }
-  String table(String platform, Map<String, QualificationObservation> rows) {
+  String table(
+    String platform,
+    Map<String, QualificationObservation> rows, {
+    String? settingsRow,
+  }) {
     final out = StringBuffer(
       '### $platform\n\n| Item | Kind | Result | Notes | Auth code | Auth message |\n|---|---|---|---|---|---|\n',
     );
@@ -524,6 +528,7 @@ String mergeQualificationEvidence(
         '| $item | user | ${row.result} | $note | ${row.authCode} | ${row.authMessage} |',
       );
     }
+    if (settingsRow != null) out.writeln(settingsRow);
     return '$out\n';
   }
 
@@ -531,10 +536,17 @@ String mergeQualificationEvidence(
   // current OS. Other OS tables, notes, fences and their line endings survive.
   final current = platformRange(os);
   if (current != null) {
+    // The general qualification tool does not run the separate settings
+    // probe; preserve its independent observation when rewriting this table.
+    final settingsRow = section
+        .substring(current.$1, current.$2)
+        .split('\n')
+        .where((line) => RegExp(r'^\|\s*settings\s*\|').hasMatch(line))
+        .firstOrNull;
     section = section.replaceRange(
       current.$1,
       current.$2,
-      table(os, observations),
+      table(os, observations, settingsRow: settingsRow),
     );
   } else {
     section += table(os, observations);

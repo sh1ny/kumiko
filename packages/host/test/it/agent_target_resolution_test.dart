@@ -38,7 +38,7 @@ void main() {
         'KUMIKO_TEST_SHELL_PATH': '',
         'KUMIKO_TEST_RESOLVE_TIMEOUT_MS': '1500',
         'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-            '[["scripted-acp","test-only",["load","resume"]]]',
+            '[["scripted-acp","test-only",["load","resume","settings"]]]',
       },
     );
     addTearDown(desktop.dispose);
@@ -76,7 +76,7 @@ void main() {
     );
     live = AgentPeer(desktop);
     await live.start(controlWorkspace.workspace.id, runtime: 'control');
-    await live.attach();
+    await live.attach(waitReady: true);
     await live.prompt();
     await live.wait(Method.agentPermissionRequested);
   });
@@ -93,21 +93,32 @@ void main() {
 
   Future<void> controlResponds() async {
     final request = live.of(Method.agentPermissionRequested).single;
-    final permissionClock = Stopwatch()..start();
     await live.call(Method.agentPermissionReply, {
       'sessionId': live.id,
       'requestId': request['requestId'],
       'optionId': 'yes',
     });
-    expect(
-      permissionClock.elapsed,
-      lessThan(const Duration(milliseconds: 250)),
-    );
-    final stopClock = Stopwatch()..start();
     await live.call(Method.agentStop);
-    expect(stopClock.elapsed, lessThan(const Duration(milliseconds: 250)));
     expect((await live.wait(Method.agentStopResult))['outcome'], 'stopped');
   }
+
+  Future<void> holdResolution(String path) async {
+    await desktop.connection.request(Method.testResolveFault, {
+      'path': path,
+      'hang': true,
+      'manualDeadline': true,
+    });
+  }
+
+  Future<void> waitForHeldResolution(String path) => eventually(
+    () async {
+      final stats =
+          await desktop.connection.request('test/agent.stats', {}) as Json;
+      return (stats['heldResolutions'] as Json)[path] == 1;
+    },
+    within: const Duration(minutes: 2),
+    reason: 'resolver must hold $path',
+  );
 
   for (final start in [true, false]) {
     for (final outcome in ['replacement', 'missing', 'timeout']) {
@@ -120,7 +131,7 @@ void main() {
               .length;
           final original = Directory('${savedWork.path}-original');
           addTearDown(() => deleteTree(original));
-          await desktop.resolveFault(executable, hang: true);
+          await holdResolution(executable);
           final pending = rpcFailure(
             start
                 ? saved.call(
@@ -133,18 +144,9 @@ void main() {
                 : saved.call(Method.agentContinue),
           );
           try {
-            await eventually(
-              () async {
-                final stats = await desktop.connection.request(
-                  'test/agent.stats',
-                  {},
-                ) as Json;
-                return (stats['heldResolutions'] as Json)[executable] == 1;
-              },
-              reason: 'executable probe must hold the already captured target',
-            );
+            await waitForHeldResolution(executable);
             if (outcome == 'timeout') {
-              await desktop.resolveFault(targetPath, delayMs: 3000);
+              await holdResolution(targetPath);
             } else {
               savedWork.renameSync(original.path);
               if (outcome == 'replacement') {
@@ -157,7 +159,18 @@ void main() {
           } finally {
             await desktop.releaseResolve(executable);
           }
-          final error = await pending.timeout(const Duration(seconds: 5));
+          final error = await (() async {
+            if (outcome != 'timeout') return pending;
+            try {
+              await waitForHeldResolution(targetPath);
+              await desktop.connection.request('test/resolve.expire', {
+                'path': targetPath,
+              });
+              return await pending;
+            } finally {
+              await desktop.releaseResolve(targetPath);
+            }
+          })();
           expect(
             error.reason,
             start

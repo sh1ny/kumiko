@@ -16,6 +16,7 @@ const _items = <String>[
   'close with confirmation',
   'load',
   'resume',
+  'settings',
   'auth-required observed',
   'kumiko tool call',
 ];
@@ -24,7 +25,8 @@ const _finder = 'launch from Finder or the Dock';
 const _oses = <String>['windows', 'linux', 'macos'];
 
 String _source({
-  String entries = "('$_name', '$_version', <String>['load', 'resume']),",
+  String entries =
+      "('$_name', '$_version', <String>['load', 'resume', 'settings']),",
   String? failures = '',
 }) =>
     'const qualifiedAdapters = <(String, String, List<String>)>[\n$entries\n];\n'
@@ -142,7 +144,7 @@ QualificationReport _nativeCheck(
   _source(
     entries: claude == null
         ? ''
-        : "('$_name', '$_version', <String>['load', 'resume']),",
+        : "('$_name', '$_version', <String>['load', 'resume', 'settings']),",
     failures: failures,
   ),
   codexMarkdown: text,
@@ -949,15 +951,21 @@ void main() {
       'Linux and macOS user items unproven prints ACCEPTED and lists them',
       () {
         final report = checkQualification(
-          _results(result: (os, item) => os == 'windows' ? 'pass' : 'unproven'),
+          _results(
+            result: (os, item) =>
+                os == 'windows' || (os == 'linux' && item == 'settings')
+                ? 'pass'
+                : 'unproven',
+          ),
           _source(),
         );
         expect(report.exitCode, 0);
         expect(report.failures, isEmpty);
         expect(report.verdict, 'ACCEPTED');
-        expect(report.unproven, hasLength(_items.length * 2 + 1));
+        expect(report.unproven, hasLength(_items.length * 2));
         for (final os in ['linux', 'macos']) {
           for (final item in [..._items, if (os == 'macos') _finder]) {
+            if (os == 'linux' && item == 'settings') continue;
             expect(report.unproven, contains('$_name $_version: $os: $item'));
           }
         }
@@ -1072,7 +1080,7 @@ void main() {
       }
     });
 
-    for (final capability in ['load', 'resume']) {
+    for (final capability in ['load', 'resume', 'settings']) {
       test('claimed $capability needs its own passing evidence', () {
         _fails(
           checkQualification(
@@ -1090,6 +1098,32 @@ void main() {
         );
       });
     }
+
+    test(
+      'load cannot be qualified without settings in the same version entry',
+      () {
+        _fails(
+          checkQualification(
+            _results(),
+            _source(entries: "('$_name', '$_version', <String>['load']),"),
+          ),
+          [_name, _version, 'load and resume require settings evidence'],
+        );
+      },
+    );
+
+    test('Windows alone does not qualify settings', () {
+      _fails(
+        checkQualification(
+          _results(
+            result: (os, item) =>
+                os != 'windows' && item == 'settings' ? 'unproven' : 'pass',
+          ),
+          _source(),
+        ),
+        [_name, _version, 'settings require a pass on Linux or macOS'],
+      );
+    });
 
     test('unclaimed load and resume failures or unproven do not block other claims', () {
       final source = _source(entries: "('$_name', '$_version', <String>[]),");
@@ -1111,7 +1145,9 @@ void main() {
     test('unclaimed load failure does not block a resume claim', () {
       final report = checkQualification(
         _results(result: (os, item) => item == 'load' ? 'fail' : 'pass'),
-        _source(entries: "('$_name', '$_version', <String>['resume']),"),
+        _source(
+          entries: "('$_name', '$_version', <String>['resume', 'settings']),",
+        ),
       );
       expect(report.failures, isEmpty);
       expect(report.verdict, 'QUALIFIED');
@@ -1197,8 +1233,8 @@ void main() {
     test('every exact listed pair requires its own evidence', () {
       final source = _source(
         entries:
-            "('$_name', '$_version', <String>['load']),\n"
-            "('$_name', '2.0.0', <String>['resume']),",
+            "('$_name', '$_version', <String>['load', 'settings']),\n"
+            "('$_name', '2.0.0', <String>['resume', 'settings']),",
       );
       _fails(checkQualification(_results(), source), [
         _name,

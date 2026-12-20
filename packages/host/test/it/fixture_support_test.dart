@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:host/src/test_hooks/acp_agent_fixture.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
 
@@ -15,8 +16,6 @@ import 'support/terminal_support.dart';
 /// fixture's gated `flood`, the marker latch, the ACP fixture's
 /// `promptReceived` report and `promptTexts`.
 void main() {
-  setUpAll(buildTestHost);
-
   group('MarkerLatch', () {
     List<int> b(String s) => utf8.encode(s);
 
@@ -128,6 +127,7 @@ void main() {
   });
 
   group('acp fixture promptReceived', () {
+    setUpAll(buildTestHost);
     late Directory work;
     setUp(() => work = tempDir('acp_fixture_'));
     tearDown(() => deleteTree(work));
@@ -201,7 +201,107 @@ void main() {
     });
   });
 
+  test('ACP fixture advertises and acknowledges settings before its reply', () async {
+    const mode = {'id': 'mode', 'currentValue': 'default'};
+    const model = {'id': 'model', 'currentValue': 'sonnet'};
+    const effort = {'id': 'effort', 'currentValue': 'medium'};
+    final requestOrder = <String>[];
+    final input = StreamController<List<int>>();
+    final output = StreamController<Json>();
+    final responses = StreamIterator(output.stream);
+    final run = runAcpAgentScript(
+      script: {
+        'newConfigOptions': [mode, model, effort],
+        'loadConfigOptions': [mode, model],
+        'settingsConfigOptions': [mode, model, effort],
+        'settingsSteps': {
+          'mode': {
+            'beforeReply': [
+              {'update': textUpdate('while applying')},
+            ],
+          },
+          'model': {
+            'values': {'mode': 'default'},
+            'omit': ['effort'],
+          },
+          'effort': {
+            'error': {'code': -32602, 'message': 'unsupported'},
+          },
+        },
+      },
+      args: const [],
+      input: input.stream,
+      write: (bytes) async =>
+          output.add(jsonDecode(utf8.decode(bytes)) as Json),
+      writeError: fail,
+      report: (record) {
+        if (record['settingRequested'] case final Json request) {
+          requestOrder.add(request['configId']! as String);
+        }
+      },
+    );
+    addTearDown(() async {
+      await input.close();
+      await run;
+      await responses.cancel();
+      await output.close();
+    });
+    var nextId = 0;
+    void send(
+      String method, [
+      Json params = const {'sessionId': 'native'},
+    ]) => input.add(
+      utf8.encode(
+        '${jsonEncode({'jsonrpc': '2.0', 'id': ++nextId, 'method': method, 'params': params})}\n',
+      ),
+    );
+    Future<Json> receive() async {
+      if (!await responses.moveNext()) fail('fixture ended before its answer');
+      return responses.current;
+    }
+
+    send('session/new');
+    expect(
+      (await receive())['result'],
+      containsPair('configOptions', [mode, model, effort]),
+    );
+    send('session/load');
+    expect(
+      (await receive())['result'],
+      containsPair('configOptions', [mode, model]),
+    );
+    send('session/resume');
+    expect((await receive())['result'], isEmpty);
+
+    void choose(String field, String value) => send(
+      'session/set_config_option',
+      {'sessionId': 'native', 'configId': field, 'value': value},
+    );
+
+    choose('mode', 'acceptEdits');
+    expect((await receive())['method'], 'session/update');
+    expect(requestOrder, ['mode']);
+    expect((await receive())['result'], {
+      'configOptions': [
+        {...mode, 'currentValue': 'acceptEdits'},
+        model,
+        effort,
+      ],
+    });
+    choose('model', 'opus');
+    expect((await receive())['result'], {
+      'configOptions': [
+        mode,
+        {...model, 'currentValue': 'opus'},
+      ],
+    });
+    choose('effort', 'high');
+    expect((await receive())['error'], containsPair('message', 'unsupported'));
+    expect(requestOrder, ['mode', 'model', 'effort']);
+  });
+
   group('term_fixture flood gate', () {
+    setUpAll(buildTestHost);
     late Directory profile;
     late Directory work;
     setUp(() {

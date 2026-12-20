@@ -86,8 +86,9 @@ void main() {
     ).toJson(),
   };
 
-  /// One transcript event of every kind, each with a run secret in every
-  /// identity it has.
+  /// One transcript event of every kind that has identities, each with a
+  /// run secret in every identity it has. A settings event has none: the
+  /// protocol refuses one that names a thread.
   List<AgentEvent> events() {
     final thread = {
       'rootThreadId': id('root'),
@@ -96,21 +97,22 @@ void main() {
     };
     return [
       for (final kind in AgentEventKind.values)
-        AgentEvent.fromJson({
-          'kind': kind.name,
-          ...thread,
-          ...switch (kind) {
-            AgentEventKind.tool || AgentEventKind.toolUpdate => {
-              'toolCallId': id('call'),
-              'title': 'Run',
+        if (kind != AgentEventKind.settings)
+          AgentEvent.fromJson({
+            'kind': kind.name,
+            ...thread,
+            ...switch (kind) {
+              AgentEventKind.tool || AgentEventKind.toolUpdate => {
+                'toolCallId': id('call'),
+                'title': 'Run',
+              },
+              AgentEventKind.replay => {'phase': 'start'},
+              AgentEventKind.plan => {'entries': <Object?>[]},
+              AgentEventKind.turn => {'stopReason': 'end_turn'},
+              AgentEventKind.child => {'status': 'running', 'text': 'child'},
+              _ => {'text': 'text'},
             },
-            AgentEventKind.replay => {'phase': 'start'},
-            AgentEventKind.plan => {'entries': <Object?>[]},
-            AgentEventKind.turn => {'stopReason': 'end_turn'},
-            AgentEventKind.child => {'status': 'running', 'text': 'child'},
-            _ => {'text': 'text'},
-          },
-        }),
+          }),
     ];
   }
 

@@ -4,83 +4,85 @@ import 'package:material_ui/material_ui.dart';
 
 import 'agent/agent_controller.dart';
 import 'layout_geometry.dart';
+import 'panel_edge.dart' show keepsTextFocus, panelWithEdge;
 import 'theme/focus_outline.dart';
 import 'theme/kumiko_theme.dart';
 import 'workbench_controller.dart';
 
 /// The centre always occupies the same slot. Only the siblings on its right
 /// change when the folder, panel preference or window width changes.
-class ProjectSessions extends StatefulWidget {
+///
+/// The page decides how Sessions shows (ADR 0024): beside the centre, as
+/// its rail, or not at all. A Sessions panel floating over the centre is
+/// the page's, drawn above this row.
+class ProjectSessions extends StatelessWidget {
   const ProjectSessions({
     super.key,
     required this.controller,
-    required this.windowWidth,
+    required this.presentation,
+    required this.width,
     required this.child,
+    this.onRail,
+    this.railFocus,
+    this.railSelected = false,
+    this.railGroup,
+    this.hide,
+    this.restore,
+    this.edge,
   });
 
   final WorkbenchController controller;
-  final double windowWidth;
+  final PanelPresentation presentation;
+
+  /// The width of the panel beside the centre.
+  final double width;
   final Widget child;
 
-  @override
-  State<ProjectSessions> createState() => _ProjectSessionsState();
-}
+  /// The rail icon: opens or closes the floating panel.
+  final VoidCallback? onRail;
+  final FocusNode? railFocus;
+  final bool railSelected;
 
-class _ProjectSessionsState extends State<ProjectSessions> {
-  WorkbenchController get controller => widget.controller;
-  bool get wide => widget.windowWidth >= LayoutGeometry.sessionsWide;
+  /// The tap region group of the floating panel, so the rail's own tap is
+  /// not a tap outside it.
+  final Object? railGroup;
 
-  // A narrow drawer and a capacity preview are temporary. Neither writes the
-  // wide preference of the saved folder behind it.
-  (String?, NotOpened?, bool) get _view =>
-      (controller.selectedWorkspace, controller.notOpened, wide);
-  late var _current = _view;
-  bool _toggled = false;
+  /// The panel heading's Hide panel button.
+  final VoidCallback? hide;
 
-  @override
-  void didUpdateWidget(ProjectSessions oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_current != _view) {
-      _current = _view;
-      _toggled = false;
-    }
-  }
+  /// The header's Panel button, shown while Sessions is hidden and fits.
+  final VoidCallback? restore;
+
+  /// The resize edge of the panel beside the centre.
+  final Widget? edge;
 
   @override
-  Widget build(BuildContext context) {
-    final (folder, preview, wide) = _current;
-    final available = folder != null || preview != null;
-    final persistent = wide && preview == null;
-    final open = persistent
-        ? !controller.panelHidden(folder)
-        : wide != _toggled;
-    void toggle() {
-      if (persistent) {
-        controller.setPanelHidden(folder, open);
-      } else {
-        setState(() => _toggled = !_toggled);
-      }
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: _RestorePanel(
-            restore: available && wide && !open ? toggle : null,
-            child: widget.child,
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        child: _RestorePanel(restore: restore, child: child),
+      ),
+      if (presentation == PanelPresentation.rail)
+        TapRegion(
+          groupId: railGroup,
+          child: keepsTextFocus(
+            child: _SessionsStrip(
+              open: railSelected,
+              toggle: onRail ?? () {},
+              focus: railFocus,
+            ),
           ),
         ),
-        if (available && !wide) _SessionsStrip(open: open, toggle: toggle),
-        if (available && open)
-          _SessionsPanel(
-            controller: controller,
-            width: LayoutGeometry.sessionsPanelWidth(widget.windowWidth),
-            hide: wide ? toggle : null,
-          ),
-      ],
-    );
-  }
+      if (presentation == PanelPresentation.beside)
+        SessionsPanel(
+          controller: controller,
+          width: width,
+          hide: hide,
+          edge: edge,
+        ),
+    ],
+  );
 }
 
 class _RestorePanel extends InheritedWidget {
@@ -103,24 +105,27 @@ class SessionsRestoreButton extends StatelessWidget {
         ?.restore;
     if (restore == null) return const SizedBox.shrink();
     final space = KumikoTheme.of(context).spacing;
-    return OutlinedButton.icon(
-      key: const Key('sessions-toggle'),
-      onPressed: restore,
-      icon: Icon(Icons.view_sidebar_outlined, size: space.indent),
-      label: const Text('Panel'),
-      style: OutlinedButton.styleFrom(
-        padding: EdgeInsets.symmetric(horizontal: space.inline),
-        minimumSize: const Size.square(LayoutGeometry.tabAction),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    return keepsTextFocus(
+      child: OutlinedButton.icon(
+        key: const Key('sessions-toggle'),
+        onPressed: restore,
+        icon: Icon(Icons.view_sidebar_outlined, size: space.indent),
+        label: const Text('Panel'),
+        style: OutlinedButton.styleFrom(
+          padding: EdgeInsets.symmetric(horizontal: space.inline),
+          minimumSize: const Size.square(LayoutGeometry.tabAction),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
       ),
     );
   }
 }
 
 class _SessionsStrip extends StatelessWidget {
-  const _SessionsStrip({required this.open, required this.toggle});
+  const _SessionsStrip({required this.open, required this.toggle, this.focus});
   final bool open;
   final VoidCallback toggle;
+  final FocusNode? focus;
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +133,7 @@ class _SessionsStrip extends StatelessWidget {
     final space = theme.spacing;
     return Container(
       key: const Key('sessions-strip'),
-      width: LayoutGeometry.sessionsStrip,
+      width: PanelLimits.rail,
       decoration: BoxDecoration(
         color: theme.surfaces.sunken,
         border: Border(left: BorderSide(color: theme.edges.subtle)),
@@ -137,6 +142,7 @@ class _SessionsStrip extends StatelessWidget {
       padding: EdgeInsets.only(top: space.rowInset),
       child: IconButton(
         key: const Key('sessions-toggle'),
+        focusNode: focus,
         tooltip: open ? 'Hide Sessions' : 'Show Sessions',
         icon: Icon(Icons.history, size: space.icon),
         isSelected: open,
@@ -151,21 +157,33 @@ class _SessionsStrip extends StatelessWidget {
   }
 }
 
-class _SessionsPanel extends StatelessWidget {
-  const _SessionsPanel({
+/// The Sessions list, beside the centre or floating over it.
+class SessionsPanel extends StatelessWidget {
+  const SessionsPanel({
+    super.key,
     required this.controller,
     required this.width,
     required this.hide,
+    this.edge,
+    this.onChosen,
   });
   final WorkbenchController controller;
   final double width;
+
+  /// The heading's Hide panel button; null shows no heading.
   final VoidCallback? hide;
+
+  /// The resize edge, drawn over the panel's inner side.
+  final Widget? edge;
+
+  /// Called after a chat is chosen in the list.
+  final VoidCallback? onChosen;
 
   @override
   Widget build(BuildContext context) {
     final theme = KumikoTheme.of(context);
     final space = theme.spacing;
-    final edge = BorderSide(color: theme.edges.subtle);
+    final border = BorderSide(color: theme.edges.subtle);
     final layout = controller.notOpened == null ? controller.layout : null;
     final entries = <_Chat>[];
     if (layout != null) {
@@ -177,12 +195,12 @@ class _SessionsPanel extends StatelessWidget {
     final muted = theme.typography.material.bodySmall?.copyWith(
       color: theme.text.muted,
     );
-    return Container(
+    final list = Container(
       key: const Key('sessions-panel'),
       width: width,
       decoration: BoxDecoration(
         color: theme.surfaces.base,
-        border: Border(left: edge),
+        border: Border(left: border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -194,7 +212,7 @@ class _SessionsPanel extends StatelessWidget {
                 vertical: space.rowInset,
                 horizontal: space.sm,
               ),
-              decoration: BoxDecoration(border: Border(bottom: edge)),
+              decoration: BoxDecoration(border: Border(bottom: border)),
               child: Row(
                 children: [
                   Container(
@@ -216,15 +234,22 @@ class _SessionsPanel extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  IconButton(
-                    key: const Key('sessions-toggle'),
-                    tooltip: 'Hide panel',
-                    icon: Icon(Icons.view_sidebar_outlined, size: space.indent),
-                    onPressed: onHide,
-                    style: IconButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size.square(LayoutGeometry.paneHeader),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  keepsTextFocus(
+                    child: IconButton(
+                      key: const Key('sessions-toggle'),
+                      tooltip: 'Hide panel',
+                      icon: Icon(
+                        Icons.view_sidebar_outlined,
+                        size: space.indent,
+                      ),
+                      onPressed: onHide,
+                      style: IconButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size.square(
+                          LayoutGeometry.paneHeader,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                     ),
                   ),
                 ],
@@ -256,6 +281,7 @@ class _SessionsPanel extends StatelessWidget {
                           entry: entry,
                           focused: focused == entry.pane.id,
                           statusWidth: width / 2,
+                          onChosen: onChosen,
                         );
                       },
                     ),
@@ -267,7 +293,7 @@ class _SessionsPanel extends StatelessWidget {
                 vertical: space.sm,
                 horizontal: space.inline,
               ),
-              decoration: BoxDecoration(border: Border(top: edge)),
+              decoration: BoxDecoration(border: Border(top: border)),
               child: _ClippedLabel(
                 '${entries.length} open chats in ${controller.folderName(controller.selectedWorkspace)}',
                 style: muted,
@@ -275,6 +301,12 @@ class _SessionsPanel extends StatelessWidget {
             ),
         ],
       ),
+    );
+    final edge = this.edge;
+    if (edge == null) return list;
+    return SizedBox(
+      width: width,
+      child: panelWithEdge(panel: list, edge: edge, right: false),
     );
   }
 }
@@ -317,11 +349,13 @@ class _SessionRow extends StatelessWidget {
     required this.entry,
     required this.focused,
     required this.statusWidth,
+    this.onChosen,
   });
   final WorkbenchController controller;
   final _Chat entry;
   final bool focused;
   final double statusWidth;
+  final VoidCallback? onChosen;
 
   String? _unavailable(AgentLink link, String runtime) {
     // Losing a launch profile never stops a live chat.
@@ -383,7 +417,10 @@ class _SessionRow extends StatelessWidget {
           builder: (node) => InkWell(
             focusNode: node,
             borderRadius: radius,
-            onTap: () => controller.focusSession(pane.id),
+            onTap: () {
+              controller.focusSession(pane.id);
+              onChosen?.call();
+            },
             child: Stack(
               children: [
                 Padding(

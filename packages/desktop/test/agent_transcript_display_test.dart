@@ -2117,6 +2117,15 @@ void main() {
             AgentEvent.text(AgentEventKind.agentText, 'reply $i\n\n'),
         ]);
         await c.scrollUp(300);
+        // Start with the tools connected, as they end: their status sits in
+        // the header, which may wrap in a narrow pane.
+        c.host.agentState(
+          c.id,
+          AgentState.idle,
+          9,
+          const AgentTools(AgentToolsStatus.connected),
+        );
+        await flush(tester);
         Rect edge() =>
             tester.getRect(find.byKey(const Key('agent-transcript-edge')));
         final before = edge();
@@ -2728,7 +2737,7 @@ void main() {
       ]);
       expect(find.textContaining('Kumiko tools:'), findsNothing);
       expect(find.textContaining('Delegated activity'), findsNothing);
-      expect(find.textContaining('OMP settings decide'), findsNothing);
+      expect(find.textContaining('decides when OMP asks'), findsNothing);
       expect(find.textContaining('Load:'), findsNothing);
       expect(find.byKey(Key('agent-tools-notice-${c.pane}')), findsNothing);
     });
@@ -2829,7 +2838,10 @@ void main() {
       final at = details.indexOf(('1 subagent working · 0 waiting', false));
       expect(at, isNot(-1), reason: '$details');
       expect(details[at + 1], ('incomplete', true));
-      expect(c.link.transcript.entries, isEmpty);
+      expect(
+        c.link.transcript.entries.where((e) => e.kind == AgentEventKind.notice),
+        isEmpty,
+      );
     });
 
     uiTest('only the unavailable capability is named', (tester) async {
@@ -2889,7 +2901,7 @@ void main() {
       expect(
         find.descendant(
           of: panel,
-          matching: find.textContaining('OMP settings decide when tools ask'),
+          matching: find.textContaining('decides when OMP asks'),
         ),
         findsOneWidget,
       );

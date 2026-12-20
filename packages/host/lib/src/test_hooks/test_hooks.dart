@@ -12,10 +12,12 @@ import '../agent/codex/codex_auth_signal.dart';
 import '../agent/codex/version_probe.dart';
 import '../agent/native_version_probe.dart';
 import '../agent/omp/version_probe.dart';
+import '../agent/qualified_adapters.dart';
 import '../host_extension.dart';
 import '../host_faults.dart';
 import '../host_options.dart';
 import '../profiles/shell_detector.dart' show splitSearchPath;
+import 'acp_agent_fixture.dart' show acpFixtureName, acpFixtureVersion;
 import 'fixtures.dart';
 
 /// The test build's registrations (design D10): the `test.*` capabilities,
@@ -33,6 +35,7 @@ class TestHostExtension implements HostExtension {
 
   _TestOmpGrace? _ompGrace;
   _ReconcileHold? _reconcileHold;
+  _HeldSettingsClock? _settingsClock;
 
   Future<T> runWithStartupHold<T>(Future<T> Function() run) {
     final hold = _reconcileHold;
@@ -105,6 +108,9 @@ class TestHostExtension implements HostExtension {
     final stopClock = env['KUMIKO_TEST_AGENT_STOP_HELD'] == '1'
         ? _HeldStopClock()
         : null;
+    final settingsClock = env['KUMIKO_TEST_AGENT_SETTINGS_HELD'] == '1'
+        ? _HeldSettingsClock()
+        : null;
     final extension = TestHostExtension(
       qualificationNativeHome: env['KUMIKO_TEST_CODEX_AUDIT_HOME'],
       qualificationExecutable:
@@ -120,7 +126,10 @@ class TestHostExtension implements HostExtension {
                 ),
             ],
       qualifiedAdaptersOverride: candidates == null
-          ? null
+          ? [
+              ...qualifiedAdapters,
+              (acpFixtureName, acpFixtureVersion, const ['settings']),
+            ]
           : [
               for (final triple in jsonDecode(candidates) as List)
                 (
@@ -198,6 +207,7 @@ class TestHostExtension implements HostExtension {
         advertiseAgentStreamOrder:
             env['KUMIKO_TEST_NO_AGENT_STREAM_ORDER'] != '1',
         agentStopDeadline: stopClock?.arm,
+        settingsTimer: settingsClock?.arm,
         postExitReadDeadline:
             millis('READ_DEADLINE_MS') ??
             HostOptions.defaultPostExitReadDeadline,
@@ -219,6 +229,7 @@ class TestHostExtension implements HostExtension {
     );
     extension._ompGrace = ompGrace;
     extension._reconcileHold = reconcileHold;
+    extension._settingsClock = settingsClock;
     return extension;
   }
 
@@ -322,6 +333,12 @@ class TestHostExtension implements HostExtension {
           cleaned: outcome.cleaned,
           reason: outcome.reason,
         ).toJson();
+      case Method.testAgentSettingsDeadlineState:
+        EmptyParams.fromJson(params);
+        return {'paused': host.agents.settingsPaused};
+      case Method.testAgentSettingsDeadlineFire:
+        EmptyParams.fromJson(params);
+        return {'fired': _settingsClock?.fire() ?? false};
       case Method.testFaultSet:
         final p = TestFaultSetParams.fromJson(params);
         host.faults.set(p.fault, enabled: p.enabled);
@@ -334,6 +351,7 @@ class TestHostExtension implements HostExtension {
               ? ResolveFault(
                   delay: Duration(milliseconds: p.delayMs ?? 0),
                   hang: p.hang,
+                  manualDeadline: p.hang && params['manualDeadline'] == true,
                 )
               : null,
         );
@@ -558,6 +576,43 @@ class _Producer {
       // The desktop closed the channel, or the connection ended.
     }
   }
+}
+
+final class _HeldSettingsClock {
+  final _pending = <_HeldSettingsTimer>{};
+
+  Timer arm(Duration duration, void Function() fire) {
+    final timer = _HeldSettingsTimer(this, fire);
+    _pending.add(timer);
+    return timer;
+  }
+
+  bool fire() {
+    final ready = _pending.toList();
+    for (final timer in ready) {
+      if (!timer.isActive) continue;
+      timer._tick = 1;
+      timer.cancel();
+      timer.callback();
+    }
+    return ready.isNotEmpty;
+  }
+}
+
+final class _HeldSettingsTimer implements Timer {
+  _HeldSettingsTimer(this.owner, this.callback);
+  final _HeldSettingsClock owner;
+  final void Function() callback;
+  int _tick = 0;
+
+  @override
+  bool get isActive => owner._pending.contains(this);
+
+  @override
+  int get tick => _tick;
+
+  @override
+  void cancel() => owner._pending.remove(this);
 }
 
 final class _HeldStopClock {

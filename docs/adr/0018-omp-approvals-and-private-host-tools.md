@@ -7,6 +7,10 @@ Supersedes: ADR 0016 decision 5 for OMP approval handling and tool delivery only
 ADR 0019 amends decisions 2 and 4 for run-scoped identities and the additive
 history and child-view peer gate. The private root-only binding is unchanged.
 
+Amended by [ADR 0023](0023-kumiko-managed-agent-settings.md): decision 1 now
+selects native approval mode per session. One-shot choices, declines and private
+host tools are unchanged.
+
 ## Context
 
 ADR 0016 connects one contained OMP root process to one Kumiko run. It leaves native approval settings intact, declines dialogs and omits Kumiko tools. M2 change 3 brings supported approval requests and root tool activity into the existing chat and connects authorized Kumiko tools. Direction D15 distinguishes OMP RPC host tools from MCP server registration.

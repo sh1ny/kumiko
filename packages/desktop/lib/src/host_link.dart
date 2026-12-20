@@ -58,6 +58,7 @@ abstract interface class HostLink {
     int revision, {
     List<String> hiddenPanels = const [],
     bool dismissNotice = false,
+    PanelWidths? panelWidths,
   });
 
   /// `workspace/open`: registers the folder at [path] (or finds it).
@@ -121,9 +122,17 @@ abstract interface class HostLink {
   Stream<TerminalCloseFailed> get terminalCloseFailures;
 
   Future<RuntimeListResult> runtimeList();
-  Future<RuntimeProfile> saveRuntimeProfile(RuntimeProfile profile);
-  Future<void> removeRuntimeProfile(String id);
-  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind);
+  Future<RuntimeListResult> saveRuntimeProfile(
+    RuntimeProfile profile, {
+    bool makeDefault = false,
+  });
+  Future<RuntimeListResult> removeRuntimeProfile(String id);
+  Future<RuntimeListResult> setDefaultRuntimeProfile(
+    String id,
+    String runtimeKind,
+  );
+  Future<RuntimeListResult> resetRuntimeProfile(String id);
+  Future<RuntimeListResult> setAgentsPermissionLevel(PermissionLevel level);
 
   Future<AgentStartResult> startAgent(AgentStartParams params);
   Future<AgentContinueResult> continueAgent(

@@ -16,6 +16,7 @@ import 'agent/omp_child_view.dart';
 import 'cleanup_controller.dart';
 import 'folder_picker.dart';
 import 'host_link.dart';
+import 'layout_geometry.dart';
 import 'layout_saver.dart';
 import 'project_status.dart';
 import 'terminal/terminal_controller.dart';
@@ -257,8 +258,9 @@ class WorkbenchController extends ChangeNotifier {
   late final TerminalController terminals;
   late final AgentController agents;
   RuntimeListResult? _runtimes;
-  int _runtimeListRequest = 0;
   RuntimeListResult? get runtimes => _runtimes;
+  String? _runtimeListError;
+  String? get runtimeListError => _runtimeListError;
 
   final FolderPicker _picker;
   final String Function(String prefix) _newId;
@@ -298,6 +300,15 @@ class WorkbenchController extends ChangeNotifier {
   List<WorkspaceRecord> _workspaces = const [];
   final Set<String> _hiddenPanels = {};
   final Set<String> _editedPanels = {};
+
+  /// The side panel widths, one for every folder (ADR 0024); null is the
+  /// window-size default. Kept beside the hidden panels and sent with every
+  /// save, so a stale resend carries them too.
+  final Map<PanelSide, double?> _panelWidths = {
+    PanelSide.sidebar: null,
+    PanelSide.sessions: null,
+  };
+  final Set<PanelSide> _editedWidths = {};
   final _pages = <(String, ProjectListKind), ProjectPages>{};
   final _checkingPlacement = <String, ProjectMembership>{};
   final _pendingChecks = <String>{};
@@ -424,6 +435,7 @@ class WorkbenchController extends ChangeNotifier {
     terminals.attach(link);
     agents.attach(link);
     _runtimes = null;
+    _runtimeListError = null;
     _profiles = null;
     _loadError = null;
     _loading = _doc == null;
@@ -485,6 +497,15 @@ class WorkbenchController extends ChangeNotifier {
       _hiddenPanels.retainAll(_editedPanels);
       for (final id in preferences.hiddenPanels) {
         if (!_editedPanels.contains(id)) _hiddenPanels.add(id);
+      }
+      // A width edited since the last acknowledged save keeps its local
+      // value; the other side takes the stored one.
+      final stored = preferences.panelWidths;
+      if (!_editedWidths.contains(PanelSide.sidebar)) {
+        _panelWidths[PanelSide.sidebar] = stored?.sidebar;
+      }
+      if (!_editedWidths.contains(PanelSide.sessions)) {
+        _panelWidths[PanelSide.sessions] = stored?.sessions;
       }
     } else {
       _hiddenPanels.retainAll(known);
@@ -588,6 +609,7 @@ class WorkbenchController extends ChangeNotifier {
     terminals.detach();
     agents.detach();
     _runtimes = null;
+    _runtimeListError = null;
     _link = null;
     _profiles = null;
     _loading = false;
@@ -628,7 +650,10 @@ class WorkbenchController extends ChangeNotifier {
   }
 
   void _onSaverChanged() {
-    if (!_saver.dirty) _editedPanels.clear();
+    if (!_saver.dirty) {
+      _editedPanels.clear();
+      _editedWidths.clear();
+    }
     notifyListeners();
   }
 
@@ -650,6 +675,10 @@ class WorkbenchController extends ChangeNotifier {
           ? const []
           : _hiddenPanels.toList(growable: false),
       dismissNotice: _noticeDismissed,
+      panelWidths: PanelWidths(
+        sidebar: _panelWidths[PanelSide.sidebar],
+        sessions: _panelWidths[PanelSide.sessions],
+      ),
     );
     if (!_stale(generation) && result.revision > _storedRevision) {
       _storedRevision = result.revision;
@@ -1118,20 +1147,16 @@ class WorkbenchController extends ChangeNotifier {
     final link = _link;
     if (link == null || agentsUnavailableReason != null) return null;
     final generation = _generation;
-    final request = ++_runtimeListRequest;
     try {
       final result = await link.runtimeList();
       if (_stale(generation)) return null;
-      if (request == _runtimeListRequest) {
-        _runtimes = result;
-        notifyListeners();
-      }
-      return result;
+      _applyRuntimeList(result);
+      return _runtimes;
     } on RpcException catch (e) {
-      if (!_stale(generation) && request == _runtimeListRequest) {
-        _runtimes = null;
-        _message =
+      if (!_stale(generation)) {
+        _runtimeListError =
             'Could not list runtime profiles: ${e.message.isEmpty ? e.reason : e.message}';
+        _message = _runtimeListError;
         notifyListeners();
       }
       return null;
@@ -1140,21 +1165,53 @@ class WorkbenchController extends ChangeNotifier {
     }
   }
 
-  Future<RuntimeProfile> saveRuntimeProfile(RuntimeProfile profile) async {
-    final result = await _profileLink().saveRuntimeProfile(profile);
-    await refreshRuntimes();
+  void _applyRuntimeList(RuntimeListResult result) {
+    if (result.generation < (_runtimes?.generation ?? 0)) return;
+    _runtimes = result;
+    if (_message == _runtimeListError) _message = null;
+    _runtimeListError = null;
+    notifyListeners();
+  }
+
+  Future<RuntimeListResult> _runtimeMutation(
+    Future<RuntimeListResult> Function(HostLink link) mutate,
+  ) async {
+    final generation = _generation;
+    final result = await mutate(_profileLink());
+    if (_stale(generation)) {
+      throw ConnectionClosedException(
+        const CloseReason(CloseReason.closedLocally),
+      );
+    }
+    _applyRuntimeList(result);
     return result;
   }
 
-  Future<void> removeRuntimeProfile(String id) async {
-    await _profileLink().removeRuntimeProfile(id);
-    await refreshRuntimes();
+  Future<RuntimeProfile> saveRuntimeProfile(
+    RuntimeProfile profile, {
+    bool makeDefault = false,
+  }) async {
+    final result = await _runtimeMutation(
+      (link) => link.saveRuntimeProfile(profile, makeDefault: makeDefault),
+    );
+    return result.profiles.firstWhere((entry) => entry.id == profile.id);
   }
 
-  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) async {
-    await _profileLink().setDefaultRuntimeProfile(id, runtimeKind);
-    await refreshRuntimes();
-  }
+  Future<RuntimeListResult> removeRuntimeProfile(String id) =>
+      _runtimeMutation((link) => link.removeRuntimeProfile(id));
+
+  Future<RuntimeListResult> setDefaultRuntimeProfile(
+    String id,
+    String runtimeKind,
+  ) => _runtimeMutation(
+    (link) => link.setDefaultRuntimeProfile(id, runtimeKind),
+  );
+
+  Future<RuntimeListResult> resetRuntimeProfile(String id) =>
+      _runtimeMutation((link) => link.resetRuntimeProfile(id));
+
+  Future<RuntimeListResult> setAgentsPermissionLevel(PermissionLevel level) =>
+      _runtimeMutation((link) => link.setAgentsPermissionLevel(level));
 
   String? get codexUnavailableReason {
     final reason = agentsUnavailableReason;
@@ -1673,6 +1730,40 @@ class WorkbenchController extends ChangeNotifier {
         : _hiddenPanels.remove(workspaceId);
     if (!changed) return;
     _editedPanels.add(workspaceId);
+    _saver.change(workbenchToJson(d));
+  }
+
+  /// Gives the keyboard back to the focused pane after a panel over the
+  /// centre closes; false when that pane takes no keyboard input.
+  bool focusKeyboard() {
+    final id = layout?.focusedPane;
+    final pane = id == null ? null : _doc?.pane(id);
+    if (pane == null ||
+        (pane.kind != agentChatKind && pane.kind != terminalKind)) {
+      return false;
+    }
+    // A chat whose composer is not shown (another folder's, waiting for
+    // its record, or another pane owns it) has nothing to take the keys.
+    if (pane.kind == agentChatKind &&
+        agents.linkOf(pane.id)?.promptFocus.context == null) {
+      return false;
+    }
+    _wantKeyboard(id);
+    return true;
+  }
+
+  /// The width [side] was set to, or null for the window-size default.
+  double? panelWidth(PanelSide side) => _panelWidths[side];
+
+  /// Sets [side]'s width, or with null resets it to the default, and saves
+  /// it with the workbench. Called once when a drag ends or a key moves an
+  /// edge, never during a drag.
+  void setPanelWidth(PanelSide side, double? width) {
+    final d = _doc;
+    if (_frozen || d == null || _panelWidths[side] == width) return;
+    _panelWidths[side] = width;
+    _editedWidths.add(side);
+    notifyListeners();
     _saver.change(workbenchToJson(d));
   }
 

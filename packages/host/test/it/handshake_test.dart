@@ -17,7 +17,7 @@ void main() {
     addTearDown(desktop.dispose);
 
     expect(desktop.session.hello.capabilities, testCapabilities);
-    expect(desktop.session.hello.version, 4);
+    expect(desktop.session.hello.version, protocolVersions.max);
     expect(desktop.session.hello.hostVersion, isNotEmpty);
     // Their methods are served.
     await desktop.setFault(TestFault.killFails, enabled: false);

@@ -4,6 +4,10 @@
 - **Date:** 2026-11-01
 - **Source:** change `claude-acp-chat-session` design D1, D4, D5, D10, D11, D13 and D15; user decision (2026-10-31), argv profiles with no bundled adapter; ADR 0001, ADR 0002 and ADR 0004
 
+Amended by [ADR 0023](0023-kumiko-managed-agent-settings.md): decision 4 adds
+stored edits to detected built-ins; decision 5 adds exact-version `settings`
+qualification and requires the requested values in the session answer.
+
 ## Context
 
 ADR 0004 places runtime adapters in the host and allows capabilities only from evidence for the adapter version in use. Agent sessions need a transport that does not let a streamed reply or history replay delay Stop, permission replies or close. The execution ledger and workspace cleanup gate (ADR 0001) must still identify one session's process tree. Later runtimes must follow the same contract, not infer it from an archived change.

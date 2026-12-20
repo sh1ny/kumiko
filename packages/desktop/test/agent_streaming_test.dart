@@ -146,8 +146,9 @@ void _resolve(Rig rig, AgentLink link, String id) =>
 
 List<Object?> _history(AgentLink link) => [
   for (final entry in link.transcript.entries)
-    entry.permission?.request.requestId ??
-        (entry.kind == AgentEventKind.agentText ? entry.text : entry.kind),
+    if (entry.kind != AgentEventKind.settings)
+      entry.permission?.request.requestId ??
+          (entry.kind == AgentEventKind.agentText ? entry.text : entry.kind),
 ];
 
 Finder _scrollOf(AgentLink link) => key('agent-transcript-${link.paneId}');
@@ -394,7 +395,7 @@ void main() {
     expect(_history(link), ['abc', AgentEventKind.tool]);
     _text(rig, link, 'd');
     _text(rig, link, 'e');
-    rig.link.agentRequestSource.add(_request(link, 'r', 6));
+    rig.link.agentRequestSource.add(_request(link, 'r', 7));
     expect(_history(link), ['abc', AgentEventKind.tool, 'de', 'r']);
     _text(rig, link, 'f');
     _text(rig, link, 'g');
@@ -416,8 +417,8 @@ void main() {
     tester,
   ) async {
     final (rig, [link], clock) = await _open(tester, 1);
-    rig.link.agentRequestSource.add(_request(link, 'r', 2));
-    rig.link.agentRequestSource.add(_request(link, 'second', 2));
+    rig.link.agentRequestSource.add(_request(link, 'r', 3));
+    rig.link.agentRequestSource.add(_request(link, 'second', 3));
     await tester.pump();
     expect(_history(link), isEmpty);
     final answer = key('agent-option-${link.paneId}-r-yes');
@@ -471,10 +472,17 @@ void main() {
         findsOneWidget,
       );
       _text(rig, link, 'while still live');
-      rig.link.agentRequestSource.add(_request(link, 'valid', 1));
+      rig.link.agentRequestSource.add(_request(link, 'valid', 2));
       await tester.pump();
-      // The roomier transcript puts the last card below the fold.
-      await tester.ensureVisible(key('agent-option-${link.paneId}-valid-yes'));
+      // The roomier transcript puts the last card below the fold, past the
+      // rows the list has built.
+      await tester.scrollUntilVisible(
+        key('agent-option-${link.paneId}-valid-yes'),
+        200,
+        scrollable: find
+            .descendant(of: _scrollOf(link), matching: find.byType(Scrollable))
+            .first,
+      );
       await tester.pump();
       await tester.tap(key('agent-option-${link.paneId}-valid-yes'));
       _resolve(rig, link, 'valid');
@@ -506,7 +514,7 @@ void main() {
         AgentExitedParams(
           sessionId: link.sessionId!,
           reason: AgentExitReason.failed,
-          eventCount: 1,
+          eventCount: 2,
         ),
       );
       _text(rig, link, 'drained');
@@ -542,7 +550,8 @@ void main() {
       controller.attach(rig.link);
       await controller.restore();
       await controller.continueSession(link.paneId);
-      rig.link.agentRequestSource.add(_request(link, 'new attachment', 0));
+      await flush(tester);
+      rig.link.agentRequestSource.add(_request(link, 'new attachment', 1));
       expect(_history(link), ['new attachment']);
       expect(link.transcriptOrderError, isNull);
     },
@@ -557,7 +566,7 @@ void main() {
           streamOrder: streamOrder,
         );
         if (streamOrder) {
-          rig.link.agentRequestSource.add(_request(link, 'r', 2));
+          rig.link.agentRequestSource.add(_request(link, 'r', 3));
         }
         _text(rig, link, 'Before ');
         _text(rig, link, '[reference][docs]\n\n');

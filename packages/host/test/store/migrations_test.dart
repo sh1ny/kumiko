@@ -38,7 +38,11 @@ void main() {
           ..execute("INSERT INTO setting VALUES ('default_runtime', ?)", [id]);
 
     void check(String id, List<Object?>? expected) {
-      final store = Store.open(profile, lock);
+      final store = Store.open(
+        profile,
+        lock,
+        migrations: schemaMigrations.take(10).toList(),
+      );
       addTearDown(store.close);
       expect(store.userVersion, 10);
       expect(
@@ -126,6 +130,122 @@ void main() {
         'builtin:omp',
       );
     });
+  });
+
+  group('v11 runtime settings schema', () {
+    final v10 = schemaMigrations.take(10).toList();
+    const args =
+        '["--mode","rpc","--approval-mode=never","--thinking",'
+        '"high","--model","old","--provider","old","--preset","old",'
+        '"--auto-approve","--plan-yolo"]';
+
+    void seedV10() {
+      Store.open(profile, lock, migrations: v10)
+        ..execute(
+          "INSERT INTO runtime_profile VALUES ('p', 'OMP work', 'omp', "
+          "'omp', ?, '{\"PROFILE\":\"work\"}', 'created', 'updated')",
+          [args],
+        )
+        ..execute("INSERT INTO runtime_default VALUES ('omp', 'p', 'OMP work')")
+        ..execute('''
+CREATE TRIGGER refuse_runtime_rewrite BEFORE UPDATE ON runtime_profile
+BEGIN SELECT RAISE(ABORT, 'runtime profile rewritten'); END
+''')
+        ..execute('''
+CREATE TRIGGER refuse_runtime_delete BEFORE DELETE ON runtime_profile
+BEGIN SELECT RAISE(ABORT, 'runtime profile deleted'); END
+''')
+        ..close();
+    }
+
+    test('Upgrade keeps a profile\'s meaning', () {
+      seedV10();
+      final store = Store.open(profile, lock);
+      addTearDown(store.close);
+      expect(store.userVersion, 11);
+      expect(store.select('SELECT * FROM runtime_profile').single.values, [
+        'p',
+        'OMP work',
+        'omp',
+        'omp',
+        args,
+        '{"PROFILE":"work"}',
+        'created',
+        'updated',
+        null,
+        null,
+        null,
+      ]);
+      expect(store.select('SELECT * FROM runtime_default').single.values, [
+        'omp',
+        'p',
+        'OMP work',
+      ]);
+      expect(
+        store.select(
+          "SELECT value FROM setting WHERE key = 'agents.permissions'",
+        ),
+        isEmpty,
+      );
+      final settingsColumns = store
+          .select('PRAGMA table_info(runtime_profile)')
+          .skip(8)
+          .map((r) => (r['name'], r['type'], r['notnull']));
+      expect(settingsColumns, [
+        ('model', 'TEXT', 0),
+        ('reasoning_effort', 'TEXT', 0),
+        ('permissions', 'TEXT', 0),
+      ]);
+      expect(
+        store
+            .select('PRAGMA table_info(runtime_builtin_edit)')
+            .map((r) => (r['name'], r['type'], r['notnull'], r['pk'])),
+        [
+          ('id', 'TEXT', 0, 1),
+          ('runtime_kind', 'TEXT', 1, 0),
+          ('edits_json', 'TEXT', 1, 0),
+          ('updated_at', 'TEXT', 1, 0),
+        ],
+      );
+      expect(store.select('SELECT * FROM runtime_builtin_edit'), isEmpty);
+    });
+
+    test(
+      'v11 migration rolls back together with the version and new columns',
+      () {
+        seedV10();
+        final migrate = schemaMigrations[10];
+        expect(
+          () => Store.open(
+            profile,
+            lock,
+            migrations: [
+              ...v10,
+              (db) {
+                migrate(db);
+                db.execute('INSERT INTO missing_table VALUES (1)');
+              },
+            ],
+          ),
+          throwsA(isA<StoreError>()),
+        );
+        final store = Store.open(profile, lock, migrations: v10);
+        addTearDown(store.close);
+        expect(store.userVersion, 10);
+        expect(
+          store.select('PRAGMA table_info(runtime_profile)'),
+          hasLength(8),
+        );
+        expect(
+          store.select('PRAGMA table_info(runtime_builtin_edit)'),
+          isEmpty,
+        );
+        expect(
+          store.select('SELECT args_json FROM runtime_profile').single.values,
+          [args],
+        );
+      },
+    );
   });
 
   group('v5 runtime schema', () {

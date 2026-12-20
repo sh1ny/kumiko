@@ -194,6 +194,7 @@ class WorkspaceResolver {
       onReturned: () => hangPort?.close(),
       key: path,
       budget: budget,
+      manualDeadline: fault?.manualDeadline ?? false,
     );
   }
 
@@ -203,6 +204,7 @@ class WorkspaceResolver {
     void Function()? onReturned,
     String? key,
     Duration? budget,
+    bool manualDeadline = false,
   }) {
     _held++;
     final done = Completer<T>();
@@ -216,12 +218,12 @@ class WorkspaceResolver {
       _starveQueue();
     }
 
-    final timer = Timer(budget ?? timeout, fire);
+    final timer = manualDeadline ? null : Timer(budget ?? timeout, fire);
     if (key != null) (_deadlines[key] ??= []).add(fire);
 
     void release() {
       returned = true;
-      timer.cancel();
+      timer?.cancel();
       if (key != null) {
         final fires = _deadlines[key];
         fires?.remove(fire);
