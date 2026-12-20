@@ -298,6 +298,13 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
             : const SizedBox.shrink(),
       );
     }
+    if (row is AgentTranscriptEntry && _placeholder(row)) {
+      return _ActiveReplyRow(
+        key: _EntryKey(row),
+        owner: this,
+        child: widget.literal(row),
+      );
+    }
     if (row is AgentTranscriptEntry) {
       var child = widget.literal(row);
       var bottom = space.blockGap;
@@ -342,8 +349,13 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     return spaced;
   }
 
-  /// A row that stands for an entry the view leaves out.
-  static bool _placeholder(Object row) => row is SizedBox && row.key == null;
+  /// A row that draws nothing: a stand-in for an entry the view leaves out,
+  /// or a normal turn end. It takes no gap and is no one's neighbour.
+  static bool _placeholder(Object row) =>
+      (row is SizedBox && row.key == null) ||
+      (row is AgentTranscriptEntry &&
+          row.kind == AgentEventKind.turn &&
+          row.fields['stopReason'] == 'end_turn');
 
   /// The nearest row before ([step] -1) or after ([step] 1) the row group at
   /// [at], placeholders skipped; null at either end.

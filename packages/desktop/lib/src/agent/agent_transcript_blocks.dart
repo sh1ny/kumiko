@@ -98,12 +98,21 @@ class AgentToolBlock extends StatelessWidget {
         part('exit $code', color: code == 0 ? null : failure);
       }
     }
-    final verbText = verb == null
+    // A verb takes at most a share of the line: folded it ellipsizes, open
+    // it wraps, so a long native or MCP name never hides the subject.
+    Widget? verbText(double width, {required bool open}) => verb == null
         ? null
-        : Text(
-            verb,
-            key: const Key('agent-tool-verb'),
-            style: roles.verb.copyWith(color: theme.text.primary),
+        : ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: width * LayoutGeometry.agentLabelShare,
+            ),
+            child: Text(
+              verb,
+              key: const Key('agent-tool-verb'),
+              maxLines: open ? null : 1,
+              overflow: open ? null : TextOverflow.ellipsis,
+              style: roles.verb.copyWith(color: theme.text.primary),
+            ),
           );
     final subjectStyle = roles.subject.copyWith(color: theme.text.secondary);
     final summaryText = summary.isEmpty
@@ -123,60 +132,66 @@ class AgentToolBlock extends StatelessWidget {
     if (open && subject.isNotEmpty) {
       // Open, the whole subject shows, wrapped and selectable: its input
       // entry may be left out below (design D13).
-      header = Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (verbText != null) ...[
-            verbText,
-            SizedBox(width: theme.spacing.sm),
-          ],
-          Expanded(
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SelectableText(
-                  subject,
-                  key: const Key('agent-tool-subject'),
-                  style: subjectStyle,
-                ),
-                ?summaryText,
+      header = LayoutBuilder(
+        builder: (context, box) {
+          final verbBox = verbText(box.maxWidth, open: true);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (verbBox != null) ...[
+                verbBox,
+                SizedBox(width: theme.spacing.sm),
               ],
-            ),
-          ),
-        ],
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SelectableText(
+                      subject,
+                      key: const Key('agent-tool-subject'),
+                      style: subjectStyle,
+                    ),
+                    ?summaryText,
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       );
     } else {
       // The verb and subject ellipsize on their own, so a long command or
       // path never hides the summary: it keeps its width, up to the whole
       // line.
-      final name = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ?verbText,
-          if (subject.isNotEmpty)
-            Flexible(
-              child: Text(
-                verb == null ? subject : ' $subject',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: subjectStyle,
-              ),
-            ),
-        ],
-      );
-      header = summaryText == null
-          ? name
-          : LayoutBuilder(
-              builder: (context, box) => Row(
-                children: [
-                  Flexible(child: name),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: box.maxWidth),
-                    child: summaryText,
+      header = LayoutBuilder(
+        builder: (context, box) {
+          final name = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ?verbText(box.maxWidth, open: false),
+              if (subject.isNotEmpty)
+                Flexible(
+                  child: Text(
+                    verb == null ? subject : ' $subject',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: subjectStyle,
                   ),
-                ],
+                ),
+            ],
+          );
+          if (summaryText == null) return name;
+          return Row(
+            children: [
+              Flexible(child: name),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth),
+                child: summaryText,
               ),
-            );
+            ],
+          );
+        },
+      );
     }
     final unified = fields['diffFormat'] == 'unified';
     final output = <Widget>[];
@@ -654,18 +669,27 @@ class AgentToolInputRow extends StatelessWidget {
         ],
       );
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: theme.spacing.indent,
-      children: [
-        label,
-        Expanded(
-          child: SelectableText(
-            value,
-            style: roles.inputValue.copyWith(color: theme.text.secondary),
+    // The name takes at most a share of the row and wraps there, so a long
+    // one never leaves the value without room.
+    return LayoutBuilder(
+      builder: (context, box) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: theme.spacing.indent,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: box.maxWidth * LayoutGeometry.agentLabelShare,
+            ),
+            child: label,
           ),
-        ),
-      ],
+          Expanded(
+            child: SelectableText(
+              value,
+              style: roles.inputValue.copyWith(color: theme.text.secondary),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -95,6 +95,25 @@ void main() {
     expect(bash['subjectInput'], 'command');
   });
 
+  test('every subject argument the host names is one receivers accept', () {
+    for (final (tool, argument) in [
+      ('read', 'path'),
+      ('edit', 'path'),
+      ('write', 'path'),
+      ('bash', 'command'),
+      ('grep', 'pattern'),
+      ('glob', 'path'),
+      ('web_search', 'query'),
+      ('task', 'task'),
+    ]) {
+      final named = ompToolFields(tool, {argument: 'x'})['subjectInput'];
+      expect(named, argument, reason: tool);
+      expect(agentSubjectInputNames, contains(named), reason: tool);
+    }
+    final codex = codexItemFields('commandExecution', {'command': 'ls'});
+    expect(agentSubjectInputNames, contains(codex!['subjectInput']));
+  });
+
   test('OMP names no subject argument without a subject', () {
     expect(ompToolFields('read', {'offset': 3})['subjectInput'], isNull);
     expect(ompToolFields('todo_write', {'path': 'a'})['subjectInput'], isNull);

@@ -525,7 +525,8 @@ void main() {
     });
 
     test('a malformed subjectInput is ignored and the event is kept', () {
-      for (final bad in [7, 'n' * 65, true]) {
+      // 'cwd' is a well-formed name, but no mapping takes a subject from it.
+      for (final bad in [7, 'n' * 65, true, 'cwd', 'a']) {
         final event = AgentEventDecoder()
             .add(
               utf8.encode(

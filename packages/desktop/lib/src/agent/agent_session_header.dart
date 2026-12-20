@@ -319,8 +319,13 @@ class _AgentDetailsButtonState extends State<AgentDetailsButton> {
     final id = widget.link.paneId;
     return TapRegion(
       groupId: _region,
+      // A click elsewhere closes the panel however it opened; if the
+      // button keeps focus, the panel stays shut until focus returns.
       onTapOutside: (_) {
-        if (_pinned) {
+        if (!_shown) return;
+        if (_focus.hasFocus) {
+          _close();
+        } else {
           _pinned = false;
           _sync();
         }

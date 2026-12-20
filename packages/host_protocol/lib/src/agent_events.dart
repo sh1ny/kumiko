@@ -34,6 +34,17 @@ const int maxAgentLocationPathBytes = 4096;
 const int maxAgentLocationsBytes = 32 * 1024;
 const int maxAgentToolFixedBytes = 64 * 1024;
 
+/// The input names a subject may come from, and so the only values of a
+/// tool event's `subjectInput`: the OMP table's arguments and Codex's
+/// `command` (agent-transcript-structure D13). A receiver ignores any other.
+const Set<String> agentSubjectInputNames = {
+  'path',
+  'command',
+  'pattern',
+  'query',
+  'task',
+};
+
 /// Shared tool category of the transcript's tool line.
 enum AgentToolCategory {
   read,
@@ -368,8 +379,7 @@ void _dropMalformedNormalized(
     'linesAdded': (v) => v is int && v >= 0,
     'linesRemoved': (v) => v is int && v >= 0,
     'inputClipped': (v) => v is bool,
-    'subjectInput': (v) =>
-        v is String && jsonStringContentBytes(v) <= maxAgentToolInputNameBytes,
+    'subjectInput': (v) => v is String && agentSubjectInputNames.contains(v),
     'input': (v) =>
         v is List<Object?> &&
         v.every(

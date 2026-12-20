@@ -2378,6 +2378,42 @@ void main() {
       expect(verb.fontWeight, roles.verb.fontWeight);
     });
 
+    uiTest('verbs and input names at their bounds fit a narrow pane', (
+      tester,
+    ) async {
+      final c = await openChat(tester, size: const Size(900, 700));
+      final verb = 'v' * maxAgentToolVerbBytes;
+      final name = 'n' * maxAgentToolInputNameBytes;
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 'long',
+          title: 'mcp tool',
+          category: AgentToolCategory.mcp,
+          verb: verb,
+          subject: 'a subject',
+          state: AgentToolState.succeeded,
+          exitCode: 2,
+          content: text(lines(30)),
+          input: [AgentToolInput(name, 'a value')],
+        ),
+      ]);
+      // Layout overflow fails the test through the framework's error hook.
+      expect(tester.takeException(), isNull);
+      await tester.tap(c.header(c.tool('long')));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(c.inputRows('long'), [(name, 'a value')]);
+      final block = tester.getRect(c.block('long'));
+      final value = tester.getRect(
+        find.descendant(
+          of: c.block('long'),
+          matching: find.text('a value', findRichText: true),
+        ),
+      );
+      expect(value.width, greaterThan(0));
+      expect(value.right, lessThanOrEqualTo(block.right));
+    });
+
     uiTest('turns are 32 apart, blocks 14, and tool lines at least 36', (
       tester,
     ) async {
@@ -2387,6 +2423,8 @@ void main() {
           AgentEvent.text(AgentEventKind.user, 'question $turn'),
           AgentEvent.text(AgentEventKind.agentText, 'answer $turn\n\n'),
           run('r-$turn', output: 'ok', exitCode: 0),
+          // A normal turn end draws nothing and takes no space.
+          AgentEvent.turn('end_turn'),
         ]);
       }
       final users = find.byType(AgentUserMessage);
@@ -2666,6 +2704,29 @@ void main() {
       await tester.pump();
       expect(panel, findsNothing);
       expect(focused(), isTrue);
+    });
+
+    uiTest('a click outside closes a panel opened by keyboard focus', (
+      tester,
+    ) async {
+      final c = await ompChat(tester);
+      final button = find.byKey(Key('agent-details-button-${c.pane}'));
+      final panel = find.byKey(Key('agent-details-panel-${c.pane}'));
+      bool focused() => Focus.of(
+        tester.element(
+          find.descendant(of: button, matching: find.byType(Icon)),
+        ),
+      ).hasPrimaryFocus;
+      for (var i = 0; !focused(); i++) {
+        if (i == 40) fail('Tab never reached the details button');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(panel, findsOneWidget);
+      // The title is not focusable: the click leaves focus where it was.
+      await tester.tap(find.byKey(Key('agent-title-${c.pane}')));
+      await tester.pump();
+      expect(panel, findsNothing);
     });
 
     uiTest('a narrow pane cuts the title and wraps the details whole', (

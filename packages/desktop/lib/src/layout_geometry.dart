@@ -54,6 +54,10 @@ abstract final class LayoutGeometry {
   /// The share of the column a user message may take.
   static const double agentUserShare = 0.82;
 
+  /// The widest share of a tool line a verb or an input name may take, so
+  /// a long native name never pushes the subject or value off the line.
+  static const double agentLabelShare = 0.4;
+
   /// The width of the session details panel under its button.
   static const double agentDetailsWidth = 320;
 
