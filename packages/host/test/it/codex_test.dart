@@ -1570,6 +1570,395 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     });
   }
 
+  for (final permission in [
+    PermissionLevel.acceptEdits,
+    PermissionLevel.fullAccess,
+  ]) {
+    test('negotiated Codex launch temp for ${permission.name}', () async {
+      final parent = work();
+      final inherited = Directory(joinPath(parent.path, 'inherited'))
+        ..createSync();
+      final overridden = Directory(joinPath(parent.path, 'overridden'))
+        ..createSync();
+      final scratch = Directory(joinPath(parent.path, 'private-base'))
+        ..createSync();
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'reportTemp': true,
+          if (permission == PermissionLevel.acceptEdits)
+            'startSettings': {
+              'approvalPolicy': 'on-request',
+              'sandbox': {
+                'type': 'workspaceWrite',
+                'writableRoots': <String>[],
+                'networkAccess': false,
+              },
+            }
+          else
+            'startSettings': {
+              'approvalPolicy': 'never',
+              'sandbox': {'type': 'dangerFullAccess'},
+            },
+        },
+      );
+      await f.open(
+        caps: verifiedCaps,
+        env: {
+          'TEMP': inherited.path,
+          'TMP': inherited.path,
+          'KUMIKO_TEST_CODEX_TEMP_BASE': scratch.path,
+        },
+        profileEnv: {
+          'TMP': overridden.path,
+          if (Platform.isWindows && permission == PermissionLevel.acceptEdits)
+            'Temp': overridden.path,
+        },
+        permissions: permission,
+      );
+      final peer = AgentPeer(f.desktop);
+      await peer.start(f.workspace, runtime: 'native');
+      final ready = Completer<void>();
+      await peer.attach(
+        onEvent: (event) {
+          if (event['kind'] == 'settings' && !ready.isCompleted) {
+            ready.complete();
+          }
+        },
+      );
+      await ready.future;
+      final row = f.reports.singleWhere((r) => r['launch'] == 'root');
+      final temp = row['temp'] as Json;
+      if (Platform.isWindows && permission == PermissionLevel.acceptEdits) {
+        expect(
+          temp.keys.map((k) => k.toUpperCase()),
+          unorderedEquals(['TEMP', 'TMP']),
+        );
+        final directory = Directory(temp.values.first! as String);
+        expect(temp.values, everyElement(directory.path));
+        expect(directory.path, startsWith(scratch.path));
+        expect(directory.existsSync(), isTrue);
+        expect(row['tempEmpty'], isTrue);
+        final outside = File(joinPath(overridden.path, 'untouched'))
+          ..writeAsStringSync('outside private TEMP');
+        final junction = await Process.run('cmd', [
+          '/d',
+          '/c',
+          'mklink',
+          '/J',
+          joinPath(directory.path, 'external-directory'),
+          overridden.path,
+        ]);
+        expect(junction.exitCode, 0, reason: '${junction.stderr}');
+        final events = StreamIterator(directory.parent.watch());
+        addTearDown(events.cancel);
+        final observed = events.moveNext();
+        await peer.close();
+        var changed = await observed;
+        while (directory.existsSync() && changed) {
+          changed = await events.moveNext();
+        }
+        expect(directory.existsSync(), isFalse);
+        expect(outside.readAsStringSync(), 'outside private TEMP');
+        // A crash can leave settled folders on disk. A restricted child must
+        // not block the rest of the sweep or change workspace cleanup state.
+        final namespace = directory.parent;
+        final blocked = Directory(
+          joinPath(namespace.path, 'u0-0000000000000001'),
+        )..createSync();
+        final child = Directory(joinPath(blocked.path, 'inaccessible'))
+          ..createSync();
+        final healthy = joinPath(namespace.path, 'u0-0000000000000002');
+        final olderLink = await Process.run('cmd', [
+          '/d',
+          '/c',
+          'mklink',
+          '/J',
+          healthy,
+          overridden.path,
+        ]);
+        expect(olderLink.exitCode, 0, reason: '${olderLink.stderr}');
+        bool healthyExists() =>
+            FileSystemEntity.typeSync(healthy, followLinks: false) !=
+            FileSystemEntityType.notFound;
+        final powershell = joinPath(
+          Platform.environment['SystemRoot']!,
+          r'System32\WindowsPowerShell\v1.0\powershell.exe',
+        );
+        Future<void> denyListing(bool deny) async {
+          final result = await Process.run(
+            powershell,
+            [
+              '-NoProfile',
+              '-NonInteractive',
+              '-Command',
+              r'''
+$ErrorActionPreference='Stop'
+$dir=$env:KUMIKO_ACL_CHILD
+$acl=[IO.Directory]::GetAccessControl($dir)
+$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
+$rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'ListDirectory','Deny')
+if ($env:KUMIKO_ACL_DENY -eq '1') { $acl.AddAccessRule($rule) }
+else { $acl.RemoveAccessRuleSpecific($rule) }
+[IO.Directory]::SetAccessControl($dir,$acl)
+''',
+            ],
+            environment: {
+              'KUMIKO_ACL_CHILD': child.path,
+              'KUMIKO_ACL_DENY': deny ? '1' : '0',
+            },
+          );
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+        }
+
+        await f.desktop.session.quit();
+        await denyListing(true);
+        addTearDown(() => denyListing(false));
+        int failures() => readHostLog(f.profile)
+            .where(
+              (row) =>
+                  row['op'] == 'codex-temp-cleanup-failed' &&
+                  row['unit'] == 'u0-0000000000000001',
+            )
+            .length;
+        for (var attempt = 1; attempt <= 2; attempt++) {
+          final logDirectory = Directory(joinPath(f.profile.path, 'logs'));
+          final logs = StreamIterator(logDirectory.watch());
+          final firstLog = logs.moveNext();
+          final healthyRemoved = healthyExists()
+              ? namespace.watch().firstWhere((event) => !healthyExists())
+              : null;
+          try {
+            await f.desktop.restart();
+            final state = await f.desktop.waitState();
+            expect(state.unresolvedUnits, 0);
+            expect(state.unresolvedWorkspaces, 0);
+            var newLog = await firstLog;
+            while (failures() < attempt && newLog) {
+              newLog = await logs.moveNext();
+            }
+            expect(failures(), attempt);
+            expect(blocked.existsSync(), isTrue);
+            if (healthyRemoved != null) await healthyRemoved;
+            expect(healthyExists(), isFalse);
+            expect(outside.readAsStringSync(), 'outside private TEMP');
+          } finally {
+            await logs.cancel();
+            await f.desktop.session.quit();
+          }
+        }
+        return;
+      } else {
+        expect(scratch.listSync(), isEmpty);
+        expect(
+          temp.entries.singleWhere((e) => e.key.toUpperCase() == 'TEMP').value,
+          inherited.path,
+        );
+        expect(
+          temp.entries.singleWhere((e) => e.key.toUpperCase() == 'TMP').value,
+          overridden.path,
+        );
+      }
+      await peer.close();
+    });
+  }
+
+  test(
+    'private TEMP refuses a mismatched profile marker after restart',
+    () async {
+      final parent = work();
+      final scratch = Directory(joinPath(parent.path, 'private-base'))
+        ..createSync();
+      final f = NativeFixture(
+        profile(),
+        parent,
+        script: {
+          'reportTemp': true,
+          'startSettings': {
+            'approvalPolicy': 'on-request',
+            'sandbox': {
+              'type': 'workspaceWrite',
+              'writableRoots': <String>[],
+              'networkAccess': false,
+            },
+          },
+        },
+      );
+      await f.open(
+        caps: verifiedCaps,
+        env: {'KUMIKO_TEST_CODEX_TEMP_BASE': scratch.path},
+        permissions: PermissionLevel.acceptEdits,
+      );
+      final peer = await f.start();
+      await peer.close();
+      final report = f.reports.singleWhere((r) => r['launch'] == 'root');
+      final namespace = Directory((report['temp'] as Json)['TEMP']! as String)
+          .parent;
+      await f.desktop.session.quit();
+      final leftover = Directory(
+        joinPath(namespace.path, 'u0-0000000000000003'),
+      )..createSync();
+      final otherWork = Directory(joinPath(parent.path, 'other-work'))
+        ..createSync();
+      final otherProfile = Directory(joinPath(parent.path, 'other-profile'))
+        ..createSync();
+      final other = NativeFixture(otherProfile, otherWork, script: f.script);
+      await other.open(
+        caps: verifiedCaps,
+        env: {'KUMIKO_TEST_CODEX_TEMP_BASE': scratch.path},
+        permissions: PermissionLevel.acceptEdits,
+      );
+      final second = await other.start();
+      final secondReport = other.reports.singleWhere(
+        (r) => r['launch'] == 'root',
+      );
+      final otherNamespace = Directory(
+        (secondReport['temp'] as Json)['TEMP']! as String,
+      ).parent;
+      expect(otherNamespace.parent.path, namespace.parent.path);
+      expect(otherNamespace.path, isNot(namespace.path));
+      await second.close();
+      await other.desktop.session.quit();
+      final otherLeftover = Directory(
+        joinPath(otherNamespace.path, 'u0-0000000000000003'),
+      )..createSync();
+      final swept = otherNamespace.watch().firstWhere(
+        (event) => !otherLeftover.existsSync(),
+      );
+      await other.desktop.restart();
+      await swept;
+      expect(leftover.existsSync(), isTrue);
+      File(joinPath(namespace.path, 'profile'))
+          .writeAsStringSync('a different locked profile');
+
+      await f.desktop.restart();
+      await f.desktop.waitState();
+      final workspace = (await f.desktop.openWorkspace(parent.path))
+          .workspace
+          .id;
+      final failure = await rpcFailure(
+        AgentPeer(f.desktop).start(workspace, runtime: 'native'),
+      );
+      expect(failure.reason, ErrorCode.targetUnavailable);
+      expect(
+        failure.message,
+        contains('Cannot verify the Windows Codex private TEMP'),
+      );
+      expect(leftover.existsSync(), isTrue);
+      expect(f.reports.where((r) => r['launch'] == 'root'), hasLength(1));
+      await f.desktop.session.quit();
+      await other.desktop.session.quit();
+      final root = namespace.parent;
+      final rootPath = root.path;
+      final original = root.renameSync(joinPath(scratch.path, 'original'));
+      final outside = Directory(joinPath(parent.path, 'outside'))..createSync();
+      final junction = await Process.run('cmd', [
+        '/d',
+        '/c',
+        'mklink',
+        '/J',
+        rootPath,
+        outside.path,
+      ]);
+      expect(junction.exitCode, 0, reason: '${junction.stderr}');
+      addTearDown(() {
+        Link(rootPath).deleteSync();
+        original.renameSync(rootPath);
+      });
+      await f.desktop.restart();
+      await f.desktop.waitState();
+      final reopened = (await f.desktop.openWorkspace(parent.path))
+          .workspace
+          .id;
+      final unsafe = await rpcFailure(
+        AgentPeer(f.desktop).start(reopened, runtime: 'native'),
+      );
+      expect(unsafe.reason, ErrorCode.targetUnavailable);
+      expect(
+        unsafe.message,
+        contains('Cannot verify the Windows Codex private TEMP'),
+      );
+      expect(outside.listSync(), isEmpty);
+      expect(f.reports.where((r) => r['launch'] == 'root'), hasLength(1));
+      await f.desktop.session.quit();
+    },
+    skip: Platform.isWindows ? false : 'Windows private TEMP only',
+  );
+
+  for (final fault in ['occupied', 'clean', 'unconfirmed']) {
+    test('private TEMP settlement after $fault failure', () async {
+      final parent = work();
+      final scratch = Directory(joinPath(parent.path, 'private-base'))
+        ..createSync();
+      final f = NativeFixture(profile(), parent);
+      await f.open(
+        caps: verifiedCaps,
+        env: {
+          'KUMIKO_TEST_CODEX_TEMP_BASE': scratch.path,
+          'KUMIKO_TEST_CODEX_TEMP_FAULT': fault,
+        },
+        permissions: PermissionLevel.acceptEdits,
+      );
+      final error = await rpcFailure(
+        AgentPeer(f.desktop).start(f.workspace, runtime: 'native'),
+      );
+      final folder = Directory(
+        File(joinPath(scratch.path, 'temp-fault-unit')).readAsStringSync(),
+      );
+      final ledger = LedgerView(f.profile);
+      final rows = ledger.units().where(
+        (row) => row['target_path'] == parent.path,
+      );
+      expect(f.reports.where((row) => row['launch'] == 'root'), isEmpty);
+
+      if (fault == 'occupied') {
+        expect(error.reason, ErrorCode.workspaceUnavailable);
+        expect(error.message, contains('The unit folder already exists'));
+        expect(rows, isEmpty);
+        expect(
+          File(joinPath(folder.path, 'not-owned')).readAsStringSync(),
+          'do not reclaim',
+        );
+        return;
+      }
+
+      var desktop = f.desktop;
+      if (fault == 'unconfirmed') {
+        expect(rows.single['state'], 'unresolved');
+        expect(folder.existsSync(), isTrue);
+        await desktop.session.quit();
+        // A fresh launcher has no attestation for the earlier job, so the
+        // live desktop's prior unit still requires explicit confirmation.
+        desktop = await Desktop.start(
+          f.profile,
+          environment: {'KUMIKO_TEST_CODEX_TEMP_BASE': scratch.path},
+        );
+        addTearDown(desktop.dispose);
+        final state = await desktop.waitState();
+        expect(state.unresolvedUnits, 1);
+        expect(folder.existsSync(), isTrue);
+        final workspace = (await desktop.allWorkspaces()).single;
+        final retried = await desktop.retry(workspace.targetIdentity);
+        expect(retried.unresolvedUnits, 1);
+        expect(folder.existsSync(), isTrue);
+        final confirmed = await desktop.confirm(workspace.targetIdentity);
+        expect(confirmed.resolvedUnits, 1);
+      } else {
+        expect(rows, isEmpty);
+      }
+
+      final remaining = folder.existsSync();
+      final swept = remaining
+          ? folder.parent.watch().firstWhere((event) => !folder.existsSync())
+          : null;
+      await desktop.session.quit();
+      await desktop.restart();
+      if (swept != null) await swept;
+      expect(folder.existsSync(), isFalse);
+    }, skip: Platform.isWindows ? false : 'Windows private TEMP only');
+  }
+
   test(
     'negotiated Codex Ask profile overrides Full access on Start and Continue',
     () async {

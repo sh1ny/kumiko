@@ -16,13 +16,13 @@ final class NativeVersionProbeException implements Exception {
 
 /// Probe in a separate ledgered unit with no inherited environment or grant.
 /// Settle it before returning an identity that can admit a runtime launch.
-Future<String> probeNativeVersion(
+Future<T> probeNativeVersion<T>(
   UnitManager units,
   Directory profile,
   List<String> argv,
   HostOptions options, {
   required String runtimeName,
-  required String Function(String) parse,
+  required T Function(String) parse,
   required Map<String, String> environment,
 }) async {
   final launch = await units.launch(

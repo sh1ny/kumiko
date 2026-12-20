@@ -28,6 +28,7 @@ class NativeFixture {
   Future<void> open({
     Set<String> caps = codexCaps,
     Map<String, String> env = const {},
+    Map<String, String> profileEnv = const {},
     PermissionLevel? permissions,
     String? model,
     ReasoningEffort? effort,
@@ -67,7 +68,7 @@ class NativeFixture {
           runtimeKind: 'codex',
           executable: testHostExecutable(),
           args: ['--test-fixture', 'codex-agent', '--script', scriptFile.path],
-          env: const {'CODEX_PROFILE_CANARY': 'explicit'},
+          env: {'CODEX_PROFILE_CANARY': 'explicit', ...profileEnv},
           permissions: permissions,
           model: model,
           reasoningEffort: effort,

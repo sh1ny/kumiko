@@ -183,14 +183,18 @@ class Ledger {
     );
   });
 
+  void Function(String)? onUnitRemoved;
+  List<String>? _removedInTransaction;
+
   /// Runs [body] in one transaction: its writes are committed together, or
   /// none of them is.
   T inTransaction<T>(T Function() body) {
     _guard(() => _store.execute('BEGIN IMMEDIATE'));
+    final removed = _removedInTransaction = <String>[];
+    final T result;
     try {
-      final result = body();
+      result = body();
       _guard(() => _store.execute('COMMIT'));
-      return result;
     } on Object {
       try {
         _store.execute('ROLLBACK');
@@ -198,7 +202,13 @@ class Ledger {
         // Already rolled back by SQLite.
       }
       rethrow;
+    } finally {
+      _removedInTransaction = null;
     }
+    for (final id in removed) {
+      onUnitRemoved?.call(id);
+    }
+    return result;
   }
 
   void markUnresolved(String containmentId, String reason) => _guard(() {
@@ -219,7 +229,15 @@ class Ledger {
     _store.execute('DELETE FROM unit WHERE containment_id = ?', [
       containmentId,
     ]);
-    if (was.isNotEmpty && was.single['state'] == 'unresolved') revision++;
+    if (was.isNotEmpty) {
+      if (was.single['state'] == 'unresolved') revision++;
+      final removed = _removedInTransaction;
+      if (removed != null) {
+        removed.add(containmentId);
+      } else {
+        onUnitRemoved?.call(containmentId);
+      }
+    }
   });
 
   UnitRow? unit(String containmentId) => _guard(() {

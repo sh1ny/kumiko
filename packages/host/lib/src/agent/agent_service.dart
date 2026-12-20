@@ -1310,6 +1310,15 @@ class AgentService {
       }
       await _checkContinueTarget(target);
     }
+    final permission = codexSettings
+        ? (plan.settings as RuntimeSettingsApplied).level
+        : null;
+    final privateTemp =
+        Platform.isWindows &&
+        profile.runtimeKind == 'codex' &&
+        (permission == PermissionLevel.acceptEdits ||
+            permission == PermissionLevel.approveForMe);
+    if (privateTemp) await units.codexTemp!.prepare();
     _available();
     final reservation = connection.reserveChannels(1);
     _AgentIO? io;
@@ -1359,6 +1368,7 @@ class AgentService {
         workingDirectory: target.path,
         environment: environment,
         inheritParentEnvironment: profile.runtimeKind != 'codex',
+        privateTemp: privateTemp,
         pipes: true,
       );
       io = _AgentIO(

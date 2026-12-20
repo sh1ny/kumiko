@@ -32,6 +32,16 @@ Future<int> runCodexFixture(List<String> args) async {
     'profileCanary': Platform.environment.containsKey('CODEX_PROFILE_CANARY'),
     'parentCanary': Platform.environment.containsKey('CODEX_PARENT_CANARY'),
     'secret': Platform.environment.containsKey('KUMIKO_TOOL_SECRET'),
+    if (!probe && script['reportTemp'] == true)
+      'temp': {
+        for (final entry in Platform.environment.entries)
+          if (const {'TEMP', 'TMP'}.contains(entry.key.toUpperCase()))
+            entry.key: entry.value,
+      },
+    if (!probe && script['reportTemp'] == true)
+      if (Platform.environment['TEMP'] case final String temp)
+        'tempEmpty':
+            Directory(temp).existsSync() && Directory(temp).listSync().isEmpty,
   });
   if (probe) {
     await Future<void>.delayed(

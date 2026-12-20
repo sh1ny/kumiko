@@ -10,6 +10,7 @@ import 'agent/runtime_profile_service.dart';
 import 'agent/tools/tool_endpoint.dart';
 import 'agent/tools/tool_service.dart';
 import 'cleanup_service.dart';
+import 'codex_private_temp.dart';
 import 'host_extension.dart';
 import 'host_faults.dart';
 import 'host_log.dart';
@@ -299,6 +300,10 @@ class Host {
             startTime: params.desktopStartTime,
             outerJobHeld: params.outerJobHeld ?? false,
           );
+    if (Platform.isWindows) {
+      final privateTemp = units.codexTemp = CodexPrivateTemp(units, profile);
+      ledger.onUnitRemoved = privateTemp.rowRemoved;
+    }
     final workspaces = _workspaces = WorkspaceService(
       store: store,
       ledger: ledger,

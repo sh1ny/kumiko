@@ -5,6 +5,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:host_protocol/host_protocol.dart';
+import 'package:path/path.dart' as p;
+import 'package:process_containment/process_containment.dart'
+    show SpawnIdentityUnconfirmed;
 
 import '../agent/agent_session.dart' show AgentDeadline;
 import '../agent/tools/tool_service.dart';
@@ -19,6 +22,33 @@ import '../host_options.dart';
 import '../profiles/shell_detector.dart' show splitSearchPath;
 import 'acp_agent_fixture.dart' show acpFixtureName, acpFixtureVersion;
 import 'fixtures.dart';
+
+void Function(String, String, {required bool created})? _codexTempFault(
+  Map<String, String> env,
+) {
+  final fault = env['KUMIKO_TEST_CODEX_TEMP_FAULT'];
+  if (fault == null) return null;
+  final base = env['KUMIKO_TEST_CODEX_TEMP_BASE']!;
+  return (path, id, {required created}) {
+    if (created == (fault == 'occupied')) return;
+    File(p.join(base, 'temp-fault-unit')).writeAsStringSync(path);
+    switch (fault) {
+      case 'occupied':
+        Directory(path).createSync();
+        File(p.join(path, 'not-owned')).writeAsStringSync('do not reclaim');
+      case 'clean':
+        throw ProcessException(
+          'codex',
+          const [],
+          'injected clean spawn failure',
+        );
+      case 'unconfirmed':
+        throw SpawnIdentityUnconfirmed(2147483647, id);
+      default:
+        throw ArgumentError.value(fault, 'Codex temp fault');
+    }
+  };
+}
 
 /// The test build's registrations (design D10): the `test.*` capabilities,
 /// the `test/*` methods and the `--test-fixture` modes. Only
@@ -149,6 +179,10 @@ class TestHostExtension implements HostExtension {
                         'unknown Codex signal',
                       )),
               },
+        codexTempBaseForTesting: env['KUMIKO_TEST_CODEX_TEMP_BASE'],
+        codexTempFaultForTesting: _codexTempFault(env),
+        disableCodexTempSweepForTesting:
+            env['KUMIKO_TEST_CODEX_TEMP_BASE'] == null,
         codexProbeArgs: env['KUMIKO_TEST_CODEX_PROBE_ARGS'] == null
             ? null
             : (jsonDecode(env['KUMIKO_TEST_CODEX_PROBE_ARGS']!) as List)

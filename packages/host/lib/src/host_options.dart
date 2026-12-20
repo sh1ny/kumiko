@@ -58,6 +58,9 @@ class HostOptions {
     this.settingsTimeout = const Duration(seconds: 60),
     this.settingsTimer,
     this.codexProbeArgs,
+    this.codexTempBaseForTesting,
+    this.codexTempFaultForTesting,
+    this.disableCodexTempSweepForTesting = false,
     this.ompProbeArgs,
     this.spawnIdentityForTesting,
     this.killWait,
@@ -159,6 +162,10 @@ class HostOptions {
   /// Test entry-point only: overrides probe argv, never executable or containment.
   /// Release does not read candidate environment variables.
   final List<String>? codexProbeArgs;
+  final String? codexTempBaseForTesting;
+  final void Function(String unitPath, String id, {required bool created})?
+  codexTempFaultForTesting;
+  final bool disableCodexTempSweepForTesting;
   final List<String>? ompProbeArgs;
 
   final Set<CodexAuthSignal>? _codexAuthSignatures;
