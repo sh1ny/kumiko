@@ -168,7 +168,7 @@ void main() {
       await harness.until(
         tester,
         () =>
-            harness.agents(tester).linkOf(pane)!.statusLabel == 'Idle' &&
+            harness.agents(tester).linkOf(pane)!.canSend &&
             find.textContaining('loaded history').evaluate().isNotEmpty,
         'explicit load replay',
       );

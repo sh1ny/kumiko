@@ -60,8 +60,10 @@ flowchart LR
 | Workspace cleanup state (*cleanup unresolved* flag and reasons) | Host holding the profile lock | Until a retried reconciliation cleans it or the user confirms | Checked before every launch against the workspace | Local store |
 | Session record (`agent_session`: immutable target, runtime kind/profile, creating adapter identity, native id and timestamps) | Host `AgentService` | Inserted after verified creation; retained through close and profile deletion | Continue rechecks the original target and compatible runtime; it never substitutes a native id | Local store (store v5) |
 | Private OMP locator and unconfirmed-save reason | Host `AgentService` | Locator persists with the saved record; warning lasts until a later proven outcome | No inferred locator or redirect rewrite; failed Continue preserves both | Local store (store v7, ADR 0019) |
-| User runtime profiles (argv, environment, runtime kind; no `cwd`) and per-kind defaults | Host `RuntimeProfileService` | Profiles until removed; defaults until changed | Never rebuilt; a missing default keeps its last known name and stays unavailable | Local store (`runtime_profile`, `runtime_default`); `default_runtime` in `setting` is historical |
-| Built-in runtime profile | Host `RuntimeProfileService` | One host run | Detected at host start with a 2 s overall off-isolate deadline; read-only and memory-only | Host memory |
+| User runtime profiles (argv, environment, runtime kind, optional model, effort and Permissions; no `cwd`) and per-kind defaults | Host `RuntimeProfileService` | Profiles until removed; defaults until changed | Never rebuilt; a missing default keeps its last known name and stays unavailable | Local store (`runtime_profile`, `runtime_default`); `default_runtime` in `setting` is historical |
+| Detected runtime profiles and their per-field edits | Host `RuntimeProfileService` | Detection lasts one host run; edits persist until Reset | Detection uses the 2 s overall off-isolate deadline. Composed launch keeps detected base arguments; edits without a usable detection are retained but not launchable | Host memory for detection; `runtime_builtin_edit` for overrides |
+| All-agents Permissions level | Host `RuntimeProfileService` | Until changed | Defaults to Full access on upgrade; a profile can override it for subsequent runs | `setting['agents.permissions']` |
+| Runtime list generation and reported models | Host `RuntimeProfileService` | One host run | Committed list changes and model reports advance the generation; an older answer never replaces a newer desktop snapshot | Host memory; mutations return their committed snapshot |
 | Live agent state, sequence and pending permissions | Host `AgentSession` | Live session lifetime | Lost with the host; desktop mirrors sequenced control states and shows *Stopped or unknown* on host loss | Host memory |
 | Displayed agent transcript and pane-to-session link | Desktop `AgentController` | While the pane and desktop live; pane moves preserve them | Not persisted; explicit Continue may rebuild through load replay, or resume with earlier messages not shown | Desktop memory |
 | OMP child roster and read-only display | Host OMP driver owns run attribution; desktop owns the open view | Roster ends with its root run; displayed contents remain until the view closes | Layout retains only root id, opaque child key and ordinal; restored child view is inert | Native registry and history, plus in-memory display (ADR 0019) |
@@ -126,11 +128,23 @@ tool activity, approval, Stop, close/descendants, Kumiko call and auth-required;
 optional recovery/steering/questions/child observations remain separate. Missing
 evidence does not disable compatible versions. Claude qualification stays unchanged.
 
+### Agent profile settings (ADR 0023)
+
+The host captures one effective launch plan per start or Continue. A qualified
+Claude ACP adapter confirms mode, model and effort after attach and, on
+Continue, after native restoration. An unqualified new Claude start needs
+explicit one-run approval to use the adapter's own settings. OMP receives the
+resolved approval mode and any model or effort before the profile's arguments.
+Codex uses its own config. Kumiko does not edit any runtime's native config.
+The desktop waits for both ready state and the run's settings event before
+admitting a prompt.
+
 ### Native OMP contract (ADR 0016, ADR 0018, ADR 0019)
 
 One contained process serves one root `omp` session over private v1 NDJSON.
-Both peers require `agent` and `omp`. OMP 18.20.1 or newer enters through a
-contained version probe and executable recheck. Its ready frame must offer v1;
+Both peers require `agent` and `omp`. A contained version probe and executable
+recheck enforce the OMP 19.8.4 settings minimum (above the 18.20.1 transport
+minimum). The ready frame must offer v1;
 delta events and `get_state` precede saving the `omp-rpc` identity. This is the
 reviewed transport contract, not evidence of real-runtime qualification.
 
@@ -183,8 +197,8 @@ or other runtimes.
 
 - **Desktop appearance (ADR 0020):** The desktop owns one immutable Lattice bundle. Its Material, terminal and Windows caption projections use the same semantic roles. The ship gate checks contrast on rendered combinations and rejects raw styling outside the theme. The host protocol and saved layout do not carry appearance. Windows 11 can apply the theme to the existing native caption independently of OS light or dark preference; an unsupported DWM leaves the client area themed and reports to startup output.
 - **Desktop-host protocol:** defined in the `host_protocol` package, versioned with a `hello` handshake and capability set (ADR 0002). Both sides use the generated or shared types only.
-- **Runtime protocols:** ACP v1 (stdio newline-delimited JSON-RPC; load/resume only when advertised and qualified for the exact adapter name/version); native Codex App Server stdio JSON-RPC (minimum 0.166.0); native OMP RPC v1 stdio NDJSON (minimum 18.20.1). Neither native path has an exact-version allowlist. Shared control uses `Capability.agent`; Codex controls and OMP start require their negotiated capability gates. Raw runtime frames never cross to the desktop (ADR 0004, ADR 0012, ADR 0015, ADR 0016).
-- **Runtime qualification evidence:** [`docs/qualification/`](../docs/qualification/) holds real per-version, per-OS observations independently of archived change artifacts. `qualified_adapters.dart` and `tool/check_qualification.dart` keep claims tied to this evidence; fake-agent tests prove Kumiko behaviour, not real-adapter qualification. Claude agent ACP 0.99.1 currently claims load and resume from confirmed Windows observations; Linux/macOS user items remain unproven, permitting only provisional ACCEPTED across platforms. The Windows-only M1 close is an explicit scope decision, not an upgrade of this qualification evidence.
+- **Runtime protocols:** ACP v1 (stdio newline-delimited JSON-RPC; load, resume and settings require exact-version qualification and runtime advertisement; Claude advertises settings in its session answer); native Codex App Server stdio JSON-RPC (minimum 0.166.0); native OMP RPC v1 stdio NDJSON (protocol minimum 18.20.1, settings minimum 19.8.4). Neither native path has an exact-version allowlist. Shared control uses `Capability.agent`; Codex controls and OMP start require their negotiated capability gates. Raw runtime frames never cross to the desktop (ADRs 0004, 0012, 0015, 0016 and 0023).
+- **Runtime qualification evidence:** [`docs/qualification/`](../docs/qualification/) holds real per-version, per-OS observations independently of archived change artifacts. `qualified_adapters.dart` and `tool/check_qualification.dart` keep claims tied to this evidence; fake-agent tests prove Kumiko behaviour, not real-adapter qualification. Claude agent ACP 0.99.1 claims load and resume from confirmed Windows observations, and settings from Windows and Linux probes that confirmed mode, model and effort together. Remaining Linux and macOS rows are unproven, so cross-platform status is still provisional ACCEPTED. The Windows-only M1 close is an explicit scope decision, not an upgrade of this qualification evidence.
 - **Kumiko tools:** The host owns the catalog and checks each call against the bound run, its role and its immutable target. ADR 0013 defines the MCP endpoint, handshake, envelope and bridge status. ADR 0018 adds the OMP native callback route with the same operation checks but no listener, bridge or secret. The desktop receives status, not callback RPC traffic. Exact-version qualification records stay separate from native admission.
 - **Local store schema:** a version table in each database, with forward migrations run by the host (ADR 0003).
 - **Team API (M4+):** negotiated compatibility in both upgrade orders (D26). There are no message types for private data (ADR 0007).
@@ -234,7 +248,7 @@ Each change that introduces a flow sets its number, tests it and records it here
 | Live agent text batch (desktop) | *(session-streaming)* One pending 64 KiB text batch per ingested channel; 16 ms from the first accepted delta | Flush at ordered boundaries or drain release; decode, count and grant credit even offstage | Only the owning visible chat receives text invalidation; a malformed approval position does not disable control, and retained deferred cards share the transcript budget | Session owner |
 | Assistant Markdown (desktop) | *(session-streaming)* Reconcile blocks within one retained reply, independent of 64 KiB accounting slices. Above 64 KiB parse off the UI isolate; one running job and one replaceable request per visible pane (at most 16 panes) | Materialize displayed blocks lazily and budget offscreen render caches by source bytes plus projected nodes; evict memoized renders before changing transcript retention | Oversized replies initially show selectable source; parser failure keeps that source. Reject results from discarded reply prefixes and hidden or replaced views | Session owner |
 | Session records | *(claude-acp-chat-session)* Unbounded in M1; design estimate about 300 B per record (10,000 ≈ 3 MiB), not stored transcripts; `agent/records` ≤ 128 ids per request; deletion belongs to the M2 Sessions surface | Requests above 128 ids refused `invalid-params` | Store errors surfaced; no incomplete session record on failed start | Session owner |
-| Runtime profiles | *(claude-acp-chat-session)* 64 user profiles; ≤ 256 args of ≤ 4 KiB each, ≤ 128 environment overrides, ≤ 12 KiB encoded total per profile (shared shell-profile bounds); built-in detection ≤ 2 s overall | Save refused `invalid-profile`; built-ins refused `read-only-profile`; detection timeout leaves no built-in and a reason | Unavailable profile/default or executable shown; no silent launch substitution | Launching user |
+| Runtime profiles | 64 user profiles; ≤ 256 args of ≤ 4 KiB each, ≤ 128 environment overrides, ≤ 12 KiB encoded per profile; ≤ 8 KiB per built-in edit; detection ≤ 2 s overall | Invalid saves are refused without changing the list; detected base arguments cannot be edited; undetected built-in edits are retained separately | Unavailable profile/default or executable shown; no silent launch substitution | Launching user |
 | Adapter stderr ring | *(claude-acp-chat-session)* 64 KiB per live session (4 MiB at 64 sessions), memory-only; start-error diagnostic tail ≤ 4 KiB | Oldest bytes overwritten; never written to host diagnostics | Relevant tail included in start failure | Session owner; no durable stderr log |
 | Concurrent sessions and terminals | Configurable host cap: *(scaffold)* 64 units per host, excess refused `unit-cap` | New launch refused with a visible reason | n/a | Launching user |
 | Tool calls per session | Bounded concurrency and argument/result size | Call rejected with error to the agent | Error result; never a fake success | Agent and session activity |
@@ -292,6 +306,9 @@ Lists accepted ADRs, plus proposed ones marked as such.
 | [0020](../docs/adr/0020-desktop-semantic-theme.md) | Desktop-owned semantic theme and contrast gate; Lattice, offline fonts, terminal and diff pairs, and startup styling for the native Windows caption | - |
 | [0021](../docs/adr/0021-one-surface-per-workspace.md) | One surface per workspace plus Scratch: store v8 `surface` and `workbench_state` tables, layout format 3, one revision and complete snapshots, 128 panes and 384 KiB over all surfaces, unreadable surfaces kept and marked, a load answer that holds surfaces back rather than pass the control message, an upgrade that reads only the store and leaves `working_set` unchanged; grouping never moves a pane | 0011 decision 3; amends 0009 decisions 1 and 6 |
 | [0022](../docs/adr/0022-derived-projects-and-frame-preferences.md) | Verified project tree over saved folder identities; store v9 panel preferences beside format 3; host-owned Git probes and explicit worktree creation | Extends 0021 |
+| [0023](../docs/adr/0023-kumiko-managed-agent-settings.md) | One default Permissions level with per-profile settings; editable detected built-ins; Claude confirms settings and OMP accepts settings on its command line; no native config writes | Amends 0004 decision 2 and 0012 decisions 4–5 for Claude qualification and built-in edits; amends 0016 decision 3 and 0018 decision 1 for OMP settings admission and approval policy |
 
-ADR 0004 and 0012 remain in force for their unchanged scope; the native-runtime
-exceptions are indexed in ADRs 0015, 0016, 0018 and 0019. Accepted ADR decisions remain historical; scoped amendments are recorded in the later ADRs.
+ADR 0004 and 0012 remain in force for their unchanged scope. Runtime-specific
+exceptions and settings amendments are indexed in ADRs 0015, 0016, 0018, 0019
+and 0023. Accepted ADR decisions remain historical; scoped amendments are
+recorded in the later ADRs.

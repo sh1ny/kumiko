@@ -710,7 +710,7 @@ The Sessions panel SHALL list only open chat panes of the selected surface with 
 
 ### Requirement: Another profile starts once from one picker
 
-**Start with another profile...** SHALL list all profiles of supported agents, grouped by agent, with each default marked. A pick SHALL start once in a new tab; Cancel SHALL open no tab. One-off starts from either the picker or Runtime profiles SHALL NOT move the default. Only the picker's **Make it the default**, initially unticked here, or the section's **Set default** SHALL move it.
+**Start with another profile...** SHALL list all launchable profiles of supported agents, grouped by agent, with each default marked; edits kept for a built-in that is not detected SHALL NOT be listed. A pick SHALL start once in a new tab; Cancel SHALL open no tab. One-off starts from either the picker or the Agents section of Settings SHALL NOT move the default. Only the picker's **Make it the default**, initially unticked here, or the Agents section's **Set default** SHALL move it. The picker SHALL offer **Add profile**, which opens Settings at a new profile form for that agent.
 
 #### Scenario: Start a non-default profile once
 
@@ -750,9 +750,9 @@ The Sessions panel SHALL list only open chat panes of the selected surface with 
 
 #### Scenario: Default stored but the list after it fails
 
-- **WHEN** the user ticks **Make it the default**, the host stores it, and the following profile list fails
+- **WHEN** the user ticks **Make it the default**, the host stores it and answers with the list, and a later profile list request fails
 
-- **THEN** the picked profile still starts, because the host checked it when storing the default; the labels show the new default after the next successful list
+- **THEN** the picked profile starts, the labels show the new default from the host's answer, and the failed list leaves them in place
 
 #### Scenario: The host is lost while making it the default
 
@@ -768,9 +768,9 @@ The Sessions panel SHALL list only open chat panes of the selected surface with 
 
 #### Scenario: Continue after the default is stored but the list fails
 
-- **WHEN** Continue opens the picker for a saved Codex chat, the user picks `codex-work` with the box ticked, the host stores it, and the following list fails
+- **WHEN** Continue opens the picker for a saved Codex chat, the user picks `codex-work` with the box ticked, the host stores it and answers with the list, and a later list request fails
 
-- **THEN** the same native thread continues once with `codex-work`, and the labels show the new default after the next successful list
+- **THEN** the same native thread continues once with `codex-work`, and the labels show the new default from the host's answer
 
 #### Scenario: Continue asks for a profile
 
@@ -780,7 +780,7 @@ The Sessions panel SHALL list only open chat panes of the selected surface with 
 
 ### Requirement: An empty folder offers each agent's start button
 
-When a folder's surface has no tab, the empty state SHALL show one button per supported agent beside **New terminal**. Each button SHALL name the agent's default profile, as last listed by the host, and start it as the + menu's agent entry does. Before the first list, or when listing failed, a button SHALL show no profile name and still work. An agent without a profile SHALL still show its button, which leads to adding a profile.
+When a folder's surface has no tab, the empty state SHALL show one button per supported agent beside **New terminal**. Each button SHALL name the agent's default profile, as last listed by the host, and start it as the + menu's agent entry does. Before the first successful list on a host connection, a button SHALL show no profile name and still work. A failed later list SHALL keep the names last shown, and a lost host connection SHALL discard them. An agent without a profile SHALL still show its button, which leads to adding a profile.
 
 #### Scenario: Start Codex from an empty folder
 
@@ -802,43 +802,27 @@ When a folder's surface has no tab, the empty state SHALL show one button per su
 
 #### Scenario: Listing fails
 
-- **WHEN** the profile list request fails
+- **WHEN** the first profile list request after the host connected fails
 
 - **THEN** the buttons show no profile name, clicking **Codex** lists again and starts the Codex default, and a failure of that list is shown as *Could not list runtime profiles* with nothing started
+
+#### Scenario: A later list fails
+
+- **WHEN** the buttons show `codex-work` from a successful list, and a later list request fails
+
+- **THEN** the buttons keep showing `codex-work`, the failure is shown, and a click whose launch-time list fails starts nothing
+
+#### Scenario: Host connection lost
+
+- **WHEN** the host connection is lost and a new host connects
+
+- **THEN** the buttons show no profile name until the new connection's first list arrives
 
 #### Scenario: Scratch shows no agent buttons
 
 - **WHEN** Scratch is selected and has no tab
 
 - **THEN** the empty state shows **New terminal** and no agent button
-
-### Requirement: Runtime profiles are grouped by agent
-
-**Runtime profiles...** SHALL list profiles grouped by agent: every supported agent, then one read-only group per unsupported kind that a stored profile names. Each supported group SHALL show its default, or that it is missing, and offer **Set default** on each other row and **Start** on every row. An agent with no profile SHALL show how to install it and an **Add <agent> profile** action.
-
-#### Scenario: Set the OMP default
-
-- **WHEN** the user chooses **Set default** on `omp-dev` in the OMP group
-
-- **THEN** the OMP group marks `omp-dev` as its default and the Claude Code and Codex groups are unchanged
-
-#### Scenario: Start from the list
-
-- **WHEN** workspace A is selected and the user chooses **Start** on `claude-opus-long`
-
-- **THEN** a Claude Code session starts with `claude-opus-long` in a new tab in A, and the Claude Code default is unchanged
-
-#### Scenario: Start with no workspace selected
-
-- **WHEN** Scratch is selected and the user opens **Runtime profiles...**
-
-- **THEN** every **Start** is disabled with the reason that a project folder is needed
-
-#### Scenario: Missing default shown on its group
-
-- **WHEN** the Codex default `codex-nightly` no longer exists
-
-- **THEN** the Codex group shows that its default `codex-nightly` is missing until the user sets another
 
 ### Requirement: Profiles of an unsupported kind are read-only
 
@@ -852,7 +836,7 @@ A group for a kind this version does not support SHALL say it cannot run that ki
 
 ### Requirement: A failed start offers another profile of the same agent
 
-On a failed start, the pane SHALL show the reason and offer **Start with another profile...** scoped to the same agent, and **Edit profile** for a user profile. Nothing SHALL start without a pick. The chosen profile SHALL start in the failed pane, not a new tab, and SHALL NOT move the default unless **Make it the default** is ticked.
+On a failed start, the pane SHALL show the reason and offer **Start with another profile...** scoped to the same agent, and **Edit profile**, which opens the profile in Settings. Only `settings-unqualified`, emitted for a new Claude Code start without settings evidence, SHALL offer **Start anyway** (C18). Nothing SHALL start without a pick. The chosen profile SHALL start in the failed pane, not a new tab, and SHALL NOT move the default unless **Make it the default** is ticked.
 
 #### Scenario: Default Codex executable is gone
 
@@ -871,3 +855,33 @@ On a failed start, the pane SHALL show the reason and offer **Start with another
 - **WHEN** the user cancels the picker opened from the failed pane
 
 - **THEN** the pane stays *Failed* with the same reason, and no process starts
+
+#### Scenario: Unqualified Claude Code adapter
+
+- **WHEN** a Claude Code start is refused because adapter 0.80.0 is not qualified for settings
+
+- **THEN** the pane shows the reason naming 0.80.0 and offers **Start anyway**, **Start with another profile...** and **Edit profile**
+
+#### Scenario: Start anyway in the same pane
+
+- **WHEN** the user chooses **Start anyway** in that pane
+
+- **THEN** the session starts in the same pane on the adapter's own settings, and no other tab opens
+
+#### Scenario: Edit a built-in from a failed pane
+
+- **WHEN** a start of `OMP (built-in)` failed because its version is below the settings minimum and the user chooses **Edit profile**
+
+- **THEN** Settings opens with the `OMP (built-in)` form shown, and **Start anyway** is not offered
+
+#### Scenario: Qualified adapter fails its settings
+
+- **WHEN** a Claude Code start with a qualified adapter fails because the adapter refused the model
+
+- **THEN** the pane names the model and offers **Start with another profile...** and **Edit profile**, without **Start anyway**
+
+#### Scenario: Continue fails its settings
+
+- **WHEN** Continue of a saved Claude Code chat fails because its effort was refused
+
+- **THEN** the pane shows the failure without **Start anyway**

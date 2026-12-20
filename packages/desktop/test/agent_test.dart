@@ -37,7 +37,13 @@ Future<void> start(Rig rig, WidgetTester tester) async {
 
 String session(Rig rig) => agents(rig).linkOf(chat(rig).id)!.sessionId!;
 String transcript(Rig rig) =>
-    agents(rig).linkOf(chat(rig).id)!.transcript.plainText;
+    agents(rig)
+        .linkOf(chat(rig).id)!
+        .transcript
+        .entries
+        .where((entry) => entry.kind != AgentEventKind.settings)
+        .map((entry) => entry.plainText)
+        .join();
 
 /// Application-layer permutations: no workbench widget tree is mounted.
 Future<Rig> controllerRig(WidgetTester tester, FakeHostLink host) async {
@@ -161,7 +167,301 @@ class _PendingPromptHost extends FakeHostLink {
   }
 }
 
+AgentEvent runSettingsEvent({
+  PermissionLevel level = PermissionLevel.acceptEdits,
+  String? model,
+  ReasoningEffort? effort,
+}) => AgentEvent.runSettings(
+  AgentRunSettings(
+    settings: RuntimeSettingsApplied(
+      level: level,
+      appliedBy: RuntimeSettingsApplication.confirmed,
+    ),
+    fingerprint: 'a' * 64,
+    model: model,
+    effort: effort,
+  ),
+);
+
+void _settingsCases() {
+  uiTest('Applying settings keeps the tab Starting and the composer disabled', (
+    tester,
+  ) async {
+    final host = agentHost()..emitRunSettingsOnAttach = false;
+    final rig = await pumpRig(tester, host);
+    await start(rig, tester);
+    final pane = chat(rig).id;
+    host.agentStateSource.add(
+      AgentStateParams(
+        sessionId: session(rig),
+        state: AgentState.starting,
+        seq: 1,
+        applyingSettings: true,
+      ),
+    );
+    await flush(tester);
+    final tab = key('tab-agent-status-${rig.layout.activeTab}');
+    expect(
+      find.descendant(of: tab, matching: find.text('Starting')),
+      findsOneWidget,
+    );
+    expect(find.text('Applying settings'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(key('agent-prompt-$pane')).enabled,
+      isFalse,
+    );
+  });
+
+  for (final delayed in [false, true]) {
+    uiTest(
+      'ready cannot admit a prompt before the run settings (credit held: $delayed)',
+      (tester) async {
+        final host = agentHost()..emitRunSettingsOnAttach = false;
+        final rig = await pumpRig(tester, host);
+        await start(rig, tester);
+        final pane = chat(rig).id;
+        final id = session(rig);
+        final link = agents(rig).linkOf(pane)!;
+        expect(link.state, AgentState.idle);
+        expect(find.text('Waiting for the session’s settings'), findsOneWidget);
+        expect(
+          tester.widget<TextField>(key('agent-prompt-$pane')).enabled,
+          isFalse,
+        );
+        await agents(rig).send(pane, 'before settings');
+        expect(host.agentPrompts, isEmpty);
+        final gate = Completer<void>();
+        final report = gate.future.then(
+          (_) => host.agentEvent(
+            id,
+            runSettingsEvent(model: 'opus', effort: ReasoningEffort.high),
+          ),
+        );
+        if (delayed) {
+          host.agentEvent(id, AgentEvent.replay(AgentReplayPhase.start));
+          host.agentEvent(
+            id,
+            AgentEvent.text(AgentEventKind.agentText, 'Replay text'),
+          );
+          host.agentEvent(id, AgentEvent.replay(AgentReplayPhase.end));
+          await flush(tester);
+          expect(link.canSend, isFalse);
+          expect(find.textContaining('Replay text'), findsOneWidget);
+        }
+        gate.complete();
+        await report;
+        await flush(tester);
+        expect(
+          find.text(
+            'Started with Accept edits · model opus · effort high, confirmed by Claude Code',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<TextField>(key('agent-prompt-$pane')).enabled,
+          isTrue,
+        );
+        await agents(rig).send(pane, 'after settings');
+        expect(host.agentPrompts.single.text, 'after settings');
+      },
+    );
+  }
+
+  uiTest(
+    'Continue waits for its own settings rather than the previous run’s line',
+    (tester) async {
+      final host = agentHost()..emitRunSettingsOnAttach = false;
+      final rig = await pumpRig(tester, host);
+      await start(rig, tester);
+      final pane = chat(rig).id;
+      final id = session(rig);
+      host.agentEvent(id, runSettingsEvent(level: PermissionLevel.ask));
+      await flush(tester);
+      final link = agents(rig).linkOf(pane)!;
+      expect(link.canSend, isTrue);
+      host.agentExit(id, reason: AgentExitReason.ended);
+      await flush(tester);
+      await agents(rig).continueSession(pane);
+      await flush(tester);
+      expect(link.canSend, isFalse);
+      host.agentEvent(id, runSettingsEvent(level: PermissionLevel.fullAccess));
+      await flush(tester);
+      expect(link.canSend, isTrue);
+      expect(find.textContaining('Started with Full access'), findsOneWidget);
+    },
+  );
+
+  for (final exitFirst in [false, true]) {
+    for (final count in [0, 1]) {
+      uiTest(
+        'settings failure is not a stream failure (exit first: $exitFirst, events: $count)',
+        (tester) async {
+          final host = agentHost()..emitRunSettingsOnAttach = false;
+          final rig = await pumpRig(tester, host);
+          await start(rig, tester);
+          final id = session(rig);
+          final pane = chat(rig).id;
+          void exit() => host.agentExitSource.add(
+            AgentExitedParams(
+              sessionId: id,
+              reason: AgentExitReason.failed,
+              eventCount: count,
+              error: ErrorCode.settingsNotApplied,
+              message: 'Reasoning effort was refused',
+            ),
+          );
+          if (exitFirst) exit();
+          if (count != 0) {
+            host.agentEvent(id, AgentEvent.notice('final record'));
+          }
+          if (!exitFirst) exit();
+          await flush(tester);
+          final link = agents(rig).linkOf(pane)!;
+          expect(link.canSend, isFalse);
+          expect(link.streamFailed, isFalse);
+          expect(
+            find.textContaining('Reasoning effort was refused'),
+            findsOneWidget,
+          );
+          expect(find.text('Start anyway'), findsNothing);
+          expect(key('agent-edit-profile-$pane'), findsOneWidget);
+        },
+      );
+    }
+  }
+
+  uiTest(
+    'Continue that cannot apply settings keeps its record without Start anyway',
+    (tester) async {
+      final host = agentHost();
+      final rig = await pumpRig(tester, host);
+      await start(rig, tester);
+      final pane = chat(rig).id;
+      final id = session(rig);
+      host.agentExit(id, reason: AgentExitReason.ended);
+      await flush(tester);
+      host.emitRunSettingsOnAttach = false;
+      await agents(rig).continueSession(pane);
+      await flush(tester);
+      host.agentExitSource.add(
+        AgentExitedParams(
+          sessionId: id,
+          reason: AgentExitReason.failed,
+          eventCount: 0,
+          error: ErrorCode.settingsNotApplied,
+          message: 'Reasoning effort was refused',
+        ),
+      );
+      await flush(tester);
+      expect(session(rig), id);
+      expect(
+        find.textContaining('Reasoning effort was refused'),
+        findsOneWidget,
+      );
+      expect(find.text('Start anyway'), findsNothing);
+      expect(agents(rig).linkOf(pane)!.canContinue, isTrue);
+      expect(host.agentStarts, hasLength(1));
+    },
+  );
+
+  uiTest('a premature event channel close prevents prompts and offers Close', (
+    tester,
+  ) async {
+    final host = agentHost()..emitRunSettingsOnAttach = false;
+    final rig = await pumpRig(tester, host);
+    await start(rig, tester);
+    final pane = chat(rig).id;
+    unawaited(host.agentChannels[session(rig)]!.close());
+    await flush(tester);
+    expect(agents(rig).linkOf(pane)!.canSend, isFalse);
+    expect(
+      find.textContaining(
+        'event stream ended before final transcript delivery',
+      ),
+      findsOneWidget,
+    );
+    expect(key('agent-close-stream-$pane'), findsOneWidget);
+  });
+
+  uiTest(
+    'Start anyway is one explicit retry in the same pane and waits for the warning',
+    (tester) async {
+      final host = agentHost()..emitRunSettingsOnAttach = false;
+      host.agentStartAnswers.add(
+        RpcException(
+          ErrorCode.settingsUnqualified,
+          'Settings are not qualified for adapter 0.80.0',
+        ),
+      );
+      final rig = await pumpRig(tester, host);
+      await start(rig, tester);
+      final pane = chat(rig).id;
+      expect(find.textContaining('0.80.0'), findsOneWidget);
+      expect(key('agent-edit-profile-$pane'), findsOneWidget);
+      await tester.tap(key('agent-start-anyway-$pane'));
+      await flush(tester);
+      expect(rig.layout.tabs, hasLength(1));
+      expect(chat(rig).id, pane);
+      expect(host.agentStarts.map((start) => start.startAnyway), [false, true]);
+      expect(
+        host.agentStarts.last.runtimeProfileId,
+        host.agentStarts.first.runtimeProfileId,
+      );
+      expect(agents(rig).linkOf(pane)!.canSend, isFalse);
+      host.agentEvent(
+        session(rig),
+        AgentEvent.runSettings(
+          AgentRunSettings(
+            settings: const RuntimeSettingsNotApplied(
+              reason: 'adapter-unqualified',
+              adapterVersion: '0.80.0',
+            ),
+            fingerprint: 'b' * 64,
+          ),
+        ),
+      );
+      await flush(tester);
+      expect(
+        find.textContaining(
+          'Kumiko’s settings were not applied (adapter 0.80.0)',
+        ),
+        findsOneWidget,
+      );
+      expect(agents(rig).linkOf(pane)!.canSend, isTrue);
+    },
+  );
+
+  uiTest(
+    'Edit profile from a failed pane opens the current form, or names a profile removed meanwhile',
+    (tester) async {
+      final host = agentHost();
+      host.agentStartAnswers.add(
+        RpcException(ErrorCode.executableNotFound, 'adapter not found'),
+      );
+      final rig = await pumpRig(tester, host);
+      await start(rig, tester);
+      final pane = chat(rig).id;
+      final profileId = host.agentStarts.single.runtimeProfileId!;
+      await tester.tap(key('agent-edit-profile-$pane'));
+      await tester.pumpAndSettle();
+      expect(key('settings-page'), findsOneWidget);
+      expect(key('runtime-profile-name'), findsOneWidget);
+      await tester.tap(key('close-settings'));
+      await tester.pumpAndSettle();
+      await host.removeRuntimeProfile(profileId);
+      await tester.tap(key('agent-edit-profile-$pane'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Runtime profile $profileId no longer exists.'),
+        findsOneWidget,
+      );
+      expect(key('runtime-profile-name'), findsNothing);
+    },
+  );
+}
+
 void main() {
+  _settingsCases();
   for (final (label, action) in [
     ('Default Codex executable is gone', 'none'),
     ('Another profile in the same pane', 'pick'),
@@ -410,13 +710,11 @@ void main() {
           ),
         );
         final model = agents(rig).linkOf(chat(rig).id)!.transcript;
-        expect(model.entries, hasLength(1));
-        expect(model.entries.single.fields['title'], 'Edit lib/a.dart');
-        expect(model.entries.single.statuses, [
-          'pending',
-          'in_progress',
-          'completed',
-        ]);
+        final card = model.entries.singleWhere(
+          (entry) => entry.kind == AgentEventKind.tool,
+        );
+        expect(card.fields['title'], 'Edit lib/a.dart');
+        expect(card.statuses, ['pending', 'in_progress', 'completed']);
         expect(transcript(rig), contains('new'));
         host.agentEvent(
           id,
@@ -496,7 +794,12 @@ void main() {
         expect(find.text('complete replacement'), findsOneWidget);
         expect(find.textContaining('truncated'), findsNothing);
         expect(
-          agents(rig).linkOf(chat(rig).id)!.transcript.entries.single.statuses,
+          agents(rig)
+              .linkOf(chat(rig).id)!
+              .transcript
+              .entries
+              .singleWhere((entry) => entry.kind == AgentEventKind.tool)
+              .statuses,
           ['in_progress', 'completed'],
         );
       },
@@ -655,7 +958,12 @@ void main() {
         expect(link.sessionId, id);
         expect(link.transcript.plainText, transcriptBefore);
         expect(link.transcript.entries, orderedEquals(entriesBefore));
-        expect(link.transcript.entries.first.text, 'kept');
+        expect(
+          link.transcript.entries
+              .singleWhere((entry) => entry.kind == AgentEventKind.agentText)
+              .text,
+          'kept',
+        );
         expect(identical(link.permissions.single, permissionBefore), isTrue);
         expect(link.permissions.single.pending, isTrue);
         expect(link.permissions.single.request.options.map((p) => p.optionId), [
@@ -719,12 +1027,13 @@ void main() {
       );
       host.agentEvent(id, AgentEvent.turn('end_turn'));
       expect(link.transcript.entries.map((entry) => entry.kind), [
+        AgentEventKind.settings,
         AgentEventKind.agentText,
         AgentEventKind.user,
         AgentEventKind.agentText,
         AgentEventKind.turn,
       ]);
-      expect(link.transcript.entries.map((entry) => entry.text), [
+      expect(link.transcript.entries.skip(1).map((entry) => entry.text), [
         'previous trailing reply',
         'sent prompt',
         'next reply',
@@ -768,7 +1077,7 @@ void main() {
               .map((entry) => entry.text),
           ['same prompt', 'same prompt'],
         );
-        expect(link.transcript.entries.map((entry) => entry.text), [
+        expect(link.transcript.entries.skip(1).map((entry) => entry.text), [
           'same prompt',
           'reply 1',
           '',
@@ -813,6 +1122,7 @@ void main() {
         ['accepted prompt'],
       );
       expect(link.transcript.entries.map((entry) => entry.kind), [
+        AgentEventKind.settings,
         AgentEventKind.user,
         AgentEventKind.notice,
       ]);
@@ -978,7 +1288,7 @@ void main() {
             'sessionId': id,
             'reason': 'failed',
             'status': 7,
-            'eventCount': 1,
+            'eventCount': 2,
           }),
         );
         expect(link.statusLabel, 'Failed');
@@ -992,7 +1302,7 @@ void main() {
           id,
           AgentEvent.text(AgentEventKind.agentText, 'final output'),
         );
-        expect(link.transcript.plainText, 'final output');
+        expect(link.transcript.entries.last.text, 'final output');
         await flush(tester);
         expect(link.streamFailed, isFalse);
         expect(host.agentReleases, [id]);
@@ -1022,7 +1332,7 @@ void main() {
         AgentExitedParams.fromJson({
           'sessionId': id,
           'reason': 'failed',
-          'eventCount': 1,
+          'eventCount': 2,
         }),
       );
       host.agentEvent(id, AgentEvent.notice('last'));
@@ -1105,7 +1415,7 @@ void main() {
         );
         host.agentEvent('saved', AgentEvent.notice('new run stays subscribed'));
         await tester.idle();
-        expect(link.transcript.plainText, 'new run stays subscribed');
+        expect(link.transcript.entries.last.text, 'new run stays subscribed');
         expect(host.agentCloses, isEmpty);
         expect(host.agentStarts, isEmpty);
       },
@@ -1168,7 +1478,7 @@ void main() {
       await tester.idle();
       host.agentState('saved', AgentState.failed, 99);
       next.agentEvent('saved', AgentEvent.notice('replacement host output'));
-      expect(link.transcript.plainText, 'replacement host output');
+      expect(link.transcript.entries.last.text, 'replacement host output');
       expect(link.phase, AgentLinkPhase.live);
       expect(link.canSend, isTrue);
       expect(link.error, isNull);
@@ -1188,7 +1498,7 @@ void main() {
           AgentExitedParams.fromJson({
             'sessionId': id,
             'reason': 'failed',
-            'eventCount': 1,
+            'eventCount': 2,
           }),
         );
         await host.agentChannels[id]!.close();
@@ -1219,7 +1529,7 @@ void main() {
             'sessionId': id,
             'reason': 'failed',
             'status': 7,
-            'eventCount': 1,
+            'eventCount': 2,
           }),
         );
         expect(host.agentReleases, isEmpty);
@@ -1244,7 +1554,7 @@ void main() {
             'sessionId': id,
             'reason': 'failed',
             'status': 7,
-            'eventCount': 1,
+            'eventCount': 2,
           }),
         );
         expect(host.agentReleases, isEmpty);
@@ -1742,7 +2052,7 @@ void main() {
 
           expect(link.sending, isFalse);
           expect(link.canSend, isTrue);
-          expect(link.transcript.entries, isEmpty);
+          expect(link.transcript.entries.single.kind, AgentEventKind.settings);
 
           host.agentEvent(
             id,
@@ -1754,14 +2064,15 @@ void main() {
           );
           host.agentEvent(id, outcome.canonical);
           expect(link.transcript.entries.map((entry) => entry.kind), [
+            AgentEventKind.settings,
             AgentEventKind.user,
             AgentEventKind.agentText,
             outcome.canonical.kind,
           ]);
-          expect(link.transcript.entries.take(2).map((entry) => entry.text), [
-            'accepted prompt',
-            'trailing reply',
-          ]);
+          expect(
+            link.transcript.entries.skip(1).take(2).map((entry) => entry.text),
+            ['accepted prompt', 'trailing reply'],
+          );
           if (outcome.canonical.kind == AgentEventKind.turn) {
             expect(
               link.transcript.entries.last.fields['stopReason'],
@@ -2193,7 +2504,7 @@ void main() {
         expect(find.textContaining(agentAuthGuidance), findsOneWidget);
         expect(key('agent-retry-$pane'), findsOneWidget);
         expect(link.error, isNull);
-        expect(link.transcript.entries, isEmpty);
+        expect(link.transcript.entries.single.kind, AgentEventKind.settings);
         expect(find.textContaining('native sign-in expired'), findsNothing);
 
         host.agentEvent(
@@ -2210,11 +2521,12 @@ void main() {
         );
         await tester.pump();
         expect(link.transcript.entries.map((entry) => entry.kind), [
+          AgentEventKind.settings,
           AgentEventKind.user,
           AgentEventKind.agentText,
           AgentEventKind.notice,
         ]);
-        expect(link.transcript.entries.map((entry) => entry.text), [
+        expect(link.transcript.entries.skip(1).map((entry) => entry.text), [
           'retry this prompt',
           'trailing reply',
           'auth-required: native sign-in expired',
@@ -2230,7 +2542,7 @@ void main() {
           'retry this prompt',
         ]);
         expect(link.prompt.text, 'unsent draft');
-        expect(link.transcript.entries, hasLength(3));
+        expect(link.transcript.entries, hasLength(4));
         expect(find.textContaining('native sign-in expired'), findsOneWidget);
         expect(find.textContaining(agentAuthGuidance), findsNothing);
         expect(key('agent-retry-$pane'), findsNothing);

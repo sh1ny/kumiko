@@ -12,7 +12,7 @@ import 'fixture_kumiko_tool.dart';
 /// Actual stdio ACP fixture. The JSON environment script is test data, never
 /// provider qualification. Only explicitly named environment values are
 /// reported; neither inherited credentials nor full environment are dumped.
-/// `closeStdinAfterNew` selects an adversarial native fixture that stops all
+/// `closeStdinAfterSettings` selects an adversarial fixture that stops all
 /// synchronous input reads before closing stdin, while keeping stdout alive.
 Future<int> runAcpAgentFixture(List<String> args) async {
   final scriptIndex = args.indexOf('--script');
@@ -32,7 +32,9 @@ Future<int> runAcpAgentFixture(List<String> args) async {
     }
   }
 
-  if (script['closeStdinAfterNew'] == true) return _closedInputAgent(report);
+  if (script['closeStdinAfterSettings'] == true) {
+    return _closedInputAgent(report);
+  }
   final sink = stdout.nonBlocking;
   return runAcpAgentScript(
     script: script,
@@ -82,7 +84,17 @@ Future<int> _closedInputAgent(void Function(Json) report) async {
         'agentCapabilities': {'loadSession': true},
       };
     } else if (method == 'session/new') {
-      result = {'sessionId': 'native-stdin-closed'};
+      result = {
+        'sessionId': 'native-stdin-closed',
+        'configOptions': [_fixtureMode],
+      };
+    } else if (method == 'session/set_config_option') {
+      final params = request['params'] as Json;
+      result = {
+        'configOptions': [
+          {..._fixtureMode, 'currentValue': params['value']},
+        ],
+      };
     } else {
       throw StateError('unexpected request before stdin close: $method');
     }
@@ -90,7 +102,7 @@ Future<int> _closedInputAgent(void Function(Json) report) async {
       jsonEncode({'jsonrpc': '2.0', 'id': request['id'], 'result': result}),
     );
     await stdout.flush();
-    if (method != 'session/new') continue;
+    if (method != 'session/set_config_option') continue;
     if (Platform.isWindows) {
       final kernel = DynamicLibrary.open('kernel32.dll');
       final getStd = kernel
@@ -115,11 +127,30 @@ Future<int> _closedInputAgent(void Function(Json) report) async {
   }
 }
 
+const acpFixtureName = 'scripted-acp';
+const acpFixtureVersion = 'test-only';
+const _fixtureMode = {
+  'id': 'mode',
+  'type': 'select',
+  'currentValue': 'default',
+  'options': [
+    {'value': 'default'},
+    {'value': 'acceptEdits'},
+    {'value': 'auto'},
+    {'value': 'bypassPermissions'},
+  ],
+};
+
 /// Script format (all optional): agentInfo, agentCapabilities, protocolVersion,
 /// nativeSessionId; errors maps ACP method -> {code,message,data?};
 /// newSessionUpdates is emitted atomically with the session/new result to
 /// exercise native messages coalesced into one read, before afterNew actions.
 /// afterNew actions run after the session/new result has been written.
+/// newConfigOptions, loadConfigOptions and resumeConfigOptions are optional
+/// advertised options; settingsConfigOptions supplies values when a restore
+/// did not advertise them yet. settingsSteps maps each configId to optional
+/// beforeReply actions, error, noReply, values to overwrite, omit ids or a raw
+/// result. Every setting request is reported before running beforeReply.
 /// prompt/load/resume are ordered action arrays; cancel is honour|ignore|race;
 /// holdPrompt waits for cancel; reportLaunch + reportEnv:[names] report only
 /// requested metadata; reportFile receives test reports, never host logs.
@@ -171,6 +202,19 @@ Future<int> runAcpAgentScript({
       : null;
   Object? mcpServers;
   var native = script['nativeSessionId'] as String? ?? 'fixture-native';
+  List<Json> nativeOptions = const [];
+  Json sessionConfig(String key) {
+    final defaults =
+        script[key] ?? script['settingsConfigOptions'] ?? const [_fixtureMode];
+    nativeOptions = defaults is List
+        ? defaults.whereType<Json>().toList()
+        : const [];
+    return {
+      if (key == 'newConfigOptions' || script.containsKey(key))
+        'configOptions': defaults,
+    };
+  }
+
   Completer<void>? cancelled;
   var cancelledTurn = false;
   void stop(int code) {
@@ -446,7 +490,7 @@ Future<int> runAcpAgentScript({
           'protocolVersion': script['protocolVersion'] ?? 1,
           'agentInfo':
               script['agentInfo'] ??
-              {'name': 'scripted-acp', 'version': 'test-only'},
+              {'name': acpFixtureName, 'version': acpFixtureVersion},
           'agentCapabilities': script['agentCapabilities'] ?? {},
         });
       case 'session/new':
@@ -461,15 +505,15 @@ Future<int> runAcpAgentScript({
           await send({'jsonrpc': '2.0', 'id': id, 'error': withSecret(error)});
           return;
         }
+        final session = <String, Object?>{
+          'sessionId': native,
+          ...sessionConfig('newConfigOptions'),
+        };
         final initial = script['newSessionUpdates'];
         if (initial is List) {
           final burst = StringBuffer()
             ..writeln(
-              jsonEncode({
-                'jsonrpc': '2.0',
-                'id': id,
-                'result': {'sessionId': native},
-              }),
+              jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': session}),
             );
           for (final update in initial) {
             burst.writeln(jsonEncode(updateMessage(update as Json)));
@@ -477,15 +521,45 @@ Future<int> runAcpAgentScript({
           final data = utf8.encode(burst.toString());
           await writeLine(() => bytes(data));
         } else {
-          await result(id, {'sessionId': native});
+          await result(id, session);
         }
         await actions(script['afterNew']);
       case 'session/load' || 'session/resume':
         native = params['sessionId'] as String;
         report({'method': method, ...params});
         mcpServers = params['mcpServers'];
-        await actions(script[method == 'session/load' ? 'load' : 'resume']);
-        await result(id, {});
+        final kind = method == 'session/load' ? 'load' : 'resume';
+        await actions(script[kind]);
+        await result(id, sessionConfig('${kind}ConfigOptions'));
+      case 'session/set_config_option':
+        final key = params['configId'] as String;
+        report({'settingRequested': params});
+        final steps = script['settingsSteps'] as Json?;
+        final step = steps?[key] as Json?;
+        await actions(step?['beforeReply']);
+        if (ended || step?['noReply'] == true) return;
+        if (step?['error'] case final Json error) {
+          await send({'jsonrpc': '2.0', 'id': id, 'error': withSecret(error)});
+          return;
+        }
+        if (step?['result'] case final Json value) {
+          await result(id, value);
+          return;
+        }
+        final values = <String, Object?>{
+          key: params['value'],
+          ...?step?['values'] as Json?,
+        };
+        final omitted = step?['omit'] as List<Object?>? ?? const [];
+        nativeOptions = [
+          for (final option in nativeOptions)
+            if (!omitted.contains(option['id']))
+              if (values.containsKey(option['id']))
+                {...option, 'currentValue': values[option['id']]}
+              else
+                option,
+        ];
+        await result(id, {'configOptions': nativeOptions});
       case 'session/prompt':
         if (promptId != null) {
           await send({

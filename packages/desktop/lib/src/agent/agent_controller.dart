@@ -150,6 +150,7 @@ class AgentLink extends ChangeNotifier {
       !steering &&
       !_promptAdmitting &&
       steeringUnavailable == null &&
+      _settingsReceived &&
       !streamFailed;
 
   String get authGuidance => switch (runtimeKind) {
@@ -440,11 +441,21 @@ class AgentLink extends ChangeNotifier {
   AgentExitedParams? _exit;
   Future<void>? _releasing;
   bool get _draining => _exit != null || _releasing != null;
+  bool _settingsReceived = false;
+  bool applyingSettings = false;
+
+  bool get waitingForSettings =>
+      phase == AgentLinkPhase.pending ||
+      (phase == AgentLinkPhase.live &&
+          !streamFailed &&
+          state != AgentState.failed &&
+          (!_settingsReceived || state == AgentState.starting));
 
   bool get canSend =>
       connected &&
       phase == AgentLinkPhase.live &&
       state == AgentState.idle &&
+      _settingsReceived &&
       !sending &&
       !_promptAdmitting &&
       !steering &&
@@ -481,6 +492,17 @@ class AgentLink extends ChangeNotifier {
               lastPrompt != null));
   bool get canNewSession =>
       connected && phase == AgentLinkPhase.ended && !_draining;
+  bool get canStartAnyway =>
+      canNewSession &&
+      !known &&
+      runtimeKind == 'claude-code' &&
+      runtimeProfileId != null &&
+      errorCode == ErrorCode.settingsUnqualified;
+
+  bool get canChangeFailedProfile =>
+      canNewSession &&
+      error != null &&
+      (!known || (runs == 0 && errorCode == ErrorCode.settingsNotApplied));
   bool get live =>
       phase == AgentLinkPhase.live || phase == AgentLinkPhase.closing;
 
@@ -911,6 +933,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       }
       link.seq = event.seq;
       link.state = event.state;
+      link.applyingSettings = event.applyingSettings;
       if (event.delegated != null) link.delegated = event.delegated;
       if (link.state == AgentState.failed || link.state == AgentState.ended) {
         _retireRequests(link);
@@ -1280,6 +1303,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     required String runtimeName,
     String? runtimeProfileId,
     String runtimeKind = 'claude-code',
+    bool startAnyway = false,
   }) async {
     final host = _host;
     if (host == null ||
@@ -1340,6 +1364,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
           workspaceId: workspaceId,
           runtimeProfileId: runtimeProfileId,
           runtimeKind: runtimeKind,
+          startAnyway: startAnyway,
         ),
       );
       if (!_current(host, generation) || !_owns(link)) {
@@ -1374,6 +1399,19 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       if (_pendingStarts.isEmpty) _earlyCloseFailures.clear();
     }
     _changed(link: link);
+  }
+
+  Future<void> startAnyway(String paneId) async {
+    final link = _links[paneId];
+    if (link == null || !link.canStartAnyway) return;
+    await start(
+      paneId,
+      workspaceId: link.workspaceId,
+      runtimeName: link.runtimeName,
+      runtimeProfileId: link.runtimeProfileId,
+      runtimeKind: link.runtimeKind,
+      startAnyway: true,
+    );
   }
 
   Future<void> continueSession(
@@ -1430,6 +1468,7 @@ class AgentController extends ChangeNotifier implements ViewCloser {
     link.phase = AgentLinkPhase.pending;
     link.saved = false;
     link.state = AgentState.starting;
+    link.applyingSettings = false;
     link.error = null;
     link.errorCode = null;
     link.exitStop = false;
@@ -1843,12 +1882,29 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       link.phase = AgentLinkPhase.live;
     }
     link._receivedEvents = 0;
+    link._settingsReceived = false;
     link._lastPermissionPosition = 0;
     link._positionsNegotiated = host.hello.capabilities.contains(
       Capability.agentStreamOrder,
     );
     final ingress = AgentTextIngress((event, textBytes) {
       if (!_current(host, generation) || !_owns(link)) return;
+      if (event.settings case final settings?) {
+        if (!link._settingsReceived) {
+          link._settingsReceived = true;
+          if (settings.settings case RuntimeSettingsApplied(
+            appliedBy: RuntimeSettingsApplication.confirmed,
+          )) {
+            if (!link.capabilities.contains('settings')) {
+              link.capabilities = [...link.capabilities, 'settings'];
+            }
+          }
+          link.transcript.addSettings(link.runtimeKind, settings);
+          link._trimDeferredHistory();
+          link._present();
+        }
+        return;
+      }
       final childEvent = link.runtimeKind == 'omp' && event.isChild;
       if (childEvent) {
         if (_ompChildEvent(link, event, textBytes)) link._present();

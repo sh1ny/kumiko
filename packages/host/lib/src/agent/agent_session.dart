@@ -138,6 +138,7 @@ class AgentSession {
   final void Function(AgentTurnEndedParams) onTurnEnded;
   final FutureOr<void> Function(Iterable<TranscriptRecord>) enqueueEvents;
   bool _replaying = false;
+  bool _applyingSettings = false;
 
   Iterable<TranscriptRecord> _project(AgentEvent event) =>
       TranscriptRecord.project(event, live: !_replaying);
@@ -204,6 +205,7 @@ class AgentSession {
       runId: runId,
       turnId: runId == null ? null : client.turnId,
       delegated: _delegated,
+      applyingSettings: _applyingSettings && _state == AgentState.starting,
     ),
   );
   AgentDelegated? get _delegated {
@@ -283,6 +285,14 @@ class AgentSession {
   void publishState() {
     if (!_disposed) _publish();
   }
+
+  void applyingSettings() {
+    _applyingSettings = true;
+    publishState();
+  }
+
+  Future<void> reportSettings(AgentRunSettings settings) =>
+      _enqueue(_project(AgentEvent.runSettings(settings)));
 
   void ready({required String nativeSessionId}) {
     if (_state != AgentState.starting) {

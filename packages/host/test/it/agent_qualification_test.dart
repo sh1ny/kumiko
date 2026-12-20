@@ -61,7 +61,11 @@ void main() {
     final peer = AgentPeer(d);
     await peer.start(workspace, runtime: runtime);
     final consumer = _Consumer(peer, onEvent: onEvent);
-    await consumer.attach(credit: credit);
+    // Keep credit withheld through the startup barrier so callers still
+    // decide when their raw consumer begins receiving the stream.
+    await consumer.attach(credit: false);
+    await peer.ready();
+    if (credit) consumer.grant();
     return (consumer, report);
   }
 
@@ -502,6 +506,7 @@ void main() {
       d,
       workspace,
       runtime: 'ordered',
+      credit: false,
       onEvent: (event) {
         if (event.kind != AgentEventKind.agentText) return;
         expect(next, lessThan(count), reason: 'duplicate/extra event');
@@ -526,9 +531,10 @@ void main() {
         ],
       },
     );
-    // Pause the REAL inbound subscription before the first prompt. Its one
-    // granted window fills, but the consumer returns no replenishing credit.
+    // Pause before granting the first window (which begins with settings).
+    // The consumer returns no credit until it resumes.
     a.pause();
+    a.grant();
     await a.peer.prompt();
     await waitFixture(report, (p) => p['blockedWrite'] == true);
     final full = await _paused(a.peer);

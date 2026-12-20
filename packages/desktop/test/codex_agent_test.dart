@@ -182,9 +182,13 @@ class _ContinueDefaultHost extends FakeHostLink {
   bool stored = false;
 
   @override
-  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) async {
-    await super.setDefaultRuntimeProfile(id, runtimeKind);
+  Future<RuntimeListResult> setDefaultRuntimeProfile(
+    String id,
+    String runtimeKind,
+  ) async {
+    final result = await super.setDefaultRuntimeProfile(id, runtimeKind);
     stored = true;
+    return result;
   }
 
   @override
@@ -198,6 +202,43 @@ class _ContinueDefaultHost extends FakeHostLink {
 }
 
 void main() {
+  uiTest(
+    'Codex reports its own config and keeps Send disabled until the report',
+    (tester) async {
+      final host = nativeHost()..emitRunSettingsOnAttach = false;
+      final rig = await nativeChat(tester, host);
+      final id = session(rig);
+      final link = agents(rig).linkOf(chat(rig).id)!;
+      host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: id,
+          seq: 4,
+          state: AgentState.idle,
+          runId: 'native-settings-run',
+        ),
+      );
+      await flush(tester);
+      expect(link.canSend, isFalse);
+      host.agentEvent(
+        id,
+        AgentEvent.runSettings(
+          AgentRunSettings(
+            settings: const RuntimeSettingsNotApplied(reason: 'agent-config'),
+            fingerprint: 'c' * 64,
+          ),
+        ),
+      );
+      await flush(tester);
+      expect(
+        find.text(
+          'Started with Codex’s own config for permissions, model and effort.',
+        ),
+        findsOneWidget,
+      );
+      expect(link.canSend, isTrue);
+    },
+  );
+
   for (final failRefresh in [false, true]) {
     uiTest(
       failRefresh
@@ -227,7 +268,12 @@ void main() {
         expect(chat(rig).id, pane);
         expect(host.agentStarts, hasLength(1));
         expect(host.runtimes.defaultFor('codex')?.profileId, 'replacement');
-        if (failRefresh) expect(rig.controller.runtimes, isNull);
+        if (failRefresh) {
+          expect(
+            rig.controller.runtimes?.defaultFor('codex')?.profileId,
+            'replacement',
+          );
+        }
       },
     );
   }
@@ -380,7 +426,7 @@ void main() {
             .linkOf(chat(rig).id)!
             .transcript
             .entries
-            .single
+            .singleWhere((entry) => entry.kind == AgentEventKind.agentText)
             .fields['threadId'],
         'child',
       );
@@ -1110,7 +1156,7 @@ void main() {
     await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
     await tester.tap(key('add-runtime-profile'));
     await flush(tester);
@@ -1370,9 +1416,12 @@ void main() {
     await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
-    expect(find.text('This version cannot run future-native.'), findsOneWidget);
+    expect(
+      find.textContaining('This version cannot run future-native.'),
+      findsOneWidget,
+    );
     expect(key('runtime-edit-future'), findsNothing);
     expect(key('runtime-start-future'), findsNothing);
     expect(key('runtime-set-default-future'), findsNothing);
@@ -1584,7 +1633,7 @@ void main() {
     await pumpRig(tester, host);
     await tester.tap(key('add-tab'));
     await tester.pumpAndSettle();
-    await tester.tap(key('runtime-profiles'));
+    await tester.tap(key('agent-settings'));
     await flush(tester);
     await tester.tap(key('runtime-edit-native'));
     await flush(tester);

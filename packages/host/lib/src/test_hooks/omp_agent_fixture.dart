@@ -4,6 +4,8 @@ import 'dart:isolate';
 
 import 'package:host_protocol/host_protocol.dart';
 
+const ompFixtureVersion = '19.8.4';
+
 /// Test-host-only native peer. Its script controls frame ordering, not actions
 /// or external commands. Literal strings are sent verbatim to exercise framing.
 Future<int> runOmpFixture(List<String> args) async {
@@ -38,7 +40,7 @@ Future<int> runOmpFixture(List<String> args) async {
       stderr.writeln(warning);
       await stderr.flush();
     }
-    stdout.writeln(script['versionOutput'] ?? 'omp/18.20.1');
+    stdout.writeln(script['versionOutput'] ?? 'omp/$ompFixtureVersion');
     await stdout.flush();
     return script['probeExit'] as int? ?? 0;
   }

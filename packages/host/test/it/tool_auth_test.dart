@@ -78,7 +78,7 @@ void main() {
     );
     final a = AgentPeer(d);
     await a.start(w.workspace.id);
-    if (attach) await a.attach();
+    if (attach) await a.attach(waitReady: true);
     return (d, a, report);
   }
 
@@ -326,6 +326,7 @@ void main() {
           .listen((_) {});
       addTearDown(input.cancel);
       await a.call(Method.agentAttach);
+      await a.ready();
       await a.prompt('exit under backpressure');
       await a.wait(
         Method.agentState,
@@ -420,7 +421,7 @@ void main() {
       );
       final a = AgentPeer(d);
       await a.start(w.workspace.id);
-      await a.attach();
+      await a.attach(waitReady: true);
       final secret = secretIn(report);
       await a.prompt();
       final asked = await a.wait(Method.agentPermissionRequested);

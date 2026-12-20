@@ -1,5 +1,3 @@
-import 'package:domain/domain.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:host_protocol/host_protocol.dart';
@@ -7,16 +5,8 @@ import 'package:host_protocol/host_protocol.dart';
 import '../layout_geometry.dart';
 import 'agent_controller.dart' show RuntimeSelection;
 import '../theme/focus_outline.dart';
-import '../theme/kumiko_theme.dart';
 import '../workbench_controller.dart';
-import '../workbench_page.dart' show workbenchContextOf;
-
-String runtimeProfileExample(TargetPlatform platform) =>
-    platform == TargetPlatform.windows
-    ? r'node.exe <nodejs dir>\node_modules\npm\bin\npx-cli.js -y @agentclientprotocol/claude-agent-acp@<version>'
-    : 'npx -y @agentclientprotocol/claude-agent-acp@<version>';
-const runtimeInstallMessage =
-    'Install Node ≥ 22 and @agentclientprotocol/claude-agent-acp, or add an argv runtime profile for your installed adapter.';
+import '../workbench_page.dart' show openAgentSettings, workbenchContextOf;
 
 typedef _RuntimeChoice = ({RuntimeProfile? profile, bool makeDefault});
 
@@ -168,10 +158,10 @@ class _RuntimePickerState extends State<_RuntimePicker> {
   }
 }
 
-String _installRuntime(String kind) => switch (kind) {
+String runtimeInstallGuidance(String kind) => switch (kind) {
   'codex' => 'Install Codex CLI or add an argv profile for your installed Codex executable.',
-  'omp' => 'Install the native OMP executable or add an argv profile for your installed OMP executable.',
-  _ => runtimeInstallMessage,
+  'omp' => 'Install the native OMP executable (19.8.4 or newer) or add an argv profile for your installed OMP executable.',
+  _ => 'Install Node ≥ 22 and @agentclientprotocol/claude-agent-acp, or add an argv runtime profile for your installed adapter.',
 };
 
 Future<RuntimeProfile?> _configureMissingRuntime(
@@ -188,7 +178,7 @@ Future<RuntimeProfile?> _configureMissingRuntime(
       key: const Key('no-runtime-profile-prompt'),
       title: const Text('No runtime profile'),
       content: Text(
-        '${_installRuntime(runtimeKind)}${message == null ? '' : '\n$message'}',
+        '${runtimeInstallGuidance(runtimeKind)}${message == null ? '' : '\n$message'}',
       ),
       actions: [
         TextButton(
@@ -203,12 +193,9 @@ Future<RuntimeProfile?> _configureMissingRuntime(
     ),
   );
   if (add != true || !context.mounted) return null;
-  return showRuntimeProfilesDialog(
+  return openAgentSettings(
     context,
-    controller,
-    startWithNew: true,
-    initialKind: runtimeKind,
-    returnSaved: true,
+    newKind: runtimeKind,
     makeDefault: missingDefault,
   );
 }
@@ -228,12 +215,9 @@ Future<RuntimeSelection?> _selectRuntime(
   }
   final profile = choice.profile;
   if (profile == null) {
-    final added = await showRuntimeProfilesDialog(
+    final added = await openAgentSettings(
       context,
-      controller,
-      startWithNew: true,
-      initialKind: kind!,
-      returnSaved: true,
+      newKind: kind!,
       makeDefault: choice.makeDefault,
     );
     return added == null || generation != controller.runtimeHostGeneration
@@ -242,7 +226,16 @@ Future<RuntimeSelection?> _selectRuntime(
   }
   if (!choice.makeDefault) return (profile: profile, checked: false);
   try {
-    await controller.setDefaultRuntimeProfile(profile.id, profile.runtimeKind);
+    final snapshot = await controller.setDefaultRuntimeProfile(
+      profile.id,
+      profile.runtimeKind,
+    );
+    if (!snapshot.profiles.any(
+      (entry) =>
+          entry.id == profile.id && entry.runtimeKind == profile.runtimeKind,
+    )) {
+      throw RpcException(ErrorCode.invalidProfile);
+    }
   } on ConnectionClosedException {
     if (context.mounted) {
       _runtimeNotice(context, 'Host lost. No session was started.');
@@ -432,517 +425,4 @@ Future<void> launchAgentFlow(
             .showSnackBar(SnackBar(content: Text(result.message!)));
       }
   }
-}
-
-Future<RuntimeProfile?> showRuntimeProfilesDialog(
-  BuildContext context,
-  WorkbenchController controller, {
-  bool startWithNew = false,
-  String initialKind = 'claude-code',
-  bool returnSaved = false,
-  bool makeDefault = false,
-  RuntimeProfile? editProfile,
-}) => showDialog<RuntimeProfile>(
-  context: context,
-  builder: (_) => RuntimeProfilesDialog(
-    controller: controller,
-    startWithNew: startWithNew,
-    initialKind: initialKind,
-    returnSaved: returnSaved,
-    makeDefault: makeDefault,
-    editProfile: editProfile,
-    onStartProfile: (profile, workspace) => launchAgentFlow(
-      context,
-      controller,
-      workspaceId: workspace,
-      selection: (profile: profile, checked: false),
-      runtimeKind: profile.runtimeKind,
-    ),
-  ),
-);
-
-class RuntimeProfilesDialog extends StatefulWidget {
-  const RuntimeProfilesDialog({
-    super.key,
-    required this.controller,
-    this.startWithNew = false,
-    this.initialKind = 'claude-code',
-    this.returnSaved = false,
-    this.makeDefault = false,
-    this.editProfile,
-    this.onStartProfile,
-  });
-
-  final WorkbenchController controller;
-  final bool startWithNew;
-  final String initialKind;
-  final bool returnSaved;
-  final bool makeDefault;
-  final RuntimeProfile? editProfile;
-  final void Function(RuntimeProfile, String)? onStartProfile;
-
-  @override
-  State<RuntimeProfilesDialog> createState() => _RuntimeProfilesDialogState();
-}
-
-class RuntimeProfilesSection extends StatelessWidget {
-  const RuntimeProfilesSection({
-    super.key,
-    required this.controller,
-    required this.busy,
-    required this.onAdd,
-    required this.onEdit,
-    required this.onCopy,
-    required this.onRemove,
-    required this.onSetDefault,
-    required this.onStart,
-  });
-
-  final WorkbenchController controller;
-  final bool busy;
-  final ValueChanged<String> onAdd;
-  final ValueChanged<RuntimeProfile> onEdit;
-  final ValueChanged<RuntimeProfile> onCopy;
-  final ValueChanged<RuntimeProfile> onRemove;
-  final ValueChanged<RuntimeProfile> onSetDefault;
-  final ValueChanged<RuntimeProfile> onStart;
-
-  @override
-  Widget build(BuildContext context) {
-    final list = controller.runtimes;
-    if (list == null) return const Text('Runtime profiles are unavailable.');
-    final groups = {
-      for (final kind in supportedRuntimeKinds) kind: <RuntimeProfile>[],
-    };
-    for (final profile in list.profiles) {
-      (groups[profile.runtimeKind] ??= []).add(profile);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final MapEntry(key: kind, value: profiles) in groups.entries)
-          _group(context, list, kind, profiles),
-      ],
-    );
-  }
-
-  Widget _group(
-    BuildContext context,
-    RuntimeListResult list,
-    String kind,
-    List<RuntimeProfile> profiles,
-  ) {
-    final supported = supportedRuntimeKinds.contains(kind);
-    final label = supported ? WorkbenchController.runtimeLabel(kind) : kind;
-    final entry = supported ? list.defaultFor(kind) : null;
-    final name = entry?.profileName ?? entry?.profileId;
-    final startUnavailable = controller.selectedWorkspace == null
-        ? 'Select a project folder to start a chat.'
-        : controller.runtimeUnavailableReason(kind);
-    return Column(
-      key: Key('runtime-group-$kind'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: Theme.of(context).textTheme.titleSmall),
-        if (!supported)
-          Text('This version cannot run $kind.')
-        else if (name != null && entry?.available == false)
-          Text('Default missing: $name'),
-        if (supported && profiles.isEmpty) ...[
-          Text(_installRuntime(kind)),
-          TextButton(
-            key: Key('add-runtime-$kind'),
-            onPressed: busy ? null : () => onAdd(kind),
-            child: Text('Add $label profile'),
-          ),
-        ],
-        for (final profile in profiles)
-          ListTile(
-            title: Text(
-              '${profile.name}${entry?.profileId == profile.id ? ' (default)' : ''}',
-            ),
-            subtitle: Text(profile.executable),
-            trailing: Wrap(
-              children: [
-                if (supported) ...[
-                  Tooltip(
-                    message: startUnavailable ?? 'Start with ${profile.name}',
-                    child: TextButton(
-                      key: Key('runtime-start-${profile.id}'),
-                      onPressed: busy || startUnavailable != null
-                          ? null
-                          : () => onStart(profile),
-                      child: const Text('Start'),
-                    ),
-                  ),
-                  if (entry?.profileId != profile.id)
-                    TextButton(
-                      key: Key('runtime-set-default-${profile.id}'),
-                      onPressed: busy ? null : () => onSetDefault(profile),
-                      child: const Text('Set default'),
-                    ),
-                ],
-                if (profile.isBuiltin || !supported)
-                  TextButton(
-                    key: Key('runtime-copy-${profile.id}'),
-                    onPressed: busy ? null : () => onCopy(profile),
-                    child: const Text('Copy as new profile'),
-                  )
-                else
-                  TextButton(
-                    key: Key('runtime-edit-${profile.id}'),
-                    onPressed: busy ? null : () => onEdit(profile),
-                    child: const Text('Edit'),
-                  ),
-                if (!profile.isBuiltin)
-                  TextButton(
-                    key: Key('runtime-remove-${profile.id}'),
-                    onPressed: busy ? null : () => onRemove(profile),
-                    child: const Text('Remove'),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _RuntimeProfilesDialogState extends State<RuntimeProfilesDialog> {
-  final _name = TextEditingController();
-  final _executable = TextEditingController();
-  final _args = TextEditingController();
-  final _env = TextEditingController();
-  String? _editing;
-  bool _lockKind = false;
-  bool _makeDefault = false;
-  late final int _generation;
-  String _runtimeKind = 'claude-code';
-  bool get _supportedKind => supportedRuntimeKinds.contains(_runtimeKind);
-  List<String>? _keptArgs;
-  Map<String, String>? _keptEnv;
-  List<String> _issues = const [];
-  String? _error;
-  bool _busy = false;
-  WorkbenchController get controller => widget.controller;
-  @override
-  void initState() {
-    super.initState();
-    _generation = controller.runtimeHostGeneration;
-    _makeDefault = widget.makeDefault;
-    if (widget.editProfile case final profile?) {
-      _edit(profile);
-    } else if (widget.startWithNew) {
-      _edit(null, kind: widget.initialKind);
-    }
-    controller.refreshRuntimes();
-  }
-
-  @override
-  void dispose() {
-    for (final field in [_name, _executable, _args, _env]) {
-      field.dispose();
-    }
-    super.dispose();
-  }
-
-  bool _breaksLine(String value) =>
-      value.contains('\n') || value.contains('\r');
-  void _edit(RuntimeProfile? profile, {bool copy = false, String? kind}) {
-    _lockKind = (profile != null && !copy) || widget.returnSaved;
-    _editing = profile == null || copy ? controller.newProfileId() : profile.id;
-    _name.text = profile == null
-        ? ''
-        : copy
-        ? '${profile.name} copy'
-        : profile.name;
-    _runtimeKind =
-        kind ??
-        (supportedRuntimeKinds.contains(profile?.runtimeKind)
-            ? profile!.runtimeKind
-            : widget.initialKind);
-    _executable.text = profile?.executable ?? '';
-    final args = profile?.args ?? const <String>[];
-    final env = profile?.env ?? const <String, String>{};
-    _keptArgs = args.any((a) => a.isEmpty || _breaksLine(a)) ? args : null;
-    _keptEnv =
-        env.entries.any((e) => _breaksLine(e.key) || _breaksLine(e.value))
-        ? env
-        : null;
-    _args.text = args.join('\n');
-    _env.text = env.entries.map((e) => '${e.key}=${e.value}').join('\n');
-    _error = null;
-    _issues = const [];
-  }
-
-  Future<void> _run(Future<void> Function() operation) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await operation();
-    } on RpcException catch (e) {
-      if (mounted) setState(() => _error = '${e.reason}: ${e.message}');
-    } on ConnectionClosedException {
-      if (mounted) setState(() => _error = 'The host is gone.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _save() async {
-    final issues = <String>[];
-    final env = <String, String>{...?_keptEnv};
-    if (_keptEnv == null) {
-      for (final line in _env.text.split('\n')) {
-        if (line.trim().isEmpty) continue;
-        final separator = line.indexOf('=');
-        if (separator < 0) {
-          issues.add('The environment line "$line" is not NAME=value.');
-        } else {
-          env[line.substring(0, separator)] = line.substring(separator + 1);
-        }
-      }
-    }
-    final definition = RuntimeProfileDefinition(
-      id: _editing!,
-      name: _name.text.trim(),
-      runtimeKind: _runtimeKind,
-      executable: _executable.text.trim(),
-      args:
-          _keptArgs ??
-          [
-            for (final line in _args.text.split('\n'))
-              if (line.isNotEmpty) line,
-          ],
-      env: env,
-    );
-    issues.addAll(definition.validate().map((issue) => issue.message));
-    if (issues.isNotEmpty) {
-      setState(() => _issues = issues);
-      return;
-    }
-    await _run(() async {
-      if (_generation != controller.runtimeHostGeneration) {
-        throw RpcException(
-          ErrorCode.storeError,
-          'The host changed. Reopen this editor.',
-        );
-      }
-      final saved = await controller.saveRuntimeProfile(
-        RuntimeProfile.fromJson(definition.toJson()),
-      );
-      if (_generation != controller.runtimeHostGeneration || !mounted) return;
-      if (_makeDefault) {
-        await controller.setDefaultRuntimeProfile(saved.id, saved.runtimeKind);
-      }
-      if (!mounted) return;
-      if (widget.returnSaved) {
-        Navigator.of(context).pop(saved);
-      } else {
-        setState(() {
-          _editing = null;
-          _issues = const [];
-        });
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-    key: const Key('runtime-profiles-dialog'),
-    child: SizedBox(
-      width: LayoutGeometry.runtimeProfilesWidth,
-      child: ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) => SingleChildScrollView(
-          padding: EdgeInsets.all(KumikoTheme.of(context).spacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _editing == null ? 'Runtime profiles' : 'Runtime profile',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              if (_editing == null) ...[
-                RuntimeProfilesSection(
-                  controller: controller,
-                  busy: _busy,
-                  onAdd: (kind) => setState(() => _edit(null, kind: kind)),
-                  onEdit: (profile) => setState(() => _edit(profile)),
-                  onCopy: (profile) =>
-                      setState(() => _edit(profile, copy: true)),
-                  onRemove: (profile) =>
-                      _run(() => controller.removeRuntimeProfile(profile.id)),
-                  onSetDefault: (profile) => _run(
-                    () => controller.setDefaultRuntimeProfile(
-                      profile.id,
-                      profile.runtimeKind,
-                    ),
-                  ),
-                  onStart: (profile) {
-                    final target = controller.selectedWorkspace;
-                    if (target == null) return;
-                    Navigator.of(context).pop();
-                    widget.onStartProfile?.call(profile, target);
-                  },
-                ),
-                Row(
-                  children: [
-                    OutlinedButton(
-                      key: const Key('add-runtime-profile'),
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _edit(null)),
-                      child: const Text('Add profile'),
-                    ),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                DropdownButtonFormField<String>(
-                  key: const Key('runtime-kind'),
-                  isExpanded: true,
-                  initialValue: _runtimeKind,
-                  decoration: const InputDecoration(labelText: 'Runtime kind'),
-                  items: [
-                    if (!_supportedKind)
-                      DropdownMenuItem(
-                        value: _runtimeKind,
-                        child: Text('Unsupported runtime kind: $_runtimeKind'),
-                      ),
-                    const DropdownMenuItem(
-                      value: 'claude-code',
-                      child: Text('Claude Code · ACP adapter'),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'codex',
-                      child: Text('Codex native App Server'),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'omp',
-                      child: Text('OMP native RPC'),
-                    ),
-                  ],
-                  onChanged: _busy || _lockKind || !_supportedKind
-                      ? null
-                      : (value) => setState(() => _runtimeKind = value!),
-                ),
-                SelectableText(
-                  !_supportedKind
-                      ? 'This runtime kind is not supported by this desktop. The stored profile is preserved read-only.'
-                      : switch (_runtimeKind) {
-                          'codex' => 'Codex 0.166.0 or newer. Use an absolute native executable and app-server as an argument. Sign in through Codex in a terminal.',
-                          'omp' => 'OMP 18.20.1 or newer. Use an absolute native executable with --mode and rpc as separate arguments. Run omp in a terminal to set up sign-in and models.',
-                          _ =>
-                            'Example: ${runtimeProfileExample(defaultTargetPlatform)}',
-                        },
-                ),
-                if (widget.makeDefault)
-                  CheckboxListTile(
-                    key: const Key('make-runtime-default'),
-                    value: _makeDefault,
-                    onChanged: _busy
-                        ? null
-                        : (value) => setState(() => _makeDefault = value!),
-                    title: Text(
-                      'Make it the default for ${WorkbenchController.runtimeLabel(_runtimeKind)}',
-                    ),
-                  ),
-                _field('name', 'Name', _name),
-                _field('executable', 'Executable', _executable),
-                _field(
-                  'args',
-                  'Arguments, one per line',
-                  _args,
-                  multiline: true,
-                  kept: _keptArgs != null,
-                ),
-                _field(
-                  'env',
-                  'Environment, NAME=value per line',
-                  _env,
-                  multiline: true,
-                  kept: _keptEnv != null,
-                ),
-                for (final issue in _issues)
-                  Text(
-                    issue,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    if (_lockKind && !widget.returnSaved)
-                      TextButton(
-                        key: const Key('runtime-copy-editing'),
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() {
-                                _editing = controller.newProfileId();
-                                _name.text = '${_name.text} copy';
-                                _lockKind = false;
-                              }),
-                        child: const Text('Copy as new profile'),
-                      ),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : widget.returnSaved
-                          ? () => Navigator.of(context).pop()
-                          : () => setState(() => _editing = null),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      key: const Key('runtime-profile-save'),
-                      onPressed: _busy || !_supportedKind ? null : _save,
-                      child: const Text('Save'),
-                    ),
-                  ],
-                ),
-              ],
-              if (_error != null)
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-  Widget _field(
-    String id,
-    String label,
-    TextEditingController value, {
-    bool multiline = false,
-    bool kept = false,
-  }) => Padding(
-    padding: EdgeInsets.only(top: KumikoTheme.of(context).spacing.sm),
-    child: TextField(
-      key: Key('runtime-profile-$id'),
-      controller: value,
-      enabled: _supportedKind,
-      minLines: multiline ? 2 : 1,
-      maxLines: multiline ? null : 1,
-      readOnly: kept || _busy,
-      decoration: InputDecoration(
-        labelText: label,
-        helperText: kept
-            ? 'Holds an empty entry or a line break; kept unchanged.'
-            : null,
-      ),
-    ),
-  );
 }

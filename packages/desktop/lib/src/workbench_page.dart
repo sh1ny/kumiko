@@ -15,6 +15,7 @@ import 'project_create_dialog.dart';
 import 'project_header.dart';
 import 'project_sessions.dart';
 import 'project_sidebar.dart';
+import 'settings/settings_overlay.dart';
 import 'terminal/profiles_dialog.dart';
 import 'terminal/terminal_pane_view.dart';
 import 'theme/focus_outline.dart';
@@ -28,17 +29,28 @@ const String _terminalProfileValue = '#terminal-profile';
 const String _shellProfilesValue = '#shell-profiles';
 const String _agentPrefix = '#agent:';
 const String _agentProfileValue = '#agent-profile';
-const String _runtimeProfilesValue = '#runtime-profiles';
+const String _agentSettingsValue = '#agent-settings';
 
 /// The project frame, including the surfaces kept alive behind the selection.
 class WorkbenchPage extends StatefulWidget {
-  const WorkbenchPage({super.key, required this.controller, this.cleanup});
+  const WorkbenchPage({
+    super.key,
+    required this.controller,
+    this.cleanup,
+    this.hostStatus,
+    this.restartHost,
+  });
 
   final WorkbenchController controller;
 
   /// The host's whole *cleanup unresolved* list, including entries for
   /// directories that are not (or no longer) workspaces.
   final CleanupController? cleanup;
+
+  /// The app's existing host status surface, shown over a loaded workbench
+  /// during disconnect and restart without unmounting Settings.
+  final Widget? hostStatus;
+  final VoidCallback? restartHost;
 
   @override
   State<WorkbenchPage> createState() => _WorkbenchPageState();
@@ -48,6 +60,10 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   WorkbenchController get controller => widget.controller;
   CleanupController? get cleanup => widget.cleanup;
   final _creation = GlobalKey<WorktreeDialogHostState>();
+  final _settings = GlobalKey<SettingsOverlayState>();
+  SettingsDestination? _settingsDestination;
+  Completer<RuntimeProfile?>? _settingsResult;
+  FocusNode? _returnFocus;
 
   @override
   void initState() {
@@ -60,28 +76,70 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   @override
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
+    _settingsResult?.complete(null);
     super.dispose();
   }
 
-  /// Ctrl+Shift+T (Cmd+T on macOS): New terminal.
+  Future<RuntimeProfile?> _openSettings(SettingsDestination destination) {
+    if (controller.layout == null || _settingsDestination != null) {
+      return Future.value();
+    }
+    _returnFocus = FocusManager.instance.primaryFocus;
+    final result = _settingsResult = Completer<RuntimeProfile?>();
+    setState(() => _settingsDestination = destination);
+    return result.future;
+  }
+
+  void _closeSettings(RuntimeProfile? profile) {
+    final result = _settingsResult;
+    final focus = _returnFocus;
+    _settingsResult = null;
+    _returnFocus = null;
+    setState(() => _settingsDestination = null);
+    result?.complete(profile);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _settingsDestination == null &&
+          focus?.context != null &&
+          focus!.canRequestFocus &&
+          ModalRoute.of(context)?.isCurrent != false) {
+        focus.requestFocus();
+      }
+    });
+  }
+
+  void _toggleSettings() {
+    if (_settingsDestination == null) {
+      unawaited(_openSettings(const SettingsDestination()));
+    } else {
+      unawaited(_settings.currentState?.requestClose());
+    }
+  }
+
+  /// Global chords run before the focused pane, but never above a modal.
   KeyEventResult _onKey(KeyEvent event) {
-    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyT) {
+    if (event is! KeyDownEvent ||
+        controller.layout == null ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        _creation.currentState?.modal == true) {
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
-    final matches = defaultTargetPlatform == TargetPlatform.macOS
-        ? keyboard.isMetaPressed &&
-              !keyboard.isControlPressed &&
-              !keyboard.isShiftPressed &&
-              !keyboard.isAltPressed
-        : keyboard.isControlPressed &&
-              keyboard.isShiftPressed &&
-              !keyboard.isAltPressed &&
-              !keyboard.isMetaPressed;
-    if (!matches || controller.layout == null) return KeyEventResult.ignored;
-    // A dialog or other modal route above the workbench keeps the chord.
-    if (ModalRoute.of(context)?.isCurrent == false ||
-        _creation.currentState?.modal == true) {
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    final modifier =
+        !keyboard.isAltPressed &&
+        (mac
+            ? keyboard.isMetaPressed && !keyboard.isControlPressed
+            : keyboard.isControlPressed && !keyboard.isMetaPressed);
+    if (!modifier) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.comma &&
+        !keyboard.isShiftPressed) {
+      _toggleSettings();
+      return KeyEventResult.handled;
+    }
+    if (_settingsDestination != null ||
+        event.logicalKey != LogicalKeyboardKey.keyT ||
+        keyboard.isShiftPressed == mac) {
       return KeyEventResult.ignored;
     }
     // A worktree refused at capacity has no launch target. Do not send the
@@ -125,29 +183,82 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                       ),
               );
             }
+            final settings = _settingsDestination;
             return Column(
               children: [
-                ..._notices(context),
                 Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, bounds) => Row(
-                      children: [
-                        ProjectSidebar(
-                          controller: controller,
-                          windowWidth: bounds.maxWidth,
-                        ),
-                        Expanded(
-                          child: ProjectSessions(
-                            controller: controller,
-                            windowWidth: bounds.maxWidth,
-                            child: _CentralArea(controller: controller),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ExcludeFocus(
+                        excluding: settings != null,
+                        child: ExcludeSemantics(
+                          excluding: settings != null,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Offstage(
+                                offstage: widget.hostStatus != null,
+                                child: ExcludeFocus(
+                                  excluding: widget.hostStatus != null,
+                                  child: Column(
+                                    children: [
+                                      ..._notices(context),
+                                      Expanded(
+                                        child: LayoutBuilder(
+                                          builder: (context, bounds) => Row(
+                                            children: [
+                                              ProjectSidebar(
+                                                controller: controller,
+                                                windowWidth: bounds.maxWidth,
+                                              ),
+                                              Expanded(
+                                                child: ProjectSessions(
+                                                  controller: controller,
+                                                  windowWidth: bounds.maxWidth,
+                                                  child: _CentralArea(
+                                                    controller: controller,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              ?widget.hostStatus,
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      if (settings != null)
+                        SettingsOverlay(
+                          key: _settings,
+                          controller: controller,
+                          destination: settings,
+                          onClose: _closeSettings,
+                          onStartProfile: (profile, workspace) => unawaited(
+                            launchAgentFlow(
+                              context,
+                              controller,
+                              workspaceId: workspace,
+                              runtimeKind: profile.runtimeKind,
+                              selection: (profile: profile, checked: false),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                _StatusBar(controller: controller, cleanup: cleanup),
+                _StatusBar(
+                  controller: controller,
+                  cleanup: cleanup,
+                  onSettings: _toggleSettings,
+                  restartHost: settings == null ? null : widget.restartHost,
+                ),
               ],
             );
           },
@@ -297,24 +408,33 @@ class _BannerState extends State<_Banner> {
 }
 
 class _StatusBar extends StatelessWidget {
-  const _StatusBar({required this.controller, required this.cleanup});
+  const _StatusBar({
+    required this.controller,
+    required this.cleanup,
+    required this.onSettings,
+    this.restartHost,
+  });
 
   final WorkbenchController controller;
   final CleanupController? cleanup;
+  final VoidCallback onSettings;
+  final VoidCallback? restartHost;
 
   @override
   Widget build(BuildContext context) {
     final hello = controller.hello;
-    if (hello == null) return const SizedBox.shrink();
     final cleanup = this.cleanup;
     final tokens = KumikoTheme.of(context);
     final space = tokens.spacing;
+    final wide =
+        MediaQuery.sizeOf(context).width >= LayoutGeometry.statusBarWide;
     final selected = controller.selectedWorkspace;
-    final path =
-        controller.notOpened?.entry.path ??
-        (selected == null
-            ? controller.scratchPath
-            : controller.workspace(selected)?.path);
+    final path = wide
+        ? controller.notOpened?.entry.path ??
+              (selected == null
+                  ? controller.scratchPath
+                  : controller.workspace(selected)?.path)
+        : null;
     final style = tokens.typography.material.labelSmall!.copyWith(
       color: tokens.text.muted,
     );
@@ -332,12 +452,14 @@ class _StatusBar extends StatelessWidget {
           Icon(
             Icons.circle,
             size: space.sm,
-            color: tokens.status.ok.foreground,
+            color: hello == null
+                ? tokens.status.error.foreground
+                : tokens.status.ok.foreground,
           ),
           SizedBox(width: space.rowInset),
           Flexible(
             child: Text(
-              'Host connected',
+              hello == null ? 'Host disconnected' : 'Host connected',
               style: style,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -364,14 +486,33 @@ class _StatusBar extends StatelessWidget {
               ),
             ),
           ],
-          SizedBox(width: space.indent),
-          Expanded(
-            child: Text(
-              'Protocol version ${hello.version}, host ${hello.hostVersion}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
+          if (wide && hello != null) ...[
+            SizedBox(width: space.indent),
+            Expanded(
+              child: Text(
+                'Protocol version ${hello.version}, host ${hello.hostVersion}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
             ),
+          ],
+          if (restartHost case final restart?)
+            if (wide)
+              TextButton(onPressed: restart, child: const Text('Restart host'))
+            else
+              IconButton(
+                tooltip: 'Restart host',
+                onPressed: restart,
+                style: _compactButton,
+                icon: Icon(Icons.refresh, size: space.icon),
+              ),
+          IconButton(
+            key: const Key('open-settings'),
+            tooltip: 'Settings',
+            style: _compactButton,
+            icon: Icon(Icons.settings_outlined, size: space.icon),
+            onPressed: onSettings,
           ),
           // Always reachable, also with the sidebar collapsed and for
           // entries no workspace badge leads to.
@@ -488,6 +629,27 @@ String newTerminalShortcutLabel() =>
 /// prompts they asked for must still appear (design D8).
 BuildContext workbenchContextOf(BuildContext context) =>
     context.findAncestorStateOfType<_WorkbenchPageState>()?.context ?? context;
+
+/// Opens a Settings deep link instead of covering the workbench with a route.
+Future<RuntimeProfile?> openAgentSettings(
+  BuildContext context, {
+  String? profileId,
+  String? newKind,
+  bool makeDefault = false,
+}) {
+  final page =
+      context is StatefulElement && context.state is _WorkbenchPageState
+      ? context.state as _WorkbenchPageState
+      : context.findAncestorStateOfType<_WorkbenchPageState>();
+  return page?._openSettings(
+        SettingsDestination(
+          profileId: profileId,
+          newKind: newKind,
+          makeDefault: makeDefault,
+        ),
+      ) ??
+      Future.value();
+}
 
 /// Runs a terminal launch (the launcher, New terminal, the shortcut, or a
 /// pane's split) and the prompts it may need: a profile to choose, or none
@@ -702,8 +864,8 @@ class _TabStrip extends StatelessWidget {
                         showProfilesDialog(context, controller);
                       case _agentProfileValue:
                         launchAnyRuntimeProfile(context, controller);
-                      case _runtimeProfilesValue:
-                        showRuntimeProfilesDialog(context, controller);
+                      case _agentSettingsValue:
+                        unawaited(openAgentSettings(context));
                       default:
                         if (value.startsWith(_agentPrefix)) {
                           launchAgentFlow(
@@ -763,10 +925,9 @@ class _TabStrip extends StatelessWidget {
                       child: const Text('Start with another profile...'),
                     ),
                     ThemedPopupMenuItem<String>(
-                      key: const Key('runtime-profiles'),
-                      value: _runtimeProfilesValue,
-                      enabled: controller.agentsUnavailableReason == null,
-                      child: const Text('Runtime profiles...'),
+                      key: const Key('agent-settings'),
+                      value: _agentSettingsValue,
+                      child: const Text('Agent settings...'),
                     ),
                     const PopupMenuDivider(),
                     ThemedPopupMenuItem<String>(
@@ -1474,22 +1635,15 @@ class _PaneBody extends StatelessWidget {
     }
     if (pane.kind == agentChatKind) {
       final profileId = controller.agents.linkOf(pane.id)?.runtimeProfileId;
-      final profile = controller.runtimes?.profiles
-          .where((p) => p.id == profileId && !p.isBuiltin)
-          .firstOrNull;
       return AgentPaneView(
         key: ValueKey('agent-view-${pane.id}'),
         controller: controller.agents,
         paneId: pane.id,
         focused: controller.focusedInSurface(pane.id),
-        editFailedProfile: profile == null
+        closeFailedStream: () => _closePanes(context, controller, [pane.id]),
+        editFailedProfile: profileId == null
             ? null
-            : () => showRuntimeProfilesDialog(
-                workbenchContextOf(context),
-                controller,
-                editProfile: profile,
-                returnSaved: true,
-              ),
+            : () => openAgentSettings(context, profileId: profileId),
         chooseRuntimeProfile: (profiles) => chooseRecoveryRuntime(
           context,
           controller,

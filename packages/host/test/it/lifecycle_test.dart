@@ -207,7 +207,7 @@ void main() {
     );
     final agent = AgentPeer(desktop);
     await agent.start(workspace.id, runtime: 'acp');
-    await agent.attach();
+    await agent.attach(waitReady: true);
     await agent.prompt();
     await desktop.saveFixtureProfile(cwd: target.path);
     final terminal = await desktop.openTerminal('fixture');

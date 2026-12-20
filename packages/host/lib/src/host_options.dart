@@ -1,5 +1,6 @@
 import 'package:host_protocol/host_protocol.dart' show TestFault;
 
+import 'agent/acp/acp_client.dart' show AcpSettingsTimer;
 import 'agent/agent_session.dart' show AgentDeadlineFactory;
 import 'agent/codex/codex_auth_signal.dart';
 import 'agent/codex/codex_auth_signatures.dart';
@@ -54,6 +55,8 @@ class HostOptions {
     this.advertiseLifecycle = true,
     this.advertiseAgentStreamOrder = true,
     this.agentStopDeadline,
+    this.settingsTimeout = const Duration(seconds: 60),
+    this.settingsTimer,
     this.codexProbeArgs,
     this.ompProbeArgs,
     this.spawnIdentityForTesting,
@@ -146,6 +149,12 @@ class HostOptions {
 
   /// Replaces the Stop clock in test builds using a native completion gate.
   final AgentDeadlineFactory? agentStopDeadline;
+
+  /// Active time allowed for one native Claude settings request.
+  final Duration settingsTimeout;
+
+  /// Test clock for settings; ACP pauses it during notification consumption.
+  final AcpSettingsTimer? settingsTimer;
 
   /// Test entry-point only: overrides probe argv, never executable or containment.
   /// Release does not read candidate environment variables.

@@ -265,7 +265,7 @@ void main() {
         );
         await a.prompt('question');
         final request = (await approval).params;
-        expect(request['afterEventCount'], 2);
+        expect(request['afterEventCount'], 3);
         expect(a.events, isEmpty);
         await a.call(Method.agentPermissionReply, {
           'sessionId': a.id,
@@ -277,6 +277,7 @@ void main() {
         f.desktop.connection.grantInitial(a.started.eventChannel);
         await drained.future;
         expect(a.events.map((e) => (e['kind'], e['text'])), [
+          ('settings', null),
           ('user', 'question'),
           ('agentText', 'before approval'),
           ('agentText', 'after approval'),
@@ -1227,41 +1228,41 @@ void main() {
       expect(agentRows(profile).single['id'], id);
     },
   );
-  test(
-    'Codex: Prior run sends a late answer and steer without native writes',
-    () async {
-      final d = await desktop(_codexCaps);
-      final w = await d.openWorkspace(work.path);
-      final report = await saveAgentFixture(
-        d,
-        work,
-        id: 'claude',
-        script: {'reportLaunch': true},
+  test('Codex: Prior run sends a late answer and steer without native writes', () async {
+    final d = await desktop(_codexCaps);
+    final w = await d.openWorkspace(work.path);
+    final report = await saveAgentFixture(
+      d,
+      work,
+      id: 'claude',
+      script: {'reportLaunch': true},
+    );
+    final a = AgentPeer(d);
+    await a.start(w.workspace.id, runtime: 'claude');
+    await a.attach();
+    // Attach acknowledges the channel before the ACP settings requests finish.
+    await a.wait(Method.agentState, where: (p) => p['state'] == 'idle');
+    final before = fixtureReports(report).length;
+    for (final method in [Method.agentSteer, Method.agentQuestionAnswer]) {
+      final error = await rpcFailure(
+        d.connection.request(method, {
+          'sessionId': a.id,
+          'runId': 'previous-run',
+          'expectedTurnId': 'previous-turn',
+          'turnId': 'previous-turn',
+          'requestId': 'retired',
+          'text': 'do not send',
+          'answers': const <Json>[],
+        }),
       );
-      final a = AgentPeer(d);
-      await a.start(w.workspace.id, runtime: 'claude');
-      await a.attach();
-      final before = fixtureReports(report).length;
-      for (final method in [Method.agentSteer, Method.agentQuestionAnswer]) {
-        final error = await rpcFailure(
-          d.connection.request(method, {
-            'sessionId': a.id,
-            'runId': 'previous-run',
-            'expectedTurnId': 'previous-turn',
-            'turnId': 'previous-turn',
-            'requestId': 'retired',
-            'text': 'do not send',
-            'answers': const <Json>[],
-          }),
-        );
-        expect(error.reason, 'stale-run');
-      }
-      expect(fixtureReports(report).length, before);
-      await a.prompt('Claude still works');
-      await a.wait(Method.agentTurnEnded);
-      await a.close();
-    },
-  );
+      expect(error.reason, 'stale-run');
+    }
+    expect(fixtureReports(report).length, before);
+    await a.prompt('Claude still works');
+    await a.wait(Method.agentTurnEnded);
+    expect(promptTexts(report), ['Claude still works']);
+    await a.close();
+  });
   nativeCases(() => profile, () => work);
 }
 
@@ -2327,32 +2328,33 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         'turns': [
           early
               ? {'beforeResponse': actions, 'actions': <Json>[]}
-              : {
-                  'actions': [
-                    {'delayMs': 100},
-                    ...actions,
-                  ],
-                },
+              : {'actions': actions},
         ],
       });
-      final a = await f.start();
-      await a.prompt('one');
-      await a.wait(Method.agentTurnEnded);
+      final a = AgentPeer(f.desktop);
+      await a.start(f.workspace, runtime: 'native');
+      final dataEnded = Completer<void>();
+      await a.attach(
+        onEvent: (record) {
+          if (record['kind'] == 'turn' && !dataEnded.isCompleted) {
+            dataEnded.complete();
+          }
+        },
+      );
+      await _promptAndObserve(a, Method.agentTurnEnded, 'one');
+      // Turn-ended control may reach the peer before its transcript batch.
+      await dataEnded.future;
       expect(
         a.events.where((e) => e['kind'] == 'agentText').map((e) => e['text']),
         ['first'],
       );
-      await a.prompt('two');
-      await a.wait(
-        Method.agentTurnEnded,
-        where: (_) => a.of(Method.agentTurnEnded).length == 2,
-      );
+      await _promptAndObserve(a, Method.agentTurnEnded, 'two');
       expect(
         f.requests.where((r) => r['method'] == 'turn/start'),
         hasLength(2),
       );
       await a.close();
-    });
+    }, timeout: const Timeout(Duration(minutes: 4)));
   }
   for (final status in ['interrupted', 'completed', 'failed']) {
     test('Codex: Native interruption succeeds status=$status', () async {

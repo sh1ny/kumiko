@@ -156,7 +156,7 @@ void main() {
     final report = await saveAgentFixture(d, work, id: id, script: script);
     final a = AgentPeer(d);
     await a.start(workspace.workspace.id, runtime: id);
-    await a.attach();
+    await a.attach(waitReady: true);
     return (d, a, report);
   }
 
@@ -329,7 +329,7 @@ void main() {
       final stalledPeer = AgentPeer(d);
       b = stalledPeer;
       await stalledPeer.start(workspace.id, runtime: 'stalled');
-      await stalledPeer.attach(credit: false);
+      await stalledPeer.attach(credit: false, waitReady: true);
       await stalledPeer.prompt();
       Future<Json?> stalledStats() async {
         final stats = await _hook(d, 'test/agent.stats');
@@ -709,7 +709,7 @@ void main() {
         final report = await saveAgentFixture(d2, work, id: 'second');
         final b = AgentPeer(d2);
         await b.start(w.workspace.id, runtime: 'second');
-        await b.attach();
+        await b.attach(waitReady: true);
         final second = Drafts(d2);
         await eventually(
           () async => (await second.stats())['phase'] == 'disabled',
@@ -858,7 +858,7 @@ void main() {
         );
         final stopper = AgentPeer(d);
         await stopper.start(w.workspace.id, runtime: 'stopper');
-        await stopper.attach();
+        await stopper.attach(waitReady: true);
         final askReport = await saveAgentFixture(
           d,
           work,
@@ -869,7 +869,7 @@ void main() {
         );
         final asker = AgentPeer(d);
         await asker.start(w.workspace.id, runtime: 'asker');
-        await asker.attach();
+        await asker.attach(waitReady: true);
         await stopper.prompt();
         await stopper.wait(
           Method.agentState,
