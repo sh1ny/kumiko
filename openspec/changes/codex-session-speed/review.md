@@ -61,6 +61,10 @@ Owner approval: 2026-12-20, item 583. Reviewed twice by Specwright Claude CLI (`
 
 Round 1 clarified always sending the workspace network key, handling `sessionStart` regardless of turn ID, omitting Windows preparation and showing network off. Round 2 confirmed those rules and requested an Accept edits measurement, explicit derivation of the network label, documented older-version refusal, executable checking and malformed-hook handling. These are reflected in design, specs and tasks; the future Windows measurement is not a test threshold.
 
+### Windows private TEMP amendment
+
+Owner approval: 2026-12-20, item 583. Specwright Claude CLI (`claude-opus-5-5`, Claude Code 2.1.353), read-only, Windows Job containment. Actual thinking level was not reported. Round 1 (`REVISE`) exposed the POSIX startup permission walk and missing temp grant; the owner limited D3 to Windows. Round 2 (`APPROVE_WITH_CHANGES`) required real Windows evidence, a ledgered ACL helper, conditional scheduling and outer-commit handling. The real probe confirmed job membership and exit but found `WinError 5` deleting a restricted child; the owner accepted logging and retry on future starts without elevation or workspace restriction. The owner also confirmed acceptance of the root-entry check/use window. Round 3's first invocation returned no verdict, so it was invalid and the owner authorized a replacement. The replacement (`APPROVE_WITH_CHANGES`) had no blockers; the test plan now includes inaccessible descendants and rollback, the summary table records owner approval, and the spec and evidence align on row absence and the omitted output cap.
+
 VERDICT: APPROVE_WITH_CHANGES
 
 CHANGES_APPLIED: yes

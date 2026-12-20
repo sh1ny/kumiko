@@ -241,13 +241,18 @@ A session SHALL take the profile's model and effort when it starts or continues 
 
 ### Requirement: A sandboxed Codex session has its own small temporary folder
 
-A Codex process launched for a `workspace-write` session SHALL run with `TEMP` and `TMP` set to its own empty folder under Kumiko's data folder, owned by its unit. The host SHALL remove the folder after the unit is settled, without following links inside it, and SHALL remove folders left by a host that died when it next starts. A folder it cannot remove SHALL be reported and SHALL NOT mark the workspace cleanup unresolved. Source: item 539 report, techniques 1 and 2.
+Windows workspace-write Codex SHALL get empty `TEMP` and `TMP` in Kumiko's verified owner-only root. POSIX keeps its launch environment. Cleanup SHALL reclaim only settled or absent units, without following observed links. Log and retry failed removals on every subsequent startup without elevation or workspace restriction. Swaps between check and use of the root entry or its contents are outside the guarantee. Source: owner amendment, 2026-12-20, item 583.
 
 #### Scenario: Accept edits session
 
-- **WHEN** a Codex session starts with Permissions accept edits
+- **WHEN** a Codex session starts on Windows with Accept edits
 
-- **THEN** the App Server's `TEMP` and `TMP` name the same new empty folder under Kumiko's data folder, and no other unit uses that folder
+- **THEN** the App Server gets exactly one `TEMP` and one `TMP` despite case variants in inherited or profile environment; both name the same new empty folder in the verified private root, and no other unit uses it
+
+#### Scenario: POSIX does not use a private folder
+
+- **WHEN** a Codex session starts with Accept edits on Linux or macOS
+- **THEN** no private folder is created and its existing launch environment is unchanged
 
 #### Scenario: Full access session
 
@@ -285,9 +290,9 @@ A Codex process launched for a `workspace-write` session SHALL run with `TEMP` a
 
 - **THEN** the start fails visibly, no ledger row is left for the unit, the folder is reported in diagnostics, and the next host start tries again
 
-#### Scenario: Parent folder is a link at creation
+#### Scenario: The private root is unsafe at creation
 
-- **WHEN** Kumiko's `codex-temp` folder has been replaced by a link or junction to another folder and a session with Permissions accept edits starts
+- **WHEN** the private temp root is a link or junction or its owner-only permissions cannot be verified, and a session with Accept edits starts
 
 - **THEN** the start fails visibly before Codex is launched, and nothing is created in the folder the link points to
 
@@ -301,7 +306,12 @@ A Codex process launched for a `workspace-write` session SHALL run with `TEMP` a
 
 - **WHEN** a host dies with private temporary folders on disk and a new host starts
 
-- **THEN** after reconciling units the new host removes each folder whose unit is confirmed settled or has no ledger row, and reports a folder it cannot remove in its startup diagnostics
+- **THEN** after reconciling units the new host tries to remove each recognized folder whose unit has no ledger row, reports failures and continues sweeping other folders; it retries those failures on subsequent starts without restricting the workspace
+
+#### Scenario: Another profile owns the folder
+
+- **WHEN** two locked profiles have separate temp namespaces, or the namespace marker does not identify the profile opening it
+- **THEN** each profile sweeps only its own verified namespace; a mismatched namespace is not used or swept
 
 #### Scenario: Unit cleanup unresolved after a host death
 
@@ -311,9 +321,9 @@ A Codex process launched for a `workspace-write` session SHALL run with `TEMP` a
 
 #### Scenario: Folder replaced by a link
 
-- **WHEN** a private temporary folder or its parent folder has been replaced by a link or junction to another folder
+- **WHEN** a unit folder inside the verified root is observed to be a link or junction
 
-- **THEN** removal deletes the link itself and nothing in the folder it points to
+- **THEN** removal deletes the link itself and nothing in the folder it points to; if the private root itself is observed to be a link, cleanup declines to traverse it
 
 ### Requirement: Kumiko prepares the Codex sandbox before the first prompt
 
