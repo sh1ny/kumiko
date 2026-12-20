@@ -66,7 +66,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **Choice:**
   - The field names, values and bounds are those of the `desktop-host-protocol` delta. The normalized tool state is a new field, `state`; the native `status` keeps its meaning. Turn events are unchanged.
   - The host's projection adds the fields on every route that sends events only when the capability is negotiated, and the same check gates the newly mapped `dynamicToolCall` events. The routes that bypass `AgentSession._project` are named in the tasks: `normalizer.dart:75`, `omp/omp_driver.dart:504-518` and `:811-822`, and `transcript_record.dart:25`. Without the capability, tool events are byte-for-byte what they are today. D9 is the one change every desktop sees, and old desktops already treat `end_turn` as a normal end.
-  - The desktop validates each normalized field on its own. An omitted or malformed field keeps its earlier value; an update with `input` replaces `input` and `inputClipped` together, and an update with content replaces `linesAdded`, `linesRemoved` and `diffFormat` together.
+  - The desktop validates each normalized field on its own. An omitted or malformed field keeps its earlier value; an update with `input` replaces `input`, `inputClipped` and `subjectInput` together (D13), and an update with content replaces `linesAdded`, `linesRemoved` and `diffFormat` together.
   - Native admission is unchanged: events an adapter rejects today stay rejected (for example a Codex command without a status, `runtime_driver.dart:2007-2008`, or an invalid native identity, `:2379-2387`). Neutral display applies only to admitted events without usable state.
 - **Rejected:**
   - A new event kind carrying only the normalized form. It duplicates the merge-by-`toolCallId` path and the bound enforcement.
@@ -143,7 +143,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **Choice:**
   - The list's viewport sits below a fixed gap (`spacing.sm`) and a one-pixel rule in the theme's divider role.
   - The `ListView` keeps only horizontal and bottom padding, and its viewport clips at its own top.
-  - The header lines keep their content.
+  - The header lines keep their content. (Superseded on 2026-12-20 by D14, which moves them into one header row.)
 - **Rejected:**
   - A fading top mask. Text still reads against the header in a short pane.
   - Moving the header lines into the scrolled list. That changes what they are, and project-frame owns them.
@@ -230,9 +230,10 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
   - The host names the input entry it took the subject from, in a new optional field `subjectInput` (the entry's name, at most 64 bytes, the bound on input names), under `agent-transcript-v1`:
     - OMP: the argument of the D8 table (`path`, `command`, `pattern`, `query`, `task`);
     - Codex `commandExecution`: `command`;
-    - Claude: the subject comes from `locations[0].path` or the title, not from the input, so the host names the one top-level string entry whose value equals the subject (`file_path` of a read, `command` of a run); with none or several, it sends no `subjectInput`;
-    - every other call: no `subjectInput`.
-  - When an item opens, the desktop leaves out that one entry, and only when its received value still equals the received subject. Redaction or clipping that made them differ keeps the entry. Every other entry stays, including entries whose value is empty or equals the subject.
+    - Claude: none. Its subject comes from `locations[0].path` or the title, not from a named argument, so the host cannot know which entry, if any, supplied it;
+    - every other call: none.
+  - `subjectInput` is one of the fixed argument names above, so it needs no redaction and no bound of its own. The host sends it only on an event that carries `input`, and an update with `input` replaces `input`, `inputClipped` and `subjectInput` together (D2): a new input without the field clears the old one. A status-only update keeps all three.
+  - When an item opens, the desktop leaves out that one entry, and only when exactly one retained entry has that name and its value still equals the received subject. Redaction or clipping that made them differ keeps the entry. Every other entry stays, including entries whose value is empty or equals the subject.
   - When an item is open, its header shows the whole subject, wrapped over as many lines as it needs and selectable, so a long or multi-line command is readable even though its input entry is left out.
   - A value without a line break shows as its name (body font 12, muted) and the value (mono 12, secondary) on one row of a two-column list under a hairline. A value with a line break shows as its name over its own output block.
   - With no entry left, the item has no input part. A *clipped* note still shows when `inputClipped` is set.
@@ -240,8 +241,9 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **Rejected:**
   - Leaving out every entry equal to the subject, the first version of this decision. Round 11 of the design review showed it hides real values: a Write whose content equals its path, a `cwd` equal to the command, an empty content that empties a file.
   - A desktop guess at the subject's entry by name or position. It needs per-runtime knowledge in the desktop.
+  - For Claude, naming the one top-level entry whose value equals the subject (round 11's fix). Round 12 showed an `old_string` equal to the edited path would be hidden, and that proving a single match can need more entries than the bounded conversion reads. Claude items keep every entry; the duplicate path is the cost.
   - Showing every entry, as built. The OMP Write showed `path:` with the same path as its line.
-- **Reversal cost:** low. One optional field; an older desktop ignores it.
+- **Reversal cost:** low. One optional field; an older desktop ignores it, and an older host never sends it, so the desktop shows every entry.
 - **Important:** yes. It changes what users see and adds a protocol field.
 - **Chosen by:** user. The owner asked for it on 2026-12-20; the field is the agent's choice after review.
 
@@ -252,20 +254,22 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
   - The details line keeps what the specs require the pane to show, shortened:
     - the adapter and version;
     - the Kumiko tools status: *Tools connected*, *Tools not yet used*, *Tools not started by the adapter*, or *Tools unavailable*;
-    - the delegated summary, always: *No subagents* with no activity, else the active and waiting counts (*2 subagents working · 1 waiting*), and *OMP may still be working* when OMP reports native work or incomplete activity. This keeps the root summary the `desktop-host-protocol` spec requires to stay visible;
+    - the delegated summary, whenever the session has delegated state (today's `AgentLink.delegatedLabel` shows nothing without it, and so does this). It is built from the same facts as that label, each part on its own: the counts (*No subagents* only when both counts are zero and no flag is set, else *2 subagents working · 1 waiting*, zeros included); then *OMP may still be working* for an OMP root with native work or incomplete activity, or *incomplete* for another runtime's incomplete activity; then *subagent activity unavailable*. This keeps the root summary the `desktop-host-protocol` spec requires to stay visible;
     - load and resume, each on its own: nothing when both are available, else *No load in <version>*, *No resume in <version>*, or *No load or resume in <version>* when both are unavailable.
-  - The details button holds the full text: the runtime, the Kumiko tools status with its reason, the delegated counts and flags, the load and resume capability each with its reason as the agent-runtimes spec gives it (an unqualified version or a capability the adapter did not advertise), and for OMP the sentence that OMP settings decide when tools ask and that Kumiko does not sandbox OMP.
+  - The details button holds the full text: the runtime, the Kumiko tools status with its reason, the delegated activity line as the pane shows it today, the load and resume line as the pane shows it today (*Load: unavailable for 19.8.6 · Resume: unavailable for 19.8.6*), and for OMP the sentence that OMP settings decide when tools ask and that Kumiko does not sandbox OMP.
   - The details button is a focusable button with an accessible name, *Session details*. Hover or focus shows its panel and click or Enter pins it; Escape or a click elsewhere closes it, and focus stays on the button. The panel is an overlay, so the pane does not clip it, and it is the button's accessible description.
   - States that need action show in the details line in the warning colour: Kumiko tools *unavailable*, incomplete or unavailable delegated activity, and subagent activity unavailable. Kumiko tools *unavailable* also gets a notice under the header with the full text the `agent-tool-access` spec gives, reason included, because the session state carries that reason.
-  - The reason for incomplete delegated activity stays where it is shown today, as the transcript notice the host sends (`runtime_driver.dart:523-528`). The delegated state the desktop receives (`AgentDelegated`) carries no reason, so the header does not promise one.
+  - The reason for incomplete delegated activity stays where it is shown today, in the transcript notice the host sends when attribution fails (`runtime_driver.dart:523-528`). Delegated state can turn incomplete before that notice arrives, or without one, and the notice can be evicted; the header shows the warning from the state alone and never points at a notice.
+  - The desktop does not learn why load or resume is unavailable: the session result carries the admitted capabilities only, and the host keeps the reason (`qualification.dart`). The header says which is unavailable and for which version, as the pane does today, and promises no reason. A failed Continue keeps its own error path, unchanged.
   - Layout: the title truncates first. The state chip and details button are never cut. When the details do not fit beside the title, they wrap onto a second line below it and keep wrapping rather than cutting a status.
   - The Load/Resume line above the composer is removed; its content is in the header. Questions, approvals and other controls in the composer area stay.
 - **Rejected:**
   - Keeping four lines of status around the chat. The owner's walk found them noise.
   - Hiding the delegated summary when it is zero. The `desktop-host-protocol` spec requires the root summary to stay visible; *No subagents* is its shortest form.
   - Carrying the delegated reason in `AgentDelegated`. A protocol addition for a reason the transcript already shows.
+  - Per-capability reasons in the header (round 11's version). The desktop has no source for them; adding one is a protocol change for text the owner did not ask for.
   - Hiding all of it behind a menu. The `agent-tool-access` and `agent-runtimes` specs require the pane to show the Kumiko tools status and the load and resume capability.
-- **Reading of an existing requirement:** `omp-sessions` asks that "the chat explains that OMP settings decide when it asks". The explanation stays in the pane, behind the details button, with the same words, reachable by keyboard. The owner decides this reading together with the drawing.
+- **Readings of existing requirements:** `agent-runtimes` asks that the pane show load and resume as unavailable with the version named; the details line does, without a reason, as today. `codex-sessions` asks that incomplete delegated activity be shown with its reason; the warning shows in the header and the reason in the transcript notice, when the host sent one, as today. `omp-sessions` asks that "the chat explains that OMP settings decide when it asks". The explanation stays in the pane, behind the details button, with the same words, reachable by keyboard. The owner decides this reading together with the drawing.
 - **Reversal cost:** low
 - **Important:** yes. It changes what users see.
 - **Chosen by:** user. The owner asked for it on 2026-12-20.
@@ -292,8 +296,8 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 | D10 | Redaction | Every mapped string redacted after mapping, on every route, before bounds; runtime ids that hold a run secret mapped to stand-ins at one choke point | Redact `content` only; rely on pre-mapping JSON redaction | low | yes | agent |
 | D11 | Codex dynamic calls | Text items as output, images noted, not shown | Show the image URL | low | no | agent |
 | D12 | Transcript look | Reading column at most 760 px; separate type, weight and surface per role; mono only for code and output | Keep one size for everything; full pane width | low | yes | user |
-| D13 | Open input | Host names the subject's entry (`subjectInput`); the desktop leaves out only that entry; open header shows the whole subject | Drop every entry equal to the subject; desktop guess; show every entry | low | yes | user |
-| D14 | Pane header | Title, state chip, details line (version, tools, delegated summary, load and resume each), details button; action-needed states in the warning colour; details wrap, never cut | Keep four lines; hide the zero delegated summary; reason in `AgentDelegated`; hide everything in a menu | low | yes | user |
+| D13 | Open input | Host names the subject's entry (`subjectInput`, OMP and Codex commands only), replaced with `input`; the desktop leaves out only that entry; open header shows the whole subject | Drop every entry equal to the subject; desktop guess; Claude match by value; show every entry | low | yes | user |
+| D14 | Pane header | Title, state chip, details line (version, tools, delegated summary with counts and flags, load and resume each), details button with today's lines; action-needed states in the warning colour; details wrap, never cut | Keep four lines; hide the zero delegated summary; reason in `AgentDelegated`; per-capability reasons; hide everything in a menu | low | yes | user |
 
 ## Assumptions
 

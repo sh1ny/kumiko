@@ -2,151 +2,249 @@
 
 ## Metadata
 
-- **Change:** agent-transcript-structure
-- **Round:** 11
+- **Change:** `agent-transcript-structure`
+- **Round:** 12
 - **Tier:** FULL
-- **Prior round:** round 10: approved the round 9 fixes
-- **Reviewer:** Fresh-context design review, Codex
-- **Scope:** the visual amendment in `1becd56`
-- **Reviewed:** Proposal S2, design D12–D14 and decision summary, transcript-display spec delta, task group 8 and test map, HTML drawing, owner screenshot, referenced main specs, desktop rendering and controller code, delegated-state protocol and host implementation.
-- **Verification limits:** Read-only static review. The commit URI was rejected by the available reader, so I reviewed the working-tree artifacts. No browser was available to render the drawing at either requested resolution.
+- **Prior round:** round 11: REVISE, three criticals on the delegated summary, the input filter and the delegated reason
+- **Scope:** the visual amendment in `1becd56` and `a0d9872`
+- **Reviewer:** Fresh-context OMP reviewer
+- **Reviewed:** Amended proposal, design, display, agent-sessions and protocol deltas, group 8 and its test map, round 11 review, HTML drawing, owner's screenshot, relevant main-spec requirements, desktop renderer and controller, theme definitions, host mappings, adapter qualification and protocol models.
+- **Method:** Read-only static review. The drawing was inspected as HTML, CSS and JavaScript, not rendered in a browser. Pixel-level behaviour at the two requested resolutions remains unverified.
 
 ## Findings
 
 ### Critical (blocking)
 
-**C1. Moving delegated counts behind the details button violates an existing requirement.**
+**C1. D13 still hides meaningful Claude arguments by inferring provenance from equality.**
 
-`openspec/specs/desktop-host-protocol/spec.md:351` explicitly requires that "A root summary SHALL remain visible." D14 moves delegated counts into the details button, except for incomplete or unavailable states.
+The new `subjectInput` field solves the original problem for OMP and Codex commands. Their mappings know which argument supplied the subject. Claude's mapping does not.
 
-An Idle root with two active children and one waiting request would therefore look like an Idle root with no work. The current `AgentLink.delegatedLabel` also preserves the distinction that OMP may still be working.
+D13 and `specs/agent-sessions/spec.md:103` instead nominate the sole top-level string whose value equals the subject. Consider an ACP edit:
 
-Keep a compact visible delegated summary for active children, waiting requests and uncertain native work. If the intended design hides the zero-count summary too, explicitly amend the protocol's visibility requirement to permit that exception. A tooltip is not a visible summary.
+```json
+{
+  "locations": [{"path": "lib/a.dart"}],
+  "rawInput": {
+    "old_string": "lib/a.dart",
+    "new_string": "lib/b.dart"
+  }
+}
+```
 
-**C2. D13 can remove the only readable copy of an argument.**
+The subject comes from the location. The proposed mapping emits `subjectInput: "old_string"`. The desktop consequently hides the text being replaced, even though the path in the header says nothing about which text the edit replaces.
 
-The comparison at `design.md:228–232` assumes that equality with the subject means the value is redundant. That is not generally true.
+The same problem occurs with `content`, `description` or an unrelated argument on a custom tool. Requiring exactly one match does not establish that the matching argument supplied the subject.
 
-| Input | Subject | Information lost |
-|---|---|---|
-| OMP Write: `path: a`, `content: a` | `a` | The content being written |
-| OMP Write: `path: a`, `content: ""` | `a` | The file is intentionally being emptied |
-| Codex Run: `command: pwd`, `cwd: pwd` | `pwd` | The working directory |
-| Claude or OMP command containing several lines | Full command | Everything hidden by the one-line header |
+There is also a bounded-work conflict. The conversion requirement permits inspecting at most 256 top-level entries. Establishing that exactly one string matches across a larger object requires inspecting entries beyond that bound, or declining to make the inference when inspection is incomplete.
 
-The HTML explicitly ellipsizes subjects at `transcript-structure.html:109`. The existing renderer already recognizes this problem for fallback titles in `agent_transcript_blocks.dart:235–248`. Removing the corresponding input without another readable representation makes opening the item less informative than today.
+**Required resolution:** For Claude, nominate only an argument whose semantic role is established by the mapping, not an arbitrary matching value. Otherwise omit `subjectInput` and retain the input. Cover a matching `old_string`, matching `content`, an unrelated matching argument and input beyond the inspection bound. Keep the desktop runtime-independent.
 
-Redaction and independent clipping can also make distinct received fields equal.
+**C2. The new field has no replacement or invalidation rule for sparse updates.**
 
-Suppress only a known subject-bearing entry, not every matching value. Preserve meaningful empty arguments, unrelated equal values and a selectable full subject when the header cannot display it. Specify how the desktop identifies the subject-bearing entry without introducing per-runtime rendering branches. Preserve the existing clipped note.
+`specs/agent-sessions/spec.md:137` requires receivers to retain omitted normalized fields. It makes exceptions for the input/clipping pair and the content/diff fields, but not `subjectInput`. D2 repeats that contract.
 
-**C3. The proposed delegated-reason notice has no reliable data source.**
+This produces a concrete failure:
 
-The new scenario requires a notice containing the reason whenever delegated activity becomes incomplete.
+1. A Claude call names `file_path` as `subjectInput`.
+2. A later update replaces its input with two entries whose values equal the subject. Under D13, the host correctly omits `subjectInput`.
+3. The desktop retains the earlier `subjectInput` and suppresses `file_path`, contrary to the new mapping's explicit decision not to identify an entry.
 
-`AgentDelegated` in `packages/host_protocol/lib/src/messages.dart:2447–2475` carries counts and flags, but no reason. `runtime_driver.dart:523–528` sends the reason separately as a transcript notice and suppresses subsequent notices. `AgentLink.delegatedLabel` constructs its text from the flags alone.
+The current merge implementation in `agent_transcript.dart:533–543` removes the old clipping flag and merges the remaining fields. Adding an accessor and renderer filter does not fix that behaviour.
 
-Consequently, a widget test that supplies an invented reason directly to a header model would not establish that the real application can display it. Transcript eviction and independent control-state delivery make this particularly important.
+A subject-only replacement creates the same ownership question in the other direction.
 
-Define how the reason reaches the header and survives for the relevant state lifetime. If this requires a protocol addition, include its compatibility, bounds, ownership and tests in the amendment. Otherwise retain the existing reason presentation and specify exactly what the header can guarantee.
+The amendment must also define what happens when redacted input names collide. `subjectInput` identifies a name, not a unique list position. The field itself is a mapped presentation string and needs the same redaction and encoded-size treatment as input names.
+
+**Required resolution:** Define `subjectInput` as provenance associated with a particular subject and input snapshot. Invalidate the previous association when either source is replaced without a valid replacement association. Preserve it for unrelated status-only updates. Require a unique retained matching entry after redaction and bounds; otherwise suppress nothing. Update D2, D10, D13, the protocol and merge requirements, and group 8 accordingly.
+
+**C3. D14 promises capability reasons the desktop cannot obtain.**
+
+The revised header correctly separates load from resume. Its details panel now promises the reason for each unavailable capability, including the distinction between an unqualified adapter version and a capability the adapter did not advertise.
+
+The available data does not support that promise:
+
+- `packages/host/lib/src/agent/qualification.dart:17–61` evaluates qualification and advertisement on the host. Its single `unavailableReason` is null when either capability is available.
+- `packages/host_protocol/lib/src/messages.dart:2050–2059` gives `AgentAdapter` a name and version. The session results at lines 2124–2125 and 2208–2209 supply the adapter and the admitted capability list, not per-capability rejection reasons.
+- `agent_controller.dart:1363–1364,1528–1529` stores those results.
+
+The desktop can tell that resume is absent. It cannot reliably tell why. In particular, a host qualifying only one capability and a host whose adapter advertised only one can produce the same desktop-visible result.
+
+Group 8.5 assigns this work to the desktop alone. A widget test that invents the missing reasons would not demonstrate feasibility.
+
+The existing `agent-runtimes` requirement at lines 230–250 also distinguishes a failed resume attempt from capabilities displayed during a live session. The amendment still lacks the failed-resume scenario requested in round 11.
+
+**Required resolution:** Define the authoritative host source and compatible transport for each unavailable capability's reason, including partial capability support and older peers. Specify truthful fallback wording when the reason is not supplied. Preserve the existing failed-Continue error path and test it separately from an unsupported capability. Do not duplicate the host qualification registry in the desktop.
 
 ### Moderate
 
-**M1. D14 conflates independent capabilities and omits failure cases from the normative requirements.**
+**M1. The top-edge scenario still refers to a notice that D14 removed.**
 
-The current renderer checks `load` and `resume` independently at `agent_pane_view.dart:398`. D14 prescribes *No load or resume in \<version\>* when either is unavailable. That misreports a session supporting just one.
+`specs/agent-transcript-display/spec.md:300–302` says:
 
-`agent-runtimes/spec.md:230–250` also requires the reason for unavailability and distinguishes an unqualified version from an unadvertised capability. D14 mentions a failed resume, but the new action-needed requirement covers only tools and delegated activity.
+> WHEN the delegated activity notice appears or disappears under the header while the transcript is scrolled
 
-Specify all four capability combinations, retain the applicable reason and version, and add a failed-resume scenario. Distinguish an unsupported capability from an attempted resume that failed.
+D14 now keeps the delegated reason in the transcript. The only new notice under the header is the tools-unavailable notice. The test map at `tasks.md:73` already describes the latter.
 
-**M2. The header contract contradicts its narrow-pane layout.**
+Replace *delegated activity notice* with *Kumiko tools unavailable notice* and cover both its appearance and disappearance. Also exercise a header height change caused by status wrapping without any notice.
 
-The spec requires one row unconditionally. D14 permits a second line below 700 logical pixels. The drawing uses `max-width:700px`, which includes 700 itself, and allows wrapping above that breakpoint through `.ph`.
+**M2. The delegated summary needs explicit precedence for overlapping states.**
 
-A long session title, adapter version, tools status and warning can exceed the available width even in a pane wider than 700. `.detail` uses `overflow:hidden` and `white-space:nowrap` in that case, putting the warning at risk.
+The new header restores the always-visible root summary, which resolves the central issue from round 11. The remaining problem is how it composes counts and warnings.
 
-Define the priority order: truncate the title first, preserve the state and details button, and allow mandatory status information to wrap rather than disappear. Test widths immediately below, at and above the threshold, plus a long-title warning case.
+The desktop's current `AgentLink.delegatedLabel` at `agent_controller.dart:310–324` independently preserves counts, incomplete/native-work uncertainty and unavailable child visibility. The drawing's `delegText` at HTML lines 448–450 instead:
 
-**M3. The drawing contradicts several approved transcript behaviours.**
+- returns immediately for incomplete activity, losing known counts;
+- returns *No subagents* for zero counts before considering `maybe`;
+- does not represent `childVisibilityUnavailable`.
 
-The approved folding, anchoring, Ctrl+O and clipping requirements remain in the spec. The drawing does not consistently illustrate them.
+Consequently, an OMP root with zero known active children and native work still outstanding can appear idle without the required uncertainty message. An incomplete root with known active children can lose its visible counts.
 
-| Section | Discrepancy |
+The details panel similarly substitutes a reference to a chat notice for all counts when activity is incomplete.
+
+Define the summary composition explicitly: retain known counts, append applicable warnings independently, and use *No subagents* only when the available facts justify it. Include a distinction between absent delegated state and a confirmed zero count. Test incomplete-with-active-children, native-work-only and unavailable visibility.
+
+**M3. The delegated-reason source is corrected, but the drawing overstates its availability.**
+
+D14 correctly abandons a second reason notice under the header. The host already emits a bounded transcript notice for permanent attribution failures.
+
+However, `runtime_driver.dart:507,523–544` shows that `incomplete` is also true while `_unknownNative` contains pending attribution. That condition can arise before `_incomplete(reason)` emits any notice. The notice can also be evicted independently of the current control state.
+
+The HTML tooltip at line 461 states that the reason is in the chat notice whenever `d.incomplete` is true. That is not guaranteed.
+
+Keep the visible warning based on control state. Show the transcript reason when received, without promising that a notice exists or remains retained. Make the scenario conditional on receipt of the notice and test incomplete state arriving first.
+
+This requires no new delegated-reason protocol field.
+
+**M4. The drawing still has a broken window layout for the tools-unavailable example.**
+
+The window's `.chat` grid at HTML line 209 defines four rows:
+
+```css
+grid-template-rows:auto auto 1fr auto
+```
+
+The template at line 518 always inserts an empty `<span>` between `header(...)` and the transcript. `header(...)` also emits an `.alert` sibling whenever tools are unavailable.
+
+In Redrawn mode, the Claude warning example therefore has five participating children:
+
+1. Header
+2. Alert
+3. Empty span
+4. Transcript
+5. Composer
+
+The empty span receives the flexible row. The transcript receives an automatic row and the composer falls into an implicit row. This is precisely the warning case that needs to demonstrate a stable, clipped transcript above the composer.
+
+Give the header and optional alert a single grid slot, remove the unconditional spacer and explicitly allocate the remaining height to a shrinkable transcript viewport.
+
+The example also uses `.win .chat .tr{overflow:hidden}`, with no interactive scroll or simulated scroll offset. It cannot demonstrate the amended clipping scenario or notice transition at either requested resolution.
+
+**M5. Narrow headers and the details popup remain insufficiently demonstrated.**
+
+D14's layout priority is now coherent. The CSS does not implement that priority reliably:
+
+- `.ph .title` retains a minimum width of `4em`.
+- `.ph .detail` gets the remaining width but remains beside the title.
+- `.ph .detail>span` forbids wrapping inside individual statuses.
+
+A long adapter name, version or compound delegated warning can therefore exceed the available details width. Wrapping flex items is not equivalent to moving the details beneath the title or allowing an oversized item to wrap.
+
+The tooltip remains a fixed-width, absolutely positioned 320 px descendant of the button. The gallery pane no longer clips it, but `.winwrap` still does. D14 specifically promises an overlay that remains readable independently of the pane.
+
+Keyboard interaction has improved: the button has an accessible name, `aria-describedby`, focus disclosure and delegated Escape and click handlers. One issue remains: Escape adds `.shut` to a hovered button, but only `focusout` clears it. A pointer-only dismissal can leave subsequent hover disclosure disabled until the button receives focus or is clicked.
+
+Demonstrate narrow wrapping and popup placement with a constrained pane, a long version and simultaneous warnings. Verify focus-only disclosure before Enter, activation, dismissal, re-entry and accessible description separately.
+
+**M6. Several drawing examples still contradict the approved behaviour or cannot be produced by the mappings.**
+
+The round 11 corrections to the long-result examples, declined output, first-line thinking preview, Codex file count and global toggle logic are visible in the source. Remaining discrepancies include:
+
+| Section | Remaining discrepancy |
 |---|---|
-| Normal turn | The caption says all three opened items have no input. Codex retains `cwd`. |
-| Long tool result | Claude and Codex open examples retain only 12 of 46 lines. The Codex example additionally claims host truncation while retaining the original count. |
-| Failed tool | Declined Claude and Codex edits display diff output, contrary to the declined-call scenario. |
-| Thinking | Completed folded thinking lacks its first-line preview. Streaming thinking shows the latest line instead of the specified first line. |
-| Multi-tool turn | The Codex example uses `2 files` instead of the first path and counts `---` file headers as removed lines. |
-| Running tool | The drawing introduces elapsed times and runtime-specific waiting copy without corresponding amended requirements. |
-| Window and header | No example demonstrates an active delegated root, partial capability support, tools unavailable or a failed resume. |
+| Normal turn | `draw()` adds a *Show N more lines* button for every folded Read with retained output. The long-Read scenario explicitly requires only its header. |
+| Multi-tool | The OMP Edit illustrates a coloured diff, but the OMP mapping supplies text output, not the demonstrated diff structure. The unknown `todo_write` call also invents a `3 items` subject. |
+| Running | The drawing's generic preview function tests failure before category, but not running. A running Read or Edit would not follow the required running-first preview rule. |
+| Diff treatment | `summary()` and `diffLine()` exclude every line beginning `+++` or `---`, including changed lines inside a counted hunk. The approved requirements explicitly distinguish these cases. |
+| Failed and endings | The drawing introduces a `stopped` tool state, while the normalized state vocabulary has `incomplete` and the turn uses a separate cancellation reason. |
+| Real-size windows | The scene selector offers header, long, multi and failed only. Normal, running, thinking and endings cannot be inspected in either real-size window. |
 
-The drawing's Ctrl+O handler also keeps `_pinned` examples open, even when the page says everything is folded. Its global toggle does not account for individual item changes.
+The drawing can remain illustrative rather than becoming a second implementation. Where it simplifies behaviour, label the simplification explicitly and ensure the visible examples do not teach a conflicting rule.
 
-Correct the examples or clearly label deliberate illustration-only exceptions. The drawing is now normative for the visual treatment, so conflicting behaviour is particularly likely to reach implementation.
+**M7. The test map still misses the interactions most likely to regress.**
 
-**M4. The details interaction is not fully accessible or consistently implemented in the drawing.**
+Group 8 now names `agent_transcript_blocks.dart`, includes host and protocol work and retains the existing preview, folding, anchoring and clipping regressions. Those are meaningful improvements.
 
-The native HTML button and `:focus-visible` rule provide a keyboard entry point. However:
+Add explicit coverage for:
 
-- The tooltip has no explicit accessible description association.
-- There is no Escape dismissal.
-- The click handler is installed only once. Switching looks or rebuilding the window replaces the buttons without reinstalling it.
-- A fixed 320 px tooltip inside an overflow-clipped pane can lose content.
-- Replacing a tool header through `innerHTML` loses its keyboard focus, undermining consecutive Enter/Space toggles.
+- The false-positive Claude match and bounded inspection in C1.
+- Replacement, omission, malformed provenance and redacted-name collisions in C2.
+- A negotiated and an older peer receiving events containing the new field.
+- Per-capability reason delivery, missing reasons and a failed Continue in C3.
+- Overlapping delegated states and control-state-before-notice ordering.
+- Showing and removing the tools warning while scrolled.
+- Selecting and copying an open multiline subject without folding its header.
 
-D14 promises hover, focus and click, while the spec scenario omits click. Specify keyboard activation, dismissal, accessible naming and description, focus retention and popup positioning. Test keyboard-only access to the full OMP policy text.
+The last case matters because D13 puts selectable text inside an actionable header. The drawing currently redraws and toggles the entire header on click. Selection must not inadvertently collapse the item or lose the selected text.
 
-**M5. Group 8 does not identify the actual tool renderer or cover the new failure paths.**
-
-Task 8.2 names `agent_pane_view.dart` and `agent_transcript_list.dart`, but the open-input renderer is `agent_transcript_blocks.dart:224–268`. That file also preserves the native tool title, locations and clipping information.
-
-Add it explicitly. Extend the test map to cover C1–C3, partial capabilities, tools unavailable, failed resume, narrow headers, keyboard activation and meaningful empty inputs.
-
-The existing planned cases are otherwise suitable for deterministic widget tests under ADR 0017. Use widget geometry, resolved styles, semantics, focus state and explicit controller updates. No elapsed-time assertions or real hover delays are necessary.
-
-**M6. D12's typography contract is more specific than the testable spec.**
-
-D12 specifies a 68-character prose measure, responsive message width, typography, spacing and minimum tool-row height. The spec checks only the overall column and two styles.
-
-The drawing uses `68ch`, which is a font-relative width, not a guarantee of 68 proportional-font characters. It also uses `20px 18px 24px` transcript padding rather than D12's stated 20 px around the transcript.
-
-Define the prose measure as a logical or font-relative width and reconcile the padding. Add geometry assertions for the user message, tool row and block spacing. Avoid tests that assume a particular number of rendered proportional-font characters.
+These cases are suitable for deterministic widget and protocol tests under ADR 0017. Use explicit event sequences, fake input, widget geometry, semantics and focus state. No elapsed-time assertions or real delays are necessary.
 
 ### Suggestions
 
-**S1. Preserve the existing muted colour.**
+**S1. Keep the Lattice muted role.**
 
-The drawing's Lattice muted role `#A89F90` has approximately 7.1:1 contrast on the base surface, 6.7:1 on raised and 5.9:1 on selected. The normal muted text therefore clears the 4.5:1 threshold on those surfaces. The main readability improvement should come from the proposed size, spacing and hierarchy.
+The actual theme still defines muted text as `#A89F90`. Its contrast is approximately 7.1:1 on the base surface, 6.7:1 on raised and 5.9:1 on selected. The proposed muted roles clear the 4.5:1 normal-text threshold on those surfaces.
 
-Check the focus indicator separately. Muted text contrast does not establish that the focus treatment or subtle dividing edge is distinguishable.
+The accent focus outline is a sensible direction. Verify its visibility independently from text contrast, particularly against the surrounding warning and raised surfaces.
 
-**S2. Clarify which existing main specs actually need amendment.**
+**S2. Reconcile the remaining wording conflicts.**
 
-- **`agent-tool-access`:** No amendment is necessary if the visible shortened statuses remain unambiguous and unavailable retains its adapter, version and recorded failure.
-- **`agent-runtimes`:** No amendment is necessary if capabilities remain independently accurate and their required reasons remain accessible.
-- **`omp-sessions`:** The existing wording requires the chat to explain the policy, not expressly to display it continuously. An accessible, discoverable details control can satisfy that reading. Record the owner's acceptance as D14 requests.
-- **`codex-sessions`:** The visible incomplete warning and reason are compatible, provided C3 is resolved.
-- **`desktop-host-protocol`:** The visible root-summary requirement must be preserved or expressly amended.
+- D7 still says the header lines keep their content and that project-frame owns them. D14 and S2 now supersede that decision.
+- `specs/agent-sessions/spec.md:50` still describes an open command whose header cuts it off. D13 requires the open header to show the full command.
+- The display spec's *Tool calls show one line* should distinguish a folded single-line header from an open, wrapping header.
+- The quiet-session test-map row still says *nothing above the composer*. Use *no capability line above the composer*, consistent with task 8.8.
+- Task 8.8 should not require a missing `path` row for every runtime regardless of provenance. The amended fallback intentionally preserves entries when the host cannot safely identify one.
 
-**S3. Keep the approved interaction regressions in the acceptance walk.**
+**S3. Record the main-spec interpretation explicitly.**
 
-The amendment retains the existing normative rules for per-item folding, preview selection, Ctrl+O scope, anchoring, pane remounts, verbs, subjects and top-edge clipping. Preserve the existing tests while changing the layout.
+| Main spec | Assessment |
+|---|---|
+| `agent-tool-access` | No amendment needed if the shortened status remains unambiguous and unavailable retains its full adapter, version and recorded failure. |
+| `agent-runtimes` | The existing requirement can stand. The implementation contract must provide the reasons and preserve failure reporting, as C3 explains. |
+| `omp-sessions` | A discoverable, keyboard-accessible details panel can satisfy *the chat explains*. The requirement does not explicitly demand continuous display. Record the owner's acceptance of that interpretation. |
+| `codex-sessions` | A persistent incomplete warning and the actual transcript reason are compatible. Do not invent a reason or promise a retained notice. |
+| `desktop-host-protocol` | The visible root summary is restored. Keep known counts and uncertainty together and define the new field's replacement and compatibility rules. |
 
-Task 8.6's instruction that "nothing sits above the composer" should say "no capability line sits above the composer." Questions, approvals and other legitimate controls must remain available.
+**S4. Keep visual evidence distinct from behavioural verification.**
 
-**S4. Reconcile stale proposal text and strengthen visual evidence.**
+The owner's screenshot supports the redesign. The 760 px reading column, 640 px prose limit, differentiated text roles, increased spacing and grouped tool surfaces address the reported density directly.
 
-`proposal.md:68` still says the change does not touch the pane header lines. Remove that obsolete statement.
+Task 8.7 should include the new warning and partial-capability cases at both requested sizes, plus a scrolled transcript before and after the notice changes. The screenshot evidence should complement, not replace, the geometry and keyboard tests.
 
-Both real-size HTML window examples are hard-coded to OMP. The three-agent galleries do not demonstrate every section at both requested window sizes. Add a runtime and scene selector to the window examples, or supply equivalent captures. Include a scrolled transcript with a notice appearing and disappearing.
+## Rebuttals
 
-The owner screenshot supports the stated motivation for the redesign. The static drawing supports the proposed reading-column direction, but I cannot certify pixel-level behaviour at either resolution without rendered evidence.
+### Round 11 disposition
+
+| Finding | Status | Round 12 assessment |
+|---|---|---|
+| C1 — Visible delegated summary | Resolved in principle | D14 restores the always-visible summary. Overlapping states still need M2. |
+| C2 — Input filter loses information | Partially resolved | OMP and Codex provenance are substantially improved. Claude equality inference and sparse replacement remain blocking. |
+| C3 — Delegated reason source | Resolved in principle | The reason is no longer promised by the header model. M3 corrects the remaining assumption about notice availability. |
+| M1 — Independent capabilities and failures | Partially resolved | Independent short labels are specified. The reasons and failed-resume path remain unresolved. |
+| M2 — Narrow header | Resolved in the written design | The drawing still needs the layout corrections in M5. |
+| M3 — Drawing discrepancies | Partially resolved | Several examples are corrected; M4 and M6 identify the remaining conflicts. |
+| M4 — Accessible details | Partially resolved | Naming, description, Escape and rebuilt-button handling improved. Popup bounds and interaction edge cases remain. |
+| M5 — Renderer and test coverage | Partially resolved | Correct renderer and broader test scope; missing failure and replacement cases remain. |
+| M6 — Typography contract | Resolved | Logical prose width, spacing, minimum row height and user-message geometry are specified and mapped to tests. |
+| S1 — Muted colour | Resolved | Existing accessible muted role retained. |
+| S2 — Main-spec interpretation | Mostly resolved | D14 records the interpretation. Capability reason transport remains outstanding. |
+| S3 — Interaction regressions | Mostly resolved | Earlier regression tests and the acceptance walk remain. One test-map description is stale. |
+| S4 — Proposal and visual evidence | Partially resolved | S2 is amended and runtime selectors exist. Full scene coverage and scrolled warning evidence are still missing. |
 
 ## Verdict
 
-The visual direction is sound. The amendment is not ready to implement as written because it can hide tool arguments, removes a required visible delegated summary and promises a reason notice without defining a reliable source for that reason. These require design decisions rather than editorial corrections.
+The revised visual direction preserves the approved folding, preview, Ctrl+O, anchoring and clipping requirements in the normative display spec. The amendment is not ready to implement as written. Claude's inferred provenance can still hide meaningful input, sparse updates can retain invalid provenance, and the proposed capability reasons lack an authoritative desktop data source.
+
+This is the second consecutive REVISE round. Escalate the outstanding design decisions to the owner under the Specwright review workflow.
 
 VERDICT: REVISE
 CHANGES_APPLIED: n/a

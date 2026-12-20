@@ -33,7 +33,7 @@ The chat SHALL show no line for a turn event with stop reason `end_turn`, and on
 - **THEN** the chat shows one line naming the stop after the turn's last item
 
 ### Requirement: Tool calls show one line
-Each tool call SHALL show one header line: a status mark, a verb from the shared set (Read, Edit, Write, Run, Search, Fetch, Agent, `server.tool` for MCP, or the tool's own name outside the set), the subject, and a short summary such as a line count, added and removed lines, extra files, or an exit code. The raw status history SHALL not be shown.
+Each tool call SHALL show one header line: a status mark, a verb from the shared set (Read, Edit, Write, Run, Search, Fetch, Agent, `server.tool` for MCP, or the tool's own name outside the set), the subject, and a short summary such as a line count, added and removed lines, extra files, or an exit code. The raw status history SHALL not be shown. A folded item's header SHALL be one line; an open item's header MAY wrap to show the whole subject.
 
 #### Scenario: Completed command
 - **WHEN** a Run of `mise run test:fast` completes with exit code 0 and 46 output lines
@@ -155,7 +155,7 @@ Clicking an item's header, or pressing Enter or Space while the header has focus
 - **THEN** its state is dropped with it and no other item opens or folds
 
 ### Requirement: An open item shows only the input its line does not
-An open tool item SHALL leave out the input entry named by `subjectInput` when that entry's value equals the item's subject, and no other entry. Its header SHALL show the whole subject, wrapped and selectable. It SHALL show an entry without a line break as its name and value on one row, and an entry with a line break as its name above the value in its own block. With no entry left it SHALL show no input part, except the *clipped* note when the input was clipped.
+An open tool item SHALL leave out the input entry named by `subjectInput` when exactly one entry has that name and its value equals the item's subject, and no other entry. Its header SHALL show the whole subject, wrapped and selectable. It SHALL show an entry without a line break as its name and value on one row, and an entry with a line break as its name above the value in its own block. With no entry left it SHALL show no input part, except the *clipped* note when the input was clipped.
 
 #### Scenario: Write with path and content
 - **WHEN** the user opens a completed OMP Write with subject `omp-readme.txt`, `subjectInput` `path`, and input `path` `omp-readme.txt` and a six-line `content`
@@ -181,6 +181,14 @@ An open tool item SHALL leave out the input entry named by `subjectInput` when t
 - **WHEN** the user opens an item without `subjectInput` whose input holds an entry equal to its subject
 - **THEN** the item shows every entry
 
+#### Scenario: Two entries with the subject entry's name
+- **WHEN** redaction left two input entries named `path`, both equal to the subject, and `subjectInput` is `path`
+- **THEN** the item shows both entries
+
+#### Scenario: Select an open subject
+- **WHEN** the user drags across part of an open Run's three-line subject
+- **THEN** that text is selected and the item stays open
+
 #### Scenario: Long command
 - **WHEN** the user opens a Run whose subject is a three-line command wider than the pane
 - **THEN** the header shows all three lines in full and no `command` row
@@ -205,15 +213,23 @@ The transcript and the composer SHALL share one column at most 760 logical pixel
 - **THEN** the turns are 32 logical pixels apart, the blocks of a turn 14 apart, the tool line is at least 36 tall, and the user message is right-aligned and at most 82% of the column
 
 ### Requirement: Session details sit in one header row
-The pane header SHALL hold the session title, its state, a details line and a details button. The details line SHALL show the adapter version, the Kumiko tools status, a delegated summary at all times, and each of load and resume that is unavailable, with the version named. The details button SHALL show the full session status, as its scenario lists, on hover, on focus and when activated, and close on Escape. No capability line SHALL sit above the composer.
+The pane header SHALL hold the session title, its state, a details line and a details button. The details line SHALL show the adapter version, the Kumiko tools status, the delegated summary whenever the session has delegated state, and each of load and resume that is unavailable, with the version named. The details button SHALL show the full session status, as its scenario lists, on hover, on focus and when activated, and close on Escape. No capability line SHALL sit above the composer.
 
 #### Scenario: Quiet OMP session
-- **WHEN** an OMP 19.8.6 session is idle, has not used Kumiko tools, has no delegated activity, and has neither load nor resume
+- **WHEN** an OMP 19.8.6 session is idle, has not used Kumiko tools, has delegated state with no children, no waiting requests and no flags, and has neither load nor resume
 - **THEN** the header shows the title, Idle, `omp-rpc 19.8.6`, *Tools not yet used*, *No subagents* and *No load or resume in 19.8.6*, no other status line shows above the transcript, and no capability line shows above the composer
 
 #### Scenario: Active subagents
 - **WHEN** an idle OMP root has two active children and one waiting request
 - **THEN** the details line shows *2 subagents working · 1 waiting*
+
+#### Scenario: Counts and uncertainty together
+- **WHEN** an OMP root's delegated state has zero active children, native work outstanding and child visibility unavailable
+- **THEN** the details line shows *0 subagents working · 0 waiting · OMP may still be working · subagent activity unavailable*, the last two in the warning colour
+
+#### Scenario: Incomplete with active children
+- **WHEN** a Codex root's delegated state is incomplete with one active child
+- **THEN** the details line shows *1 subagent working · 0 waiting · incomplete*, the last in the warning colour
 
 #### Scenario: One capability unavailable
 - **WHEN** a session supports load but not resume in version 1.2.0
@@ -221,7 +237,7 @@ The pane header SHALL hold the session title, its state, a details line and a de
 
 #### Scenario: Details by keyboard
 - **WHEN** the user moves focus to the details button with Tab and presses Enter
-- **THEN** it shows the full Kumiko tools status, the delegated activity counts, the load and resume capability each with its reason, and for OMP the explanation that OMP settings decide when tools ask and that Kumiko does not sandbox OMP; Escape closes it and focus stays on the button
+- **THEN** it shows the full Kumiko tools status, the delegated activity line as the pane shows it today, the load and resume line as the pane shows it today, and for OMP the explanation that OMP settings decide when tools ask and that Kumiko does not sandbox OMP; Escape closes it and focus stays on the button
 
 ### Requirement: The header never cuts a status
 The header SHALL truncate the title before any status is cut, keep the state and the details button whole, and wrap the details onto further lines rather than cut them.
@@ -234,8 +250,8 @@ The header SHALL truncate the title before any status is cut, keep the state and
 Kumiko tools *unavailable*, incomplete or unavailable delegated activity, and unavailable subagent activity SHALL show in the header's details line in the warning colour. Kumiko tools *unavailable* SHALL also show a notice under the header with its full status text and reason.
 
 #### Scenario: Delegated activity incomplete
-- **WHEN** a Codex session's delegated activity becomes incomplete
-- **THEN** the details line shows *Delegated activity incomplete* in the warning colour, and the reason stays in the transcript notice the host sent
+- **WHEN** a Codex session's delegated state becomes incomplete, before or without a transcript notice
+- **THEN** the details line shows *incomplete* in the warning colour; when the host sends its transcript notice, the reason shows there
 
 #### Scenario: Kumiko tools unavailable
 - **WHEN** a Claude Code session reports Kumiko tools unavailable with a reason
@@ -298,5 +314,5 @@ The transcript SHALL start below the pane's header row and any notice under it, 
 - **THEN** no part of the cut line is drawn above the transcript's top edge, and the gap and edge between the header and the transcript stay visible
 
 #### Scenario: Header changes height
-- **WHEN** the delegated activity notice appears or disappears under the header while the transcript is scrolled
+- **WHEN** the Kumiko tools unavailable notice appears or disappears under the header, or the details wrap onto another line, while the transcript is scrolled
 - **THEN** the transcript's top edge moves with the header and no row is drawn above it

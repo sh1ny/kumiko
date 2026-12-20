@@ -47,7 +47,7 @@ For a peer that negotiated `agent-transcript-v1`, the host SHALL map Codex `comm
 
 #### Scenario: Command too wide for the pane
 - **WHEN** Codex starts a command in working folder `/repo` whose text is wider than the header but fits within 1 KiB of encoded JSON string contents and contains no run secret
-- **THEN** the event's input holds `command` with the whole command and `cwd` `/repo`, and the open card shows the whole command even though the header cuts it off
+- **THEN** the event's input holds `command` with the whole command and `cwd` `/repo`, and the folded header cuts the command off while the open item's header shows all of it
 
 #### Scenario: Mixed file change
 - **WHEN** a Codex `fileChange` adds `lib/new.dart` and updates `lib/old.dart`
@@ -100,15 +100,19 @@ The host SHALL convert native input with bounded work: an object becomes one ent
 - **THEN** the event carries an empty input with `inputClipped` set, and the open item shows that input was clipped
 
 ### Requirement: The event names the input entry its subject came from
-When the subject came from a named native argument, the host SHALL name that argument in `subjectInput`: the OMP table's argument, `command` for a Codex command, and for Claude the one top-level string entry equal to the subject, when exactly one is. Other events SHALL carry no `subjectInput`.
+When the subject came from a named native argument, the host SHALL name that argument in `subjectInput`, on the same event as the `input` it refers to: the OMP table's argument, and `command` for a Codex command. Claude Code subjects come from locations or the title, not from a named argument, so Claude events and every other event SHALL carry no `subjectInput`.
 
 #### Scenario: Subject entry named
 - **WHEN** an OMP `write` has arguments `path` `a.txt` and `content` `a.txt`
 - **THEN** the event carries subject `a.txt` and `subjectInput` `path`
 
-#### Scenario: Claude path matched by value
-- **WHEN** a Claude edit has location `lib/a.dart` and raw input `file_path` `lib/a.dart` and `old_string` `x`
-- **THEN** the event carries `subjectInput` `file_path`; with two entries equal to `lib/a.dart` it carries no `subjectInput`
+#### Scenario: Claude input equal to the subject
+- **WHEN** a Claude edit has location `lib/a.dart` and raw input `file_path` `lib/a.dart` and `old_string` `lib/a.dart`
+- **THEN** the event carries no `subjectInput`, and the open item shows both entries
+
+#### Scenario: Input replaced without a subject entry
+- **WHEN** a call's first event carries `subjectInput` `path` and a later update carries `input` without `subjectInput`
+- **THEN** the desktop drops the earlier `subjectInput` with the earlier input and leaves out no entry
 
 ### Requirement: A tool's first event may be terminal
 The host SHALL map a first event's reported status like any other, so a call first seen completed, failed, declined or incomplete, as in history, shows that state with no running step. A first admitted event with an unknown status, or without a status where the runtime allows none, SHALL carry no state and show a neutral mark; a completion envelope SHALL never mean success by itself. Native events the adapter rejects today, such as a Codex command without a status, SHALL stay rejected.
@@ -134,7 +138,7 @@ The host SHALL map a first event's reported status like any other, so a call fir
 - **THEN** the host rejects it as it does today, and the new mapping adds no tool line for it
 
 ### Requirement: Sparse tool updates keep earlier normalized fields
-The host SHALL send a category, verb or subject on an update only when that update states its source, and SHALL apply defaults such as category other only to a call's first event. The desktop SHALL keep a field's earlier value when an update omits it or sends it malformed. An update with `input` SHALL replace `input` and `inputClipped` together (absent means not clipped). An update with content SHALL replace `linesAdded`, `linesRemoved` and `diffFormat` together, clearing those it omits.
+The host SHALL send a category, verb or subject on an update only when that update states its source, and SHALL apply defaults such as category other only to a call's first event. The desktop SHALL keep a field's earlier value when an update omits it or sends it malformed. An update with `input` SHALL replace `input`, `inputClipped` and `subjectInput` together (absent means not clipped and no subject entry). An update with content SHALL replace `linesAdded`, `linesRemoved` and `diffFormat` together, clearing those it omits.
 
 #### Scenario: Status-only update
 - **WHEN** a Claude Read starts with kind `read` and a later update carries only status `completed`
