@@ -113,6 +113,7 @@ class Host {
         Capability.terminal,
         Capability.agent,
         Capability.codex,
+        Capability.codexSessionSettings,
         Capability.omp,
         Capability.ompHistory,
         Capability.agentExtensionsV1,

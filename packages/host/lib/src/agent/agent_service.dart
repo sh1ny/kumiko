@@ -132,6 +132,7 @@ class _AgentIO {
     required Iterable<String> Function() ompToolSecrets,
     List<(String, String, List<String>)> qualified = qualifiedAdapters,
     Set<CodexAuthSignal> authSignals = const {},
+    PermissionLevel? codexPermissions,
   }) : client = ompVersion != null
            ? OmpRuntimeDriver(
                OmpClient(
@@ -151,6 +152,7 @@ class _AgentIO {
                CodexClient.pipes(launch.pipes!),
                codexVersion,
                authSignals: authSignals,
+               permissions: codexPermissions,
              ) {
     errors = launch.pipes!.stderr.listen(
       stderr.add,
@@ -1178,7 +1180,12 @@ class AgentService {
     }
     // Capture one launch plan for Start or Continue (C17). Every later step
     // uses this plan; profile or level edits only affect a future run.
-    final plan = profiles.capture(profile);
+    final codexSettings =
+        profile.runtimeKind == 'codex' &&
+        connection.negotiated!.capabilities.contains(
+          Capability.codexSessionSettings,
+        );
+    final plan = profiles.capture(profile, codexSettings: codexSettings);
     final omp = profile.runtimeKind == 'omp';
     for (final match in matchManagedArguments(profile.runtimeKind, plan.args)) {
       final issue = ManagedArgumentConflict(match.argument);
@@ -1358,6 +1365,9 @@ class AgentService {
         ompToolSecrets: () => _secretsFor(null),
         qualified: qualifiedAdaptersOverride ?? qualifiedAdapters,
         authSignals: options.codexAuthSignatures,
+        codexPermissions: codexSettings
+            ? (plan.settings as RuntimeSettingsApplied).level
+            : null,
       );
       final acp = io.client.acp;
       if (acp != null) {
@@ -1690,10 +1700,17 @@ class AgentService {
           : error is CodexRemoteException
           ? clampUtf8(_redact(error.message, grant), 4096)
           : null;
+      final context =
+          codexSettings &&
+              stage == 'session/new' &&
+              error is CodexRemoteException &&
+              !error.isAuthenticationRequired
+          ? 'Codex ${(plan.settings as RuntimeSettingsApplied).level.name}: '
+          : '';
       throw RpcException(
         reason,
         clampUtf8(
-          '$message${status == null ? '' : ' (exit status $status)'}${tail.isEmpty ? '' : '\n$tail'}',
+          '$context$message${status == null ? '' : ' (exit status $status)'}${tail.isEmpty ? '' : '\n$tail'}',
           4096,
         ),
         {
@@ -1976,10 +1993,14 @@ class AgentService {
 
   Future<void> _attachRuntime(_Agent a) async {
     try {
-      // An OMP or Codex root may already be ready, but publish its settings
-      // before restoring history or accepting child views. Enqueue through
-      // the normal relay so record positions and byte bounds stay intact (D11).
-      if (!a.needsSettings) await a.session.reportSettings(a.runSettings);
+      // Negotiated Codex Continue must check the resume answer and restore
+      // history before publishing settings. Start already checked the thread.
+      final codex = a.io.client;
+      if (codex is CodexRuntimeDriver && codex.permissions != null) {
+        if (a.mode == null) await _reportCodexSettings(a, codex);
+      } else if (!a.needsSettings) {
+        await a.session.reportSettings(a.runSettings);
+      }
       if (!_current(a) || a.ending) return;
       if (a.mode != null) {
         await _restore(a);
@@ -1995,6 +2016,17 @@ class AgentService {
       if (_current(a) && !a.ending) await _finishFailure(a, error);
     }
   }
+
+  Future<void> _reportCodexSettings(_Agent a, CodexRuntimeDriver driver) =>
+      a.session.reportSettings(
+        AgentRunSettings(
+          settings: a.runSettings.settings,
+          fingerprint: a.runSettings.fingerprint,
+          model: a.runSettings.model,
+          effort: a.runSettings.effort,
+          codex: driver.verifiedSettings!,
+        ),
+      );
 
   /// Send the captured values after attach (and after restoration for
   /// Continue). Each phase owns a deadline, and the final reply has to
@@ -2126,6 +2158,10 @@ class AgentService {
       }
       if (!_current(a) || a.ending) return;
       if (a.needsSettings) await _applySettings(a, a.io.client.acp!);
+      final driver = a.io.client;
+      if (driver is CodexRuntimeDriver && driver.permissions != null) {
+        await _reportCodexSettings(a, driver);
+      }
       if (_current(a) && !a.ending) {
         if (a.record.runtimeKind == 'codex') a.grant?.bind(a.record.id);
         a.session.ready(nativeSessionId: a.record.nativeSessionId);

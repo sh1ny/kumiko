@@ -1270,13 +1270,145 @@ void main() {
 /// history deadline. This remains a timing risk under ADR 0017 until tests
 /// can drive that deadline without a real-time budget.
 void nativeCases(Directory Function() profile, Directory Function() work) {
+  const verifiedCaps = {..._codexCaps, Capability.codexSessionSettings};
+  test('negotiated Codex verifies and reports initial Full access', () async {
+    final f = NativeFixture(
+      profile(),
+      work(),
+      script: {
+        'startSettings': {
+          'approvalPolicy': 'never',
+          'sandbox': {'type': 'dangerFullAccess'},
+        },
+      },
+    );
+    await f.open(caps: verifiedCaps);
+    final peer = AgentPeer(f.desktop);
+    await peer.start(f.workspace, runtime: 'native');
+    final received = Completer<AgentRunSettings>();
+    await peer.attach(
+      onEvent: (event) {
+        if (event['kind'] == 'settings' && !received.isCompleted) {
+          received.complete(AgentEvent.fromJson(event).settings!);
+        }
+      },
+    );
+    final settings = await received.future;
+    final applied = settings.settings as RuntimeSettingsApplied;
+    expect(applied.level, PermissionLevel.fullAccess);
+    expect(applied.appliedBy, RuntimeSettingsApplication.codexThread);
+    expect(settings.codex?.model, 'fixture');
+    final start = f.requests.singleWhere((r) => r['method'] == 'thread/start');
+    expect(start['params'], containsPair('sandbox', 'danger-full-access'));
+    expect(start['params'], containsPair('approvalPolicy', 'never'));
+    expect(start['params'], containsPair('approvalsReviewer', 'user'));
+    await peer.close();
+  });
+
+  test(
+    'negotiated Codex refuses a different sandbox without saving a chat',
+    () async {
+      final f = NativeFixture(profile(), work());
+      await f.open(caps: verifiedCaps);
+      final error = await rpcFailure(
+        f.desktop.connection.request(Method.agentStart, {
+          'workspaceId': f.workspace,
+          'runtimeProfileId': 'native',
+        }),
+      );
+      expect(error.message, contains('fullAccess'));
+      expect(agentRows(profile()), isEmpty);
+    },
+  );
+
+  test(
+    'negotiated Codex refusal retains an unresolved contained unit',
+    () async {
+      final gate = File(joinPath(work().path, 'allow-thread-answer'));
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'newActions': [
+            {'waitFile': gate.path},
+          ],
+          'holdAfterThreadAnswer': true,
+        },
+      );
+      await f.open(caps: verifiedCaps);
+      final received = StreamIterator(
+        f.report.parent.watch().where(
+          (_) => f.requests.any((r) => r['method'] == 'thread/start'),
+        ),
+      );
+      final seen = received.moveNext();
+      final start = rpcFailure(
+        f.desktop.connection.request(Method.agentStart, {
+          'workspaceId': f.workspace,
+          'runtimeProfileId': 'native',
+        }),
+      );
+      try {
+        expect(await seen, isTrue);
+        await f.desktop.setFault(TestFault.killFails);
+        gate.createSync();
+        final result = await start;
+        expect(result.reason, ErrorCode.adapterProtocol);
+        expect(result.message, contains('sandbox.type'));
+        expect(agentRows(profile()), isEmpty);
+        expect(LedgerView(profile()).units(), [
+          containsPair('state', 'unresolved'),
+        ]);
+      } finally {
+        await received.cancel();
+        if (!gate.existsSync()) gate.createSync();
+        await f.desktop.setFault(TestFault.killFails, enabled: false);
+      }
+    },
+  );
+
+  test('negotiated Codex surfaces a provider refusal without retry', () async {
+    final f = NativeFixture(
+      profile(),
+      work(),
+      script: {
+        'startError': {
+          'code': -32602,
+          'message': 'approvalsReviewer auto_review refused',
+        },
+      },
+    );
+    await f.open(caps: verifiedCaps);
+    await f.desktop.connection.request(
+      Method.runtimeSetLevel,
+      RuntimeSetLevelParams(PermissionLevel.approveForMe).toJson(),
+    );
+    final result = await rpcFailure(
+      f.desktop.connection.request(Method.agentStart, {
+        'workspaceId': f.workspace,
+        'runtimeProfileId': 'native',
+      }),
+    );
+    expect(
+      result.message,
+      allOf(contains('approveForMe'), contains('auto_review refused')),
+    );
+    expect(
+      f.requests.where((r) => r['method'] == 'thread/start'),
+      hasLength(1),
+    );
+    expect(agentRows(profile()), isEmpty);
+  });
+
   Future<(AgentPeer, Json)> restore(
     NativeFixture f, {
     Future<void> Function(Json)? beforeContinue,
     String? runtimeProfileId,
     Future<void> Function(AgentPeer)? attach,
+    Set<String> caps = _codexCaps,
+    PermissionLevel? permissions,
   }) async {
-    await f.open();
+    await f.open(caps: caps, permissions: permissions);
     final original = await f.start();
     final row = agentRows(profile()).single;
     await original.close();
@@ -1321,6 +1453,169 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     'historyMode': 'legacy',
     'turns': [oldTurn],
   };
+  for (final (label, resumeSettings, history, shouldRestore) in [
+    (
+      'restores before publishing settings',
+      <String, Object?>{},
+      idleThread,
+      true,
+    ),
+    (
+      'rejects malformed settings',
+      <String, Object?>{'cwd': null},
+      idleThread,
+      false,
+    ),
+    (
+      'rejects different approval settings',
+      <String, Object?>{'approvalPolicy': 'never'},
+      idleThread,
+      false,
+    ),
+    (
+      'rejects different working folder',
+      <String, Object?>{'cwd': '/different'},
+      idleThread,
+      false,
+    ),
+    (
+      'does not publish settings when history fails',
+      <String, Object?>{},
+      {...idleThread, 'turns': <Object?>[]},
+      false,
+    ),
+  ]) {
+    test('negotiated Codex Continue $label', () async {
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'startSettings': {
+            'approvalPolicy': 'never',
+            'sandbox': {'type': 'dangerFullAccess'},
+          },
+          'resumeSettings': {
+            'approvalPolicy': 'on-request',
+            'sandbox': {
+              'type': 'workspaceWrite',
+              'writableRoots': <String>[],
+              'networkAccess': false,
+            },
+            ...resumeSettings,
+          },
+          'resumeThread': history,
+        },
+      );
+      Future<HostNotification>? exited;
+      final seen = Completer<AgentRunSettings>();
+      final (peer, _) = await restore(
+        f,
+        caps: verifiedCaps,
+        beforeContinue: (_) async {
+          await f.desktop.connection.request(
+            Method.runtimeSetLevel,
+            RuntimeSetLevelParams(PermissionLevel.acceptEdits).toJson(),
+          );
+        },
+        attach: (peer) {
+          if (!shouldRestore) {
+            exited = peer.desktop.session.notifications.firstWhere(
+              (n) =>
+                  n.method == Method.agentExited &&
+                  n.params['sessionId'] == peer.id,
+            );
+          }
+          return peer.attach(
+            credit: !shouldRestore,
+            onEvent: (event) {
+              if (event['kind'] == 'settings' && !seen.isCompleted) {
+                seen.complete(AgentEvent.fromJson(event).settings!);
+              }
+            },
+          );
+        },
+      );
+      if (shouldRestore) {
+        expect(seen.isCompleted, isFalse);
+        f.desktop.connection.grantInitial(peer.started.eventChannel);
+        final settings = await seen.future;
+        expect(
+          (settings.settings as RuntimeSettingsApplied).level,
+          PermissionLevel.acceptEdits,
+        );
+        expect(
+          peer.events.indexWhere(
+            (e) => e['kind'] == 'replay' && e['phase'] == 'end',
+          ),
+          inInclusiveRange(
+            0,
+            peer.events.indexWhere((e) => e['kind'] == 'settings') - 1,
+          ),
+        );
+        await peer.close();
+      } else {
+        await exited!;
+        expect(seen.isCompleted, isFalse);
+      }
+      final params =
+          f.requests.singleWhere(
+                (r) => r['method'] == 'thread/resume',
+              )['params']
+              as Json;
+      expect(params['sandbox'], 'workspace-write');
+      expect(
+        params['config'],
+        containsPair('sandbox_workspace_write.network_access', false),
+      );
+    });
+  }
+
+  test(
+    'negotiated Codex Ask profile overrides Full access on Start and Continue',
+    () async {
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'startSettings': {
+            'approvalPolicy': 'on-request',
+            'sandbox': {'type': 'readOnly'},
+          },
+          'resumeSettings': {
+            'approvalPolicy': 'on-request',
+            'sandbox': {'type': 'readOnly'},
+          },
+          'resumeThread': idleThread,
+        },
+      );
+      final seen = Completer<AgentRunSettings>();
+      final (peer, _) = await restore(
+        f,
+        caps: verifiedCaps,
+        permissions: PermissionLevel.ask,
+        attach: (peer) => peer.attach(
+          onEvent: (event) {
+            if (event['kind'] == 'settings' && !seen.isCompleted) {
+              seen.complete(AgentEvent.fromJson(event).settings!);
+            }
+          },
+        ),
+      );
+      expect(
+        ((await seen.future).settings as RuntimeSettingsApplied).level,
+        PermissionLevel.ask,
+      );
+      final calls = f.requests.where(
+        (r) => const {'thread/start', 'thread/resume'}.contains(r['method']),
+      );
+      expect(calls.map((r) => (r['params'] as Json)['sandbox']), [
+        'read-only',
+        'read-only',
+      ]);
+      await peer.close();
+    },
+  );
+
   test('Codex: Nested and restored children', () async {
     Json relation(String id, String parent, String child) => {
       'id': id,

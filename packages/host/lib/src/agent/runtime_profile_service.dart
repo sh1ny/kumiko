@@ -112,13 +112,19 @@ const _claudeModes = {
   PermissionLevel.fullAccess: 'bypassPermissions',
 };
 
-/// Codex settings come from its own config until codex-session-speed adds
-/// both its native settings mapping and its managed argument list (C11).
+/// Resolve settings for the calling peer; legacy Codex owns its own config.
 RuntimeSettings effectiveSettings(
   RuntimeProfile profile,
-  PermissionLevel allAgents,
-) {
+  PermissionLevel allAgents, {
+  bool codexSettings = false,
+}) {
   final requested = profile.permissions ?? allAgents;
+  if (codexSettings && profile.runtimeKind == 'codex') {
+    return RuntimeSettingsApplied(
+      level: requested,
+      appliedBy: RuntimeSettingsApplication.codexThread,
+    );
+  }
   final level = runtimePermissionLevel(profile.runtimeKind, requested);
   if (level == null) {
     return const RuntimeSettingsNotApplied(reason: 'agent-config');
@@ -151,6 +157,8 @@ String launchFingerprint(
           'kind': profile.runtimeKind,
           'launchArgs': args,
           'launchEnv': SplayTreeMap<String, String>.of(env),
+          if (applied?.appliedBy == RuntimeSettingsApplication.codexThread)
+            'level': applied!.level.name,
           if (applied != null) 'model': ?profile.model,
           'nativeMode': ?applied?.nativeMode,
         }),
@@ -325,11 +333,15 @@ class RuntimeProfileService {
   int _writes() =>
       _store.select('SELECT total_changes()').single.values.single as int;
 
-  LaunchPlan capture(RuntimeProfile profile) {
+  LaunchPlan capture(RuntimeProfile profile, {bool codexSettings = false}) {
     final level = _read(_level);
     final args = launchArgs(profile);
     final env = launchEnv(profile);
-    final settings = effectiveSettings(profile, level);
+    final settings = effectiveSettings(
+      profile,
+      level,
+      codexSettings: codexSettings,
+    );
     return LaunchPlan._(
       profile,
       args,

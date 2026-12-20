@@ -108,9 +108,9 @@ Every row is new behaviour and starts red. Tests count events and check the sett
 
 ## 4. Permissions and the settings check
 
-- [ ] 4.1 Write failing driver and integration tests for every row of "Codex permissions come from the profile", using the fake app-server's start and resume answers.
-- [ ] 4.2 Map Permissions to thread parameters in `CodexRuntimeDriver` and add `_checkSettings`: cwd string equality, sandbox type per mode, networkAccess, writableRoots (at most 4, exact cwd only, no filesystem work), excludeTmpdirEnvVar, approval and reviewer (guardian_subagent equals auto_review); run it before root publication and `onCreated` on Start and before history on Continue, failing closed. Write C1 as the doc comment on `CodexRuntimeDriver` and C2 on `CodexRuntimeDriver._checkSettings`. Verify 4.1's tests pass.
-- [ ] 4.3 Use one verified `runSettings` event for negotiated Codex, after Start validation or successful Continue restoration. Suppress the generic pre-restore event for this path. Thread the capability through connection dispatch, launch capture and the shared resolver; verify the settings ordering and failure rows, then run `mise run test:host`.
+- [x] 4.1 Write failing driver and integration tests for every row of "Codex permissions come from the profile", using the fake app-server's start and resume answers.
+- [x] 4.2 Map Permissions to thread parameters in `CodexRuntimeDriver` and add `_checkSettings`: cwd string equality, sandbox type per mode, networkAccess, writableRoots (at most 4, exact cwd only, no filesystem work), excludeTmpdirEnvVar, approval and reviewer (guardian_subagent equals auto_review); run it before root publication and `onCreated` on Start and before history on Continue, failing closed. Write C1 as the doc comment on `CodexRuntimeDriver` and C2 on `CodexRuntimeDriver._checkSettings`. Verify 4.1's tests pass.
+- [x] 4.3 Use one verified `runSettings` event for negotiated Codex, after Start validation or successful Continue restoration. Suppress the generic pre-restore event for this path. Thread the capability through connection dispatch, launch capture and the shared resolver; verify the settings ordering and failure rows, then run `mise run test:host`.
 
 ## 5. Model and effort
 

@@ -301,8 +301,15 @@ class _EarlyNative {
   final RuntimeTurnResult? terminal;
 }
 
+/// Applies Codex settings through native requests without changing Codex files
+/// or overriding the user's hooks.
 class CodexRuntimeDriver extends RuntimeDriver {
-  CodexRuntimeDriver(this.client, this.version, {this.authSignals = const {}}) {
+  CodexRuntimeDriver(
+    this.client,
+    this.version, {
+    this.authSignals = const {},
+    this.permissions,
+  }) {
     client.normalizeNotification = _dispatchNotification;
     client.onRequest = _request;
     client.takeBuffered = _takeBuffered;
@@ -319,7 +326,107 @@ class CodexRuntimeDriver extends RuntimeDriver {
 
   /// Confirmed Codex sign-in signals; an unconfirmed signal never classifies.
   final Set<CodexAuthSignal> authSignals;
+  final PermissionLevel? permissions;
+  CodexRunDetails? _verifiedSettings;
+  CodexRunDetails? get verifiedSettings => _verifiedSettings;
   Json? _privateToolConfig;
+
+  (String, String, String, String)? get _policy => switch (permissions) {
+    PermissionLevel.ask => ('read-only', 'readOnly', 'on-request', 'user'),
+    PermissionLevel.acceptEdits => (
+      'workspace-write',
+      'workspaceWrite',
+      'on-request',
+      'user',
+    ),
+    PermissionLevel.approveForMe => (
+      'workspace-write',
+      'workspaceWrite',
+      'on-request',
+      'auto_review',
+    ),
+    PermissionLevel.fullAccess => (
+      'danger-full-access',
+      'dangerFullAccess',
+      'never',
+      'user',
+    ),
+    null => null,
+  };
+
+  Json _threadSettings() {
+    final policy = _policy;
+    if (policy == null) return {'config': ?_privateToolConfig};
+    final (mode, _, approval, reviewer) = policy;
+    return {
+      'sandbox': mode,
+      'approvalPolicy': approval,
+      'approvalsReviewer': reviewer,
+      'config': ?(mode == 'workspace-write'
+          ? {
+              ...?_privateToolConfig,
+              'sandbox_workspace_write.network_access': false,
+            }
+          : _privateToolConfig),
+    };
+  }
+
+  /// Verify the thread contract before publishing the root or accepting
+  /// history. Continue publishes the settings only after restoration succeeds.
+  void _checkSettings(String cwd, Json answer) {
+    final policy = _policy;
+    if (policy == null) return;
+    final (_, kind, approval, reviewer) = policy;
+    Never mismatch(String field, Object? wanted, Object? actual) =>
+        throw CodexProtocolException(
+          'Codex ${permissions!.name} $field: requested $wanted, reported '
+          '${clampUtf8(actual.toString(), 512)}',
+        );
+    if (answer['cwd'] != cwd) mismatch('cwd', cwd, answer['cwd']);
+    final model = answer['model'];
+    if (model is! String || model.isEmpty) {
+      mismatch('model', 'a model label', model);
+    }
+    final sandbox = answer['sandbox'];
+    if (sandbox is! Json) mismatch('sandbox', kind, sandbox);
+    if (sandbox['type'] != kind) {
+      mismatch('sandbox.type', kind, sandbox['type']);
+    }
+    final nativeApproval = answer['approvalPolicy'];
+    if (nativeApproval != approval) {
+      mismatch('approvalPolicy', approval, nativeApproval);
+    }
+    final nativeReviewer = answer['approvalsReviewer'];
+    if (nativeReviewer != reviewer &&
+        !(nativeReviewer == 'guardian_subagent' && reviewer == 'auto_review')) {
+      mismatch('approvalsReviewer', reviewer, nativeReviewer);
+    }
+    final network = sandbox['networkAccess'];
+    if ((kind == 'workspaceWrite' && network != false) ||
+        (kind == 'readOnly' &&
+            sandbox.containsKey('networkAccess') &&
+            network != false)) {
+      mismatch('sandbox.networkAccess', false, network);
+    }
+    if (kind == 'workspaceWrite') {
+      final roots = sandbox['writableRoots'];
+      if (roots is! List ||
+          roots.length > 4 ||
+          roots.any((root) => root != cwd)) {
+        mismatch(
+          'sandbox.writableRoots',
+          'at most four entries equal to $cwd',
+          roots,
+        );
+      }
+      final exclusion = sandbox['excludeTmpdirEnvVar'];
+      if (sandbox.containsKey('excludeTmpdirEnvVar') && exclusion != false) {
+        mismatch('sandbox.excludeTmpdirEnvVar', false, exclusion);
+      }
+    }
+    _verifiedSettings = CodexRunDetails(cwd: cwd, model: model);
+  }
+
   @override
   Future<String?> prepareTools(
     String cwd, {
@@ -900,7 +1007,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
   Future<String> _startThread(String cwd, void Function(String)? onCreated) =>
       client.request(
         'thread/start',
-        {'cwd': cwd, 'config': ?_privateToolConfig},
+        {'cwd': cwd, ..._threadSettings()},
         decodeResult: (result) {
           if (result is! Json || result['thread'] is! Json) {
             throw CodexProtocolException('invalid thread/start');
@@ -924,6 +1031,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
           if (result['sandbox'] is! Json) {
             throw CodexProtocolException('invalid thread/start sandbox');
           }
+          _checkSettings(cwd, result);
           root = id;
           if (_startupThreads.any((thread) => thread != id)) {
             _childrenIncomplete = true;
@@ -986,9 +1094,10 @@ class CodexRuntimeDriver extends RuntimeDriver {
           'threadId': id,
           'cwd': cwd,
           'excludeTurns': mode == 'paginated',
-          'config': ?_privateToolConfig,
+          ..._threadSettings(),
         },
         decodeResult: (result) {
+          if (result is Json) _checkSettings(cwd, result);
           final actualMode = _historyMetadata(result, id);
           if (actualMode != mode) {
             _historyUnavailable('native history mode changed');
@@ -1086,7 +1195,11 @@ class CodexRuntimeDriver extends RuntimeDriver {
       }
       if (_historyFailure case final reason?) _historyUnavailable(reason);
     } on CodexRemoteException catch (error) {
-      _historyUnavailable('native history request failed: ${error.message}');
+      final level = permissions;
+      final context = level == null ? '' : ' (Codex ${level.name})';
+      _historyUnavailable(
+        'native history request failed$context: ${error.message}',
+      );
     } finally {
       active.stop();
       _historyPending?.release();
