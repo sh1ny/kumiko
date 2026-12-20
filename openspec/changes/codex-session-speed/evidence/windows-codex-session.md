@@ -11,7 +11,7 @@ Kumiko desktop and release execution host built from `9d1d931fe0`; Codex App Ser
 | `accept-edits.png` | Verified workspace-write with network off, reported `gpt-6.1-sol`, requested `medium`; a sandbox command wrote inside the unit's private `TEMP`, then the model answered. |
 | `hook-overflow.png` | Eight separate read-only PowerShell calls in one real Accept edits turn produced 20 turn hooks: 16 displayed and `4 more omitted`. |
 
-Images are staged at `F:/temp/kumiko-codex-session-speed/screenshots/` for the coordinator to attach to Itsaplan item 539. Posting has not yet been confirmed.
+The coordinator posted all four screenshots to Itsaplan item 583 on 2026-12-20. Item 539 contains the original latency report and is closed.
 
 ## Two real Accept edits runs
 
