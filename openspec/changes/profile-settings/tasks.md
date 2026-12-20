@@ -378,7 +378,7 @@ Tests follow ADR 0017 and the repository's Windows CI rules: no test asserts ela
   - a chat's *Started with* line after **Start anyway**.
   Evidence: `evidence/settings-window.png`, `evidence/settings-level.png`, `evidence/settings-managed-argument.png`, `evidence/settings-start-anyway.png`, and `evidence/settings-unapplied.png`. Captured on Windows with the bundled release at `de353fcf` and a test-only unqualified ACP adapter. No live provider was started.
 - [x] 6.3 Send the coordinator the paths to the five screenshots from task 6.2 with one line on what changed. There is no Itsaplan issue for this change; the coordinator posts the evidence for the owner.
-- [ ] 6.4 [user] The owner checks on the real app. This check is neither settings-probe evidence nor the full OMP qualification walk:
+- [x] 6.4 [user] The owner checks on the real app. This check is neither settings-probe evidence nor the full OMP qualification walk:
   - Settings opens with **Ctrl+,** and closes back to the same pane;
   - a Claude Code chat started at Ask shows Ask, confirmed by Claude Code;
   - an OMP chat started at Approve for me shows Accept edits in place of it;
