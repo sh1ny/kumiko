@@ -160,8 +160,8 @@ Paths are under `packages/`. New files are marked *(new)*.
 
 ## 7. Integration and evidence
 
-- [ ] 7.1 Rebase onto main after `project-frame` merges and resolve any overlap in `agent_pane_view.dart`; verify `mise run check` and `mise run test:host` pass on the rebased branch.
-- [ ] 7.2 Run the desktop integration tests that open agent chats, one file per `flutter test` with `--dart-define=KUMIKO_HOST=<host bundle>` as in `.github/workflows/ci.yml`; verify they pass.
-- [ ] 7.3 [evidence] Capture screenshots of a Claude Code, a Codex and an OMP chat with folded and opened tool items, after Ctrl+O, and of the transcript top edge at 1266x713, and post them to Itsaplan item 538 → evidence/transcript-structure-screenshots.md
-- [ ] 7.4 [user] On Windows, run one turn each in Claude Code, Codex and OMP that reads a file, runs a command and edits a file. Check that each chat shows the same tool lines, that long output starts folded, that Ctrl+O opens and folds the whole chat, that OMP ends with no "Turn ended: completed" line, and that no transcript line is cut under the header lines. This checks M2 exit criterion 1 and the daily-use criterion for this change.
-- [ ] 7.5 Update the M2-F3 entry in `openspec/roadmap.md` with the change's status; verify the entry names the PR.
+- [x] 7.1 Rebase onto main after `project-frame` merges and resolve any overlap in `agent_pane_view.dart`; verify `mise run check` and `mise run test:host` pass on the rebased branch.
+- [x] 7.2 Run the desktop integration tests that open agent chats, one file per `flutter test` with `--dart-define=KUMIKO_HOST=<host bundle>` as in `.github/workflows/ci.yml`; verify they pass.
+- [x] 7.3 [evidence] Capture screenshots of a Claude Code, a Codex and an OMP chat with folded and opened tool items, after Ctrl+O, and of the transcript top edge at 1266x713, and post them to Itsaplan item 538 → evidence/transcript-structure-screenshots.md
+- [x] 7.4 [user] On Windows, run one turn each in Claude Code, Codex and OMP that reads a file, runs a command and edits a file. Check that each chat shows the same tool lines, that long output starts folded, that Ctrl+O opens and folds the whole chat, that OMP ends with no "Turn ended: completed" line, and that no transcript line is cut under the header lines. This checks M2 exit criterion 1 and the daily-use criterion for this change.
+- [x] 7.5 Update the M2-F3 entry in `openspec/roadmap.md` with the change's status; verify the entry names the PR.
