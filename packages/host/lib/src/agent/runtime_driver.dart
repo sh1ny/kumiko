@@ -309,6 +309,8 @@ class CodexRuntimeDriver extends RuntimeDriver {
     this.version, {
     this.authSignals = const {},
     this.permissions,
+    this.model,
+    this.effort,
   }) {
     client.normalizeNotification = _dispatchNotification;
     client.onRequest = _request;
@@ -327,6 +329,8 @@ class CodexRuntimeDriver extends RuntimeDriver {
   /// Confirmed Codex sign-in signals; an unconfirmed signal never classifies.
   final Set<CodexAuthSignal> authSignals;
   final PermissionLevel? permissions;
+  final String? model;
+  final ReasoningEffort? effort;
   CodexRunDetails? _verifiedSettings;
   CodexRunDetails? get verifiedSettings => _verifiedSettings;
   Json? _privateToolConfig;
@@ -362,6 +366,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
       'sandbox': mode,
       'approvalPolicy': approval,
       'approvalsReviewer': reviewer,
+      'model': ?model,
       'config': ?(mode == 'workspace-write'
           ? {
               ...?_privateToolConfig,
@@ -424,7 +429,14 @@ class CodexRuntimeDriver extends RuntimeDriver {
         mismatch('sandbox.excludeTmpdirEnvVar', false, exclusion);
       }
     }
-    _verifiedSettings = CodexRunDetails(cwd: cwd, model: model);
+    final reportedEffort = answer['reasoningEffort'];
+    _verifiedSettings = CodexRunDetails(
+      cwd: cwd,
+      model: model,
+      defaultEffort: effort == null && reportedEffort is String
+          ? reportedEffort
+          : null,
+    );
   }
 
   @override
@@ -1361,6 +1373,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
         'turn/start',
         {
           'threadId': id,
+          if (permissions != null) 'effort': ?effort?.name,
           'input': [
             {'type': 'text', 'text': text},
           ],

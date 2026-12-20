@@ -114,8 +114,8 @@ Every row is new behaviour and starts red. Tests count events and check the sett
 
 ## 5. Model and effort
 
-- [ ] 5.1 Write failing tests for every row of "Codex model and effort come from the profile".
-- [ ] 5.2 Snapshot model, effort and Permissions per session; send model on thread start and resume and effort on each `turn/start`; report requested effort, or the thread's reported effort as Codex default, or none. Verify 5.1's tests pass.
+- [x] 5.1 Write failing tests for every row of "Codex model and effort come from the profile".
+- [x] 5.2 Snapshot model, effort and Permissions per session; send model on thread start and resume and effort on each `turn/start`; report requested effort, or the thread's reported effort as Codex default, or none. Verify 5.1's tests pass.
 
 ## 6. Private TEMP
 

@@ -133,6 +133,8 @@ class _AgentIO {
     List<(String, String, List<String>)> qualified = qualifiedAdapters,
     Set<CodexAuthSignal> authSignals = const {},
     PermissionLevel? codexPermissions,
+    String? codexModel,
+    ReasoningEffort? codexEffort,
   }) : client = ompVersion != null
            ? OmpRuntimeDriver(
                OmpClient(
@@ -153,6 +155,8 @@ class _AgentIO {
                codexVersion,
                authSignals: authSignals,
                permissions: codexPermissions,
+               model: codexModel,
+               effort: codexEffort,
              ) {
     errors = launch.pipes!.stderr.listen(
       stderr.add,
@@ -1368,6 +1372,8 @@ class AgentService {
         codexPermissions: codexSettings
             ? (plan.settings as RuntimeSettingsApplied).level
             : null,
+        codexModel: codexSettings ? plan.profile.model : null,
+        codexEffort: codexSettings ? plan.profile.reasoningEffort : null,
       );
       final acp = io.client.acp;
       if (acp != null) {

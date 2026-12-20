@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:host/src/agent/adapter_detector.dart';
@@ -123,6 +124,217 @@ void main() {
       isEmpty,
     );
     return peer;
+  }
+
+  test(
+    'negotiated Codex built-in snapshots profile values until Continue',
+    () async {
+      const threadSettings = {
+        'approvalPolicy': 'never',
+        'sandbox': {'type': 'dangerFullAccess'},
+        'reasoningEffort': 'minimal',
+      };
+      final f = NativeFixture(
+        profile,
+        work,
+        script: {
+          ...resumableHistory,
+          'startSettings': threadSettings,
+          'resumeSettings': threadSettings,
+        },
+      );
+      final bin = Directory(joinPath(work.path, 'codex-detection'))
+        ..createSync();
+      final detectedFile = File(
+        joinPath(bin.path, Platform.isWindows ? 'codex.exe' : 'codex'),
+      )..writeAsStringSync('');
+      if (!Platform.isWindows) chmodPath(detectedFile.path, 0x1c0);
+      await f.open(
+        caps: {...codexCaps, Capability.codexSessionSettings},
+        env: {'KUMIKO_TEST_RUNTIME_PATH': bin.path},
+      );
+      final builtin = (await list(f.desktop)).profiles
+          .singleWhere((p) => p.id == builtinCodexRuntimeId);
+      expect(builtin.model, isNull);
+      expect(builtin.reasoningEffort, ReasoningEffort.medium);
+      Future<void> save(String? model, ReasoningEffort? effort) async {
+        await f.desktop.connection.request(
+          Method.runtimeSave,
+          RuntimeSaveParams(
+            RuntimeProfile(
+              id: builtin.id,
+              name: builtin.name,
+              runtimeKind: 'codex',
+              executable: testHostExecutable(),
+              baseArgs: builtin.baseArgs,
+              args: [
+                '--test-fixture',
+                'codex-agent',
+                '--script',
+                f.scriptFile.path,
+              ],
+              env: const {},
+              model: model,
+              reasoningEffort: effort,
+            ),
+          ).toJson(),
+        );
+      }
+
+      Future<AgentRunSettings> attachSettings(AgentPeer peer) async {
+        final seen = Completer<AgentRunSettings>();
+        await peer.attach(
+          onEvent: (event) {
+            if (event['kind'] == 'settings' && !seen.isCompleted) {
+              seen.complete(AgentEvent.fromJson(event).settings!);
+            }
+          },
+        );
+        return seen.future;
+      }
+
+      Future<void> prompt(AgentPeer peer) async {
+        final ended = f.desktop.session.notifications.firstWhere(
+          (n) =>
+              n.method == Method.agentTurnEnded &&
+              n.params['sessionId'] == peer.id,
+        );
+        await peer.prompt();
+        await ended;
+      }
+
+      await save(builtin.model, builtin.reasoningEffort);
+      final first = AgentPeer(f.desktop);
+      await first.start(f.workspace, runtime: builtin.id);
+      expect((await attachSettings(first)).effort, ReasoningEffort.medium);
+      await save('edited-model', ReasoningEffort.low);
+      await prompt(first);
+      await first.close();
+      await first.call(Method.agentRelease);
+
+      final second = AgentPeer(f.desktop);
+      final result = AgentContinueResult.fromJson(
+        await second.call(Method.agentContinue, {'sessionId': first.id}),
+      );
+      second.started = AgentStartResult(
+        sessionId: first.id,
+        eventChannel: result.eventChannel,
+        adapter: result.adapter,
+        capabilities: result.capabilities,
+      );
+      expect((await attachSettings(second)).effort, ReasoningEffort.low);
+      await second.ready();
+      await prompt(second);
+      await second.close();
+
+      Json params(Json request) => request['params']! as Json;
+      expect(
+        params(f.requests.singleWhere((r) => r['method'] == 'thread/start'))
+            .containsKey('model'),
+        isFalse,
+      );
+      expect(
+        params(
+          f.requests.singleWhere((r) => r['method'] == 'thread/resume'),
+        )['model'],
+        'edited-model',
+      );
+      expect(
+        f.requests
+            .where((r) => r['method'] == 'turn/start')
+            .map((r) => params(r)['effort']),
+        ['medium', 'low'],
+      );
+    },
+  );
+
+  for (final method in ['thread/start', 'thread/resume', 'turn/start']) {
+    test(
+      'negotiated Codex surfaces provider setting refusal on $method',
+      () async {
+        const startSettings = {
+          'approvalPolicy': 'never',
+          'sandbox': {'type': 'dangerFullAccess'},
+        };
+        final message = method == 'turn/start'
+            ? 'effort low is not supported by this model'
+            : 'model chosen-model is not supported';
+        final error = {'code': -32602, 'message': message};
+        final f = NativeFixture(
+          profile,
+          work,
+          script: {
+            ...resumableHistory,
+            'startSettings': startSettings,
+            'resumeSettings': startSettings,
+            if (method == 'thread/start') 'startError': error,
+            if (method == 'thread/resume') 'resumeError': error,
+            if (method == 'turn/start')
+              'turns': [
+                {'error': error},
+              ],
+          },
+        );
+        await f.open(
+          caps: {...codexCaps, Capability.codexSessionSettings},
+          model: 'chosen-model',
+          effort: ReasoningEffort.low,
+        );
+        if (method == 'thread/start') {
+          final refused = await rpcFailure(
+            f.desktop.connection.request(Method.agentStart, {
+              'workspaceId': f.workspace,
+              'runtimeProfileId': 'native',
+            }),
+          );
+          expect(refused.message, contains(message));
+        } else {
+          final first = await f.start();
+          if (method == 'turn/start') {
+            final ended = f.desktop.session.notifications.firstWhere(
+              (n) =>
+                  n.method == Method.agentTurnEnded &&
+                  n.params['sessionId'] == first.id,
+            );
+            await first.prompt();
+            final refusal = AgentTurnEndedParams.fromJson((await ended).params);
+            expect(refusal.error, 'adapter-error');
+            expect(refusal.message, contains(message));
+            await first.close();
+          } else {
+            await first.close();
+            await first.call(Method.agentRelease);
+            final next = AgentPeer(f.desktop);
+            final result = AgentContinueResult.fromJson(
+              await next.call(Method.agentContinue, {'sessionId': first.id}),
+            );
+            next.started = AgentStartResult(
+              sessionId: first.id,
+              eventChannel: result.eventChannel,
+              adapter: result.adapter,
+              capabilities: result.capabilities,
+            );
+            final ended = f.desktop.session.notifications.firstWhere(
+              (n) =>
+                  n.method == Method.agentExited &&
+                  n.params['sessionId'] == first.id,
+            );
+            await next.attach();
+            expect(
+              AgentExitedParams.fromJson((await ended).params).message,
+              contains(message),
+            );
+          }
+        }
+        final params =
+            f.requests.singleWhere((r) => r['method'] == method)['params']!
+                as Json;
+        expect(
+          method == 'turn/start' ? params['effort'] : params['model'],
+          method == 'turn/start' ? 'low' : 'chosen-model',
+        );
+      },
+    );
   }
 
   for (final version in [

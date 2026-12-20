@@ -30,9 +30,17 @@ Future<void> main(List<String> args) async {
     exit(await runOmpFixture(args));
   }
   final extension = TestHostExtension.fromEnvironment(Platform.environment);
+  // A detected Codex built-in leaves the `app-server` prefix read-only.
+  final fixtureArgs =
+      args.length >= 3 &&
+          args[0] == 'app-server' &&
+          args[1] == '--test-fixture' &&
+          args[2] == 'codex-agent'
+      ? args.sublist(1)
+      : args;
   exit(
     await extension.runWithStartupHold(
-      () => hostMain(args, extension: extension),
+      () => hostMain(fixtureArgs, extension: extension),
     ),
   );
 }

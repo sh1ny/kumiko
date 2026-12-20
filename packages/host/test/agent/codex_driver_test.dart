@@ -184,6 +184,78 @@ void main() {
     );
   }
 
+  for (final effort in [ReasoningEffort.medium, null]) {
+    test(
+      'Codex snapshots model and effort, with reported default fallback ($effort)',
+      () async {
+        await driver.close();
+        await peer.dispose();
+        peer = CodexPeer();
+        driver = CodexRuntimeDriver(
+          peer.client,
+          '0.179.0',
+          permissions: PermissionLevel.fullAccess,
+          model: effort == null ? null : 'chosen-model',
+          effort: effort,
+        );
+        driver.consumeNotification = (value) async {
+          if (value is RuntimeDelivery) {
+            value.release();
+            value.after?.call();
+          }
+        };
+        final requests = <Json>[];
+        peer.onWrite = (m) {
+          final method = m['method'];
+          if (method == 'thread/start') {
+            requests.add(m);
+            peer.result(m['id']!, {
+              'thread': {'id': 'root'},
+              'model': 'reported-model',
+              'modelProvider': 'fixture',
+              'cwd': '/fixture',
+              'approvalPolicy': 'never',
+              'approvalsReviewer': 'user',
+              'sandbox': {'type': 'dangerFullAccess'},
+              'reasoningEffort': 'minimal',
+            });
+          } else if (method == 'turn/start') {
+            requests.add(m);
+            final turn = {
+              'id': 'turn-${requests.length}',
+              'status': 'inProgress',
+              'items': <Object?>[],
+            };
+            peer.result(m['id']!, {'turn': turn});
+            peer.event('turn/completed', {
+              'threadId': 'root',
+              'turn': {...turn, 'status': 'completed'},
+            });
+          }
+        };
+        expect(await driver.newSession('/fixture'), 'root');
+        await driver.prompt('root', 'first');
+        await driver.prompt('root', 'second');
+        final params = requests.map((r) => r['params']! as Json).toList();
+        expect(params.first.containsKey('model'), effort != null);
+        expect(params.first['model'], effort == null ? null : 'chosen-model');
+        expect(params.skip(1).map((p) => p.containsKey('effort')), [
+          effort != null,
+          effort != null,
+        ]);
+        expect(params.skip(1).map((p) => p['effort']), [
+          effort?.name,
+          effort?.name,
+        ]);
+        expect(driver.verifiedSettings!.model, 'reported-model');
+        expect(
+          driver.verifiedSettings!.defaultEffort,
+          effort == null ? 'minimal' : null,
+        );
+      },
+    );
+  }
+
   for (final (field, reported) in <(String, Object)>[
     ('cwd', '/wrong-folder'),
     ('approvalPolicy', 'never'),

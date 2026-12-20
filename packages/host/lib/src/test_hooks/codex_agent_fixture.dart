@@ -396,7 +396,10 @@ Future<int> runCodexFixture(List<String> args) async {
           );
         }
         await auditTools(entry is Json ? entry : null);
-        if (script['startError'] case final Json error) {
+        if ((resumed
+                ? script['resumeError'] ?? script['startError']
+                : script['startError'])
+            case final Json error) {
           await send({'id': id, 'error': error});
         } else {
           await send({
