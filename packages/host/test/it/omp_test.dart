@@ -1050,6 +1050,7 @@ void main() {
     'state',
     'input',
     'inputClipped',
+    'subjectInput',
   ];
 
   test(
@@ -1069,6 +1070,7 @@ void main() {
       expect(start['title'], 'read');
       expect(start['category'], 'read');
       expect(start['subject'], 'lib/a.dart');
+      expect(start['subjectInput'], 'path');
       expect(start['state'], 'running');
       expect(start['input'], [
         {'name': 'path', 'value': 'lib/a.dart'},

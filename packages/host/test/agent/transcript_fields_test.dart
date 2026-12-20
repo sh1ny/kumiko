@@ -83,6 +83,62 @@ void main() {
     );
   });
 
+  test('OMP names the argument its subject came from', () {
+    final event = _finish(
+      AgentEvent.tool(toolCallId: 'omp-3', title: 'write').withFields(
+        ompToolFields('write', {'path': 'omp-readme.txt', 'content': 'x'}),
+      ),
+    );
+    expect(event.subject, 'omp-readme.txt');
+    expect(event.subjectInput, 'path');
+    final bash = ompToolFields('bash', {'command': 'ls', 'cwd': '/repo'});
+    expect(bash['subjectInput'], 'command');
+  });
+
+  test('OMP names no subject argument without a subject', () {
+    expect(ompToolFields('read', {'offset': 3})['subjectInput'], isNull);
+    expect(ompToolFields('todo_write', {'path': 'a'})['subjectInput'], isNull);
+    final elided = ompToolFields('read', {
+      'path': 'lib/a…[40 chars elided for RPC frame]',
+    });
+    expect(elided['subject'], isNull);
+    expect(elided['subjectInput'], isNull);
+  });
+
+  test('Codex names command for a command execution only', () {
+    final run = codexItemFields('commandExecution', {
+      'command': 'mise run test',
+      'cwd': 'mise run test',
+      'status': 'inProgress',
+    })!;
+    expect(run['subjectInput'], 'command');
+    final change = codexItemFields('fileChange', {
+      'changes': [
+        {'path': 'lib/a.dart', 'kind': 'update', 'diff': '+x'},
+      ],
+    })!;
+    expect(change['subjectInput'], isNull);
+    final mcp = codexItemFields('mcpToolCall', {
+      'server': 's',
+      'tool': 't',
+      'arguments': {'path': 'x'},
+    });
+    expect(mcp?['subjectInput'], isNull);
+  });
+
+  test('Claude names no subject entry even when one equals the subject', () {
+    final fields = acpToolFields({
+      'toolCallId': 'c',
+      'kind': 'edit',
+      'locations': [
+        {'path': 'lib/a.dart'},
+      ],
+      'rawInput': {'file_path': 'lib/a.dart', 'old_string': 'lib/a.dart'},
+    }, first: true);
+    expect(fields['subject'], 'lib/a.dart');
+    expect(fields.containsKey('subjectInput'), isFalse);
+  });
+
   test('conversion inspects at most 256 entries and keeps the subject', () {
     final args = _CountingMap({
       for (var i = 0; i < 300; i++) '${'n' * 70}$i': 'value',

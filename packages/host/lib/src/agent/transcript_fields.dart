@@ -301,9 +301,13 @@ Map<String, Object?>? codexItemFields(
     case 'commandExecution':
       final exitCode = item['exitCode'];
       if (exitCode is int && exitCode != 0) state = AgentToolState.failed;
+      final subject = _subjectText(item['command']);
       return {
         'category': AgentToolCategory.run.name,
-        'subject': ?_subjectText(item['command']),
+        'subject': ?subject,
+        // The subject is the command entry, so the open card can leave it
+        // out (D13).
+        if (subject != null) 'subjectInput': 'command',
         'state': ?state?.name,
         'exitCode': ?(exitCode is int ? exitCode : null),
         // The header cuts a long command to one line; the open card shows
@@ -621,18 +625,24 @@ AgentToolState? ompState(String status) => _ompStates[status];
 /// from another argument, even one that looks like a path (C2). Any other
 /// tool gets category other with its native name as the verb. Input is the
 /// bounded conversion of [args] under the route's [redact]; the subject is
-/// read from the native argument, not from the bounded input.
+/// read from the native argument, not from the bounded input, and
+/// `subjectInput` names that argument.
 Map<String, Object?> ompToolFields(
   String name,
   Object? args, {
   String Function(String) redact = _unchanged,
 }) {
   final known = _ompTools[name];
+  final subject = known != null && args is Map
+      ? _subjectText(args[known.$2], elision: ompElision)
+      : null;
   return {
     'category': (known?.$1 ?? AgentToolCategory.other).name,
     if (known == null) 'verb': _verbText(name),
-    if (known != null && args is Map)
-      'subject': ?_subjectText(args[known.$2], elision: ompElision),
+    'subject': ?subject,
+    // Names the argument the subject came from, so the open card can leave
+    // it out (D13). It is one of the table's fixed names.
+    if (subject != null) 'subjectInput': known!.$2,
     ...convertToolInput(args, elision: ompElision, redact: redact).fields,
   };
 }

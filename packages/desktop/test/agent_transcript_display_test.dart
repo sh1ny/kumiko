@@ -1,15 +1,20 @@
 import 'package:desktop/src/agent/agent_controller.dart';
 import 'package:desktop/src/agent/agent_transcript_blocks.dart';
 import 'package:desktop/src/agent/agent_transcript_list.dart';
+import 'package:desktop/src/agent/agent_markdown.dart';
+import 'package:desktop/src/agent/agent_pane_view.dart';
+import 'package:desktop/src/layout_geometry.dart';
 import 'package:desktop/src/theme/kumiko_theme.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'agent_test.dart' show agentHost, agents, chat, session, start;
+import 'agent_test.dart'
+    show agentCapabilities, agentHost, agents, chat, session, start;
 import 'support/fake_host.dart';
 import 'support/workbench_support.dart';
 
@@ -61,6 +66,34 @@ final class Chat {
     of: block(toolCallId),
     matching: find.textContaining(text, findRichText: true),
   );
+
+  /// The input rows an open item shows, as name and value.
+  List<(String, String)> inputRows(String toolCallId) => [
+    for (final row in tester.widgetList<AgentToolInputRow>(
+      find.descendant(
+        of: block(toolCallId),
+        matching: find.byType(AgentToolInputRow),
+      ),
+    ))
+      (row.name, row.value),
+  ];
+
+  /// The surface segment an item sits on.
+  Finder segment(String toolCallId) => find.ancestor(
+    of: block(toolCallId),
+    matching: find.byType(AgentStackSegment),
+  );
+
+  /// The header's details line, as text and whether it warns.
+  List<(String, bool)> details() => [
+    for (final item in tester.widgetList<AgentDetailItem>(
+      find.descendant(
+        of: find.byKey(Key('agent-details-$pane')),
+        matching: find.byType(AgentDetailItem),
+      ),
+    ))
+      (item.text, item.warning),
+  ];
 
   Finder mark(String toolCallId, String state) => find.descendant(
     of: block(toolCallId),
@@ -145,6 +178,24 @@ AgentEvent run(
   exitCode: exitCode,
   content: output == null ? null : text(output),
 );
+
+/// The style the first text under [within] is laid out with, defaults
+/// included.
+TextStyle resolvedStyle(WidgetTester tester, Finder within) {
+  final editable = find.descendant(
+    of: within,
+    matching: find.byType(EditableText),
+  );
+  if (editable.evaluate().isNotEmpty) {
+    return tester.widget<EditableText>(editable.first).style;
+  }
+  return tester
+      .widget<RichText>(
+        find.descendant(of: within, matching: find.byType(RichText)).first,
+      )
+      .text
+      .style!;
+}
 
 /// The background every character of [text] shows in the one widget
 /// [finder] finds, or null when it shows none. A span's background holds for
@@ -670,7 +721,7 @@ void main() {
       expect(c.headerText('added'), isNot(contains('−')));
       expect(c.headerText('removed'), isNot(contains('+')));
       await c.ctrlO();
-      expect(c.inBlock('input', 'path: a.dart'), findsOneWidget);
+      expect(c.inputRows('input'), [('path', 'a.dart')]);
       expect(find.text('still rendering', findRichText: true), findsOneWidget);
       expect(c.link.error, isNull);
       expect(c.link.transcriptOrderError, isNull);
@@ -724,7 +775,7 @@ void main() {
             .data,
         'bash',
       );
-      expect(c.inBlock('bash', 'command: ls -la'), findsOneWidget);
+      expect(c.inputRows('bash'), [('command', 'ls -la')]);
     });
 
     uiTest('open card shows the full title its header shows as subject', (
@@ -1127,8 +1178,7 @@ void main() {
       expect(paragraph.didExceedMaxLines, isTrue);
       await tester.tap(c.header(c.tool('cmd')));
       await tester.pump();
-      expect(c.inBlock('cmd', 'command: $long'), findsOneWidget);
-      expect(c.inBlock('cmd', 'cwd: /repo'), findsOneWidget);
+      expect(c.inputRows('cmd'), [('command', long), ('cwd', '/repo')]);
     });
   });
 
@@ -1148,10 +1198,10 @@ void main() {
           content: text('never shown'),
         ),
       ]);
-      expect(c.inBlock('d', 'command: rm -rf build'), findsNothing);
+      expect(c.inputRows('d'), isEmpty);
       await tester.tap(c.header(c.tool('d')));
       await tester.pump();
-      expect(c.inBlock('d', 'command: rm -rf build'), findsOneWidget);
+      expect(c.inputRows('d'), [('command', 'rm -rf build')]);
       expect(c.inBlock('d', 'never shown'), findsNothing);
     });
   });
@@ -1951,7 +2001,7 @@ void main() {
     );
 
     uiTest(
-      'the transcript edge follows the header lines when Delegated activity appears',
+      'the transcript edge follows the tools notice as it appears and goes',
       (tester) async {
         final c = await openChat(tester, size: const Size(1266, 713));
         await c.emit([
@@ -1959,29 +2009,758 @@ void main() {
             AgentEvent.text(AgentEventKind.agentText, 'reply $i\n\n'),
         ]);
         await c.scrollUp(300);
-        final before = tester.getRect(
-          find.byKey(const Key('agent-transcript-edge')),
-        );
-        c.host.agentStateSource.add(
-          AgentStateParams(
-            sessionId: c.id,
-            seq: 10,
-            state: AgentState.idle,
-            delegated: const AgentDelegated(activeChildren: 1),
+        Rect edge() =>
+            tester.getRect(find.byKey(const Key('agent-transcript-edge')));
+        final before = edge();
+        c.host.agentState(
+          c.id,
+          AgentState.idle,
+          10,
+          const AgentTools(
+            AgentToolsStatus.unavailable,
+            reason: 'endpoint-unavailable: path too long',
           ),
         );
         await flush(tester);
-        final delegated = tester.getRect(
-          find.byKey(Key('agent-delegated-${c.pane}')),
+        final notice = tester.getRect(
+          find.byKey(Key('agent-tools-notice-${c.pane}')),
         );
-        final after = tester.getRect(
-          find.byKey(const Key('agent-transcript-edge')),
+        final shown = edge();
+        expect(shown.top, greaterThan(before.top));
+        expect(shown.top, greaterThanOrEqualTo(notice.bottom));
+        expect(c.viewportTop, greaterThanOrEqualTo(shown.bottom));
+        c.host.agentState(
+          c.id,
+          AgentState.idle,
+          11,
+          const AgentTools(AgentToolsStatus.connected),
         );
-        expect(after.top, greaterThan(before.top));
-        expect(after.top, greaterThanOrEqualTo(delegated.bottom));
-        expect(c.viewportTop, greaterThanOrEqualTo(after.bottom));
+        await flush(tester);
+        expect(find.byKey(Key('agent-tools-notice-${c.pane}')), findsNothing);
+        expect(edge().top, before.top);
+        expect(c.viewportTop, greaterThanOrEqualTo(edge().bottom));
       },
     );
+  });
+
+  group('open input', () {
+    Future<Chat> openTool(
+      WidgetTester tester, {
+      required String subject,
+      String? subjectInput,
+      required List<AgentToolInput> input,
+      bool clipped = false,
+      AgentToolCategory category = AgentToolCategory.write,
+      String title = 'write',
+    }) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.tool(
+          toolCallId: 't',
+          title: title,
+          category: category,
+          subject: subject,
+          state: AgentToolState.succeeded,
+          input: input,
+          inputClipped: clipped ? true : null,
+          subjectInput: subjectInput,
+          content: text('done'),
+        ),
+      ]);
+      await tester.tap(c.header(c.tool('t')));
+      await tester.pump();
+      return c;
+    }
+
+    uiTest('an open OMP Write shows its content once and no path row', (
+      tester,
+    ) async {
+      final content = lines(6);
+      final c = await openTool(
+        tester,
+        subject: 'omp-readme.txt',
+        subjectInput: 'path',
+        input: [
+          const AgentToolInput('path', 'omp-readme.txt'),
+          AgentToolInput('content', content),
+        ],
+      );
+      expect(c.inputRows('t'), [('content', content)]);
+      final row = tester.widget<AgentToolInputRow>(
+        find.descendant(
+          of: c.block('t'),
+          matching: find.byType(AgentToolInputRow),
+        ),
+      );
+      expect(row.block, isTrue, reason: 'six lines show in their own block');
+      expect(c.inBlock('t', 'done'), findsOneWidget);
+    });
+
+    uiTest('a Read with only its subject entry has no input part', (
+      tester,
+    ) async {
+      final c = await openTool(
+        tester,
+        title: 'read',
+        category: AgentToolCategory.read,
+        subject: 'lib/a.dart',
+        subjectInput: 'path',
+        input: const [AgentToolInput('path', 'lib/a.dart')],
+      );
+      expect(c.inputRows('t'), isEmpty);
+      expect(
+        find.descendant(
+          of: c.block('t'),
+          matching: find.byKey(const Key('agent-tool-input')),
+        ),
+        findsNothing,
+      );
+    });
+
+    uiTest('a Run keeps a working folder equal to its command', (tester) async {
+      final c = await openTool(
+        tester,
+        title: 'pwd',
+        category: AgentToolCategory.run,
+        subject: 'pwd',
+        subjectInput: 'command',
+        input: const [
+          AgentToolInput('command', 'pwd'),
+          AgentToolInput('cwd', 'pwd'),
+        ],
+      );
+      expect(c.inputRows('t'), [('cwd', 'pwd')]);
+    });
+
+    uiTest('a Write that empties a file keeps its empty content', (
+      tester,
+    ) async {
+      final c = await openTool(
+        tester,
+        subject: 'a.txt',
+        subjectInput: 'path',
+        input: const [
+          AgentToolInput('path', 'a.txt'),
+          AgentToolInput('content', ''),
+        ],
+      );
+      expect(c.inputRows('t'), [('content', '')]);
+    });
+
+    uiTest('a subject entry changed by redaction is shown', (tester) async {
+      final c = await openTool(
+        tester,
+        subject: 'secret.txt',
+        subjectInput: 'path',
+        input: const [AgentToolInput('path', '<redacted>.txt')],
+      );
+      expect(c.inputRows('t'), [('path', '<redacted>.txt')]);
+    });
+
+    uiTest('without a subject entry every entry is shown', (tester) async {
+      final c = await openTool(
+        tester,
+        title: 'Write',
+        subject: 'a.txt',
+        input: const [
+          AgentToolInput('file_path', 'a.txt'),
+          AgentToolInput('content', 'x'),
+        ],
+      );
+      expect(c.inputRows('t'), [('file_path', 'a.txt'), ('content', 'x')]);
+    });
+
+    uiTest('two entries with the subject entry name are both shown', (
+      tester,
+    ) async {
+      final c = await openTool(
+        tester,
+        subject: 'a.txt',
+        subjectInput: 'path',
+        input: const [
+          AgentToolInput('path', 'a.txt'),
+          AgentToolInput('path', 'a.txt'),
+        ],
+      );
+      expect(c.inputRows('t'), [('path', 'a.txt'), ('path', 'a.txt')]);
+    });
+
+    uiTest('clipped input with nothing else left shows only the note', (
+      tester,
+    ) async {
+      final c = await openTool(
+        tester,
+        subject: 'a.txt',
+        subjectInput: 'path',
+        input: const [AgentToolInput('path', 'a.txt')],
+        clipped: true,
+      );
+      expect(c.inputRows('t'), isEmpty);
+      expect(
+        find.descendant(
+          of: c.block('t'),
+          matching: find.byKey(const Key('agent-tool-input-clipped')),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    uiTest('an open Run header shows its whole three-line command', (
+      tester,
+    ) async {
+      final command = [
+        'dart test ${'test/agent/codex_driver_test.dart ' * 8}',
+        '  --reporter expanded',
+        '  --concurrency 1',
+      ].join('\n');
+      final c = await openTool(
+        tester,
+        title: 'bash',
+        category: AgentToolCategory.run,
+        subject: command,
+        subjectInput: 'command',
+        input: [AgentToolInput('command', command)],
+      );
+      final subject = find.descendant(
+        of: c.header(c.tool('t')),
+        matching: find.byKey(const Key('agent-tool-subject')),
+      );
+      expect(tester.widget<SelectableText>(subject).data, command);
+      final headerHeight = tester.getSize(c.header(c.tool('t'))).height;
+      final lineHeight = KumikoTheme.of(tester.element(subject))
+          .typography
+          .agent
+          .subject
+          .fontSize!;
+      expect(
+        headerHeight,
+        greaterThan(lineHeight * 3),
+        reason: 'three lines and the wrapped first line show in full',
+      );
+      expect(c.inputRows('t'), isEmpty);
+    });
+
+    uiTest('dragging across an open subject selects it and keeps it open', (
+      tester,
+    ) async {
+      final command = 'mise run test:fast\n  --verbose\n  --no-cache';
+      final c = await openTool(
+        tester,
+        title: 'bash',
+        category: AgentToolCategory.run,
+        subject: command,
+        subjectInput: 'command',
+        input: [AgentToolInput('command', command)],
+      );
+      final subject = find.descendant(
+        of: c.header(c.tool('t')),
+        matching: find.byKey(const Key('agent-tool-subject')),
+      );
+      final box = tester.getRect(subject);
+      final gesture = await tester.startGesture(
+        box.topLeft + const Offset(2, 4),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveTo(box.topLeft + const Offset(80, 4));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      final selection = tester
+          .widget<EditableText>(
+            find.descendant(of: subject, matching: find.byType(EditableText)),
+          )
+          .controller
+          .selection;
+      expect(selection.isCollapsed, isFalse);
+      expect(c.link.folds.isOpen(c.tool('t')), isTrue);
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final modifier = defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(modifier);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(modifier);
+      await tester.pump();
+      expect(copied, command.substring(selection.start, selection.end));
+    });
+  });
+
+  group('reading column', () {
+    uiTest('a wide pane keeps the column at 760 and prose at 640', (
+      tester,
+    ) async {
+      final c = await openChat(tester, size: const Size(3440, 1369));
+      await c.emit([
+        AgentEvent.text(AgentEventKind.agentText, '${'word ' * 400}\n\n'),
+        run('r', output: 'ok', exitCode: 0),
+      ]);
+      final pane = tester.getRect(
+        find.byKey(Key('agent-transcript-${c.pane}')),
+      );
+      expect(pane.width, greaterThan(LayoutGeometry.agentColumn + 400));
+      final stack = tester.getRect(c.segment('r'));
+      expect(stack.width, LayoutGeometry.agentColumn);
+      expect(stack.center.dx, moreOrLessEquals(pane.center.dx, epsilon: 1));
+      final prose = tester.getRect(find.byType(AgentMarkdownBlock).first);
+      expect(prose.width, lessThanOrEqualTo(LayoutGeometry.agentProse));
+      expect(prose.left, stack.left);
+      final composer = tester.getRect(
+        find.byKey(Key('agent-composer-${c.pane}')),
+      );
+      expect(composer.width, LayoutGeometry.agentColumn);
+      expect(composer.center.dx, moreOrLessEquals(pane.center.dx, epsilon: 1));
+    });
+
+    uiTest('prose and output use their own theme styles', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.text(AgentEventKind.agentText, 'The tests pass.\n\n'),
+        run('r', output: 'all green', exitCode: 0),
+      ]);
+      await tester.tap(c.header(c.tool('r')));
+      await tester.pump();
+      final theme = KumikoTheme.of(tester.element(c.block('r')));
+      final roles = theme.typography.agent;
+      final prose = resolvedStyle(
+        tester,
+        find.byType(AgentMarkdownBlock).first,
+      );
+      expect(prose.fontFamily, roles.prose.fontFamily);
+      expect(prose.fontSize, roles.prose.fontSize);
+      expect(prose.height, roles.prose.height);
+      expect(prose.color, theme.text.primary);
+      final output = find.descendant(
+        of: c.block('r'),
+        matching: find.byKey(const Key('agent-tool-output')),
+      );
+      final outputStyle = resolvedStyle(tester, output);
+      expect(outputStyle.fontFamily, roles.output.fontFamily);
+      expect(outputStyle.fontSize, roles.output.fontSize);
+      expect(
+        (tester
+                    .widget<DecoratedBox>(
+                      find
+                          .descendant(
+                            of: output,
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration)
+            .color,
+        theme.surfaces.terminal,
+      );
+      final verb = resolvedStyle(
+        tester,
+        find.descendant(
+          of: c.header(c.tool('r')),
+          matching: find.byKey(const Key('agent-tool-verb')),
+        ),
+      );
+      expect(verb.fontFamily, roles.verb.fontFamily);
+      expect(verb.fontWeight, roles.verb.fontWeight);
+    });
+
+    uiTest('turns are 32 apart, blocks 14, and tool lines at least 36', (
+      tester,
+    ) async {
+      final c = await openChat(tester, size: const Size(3440, 1369));
+      for (final turn in ['one', 'two']) {
+        await c.emit([
+          AgentEvent.text(AgentEventKind.user, 'question $turn'),
+          AgentEvent.text(AgentEventKind.agentText, 'answer $turn\n\n'),
+          run('r-$turn', output: 'ok', exitCode: 0),
+        ]);
+      }
+      final users = find.byType(AgentUserMessage);
+      final names = find.byType(AgentNameRow);
+      final prose = find.byType(AgentMarkdownBlock);
+      expect(users, findsNWidgets(2));
+      expect(names, findsNWidgets(2));
+      final user1 = tester.getRect(users.at(0));
+      final name1 = tester.getRect(names.at(0));
+      final prose1 = tester.getRect(prose.at(0));
+      final tool1 = tester.getRect(c.segment('r-one'));
+      final user2 = tester.getRect(users.at(1));
+      expect(name1.top - user1.bottom, 14);
+      expect(prose1.top - name1.bottom, 14);
+      expect(tool1.top - prose1.bottom, 14);
+      expect(user2.top - tool1.bottom, 32);
+      expect(
+        tester.getSize(c.header(c.tool('r-one'))).height,
+        greaterThanOrEqualTo(LayoutGeometry.agentToolLine),
+      );
+      expect(user1.right, tool1.right);
+      expect(
+        user1.width,
+        lessThanOrEqualTo(
+          LayoutGeometry.agentColumn * LayoutGeometry.agentUserShare,
+        ),
+      );
+    });
+
+    uiTest('consecutive tool items share one surface', (tester) async {
+      final c = await openChat(tester);
+      await c.emit([
+        run('a', output: 'ok', exitCode: 0),
+        run('b', output: 'ok', exitCode: 0),
+      ]);
+      final a = tester.widget<AgentStackSegment>(c.segment('a'));
+      final b = tester.widget<AgentStackSegment>(c.segment('b'));
+      expect((a.first, a.last), (true, false));
+      expect((b.first, b.last), (false, true));
+      expect(
+        tester.getRect(c.segment('b')).top,
+        tester.getRect(c.segment('a')).bottom,
+      );
+    });
+  });
+
+  group('header row', () {
+    Future<Chat> ompChat(
+      WidgetTester tester, {
+      List<String> capabilities = const [],
+      Size size = const Size(1400, 900),
+    }) async {
+      final omp = _ompHost()
+        ..startAgentAdapter = const AgentAdapter(
+          name: 'omp-rpc',
+          version: '19.8.6',
+        )
+        ..startAgentCapabilities = capabilities;
+      final rig = await pumpRig(tester, omp, size: size);
+      await tester.tap(find.byKey(const Key('add-tab')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('launch-omp')));
+      await flush(tester);
+      return Chat(rig, tester);
+    }
+
+    uiTest('a quiet OMP session shows one header row and no other lines', (
+      tester,
+    ) async {
+      final c = await ompChat(tester);
+      c.host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: c.id,
+          seq: 10,
+          state: AgentState.idle,
+          tools: const AgentTools(AgentToolsStatus.notYetUsed),
+          delegated: const AgentDelegated(),
+        ),
+      );
+      await flush(tester);
+      expect(
+        tester.widget<Text>(find.byKey(Key('agent-title-${c.pane}'))).data,
+        'OMP · A',
+      );
+      expect(find.byKey(Key('agent-status-${c.pane}')), findsOneWidget);
+      expect(c.details(), [
+        ('omp-rpc 19.8.6', false),
+        ('Tools not yet used', false),
+        ('No subagents', false),
+        ('No load or resume in 19.8.6', false),
+      ]);
+      expect(find.textContaining('Kumiko tools:'), findsNothing);
+      expect(find.textContaining('Delegated activity'), findsNothing);
+      expect(find.textContaining('OMP settings decide'), findsNothing);
+      expect(find.textContaining('Load:'), findsNothing);
+      expect(find.byKey(Key('agent-tools-notice-${c.pane}')), findsNothing);
+    });
+
+    uiTest('the details button ends the header row at any width', (
+      tester,
+    ) async {
+      for (final size in const [Size(1266, 713), Size(3440, 1369)]) {
+        final c = await ompChat(tester, size: size);
+        final header = tester.getRect(
+          find.byKey(Key('agent-header-${c.pane}')),
+        );
+        final button = tester.getRect(
+          find.byKey(Key('agent-details-button-${c.pane}')),
+        );
+        final space = KumikoTheme.of(
+          tester.element(find.byKey(Key('agent-header-${c.pane}'))),
+        ).spacing;
+        expect(header.right - button.right, space.indent, reason: '$size');
+      }
+    });
+
+    uiTest('active subagents show their counts', (tester) async {
+      final c = await ompChat(tester);
+      c.host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: c.id,
+          seq: 10,
+          state: AgentState.idle,
+          delegated: const AgentDelegated(
+            activeChildren: 2,
+            waitingRequests: 1,
+          ),
+        ),
+      );
+      await flush(tester);
+      expect(c.details(), contains(('2 subagents working · 1 waiting', false)));
+    });
+
+    uiTest('counts and uncertainty show together, flags in warning', (
+      tester,
+    ) async {
+      final c = await ompChat(tester);
+      c.host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: c.id,
+          seq: 10,
+          state: AgentState.idle,
+          delegated: const AgentDelegated(
+            nativeWork: true,
+            childVisibilityUnavailable: true,
+          ),
+        ),
+      );
+      await flush(tester);
+      final details = c.details();
+      final at = details.indexOf(('0 subagents working · 0 waiting', false));
+      expect(at, isNot(-1), reason: '$details');
+      expect(details.sublist(at + 1, at + 3), [
+        ('OMP may still be working', true),
+        ('subagent activity unavailable', true),
+      ]);
+      final warning = tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byWidgetPredicate(
+                (w) =>
+                    w is AgentDetailItem &&
+                    w.text == 'OMP may still be working',
+              ),
+              matching: find.byType(Text),
+            ),
+          )
+          .style!
+          .color;
+      expect(
+        warning,
+        KumikoTheme.of(
+          tester.element(find.byKey(Key('agent-details-${c.pane}'))),
+        ).status.warning.foreground,
+      );
+    });
+
+    uiTest('incomplete activity with a child warns before any notice', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      c.host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: c.id,
+          seq: 10,
+          state: AgentState.idle,
+          delegated: const AgentDelegated(activeChildren: 1, incomplete: true),
+        ),
+      );
+      await flush(tester);
+      final details = c.details();
+      final at = details.indexOf(('1 subagent working · 0 waiting', false));
+      expect(at, isNot(-1), reason: '$details');
+      expect(details[at + 1], ('incomplete', true));
+      expect(c.link.transcript.entries, isEmpty);
+    });
+
+    uiTest('only the unavailable capability is named', (tester) async {
+      final host = agentHost()
+        ..startAgentAdapter = const AgentAdapter(name: 'acp', version: '1.2.0')
+        ..startAgentCapabilities = const ['load'];
+      final rig = await pumpRig(tester, host);
+      await start(rig, tester);
+      final c = Chat(rig, tester);
+      final details = c.details().map((d) => d.$1);
+      expect(details, contains('No resume in 1.2.0'));
+      expect(details.where((d) => d.contains('load')), isEmpty);
+    });
+
+    uiTest('the details button opens by keyboard and Escape closes it', (
+      tester,
+    ) async {
+      final c = await ompChat(tester);
+      c.host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: c.id,
+          seq: 10,
+          state: AgentState.idle,
+          tools: const AgentTools(AgentToolsStatus.notYetUsed),
+          delegated: const AgentDelegated(),
+        ),
+      );
+      await flush(tester);
+      final button = find.byKey(Key('agent-details-button-${c.pane}'));
+      final panel = find.byKey(Key('agent-details-panel-${c.pane}'));
+      bool focused() => Focus.of(
+        tester.element(
+          find.descendant(of: button, matching: find.byType(Icon)),
+        ),
+      ).hasPrimaryFocus;
+      // Tab moves focus through the pane until it reaches the button.
+      for (var i = 0; !focused(); i++) {
+        if (i == 40) fail('Tab never reached the details button');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(panel, findsOneWidget);
+      for (final line in [
+        'omp-rpc 19.8.6',
+        'Kumiko tools: not yet used',
+        'Delegated activity: 0 active children, 0 waiting requests',
+        'Load: unavailable for 19.8.6 · Resume: unavailable for 19.8.6',
+      ]) {
+        expect(
+          find.descendant(of: panel, matching: find.text(line)),
+          findsOneWidget,
+          reason: line,
+        );
+      }
+      expect(
+        find.descendant(
+          of: panel,
+          matching: find.textContaining('OMP settings decide when tools ask'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: panel,
+          matching: find.textContaining('does not sandbox OMP'),
+        ),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(panel, findsNothing);
+      expect(focused(), isTrue);
+      // A pointer passing over the still-focused button does not reopen it.
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(button));
+      await tester.pump();
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+      expect(panel, findsNothing);
+      expect(focused(), isTrue);
+    });
+
+    uiTest('a narrow pane cuts the title and wraps the details whole', (
+      tester,
+    ) async {
+      final host = linkWith(
+        docOf([], selected: 'A'),
+        records: [workspaceRecord('A', label: 'a-very-long-folder-name ' * 6)],
+        hello: helloResult(capabilities: agentCapabilities),
+      );
+      final rig = await pumpRig(tester, host, size: const Size(1000, 713));
+      await start(rig, tester);
+      final c = Chat(rig, tester);
+      host.agentState(
+        c.id,
+        AgentState.idle,
+        10,
+        const AgentTools(
+          AgentToolsStatus.unavailable,
+          reason: 'endpoint-unavailable: path too long',
+        ),
+      );
+      await flush(tester);
+      final header = tester.getRect(find.byKey(Key('agent-header-${c.pane}')));
+      final title = find.byKey(Key('agent-title-${c.pane}'));
+      expect(
+        tester
+            .renderObject<RenderParagraph>(
+              find.descendant(of: title, matching: find.byType(RichText)),
+            )
+            .didExceedMaxLines,
+        isTrue,
+      );
+      for (final key in [
+        'agent-status-${c.pane}',
+        'agent-details-button-${c.pane}',
+      ]) {
+        final rect = tester.getRect(find.byKey(Key(key)));
+        expect(rect.left, greaterThanOrEqualTo(header.left), reason: key);
+        expect(rect.right, lessThanOrEqualTo(header.right), reason: key);
+      }
+      final details = tester.getRect(
+        find.byKey(Key('agent-details-${c.pane}')),
+      );
+      expect(details.top, greaterThanOrEqualTo(tester.getRect(title).bottom));
+      final warning = find.byWidgetPredicate(
+        (w) => w is AgentDetailItem && w.text == 'Tools unavailable',
+      );
+      expect(
+        tester
+            .renderObject<RenderParagraph>(
+              find.descendant(of: warning, matching: find.byType(RichText)),
+            )
+            .didExceedMaxLines,
+        isFalse,
+      );
+    });
+
+    uiTest('tools unavailable warns and adds a notice with its reason', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      c.host.agentState(
+        c.id,
+        AgentState.idle,
+        10,
+        const AgentTools(
+          AgentToolsStatus.unavailable,
+          reason: 'endpoint-unavailable: path too long',
+        ),
+      );
+      await flush(tester);
+      expect(c.details(), contains(('Tools unavailable', true)));
+      expect(
+        tester
+            .widget<Text>(find.byKey(Key('agent-tools-notice-${c.pane}')))
+            .data,
+        'Kumiko tools unavailable: endpoint-unavailable: path too long',
+      );
+    });
+
+    uiTest('a failed Continue still shows its own error', (tester) async {
+      final c = await openChat(tester);
+      c.host.agentExit(c.id, reason: AgentExitReason.ended);
+      await flush(tester);
+      c.host.agentContinueAnswers.add(
+        resumeUnavailable('history-unavailable', detail: 'saved history gone'),
+      );
+      await tester.tap(find.byKey(Key('agent-continue-${c.pane}')));
+      await flush(tester);
+      expect(
+        find.textContaining('history-unavailable', findRichText: true),
+        findsWidgets,
+      );
+    });
   });
 }
 

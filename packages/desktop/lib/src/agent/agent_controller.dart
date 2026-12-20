@@ -322,6 +322,34 @@ class AgentLink extends ChangeNotifier {
         '${activity.childVisibilityUnavailable ? '; subagent activity unavailable' : ''}';
   }
 
+  /// The delegated summary of the pane header (design D14), from the same
+  /// facts as [delegatedLabel], each part apart and whether it warns: the
+  /// counts, then OMP's or another runtime's uncertainty, then unavailable
+  /// subagent activity. Null without delegated state.
+  List<(String, bool)>? get delegatedSummary {
+    final activity = delegated;
+    if (activity == null) return null;
+    final flags = [
+      if (runtimeKind == 'omp' && (activity.incomplete || activity.nativeWork))
+        'OMP may still be working'
+      else if (activity.incomplete)
+        'incomplete',
+      if (activity.childVisibilityUnavailable) 'subagent activity unavailable',
+    ];
+    final active = activity.activeChildren;
+    final waiting = activity.waitingRequests;
+    return [
+      (
+        active == 0 && waiting == 0 && flags.isEmpty
+            ? 'No subagents'
+            : '$active subagent${active == 1 ? '' : 's'} working · '
+                  '$waiting waiting',
+        false,
+      ),
+      for (final flag in flags) (flag, true),
+    ];
+  }
+
   /// Stores this session's composer text on the host (design D3).
   late final DraftSaver draft;
   int get draftRevision => draft.revision;

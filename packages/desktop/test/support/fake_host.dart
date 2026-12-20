@@ -724,6 +724,10 @@ class FakeHostLink implements HostLink {
   Completer<void>? agentStartGate;
   final List<AgentStartParams> agentStarts = [];
   List<String> startAgentCapabilities = const [];
+  AgentAdapter startAgentAdapter = const AgentAdapter(
+    name: 'scripted-acp',
+    version: 'test-only',
+  );
   final List<AgentPromptParams> agentPrompts = [];
   final List<AgentPermissionReplyParams> agentReplies = [];
   final List<String> agentStops = [];
@@ -861,7 +865,7 @@ class FakeHostLink implements HostLink {
       return AgentStartResult(
         sessionId: id,
         eventChannel: 100 + agentStarts.length,
-        adapter: const AgentAdapter(name: 'scripted-acp', version: 'test-only'),
+        adapter: startAgentAdapter,
         capabilities: startAgentCapabilities,
       );
     });

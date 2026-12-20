@@ -1,3 +1,4 @@
+import 'package:desktop/src/agent/agent_pane_view.dart';
 import 'package:domain/domain.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,23 +112,30 @@ void main() {
     await flush(tester);
     final pane = rig.layout.active!.panes.single.id;
     final session = rig.controller.agents.linkOf(pane)!.sessionId!;
-    final line = find.byKey(Key('agent-tools-$pane'));
+    Iterable<String> tools() => tester
+        .widgetList<AgentDetailItem>(find.byType(AgentDetailItem))
+        .map((item) => item.text)
+        .where((text) => text.startsWith('Tools'));
+    final notice = find.byKey(Key('agent-tools-notice-$pane'));
     var seq = 0;
-    for (final (tools, text) in [
+    for (final (tools_, short, text) in [
       (
         const AgentTools(AgentToolsStatus.notYetUsed),
-        'Kumiko tools: not yet used',
+        'Tools not yet used',
+        null,
       ),
-      (const AgentTools(AgentToolsStatus.connected), 'Kumiko tools: connected'),
+      (const AgentTools(AgentToolsStatus.connected), 'Tools connected', null),
       (
         const AgentTools(AgentToolsStatus.notStarted),
-        'Kumiko tools: not started by the adapter',
+        'Tools not started by the adapter',
+        null,
       ),
       (
         const AgentTools(
           AgentToolsStatus.unavailable,
           reason: 'endpoint-unavailable: path too long',
         ),
+        'Tools unavailable',
         'Kumiko tools unavailable: endpoint-unavailable: path too long',
       ),
       (
@@ -135,17 +143,19 @@ void main() {
           AgentToolsStatus.unavailable,
           reason: 'for claude-agent-acp 0.99.1: no MCP server started',
         ),
+        'Tools unavailable',
         'Kumiko tools unavailable for claude-agent-acp 0.99.1: '
             'no MCP server started',
       ),
     ]) {
-      host.agentState(session, AgentState.idle, ++seq, tools);
+      host.agentState(session, AgentState.idle, ++seq, tools_);
       await tester.pump();
-      expect(
-        tester.widget<Text>(line).data,
-        text,
-        reason: 'status ${tools.status.name}',
-      );
+      expect(tools(), [short], reason: 'status ${tools_.status.name}');
+      if (text == null) {
+        expect(notice, findsNothing, reason: 'status ${tools_.status.name}');
+      } else {
+        expect(tester.widget<Text>(notice).data, text);
+      }
     }
   });
 
@@ -165,8 +175,12 @@ void main() {
     final rig = await pumpRig(tester, host);
     await rig.controller.launchAgent();
     await flush(tester);
-    final pane = rig.layout.active!.panes.single.id;
-    expect(find.byKey(Key('agent-tools-$pane')), findsNothing);
+    expect(
+      tester
+          .widgetList<AgentDetailItem>(find.byType(AgentDetailItem))
+          .where((item) => item.text.startsWith('Tools')),
+      isEmpty,
+    );
   });
 
   uiTest(

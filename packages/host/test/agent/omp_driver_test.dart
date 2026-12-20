@@ -1258,6 +1258,7 @@ void main() {
       expect(start.title, 'read');
       expect(start.state, AgentToolState.running);
       expect(input(start), [('path', 'lib/a.dart'), ('offset', '10')]);
+      expect(start.subjectInput, 'path');
       expect(start.inputClipped, isFalse);
       expect(
         jsonEncode(events.map((e) => e.toJson()).toList()),
@@ -1279,6 +1280,7 @@ void main() {
       expect(done.category, AgentToolCategory.read);
       expect(done.subject, 'lib/a.dart');
       expect(input(done), [('path', 'lib/a.dart')]);
+      expect(done.subjectInput, 'path');
       expect(done.state, AgentToolState.succeeded);
     });
 

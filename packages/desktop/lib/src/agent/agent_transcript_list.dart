@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' show max;
 
 import 'package:flutter/rendering.dart'
     show RenderAbstractViewport, ScrollDirection;
@@ -8,10 +9,12 @@ import 'package:flutter/services.dart'
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../layout_geometry.dart';
 import '../theme/focus_outline.dart';
 import '../theme/kumiko_theme.dart';
 import 'agent_fold_state.dart';
 import 'agent_markdown.dart';
+import 'agent_transcript_blocks.dart' show AgentStackSegment;
 import 'agent_transcript.dart';
 
 /// Maps retained transcript slices to a single lazy list of display rows.
@@ -178,9 +181,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
                       height: theme.spacing.hairline,
                       color: theme.edges.subtle,
                     ),
-                    Expanded(
-                      child: _list(groups, positions, count, theme.spacing),
-                    ),
+                    Expanded(child: _list(groups, positions, count, theme)),
                   ],
                 ),
                 if (!_pinned)
@@ -199,59 +200,90 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
     );
   }
 
+  /// The transcript is one column at most [LayoutGeometry.agentColumn]
+  /// wide, centred: a wider pane adds margin, not line length (design D12).
   Widget _list(
     List<(int, Object)> groups,
     Map<AgentTranscriptEntry, int> positions,
     int count,
-    SpacingTokens space,
-  ) => ListView.builder(
-    key: widget.listKey,
-    controller: _scroll,
-    padding: EdgeInsets.only(left: space.md, right: space.md, bottom: space.md),
-    clipBehavior: Clip.hardEdge,
-    itemCount: count,
-    findChildIndexCallback: _indexOf,
-    itemBuilder: (_, index) {
-      var lo = 0;
-      var hi = groups.length;
-      while (lo + 1 < hi) {
-        final mid = (lo + hi) ~/ 2;
-        if (groups[mid].$1 <= index) {
-          lo = mid;
-        } else {
-          hi = mid;
-        }
+    KumikoTheme theme,
+  ) => LayoutBuilder(
+    builder: (context, box) {
+      final space = theme.spacing;
+      final side = max(
+        space.xl,
+        (box.maxWidth - LayoutGeometry.agentColumn) / 2,
+      );
+      return ListView.builder(
+        key: widget.listKey,
+        controller: _scroll,
+        padding: EdgeInsets.fromLTRB(side, space.xl, side, space.xl),
+        clipBehavior: Clip.hardEdge,
+        itemCount: count,
+        findChildIndexCallback: _indexOf,
+        itemBuilder: (_, index) => _row(groups, index, theme),
+      );
+    },
+  );
+
+  Widget _row(List<(int, Object)> groups, int index, KumikoTheme theme) {
+    final space = theme.spacing;
+    var lo = 0;
+    var hi = groups.length;
+    while (lo + 1 < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (groups[mid].$1 <= index) {
+        lo = mid;
+      } else {
+        hi = mid;
       }
-      final (start, row) = groups[lo];
-      if (row is _Reply) {
-        final offset = index - start;
-        final blocks = row.blocks;
-        if (blocks != null && offset < blocks.length) {
-          final block = blocks[offset];
-          return _ActiveReplyRow(
-            key: _BlockKey(block),
-            reply: row,
-            owner: this,
-            child: block.widget,
-          );
-        }
-        if (blocks == null && offset < row.length) {
-          return _ActiveReplyRow(
-            key: _SourceKey((row, offset)),
-            reply: row,
-            owner: this,
-            child: Padding(
-              padding: EdgeInsets.only(bottom: space.sm),
-              child: SelectableText(row.sourceAt(offset)),
+    }
+    final (start, row) = groups[lo];
+    // Agent prose: its own role, at most [LayoutGeometry.agentProse] wide.
+    Widget prose(Widget child) => Padding(
+      padding: EdgeInsets.only(bottom: space.blockGap),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: LayoutGeometry.agentProse,
+          ),
+          child: DefaultTextStyle.merge(
+            style: theme.typography.agent.prose.copyWith(
+              color: theme.text.primary,
             ),
-          );
-        }
+            child: child,
+          ),
+        ),
+      ),
+    );
+    if (row is _Reply) {
+      final offset = index - start;
+      final blocks = row.blocks;
+      if (blocks != null && offset < blocks.length) {
+        final block = blocks[offset];
         return _ActiveReplyRow(
-          key: _ReplyStatusKey(row),
+          key: _BlockKey(block),
           reply: row,
           owner: this,
-          child: row.renderFailed
-              ? Column(
+          child: prose(block.widget),
+        );
+      }
+      if (blocks == null && offset < row.length) {
+        return _ActiveReplyRow(
+          key: _SourceKey((row, offset)),
+          reply: row,
+          owner: this,
+          child: prose(SelectableText(row.sourceAt(offset))),
+        );
+      }
+      return _ActiveReplyRow(
+        key: _ReplyStatusKey(row),
+        reply: row,
+        owner: this,
+        child: row.renderFailed
+            ? prose(
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
@@ -259,31 +291,79 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
                     ),
                     if (row.truncated) const Text('truncated'),
                   ],
-                )
-              : row.truncated
-              ? const Text('truncated')
-              : const SizedBox.shrink(),
+                ),
+              )
+            : row.truncated
+            ? prose(const Text('truncated'))
+            : const SizedBox.shrink(),
+      );
+    }
+    if (row is AgentTranscriptEntry) {
+      var child = widget.literal(row);
+      var bottom = space.blockGap;
+      // Consecutive tool and thinking items share one surface.
+      if (_stacked(row)) {
+        final last = !_stacked(_neighbour(groups, lo, 1));
+        child = AgentStackSegment(
+          first: !_stacked(_neighbour(groups, lo, -1)),
+          last: last,
+          child: child,
         );
+        if (!last) bottom = 0;
       }
-      if (row is AgentTranscriptEntry) {
-        return _ActiveReplyRow(
-          key: _EntryKey(row),
-          owner: this,
-          child: widget.literal(row),
-        );
-      }
-      // A keyed row is one the reading anchor can hold, like an entry.
-      final built = row as Widget;
-      if (built.key case final key?) {
-        return _ActiveReplyRow(
-          key: _WidgetRowKey(key),
-          owner: this,
-          child: built,
-        );
-      }
-      return built;
-    },
-  );
+      // A user message starts a turn: turns sit further apart than blocks.
+      final top =
+          row.kind == AgentEventKind.user && _neighbour(groups, lo, -1) != null
+          ? space.turnGap - space.blockGap
+          : 0.0;
+      return _ActiveReplyRow(
+        key: _EntryKey(row),
+        owner: this,
+        child: Padding(
+          padding: EdgeInsets.only(top: top, bottom: bottom),
+          child: child,
+        ),
+      );
+    }
+    final built = row as Widget;
+    if (_placeholder(built)) return built;
+    final spaced = Padding(
+      padding: EdgeInsets.only(bottom: space.blockGap),
+      child: built,
+    );
+    // A keyed row is one the reading anchor can hold, like an entry.
+    if (built.key case final key?) {
+      return _ActiveReplyRow(
+        key: _WidgetRowKey(key),
+        owner: this,
+        child: spaced,
+      );
+    }
+    return spaced;
+  }
+
+  /// A row that stands for an entry the view leaves out.
+  static bool _placeholder(Object row) => row is SizedBox && row.key == null;
+
+  /// The nearest row before ([step] -1) or after ([step] 1) the row group at
+  /// [at], placeholders skipped; null at either end.
+  static Object? _neighbour(List<(int, Object)> groups, int at, int step) {
+    for (var i = at + step; i >= 0 && i < groups.length; i += step) {
+      final row = groups[i].$2;
+      if (!_placeholder(row)) return row;
+    }
+    return null;
+  }
+
+  static bool _stacked(Object? row) =>
+      row is AgentTranscriptEntry &&
+      row.permission == null &&
+      row.fields['parentThreadId'] == null &&
+      const {
+        AgentEventKind.tool,
+        AgentEventKind.toolUpdate,
+        AgentEventKind.thought,
+      }.contains(row.kind);
 
   Widget _jumpButton(KumikoTheme theme) {
     final unread = widget.logicalLines - _seen;

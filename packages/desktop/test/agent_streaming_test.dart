@@ -467,6 +467,9 @@ void main() {
       _text(rig, link, 'while still live');
       rig.link.agentRequestSource.add(_request(link, 'valid', 1));
       await tester.pump();
+      // The roomier transcript puts the last card below the fold.
+      await tester.ensureVisible(key('agent-option-${link.paneId}-valid-yes'));
+      await tester.pump();
       await tester.tap(key('agent-option-${link.paneId}-valid-yes'));
       _resolve(rig, link, 'valid');
       expect(rig.link.agentReplies.map((r) => r.requestId), [

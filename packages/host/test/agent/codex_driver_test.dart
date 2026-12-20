@@ -1711,6 +1711,8 @@ void main() {
         [for (final e in events.first.input!) (e.name, e.value)],
         [('query', 'kumiko')],
       );
+      // Only a command execution names its subject entry.
+      expect(events.first.subjectInput, isNull);
       expect(events.last.state, AgentToolState.succeeded);
       expect(outputText(events.last), 'found it');
     });

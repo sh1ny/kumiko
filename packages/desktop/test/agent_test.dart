@@ -313,7 +313,7 @@ void main() {
         const AgentTools(AgentToolsStatus.connected),
       );
       await tester.pump();
-      expect(find.text('Kumiko tools: connected'), findsOneWidget);
+      expect(agents(rig).linkOf(pane)!.toolsLabel, 'Kumiko tools: connected');
       // An older message, including its tools status, is ignored whole.
       host.agentState(
         id,
@@ -322,8 +322,13 @@ void main() {
         const AgentTools(AgentToolsStatus.notStarted),
       );
       await tester.pump();
-      expect(find.text('Kumiko tools: connected'), findsOneWidget);
-      expect(find.byKey(Key('agent-tools-$pane')), findsOneWidget);
+      expect(agents(rig).linkOf(pane)!.toolsLabel, 'Kumiko tools: connected');
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is AgentDetailItem && w.text == 'Tools connected',
+        ),
+        findsOneWidget,
+      );
       expect(agents(rig).linkOf(pane)!.statusLabel, 'Idle');
       // A repeat of the current sequence is stale too.
       host.agentState(
@@ -333,7 +338,7 @@ void main() {
         const AgentTools(AgentToolsStatus.notStarted),
       );
       await tester.pump();
-      expect(find.text('Kumiko tools: connected'), findsOneWidget);
+      expect(agents(rig).linkOf(pane)!.toolsLabel, 'Kumiko tools: connected');
     });
 
     uiTest('start and Continue results seed the tools status', (tester) async {
@@ -349,7 +354,17 @@ void main() {
       );
       final rig = await pumpRig(tester, host);
       await start(rig, tester);
-      expect(find.text('Kumiko tools: not yet used'), findsOneWidget);
+      // The header shows the short status; the full one is in the details.
+      expect(
+        agents(rig).linkOf(chat(rig).id)!.toolsLabel,
+        'Kumiko tools: not yet used',
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is AgentDetailItem && w.text == 'Tools not yet used',
+        ),
+        findsOneWidget,
+      );
     });
 
     uiTest('Scripted deltas retain all text in order at the turn boundary', (
@@ -2665,6 +2680,67 @@ void main() {
         {'name': 'command', 'value': 'dart test'},
       ]);
       expect(fields.containsKey('inputClipped'), isFalse);
+    });
+
+    test('new input without a subject entry clears the earlier one', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'w',
+            title: 'write',
+            subject: 'a.txt',
+            input: const [AgentToolInput('path', 'a.txt')],
+            subjectInput: 'path',
+          ),
+        )
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'w',
+            update: true,
+            state: AgentToolState.succeeded,
+          ),
+        );
+      expect(only(model).fields['subjectInput'], 'path');
+      model.add(
+        AgentEvent.tool(
+          toolCallId: 'w',
+          update: true,
+          input: const [
+            AgentToolInput('path', 'a.txt'),
+            AgentToolInput('content', 'a.txt'),
+          ],
+        ),
+      );
+      expect(only(model).fields.containsKey('subjectInput'), isFalse);
+    });
+
+    test('new input with a malformed subject entry clears the earlier one', () {
+      final model = AgentTranscript()
+        ..add(
+          AgentEvent.tool(
+            toolCallId: 'w',
+            title: 'write',
+            subject: 'a.txt',
+            input: const [AgentToolInput('path', 'a.txt')],
+            subjectInput: 'path',
+          ),
+        );
+      final update = AgentEventDecoder()
+          .add(
+            utf8.encode(
+              '${jsonEncode({
+                'kind': 'toolUpdate',
+                'toolCallId': 'w',
+                'input': [
+                  {'name': 'path', 'value': 'a.txt'},
+                ],
+                'subjectInput': 7,
+              })}\n',
+            ),
+          )
+          .single;
+      model.add(update);
+      expect(only(model).fields.containsKey('subjectInput'), isFalse);
     });
 
     test('status-only success switches the edit preview from tail to diff head without a rescan', () {

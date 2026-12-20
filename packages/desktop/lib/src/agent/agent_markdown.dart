@@ -183,11 +183,8 @@ class AgentMarkdownBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = KumikoTheme.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: theme.spacing.sm),
-      child: _block(theme, node),
-    );
+    // The transcript list spaces blocks apart (design D12).
+    return _block(KumikoTheme.of(context), node);
   }
 }
 

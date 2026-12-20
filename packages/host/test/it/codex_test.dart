@@ -2203,6 +2203,7 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
           'exitCode',
           'input',
           'inputClipped',
+          'subjectInput',
         ])
           if (event.containsKey(key)) key: event[key],
       };
@@ -2218,6 +2219,7 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
           {'name': 'command', 'value': 'dart test'},
           {'name': 'cwd', 'value': '/fixture'},
         ],
+        'subjectInput': 'command',
       });
       final row = agentRows(profile()).single;
       await original.close();

@@ -198,7 +198,11 @@ void main() {
   uiTest('OMP: Approval guidance states native policy and limits', (
     tester,
   ) async {
-    await _chat(tester, _host());
+    final rig = await _chat(tester, _host());
+    // The guidance sits behind the header's details button.
+    expect(find.textContaining('OMP settings decide'), findsNothing);
+    await tester.tap(find.byKey(Key('agent-details-button-${chat(rig).id}')));
+    await tester.pump();
     expect(
       find.textContaining('OMP settings decide when tools ask'),
       findsOneWidget,

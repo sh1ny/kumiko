@@ -73,6 +73,7 @@ const _normalizedToolKeys = [
   'diffFormat',
   'input',
   'inputClipped',
+  'subjectInput',
 ];
 
 enum AgentEventKind {
@@ -101,10 +102,11 @@ enum AgentReplayPhase { start, end }
 ///
 /// Tool events may carry normalized fields ([category], [verb], [subject],
 /// [state], [exitCode], [linesAdded], [linesRemoved], [diffFormat], [input],
-/// [inputClipped]). They are optional: a receiver renders an event with any
-/// subset of them, and the host sends them only when both peers negotiated
-/// [Capability.agentTranscriptV1]. [fromJson] drops a normalized field with a
-/// wrong type or an unknown value and keeps the rest of the event.
+/// [inputClipped], [subjectInput]). They are optional: a receiver renders an
+/// event with any subset of them, and the host sends them only when both
+/// peers negotiated [Capability.agentTranscriptV1]. [fromJson] drops a
+/// normalized field with a wrong type or an unknown value and keeps the rest
+/// of the event.
 class AgentEvent {
   const AgentEvent._(this.kind, this._fields);
 
@@ -130,6 +132,7 @@ class AgentEvent {
     AgentDiffFormat? diffFormat,
     List<AgentToolInput>? input,
     bool? inputClipped,
+    String? subjectInput,
   }) => AgentEvent._(update ? AgentEventKind.toolUpdate : AgentEventKind.tool, {
     'toolCallId': toolCallId,
     'title': ?title,
@@ -147,6 +150,7 @@ class AgentEvent {
     'diffFormat': ?diffFormat?.name,
     if (input != null) 'input': [for (final e in input) e.toJson()],
     if (inputClipped == true) 'inputClipped': true,
+    if (input != null && subjectInput != null) 'subjectInput': subjectInput,
   });
   factory AgentEvent.plan(List<Json> entries) =>
       AgentEvent._(AgentEventKind.plan, {'entries': entries});
@@ -333,6 +337,10 @@ class AgentEvent {
     _ => null,
   };
   bool get inputClipped => _fields['inputClipped'] == true;
+
+  /// The name of the input entry the subject came from (design D13). It comes
+  /// only with [input], and an update with input replaces it.
+  String? get subjectInput => _fields['subjectInput'] as String?;
   int get omittedItems => _fields['omittedItems'] as int? ?? 0;
   Json toJson() => {'kind': kind.name, ..._fields};
 }
@@ -360,6 +368,8 @@ void _dropMalformedNormalized(
     'linesAdded': (v) => v is int && v >= 0,
     'linesRemoved': (v) => v is int && v >= 0,
     'inputClipped': (v) => v is bool,
+    'subjectInput': (v) =>
+        v is String && jsonStringContentBytes(v) <= maxAgentToolInputNameBytes,
     'input': (v) =>
         v is List<Object?> &&
         v.every(
@@ -375,7 +385,11 @@ void _dropMalformedNormalized(
   });
   // The clipped mark describes the input it comes with: without valid input
   // it says nothing, and must not change the mark of input already shown.
-  if (!fields.containsKey('input')) fields.remove('inputClipped');
+  if (!fields.containsKey('input')) {
+    fields
+      ..remove('inputClipped')
+      ..remove('subjectInput');
+  }
 }
 
 /// The encoded size of an input list as [boundAgentToolEvent] measures it:

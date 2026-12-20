@@ -1,3 +1,5 @@
+export 'agent_session_header.dart' show AgentDetailItem, AgentRuntimeMark;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import '../terminal/profiles_dialog.dart';
 import '../theme/interaction_card.dart';
 import '../theme/kumiko_theme.dart';
 import 'agent_controller.dart';
+import 'agent_session_header.dart';
 import 'native_question_form.dart';
 import 'agent_transcript_blocks.dart';
 import 'agent_transcript_list.dart';
@@ -142,27 +145,40 @@ class _AgentPaneViewState extends State<AgentPaneView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.all(space.sm),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: AgentStatusChip(
-                      link.statusLabel,
-                      key: Key('agent-status-$id'),
-                    ),
+            DecoratedBox(
+              key: Key('agent-header-$id'),
+              decoration: BoxDecoration(
+                color: theme.surfaces.sunken,
+                border: Border(
+                  bottom: BorderSide(
+                    color: theme.edges.subtle,
+                    width: space.hairline,
                   ),
-                  if (link.adapter != null)
-                    Flexible(
-                      child: Text(
-                        '${link.adapter!.name} ${link.adapter!.version}',
-                        overflow: TextOverflow.ellipsis,
-                        style: muted,
-                      ),
-                    ),
-                  if (link.canNewSession &&
-                      !link.known &&
-                      link.error != null) ...[
+                ),
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: space.indent,
+                  vertical: space.rowInset,
+                ),
+                child: AgentSessionHeader(
+                  link: link,
+                  title:
+                      '${agentRuntimeName(link.runtimeKind)} · '
+                      '${widget.controller.folderOf(id)}',
+                  state: AgentStatusChip(
+                    link.statusLabel,
+                    key: Key('agent-status-$id'),
+                  ),
+                ),
+              ),
+            ),
+            if (link.canNewSession && !link.known && link.error != null)
+              Padding(
+                padding: EdgeInsets.all(space.sm),
+                child: Wrap(
+                  spacing: space.sm,
+                  children: [
                     OutlinedButton(
                       key: Key('agent-another-profile-$id'),
                       onPressed: launchBlocked
@@ -192,25 +208,53 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                         child: const Text('Edit profile'),
                       ),
                   ],
-                ],
+                ),
               ),
-            ),
-            if (link.delegatedLabel case final label?)
+            // Kumiko tools unavailable needs action: its full status and
+            // reason show under the header (design D14).
+            if (link.tools?.status == AgentToolsStatus.unavailable &&
+                link.toolsLabel != null)
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: space.sm),
-                child: Text(label, key: Key('agent-delegated-$id')),
-              ),
-            if (link.toolsLabel case final label?)
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: space.sm),
-                child: Text(label, key: Key('agent-tools-$id')),
-              ),
-            if (link.runtimeKind == 'omp')
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: space.sm),
-                child: const Text(
-                  'OMP settings decide when tools ask. Kumiko only answers '
-                  'supported one-shot approvals and does not sandbox OMP.',
+                padding: EdgeInsets.only(
+                  left: space.indent,
+                  top: space.inline,
+                  right: space.indent,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.surfaces.attention,
+                    border: Border.all(
+                      color: theme.status.warning.foreground,
+                      width: space.hairline,
+                    ),
+                    borderRadius: BorderRadius.circular(theme.radius.medium),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: space.md,
+                      vertical: space.sm,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.warning_amber_outlined,
+                          size: space.lg,
+                          color: theme.status.warning.foreground,
+                        ),
+                        SizedBox(width: space.sm),
+                        Expanded(
+                          child: Text(
+                            link.toolsLabel!,
+                            key: Key('agent-tools-notice-$id'),
+                            style: theme.typography.agent.notice.copyWith(
+                              color: theme.text.secondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             if (link.transcript.hiddenEntries > 0)
@@ -253,8 +297,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                 logicalLines: link.transcript.logicalLines,
                 visible: _visible,
                 rows: [
-                  for (final entry in link.transcript.entries)
-                    if (_shownInRoot(entry)) entry else const SizedBox.shrink(),
+                  ..._withNames(link),
                   for (final approval in link.hiddenPendingPermissions)
                     Column(
                       key: ValueKey((
@@ -391,14 +434,6 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                   ),
                 ),
               ),
-            if (link.adapter != null)
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: space.md),
-                child: Text(
-                  'Load: ${link.capabilities.contains('load') ? 'available' : 'unavailable for ${link.adapter!.version}'} · Resume: ${link.capabilities.contains('resume') ? 'available' : 'unavailable for ${link.adapter!.version}'}',
-                  style: muted,
-                ),
-              ),
             if (link.draftNotice case final notice?)
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: space.md),
@@ -472,73 +507,88 @@ class _AgentPaneViewState extends State<AgentPaneView> {
               )
             else
               Padding(
-                padding: EdgeInsets.all(space.sm),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    Future<void> send() =>
-                        widget.controller.send(id, link.prompt.text);
-                    final prompt = Focus(
-                      canRequestFocus: false,
-                      onKeyEvent: (_, event) =>
-                          _handleComposerKey(link, event, send),
-                      child: TextField(
-                        key: Key('agent-prompt-$id'),
-                        controller: link.prompt,
-                        focusNode: link.promptFocus,
-                        autofocus: widget.focused,
-                        minLines: 1,
-                        maxLines: 5,
-                        decoration: InputDecoration(
-                          hintText: switch (link.runtimeKind) {
-                            'codex' => 'Message Codex',
-                            'omp' => 'Message OMP',
-                            _ => 'Message Claude Code',
-                          },
-                        ),
-                      ),
-                    );
-                    final actions = Wrap(
-                      spacing: space.xs,
-                      children: [
-                        FilledButton(
-                          key: Key('agent-send-$id'),
-                          onPressed: link.canSend ? send : null,
-                          child: const Text('Send'),
-                        ),
-                        if (link.runtimeKind == 'codex')
-                          OutlinedButton(
-                            key: Key('agent-steer-$id'),
-                            onPressed: link.canSteer
-                                ? () => widget.controller.steer(
-                                    id,
-                                    link.prompt.text,
-                                  )
-                                : null,
-                            child: const Text('Steer'),
+                padding: EdgeInsets.fromLTRB(
+                  space.xl,
+                  space.md,
+                  space.xl,
+                  space.md,
+                ),
+                // The composer shares the transcript's column (design D12).
+                child: Center(
+                  child: ConstrainedBox(
+                    key: Key('agent-composer-$id'),
+                    constraints: const BoxConstraints(
+                      maxWidth: LayoutGeometry.agentColumn,
+                    ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        Future<void> send() =>
+                            widget.controller.send(id, link.prompt.text);
+                        final prompt = Focus(
+                          canRequestFocus: false,
+                          onKeyEvent: (_, event) =>
+                              _handleComposerKey(link, event, send),
+                          child: TextField(
+                            key: Key('agent-prompt-$id'),
+                            controller: link.prompt,
+                            focusNode: link.promptFocus,
+                            autofocus: widget.focused,
+                            minLines: 1,
+                            maxLines: 5,
+                            decoration: InputDecoration(
+                              hintText: switch (link.runtimeKind) {
+                                'codex' => 'Message Codex',
+                                'omp' => 'Message OMP',
+                                _ => 'Message Claude Code',
+                              },
+                            ),
                           ),
-                        OutlinedButton(
-                          key: Key('agent-stop-$id'),
-                          onPressed: link.canStop
-                              ? () => widget.controller.stop(id)
-                              : null,
-                          child: const Text('Stop'),
-                        ),
-                      ],
-                    );
-                    return constraints.maxWidth < LayoutGeometry.composerWide
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [prompt, actions],
-                          )
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Expanded(child: prompt),
-                              SizedBox(width: space.sm),
-                              actions,
-                            ],
-                          );
-                  },
+                        );
+                        final actions = Wrap(
+                          spacing: space.xs,
+                          children: [
+                            FilledButton(
+                              key: Key('agent-send-$id'),
+                              onPressed: link.canSend ? send : null,
+                              child: const Text('Send'),
+                            ),
+                            if (link.runtimeKind == 'codex')
+                              OutlinedButton(
+                                key: Key('agent-steer-$id'),
+                                onPressed: link.canSteer
+                                    ? () => widget.controller.steer(
+                                        id,
+                                        link.prompt.text,
+                                      )
+                                    : null,
+                                child: const Text('Steer'),
+                              ),
+                            OutlinedButton(
+                              key: Key('agent-stop-$id'),
+                              onPressed: link.canStop
+                                  ? () => widget.controller.stop(id)
+                                  : null,
+                              child: const Text('Stop'),
+                            ),
+                          ],
+                        );
+                        return constraints.maxWidth <
+                                LayoutGeometry.composerWide
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [prompt, actions],
+                              )
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(child: prompt),
+                                  SizedBox(width: space.sm),
+                                  actions,
+                                ],
+                              );
+                      },
+                    ),
+                  ),
                 ),
               ),
           ],
@@ -642,6 +692,38 @@ class _AgentPaneViewState extends State<AgentPaneView> {
   static bool _shownInRoot(AgentTranscriptEntry entry) =>
       entry.fields['parentThreadId'] == null ||
       entry.kind == AgentEventKind.child;
+
+  /// The root chat's rows: its shown entries, with the agent's name above
+  /// the first agent block after each user message (design D12). A left-out
+  /// entry keeps its place as an empty row.
+  static List<Object> _withNames(AgentLink link) {
+    final rows = <Object>[];
+    var named = false;
+    for (final entry in link.transcript.entries) {
+      if (!_shownInRoot(entry)) {
+        rows.add(const SizedBox.shrink());
+        continue;
+      }
+      if (entry.kind == AgentEventKind.user) {
+        named = false;
+      } else if (!named &&
+          entry.permission == null &&
+          const {
+            AgentEventKind.agentText,
+            AgentEventKind.thought,
+            AgentEventKind.tool,
+            AgentEventKind.toolUpdate,
+            AgentEventKind.plan,
+          }.contains(entry.kind)) {
+        named = true;
+        rows.add(
+          AgentNameRow(link.runtimeKind, key: ValueKey(('agent-name', entry))),
+        );
+      }
+      rows.add(entry);
+    }
+    return rows;
+  }
 
   Widget _entry(AgentLink link, AgentTranscriptEntry entry, KumikoTheme theme) {
     final permission = entry.permission;
@@ -806,17 +888,115 @@ Widget _readOnlyEntry(
       );
     default:
   }
-  return Padding(
-    padding: EdgeInsets.only(bottom: theme.spacing.sm),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (entry.kind == AgentEventKind.user) Text(userLabel),
-        AgentPlainText(entry.plainText),
-        if (fields['truncated'] == true) const Text('truncated'),
-      ],
-    ),
+  if (entry.kind == AgentEventKind.user) {
+    // Right-aligned, at most [LayoutGeometry.agentUserShare] of the column
+    // (design D12).
+    return LayoutBuilder(
+      builder: (context, box) => Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: box.maxWidth * LayoutGeometry.agentUserShare,
+          ),
+          child: AgentUserMessage(
+            entry.plainText,
+            label: userLabel,
+            truncated: fields['truncated'] == true,
+          ),
+        ),
+      ),
+    );
+  }
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      AgentPlainText(entry.plainText),
+      if (fields['truncated'] == true) const Text('truncated'),
+    ],
   );
+}
+
+/// The user's message: right-aligned on the selected surface, at most
+/// [LayoutGeometry.agentUserShare] of the column (design D12). A [label]
+/// names it where it is not the user's own, such as a subagent's input.
+class AgentUserMessage extends StatelessWidget {
+  const AgentUserMessage(
+    this.text, {
+    super.key,
+    this.label,
+    this.truncated = false,
+  });
+
+  final String text;
+  final String? label;
+  final bool truncated;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final space = theme.spacing;
+    final radius = Radius.circular(theme.radius.large);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.surfaces.selected,
+        borderRadius: BorderRadius.only(
+          topLeft: radius,
+          topRight: radius,
+          bottomLeft: radius,
+          bottomRight: Radius.circular(theme.radius.small),
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: space.indent,
+          vertical: space.sm,
+        ),
+        child: DefaultTextStyle.merge(
+          style: theme.typography.agent.user.copyWith(
+            color: theme.text.primary,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (label case final label?)
+                Text(
+                  label,
+                  style: theme.typography.agent.name.copyWith(
+                    color: theme.text.secondary,
+                  ),
+                ),
+              AgentPlainText(text),
+              if (truncated) const Text('truncated'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The agent's name and mark above its blocks.
+class AgentNameRow extends StatelessWidget {
+  const AgentNameRow(this.runtimeKind, {super.key});
+
+  final String runtimeKind;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    return Row(
+      children: [
+        AgentRuntimeMark(runtimeKind),
+        SizedBox(width: theme.spacing.sm),
+        Text(
+          agentRuntimeName(runtimeKind),
+          style: theme.typography.agent.name.copyWith(
+            color: theme.text.secondary,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Ctrl+O (Cmd+O on macOS) anywhere in a chat, its composer included, opens

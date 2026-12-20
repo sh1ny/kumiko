@@ -96,7 +96,8 @@ final class OmpToolActivity {
         if (!frame.containsKey('args')) {
           fields
             ..remove('input')
-            ..remove('inputClipped');
+            ..remove('inputClipped')
+            ..remove('subjectInput');
         }
       } else if (frame.containsKey('args')) {
         (arguments, clipped) = _arguments(frame['args']);

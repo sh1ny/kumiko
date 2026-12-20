@@ -510,6 +510,66 @@ void main() {
       expect(event.subject, 'lib/a.dart');
     });
 
+    test('subjectInput round-trips with its input', () {
+      final event = AgentEvent.tool(
+        toolCallId: 't',
+        subject: 'omp-readme.txt',
+        input: const [AgentToolInput('path', 'omp-readme.txt')],
+        subjectInput: 'path',
+      );
+      final decoded = AgentEventDecoder()
+          .add(utf8.encode('${jsonEncode(event.toJson())}\n'))
+          .single;
+      expect(decoded.subjectInput, 'path');
+      expect(decoded.input!.single.name, 'path');
+    });
+
+    test('a malformed subjectInput is ignored and the event is kept', () {
+      for (final bad in [7, 'n' * 65, true]) {
+        final event = AgentEventDecoder()
+            .add(
+              utf8.encode(
+                '${jsonEncode({
+                  'kind': 'toolUpdate',
+                  'toolCallId': 't',
+                  'subject': 'a',
+                  'input': [
+                    {'name': 'path', 'value': 'a'},
+                  ],
+                  'subjectInput': bad,
+                })}\n',
+              ),
+            )
+            .single;
+        expect(event.subjectInput, isNull, reason: '$bad');
+        expect(event.toJson().containsKey('subjectInput'), isFalse);
+        expect(event.input, isNotNull);
+      }
+    });
+
+    test('subjectInput without valid input is ignored', () {
+      final event = AgentEventDecoder()
+          .add(
+            utf8.encode(
+              '${jsonEncode({'kind': 'toolUpdate', 'toolCallId': 't', 'subject': 'a', 'subjectInput': 'path'})}\n',
+            ),
+          )
+          .single;
+      expect(event.toJson().containsKey('subjectInput'), isFalse);
+      expect(event.subject, 'a');
+    });
+
+    test('a non-tool event drops subjectInput', () {
+      final event = AgentEventDecoder()
+          .add(
+            utf8.encode(
+              '${jsonEncode({'kind': 'notice', 'text': 'x', 'subjectInput': 'path'})}\n',
+            ),
+          )
+          .single;
+      expect(event.toJson().containsKey('subjectInput'), isFalse);
+    });
+
     test('a clipped mark without valid input is ignored', () {
       for (final clipped in [true, false]) {
         final event = AgentEventDecoder()

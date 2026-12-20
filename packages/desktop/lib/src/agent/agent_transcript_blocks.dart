@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../layout_geometry.dart';
 import '../theme/kumiko_theme.dart';
 import 'agent_fold_state.dart';
 import 'agent_transcript.dart';
@@ -45,6 +46,7 @@ class AgentToolBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = KumikoTheme.of(context);
+    final roles = theme.typography.agent;
     final fields = entry.fields;
     final state = fields['state'] as String?;
     final open = folds.isOpen(entry);
@@ -56,7 +58,6 @@ class AgentToolBlock extends StatelessWidget {
         fields['subject'] as String? ??
         (title.toLowerCase() == verb?.toLowerCase() ? '' : title);
     final preview = entry.preview;
-    final mono = theme.typography.mono;
     final failure = theme.status.error.foreground;
     final summary = <InlineSpan>[];
     void part(String text, {Color? color}) {
@@ -97,72 +98,112 @@ class AgentToolBlock extends StatelessWidget {
         part('exit $code', color: code == 0 ? null : failure);
       }
     }
-    // The verb and subject ellipsize on their own, so a long command or path
-    // never hides the summary: it keeps its width, up to the whole line.
-    final name = Text.rich(
-      TextSpan(
-        children: [
-          if (verb != null)
-            TextSpan(text: verb, style: theme.typography.strong),
-          if (subject.isNotEmpty)
-            TextSpan(text: verb == null ? subject : ' $subject'),
-        ],
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-    final header = summary.isEmpty
-        ? name
-        : LayoutBuilder(
-            builder: (context, box) => Row(
+    final verbText = verb == null
+        ? null
+        : Text(
+            verb,
+            key: const Key('agent-tool-verb'),
+            style: roles.verb.copyWith(color: theme.text.primary),
+          );
+    final subjectStyle = roles.subject.copyWith(color: theme.text.secondary);
+    final summaryText = summary.isEmpty
+        ? null
+        : Text.rich(
+            TextSpan(
+              style: roles.summary.copyWith(color: theme.text.muted),
               children: [
-                Flexible(child: name),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: box.maxWidth),
-                  child: Text.rich(
-                    TextSpan(
-                      style: TextStyle(color: theme.text.muted),
-                      children: [
-                        const TextSpan(text: '  '),
-                        ...summary,
-                      ],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                const TextSpan(text: '  '),
+                ...summary,
               ],
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           );
-    final unified = fields['diffFormat'] == 'unified';
-    final body = <Widget>[];
-    // A declined call has no output to show, but opening it still shows
-    // what was asked for: its input and locations.
-    if (open) {
-      body.addAll(
-        _open(theme, fields, title, subject, verb, unified, output: !declined),
+    final Widget header;
+    if (open && subject.isNotEmpty) {
+      // Open, the whole subject shows, wrapped and selectable: its input
+      // entry may be left out below (design D13).
+      header = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (verbText != null) ...[
+            verbText,
+            SizedBox(width: theme.spacing.sm),
+          ],
+          Expanded(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SelectableText(
+                  subject,
+                  key: const Key('agent-tool-subject'),
+                  style: subjectStyle,
+                ),
+                ?summaryText,
+              ],
+            ),
+          ),
+        ],
       );
+    } else {
+      // The verb and subject ellipsize on their own, so a long command or
+      // path never hides the summary: it keeps its width, up to the whole
+      // line.
+      final name = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ?verbText,
+          if (subject.isNotEmpty)
+            Flexible(
+              child: Text(
+                verb == null ? subject : ' $subject',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: subjectStyle,
+              ),
+            ),
+        ],
+      );
+      header = summaryText == null
+          ? name
+          : LayoutBuilder(
+              builder: (context, box) => Row(
+                children: [
+                  Flexible(child: name),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth),
+                    child: summaryText,
+                  ),
+                ],
+              ),
+            );
     }
+    final unified = fields['diffFormat'] == 'unified';
+    final output = <Widget>[];
+    final after = <Widget>[];
+    final muted = roles.detail.copyWith(color: theme.text.muted);
     if (!declined) {
-      if (!open) {
+      if (open) {
+        output.addAll(_open(theme, fields, title, subject, verb, unified));
+      } else {
         final lines = agentPreviewLines(entry);
         for (final line in lines) {
-          body.add(_line(theme, entry, line, unified));
+          output.add(_line(theme, entry, line, unified));
         }
         final hidden = preview.lines - lines.length;
         if (hidden > 0 && (lines.isNotEmpty || !counted)) {
-          body.add(
+          after.add(
             Text(
               hidden == 1 ? '1 more line hidden' : '$hidden more lines hidden',
               key: const Key('agent-tool-hidden'),
-              style: TextStyle(color: theme.text.muted),
+              style: muted,
             ),
           );
         }
         // Notes are not output: they show whole, apart from the preview.
         for (final item in (fields['content'] as List? ?? const [])) {
           if (item case {'type': 'note', 'text': final String note}) {
-            body.add(Text(note, style: TextStyle(color: theme.text.muted)));
+            after.add(Text(note, style: muted));
           }
         }
       }
@@ -173,70 +214,69 @@ class AgentToolBlock extends StatelessWidget {
           fields['contentTruncated'] == true ||
           (fields['truncated'] == true && !locationsCut);
       if (contentCut) {
-        body.add(
+        after.add(
           Text(
             switch (fields['omittedItems']) {
               final int omitted => 'Output was cut · $omitted items omitted',
               _ => 'Output was cut',
             },
             key: const Key('agent-tool-cut'),
-            style: TextStyle(color: theme.text.muted),
+            style: muted,
           ),
         );
       }
     }
-    if (fields['locationsTruncated'] == true && (open || !declined)) {
-      body.add(
+    final body = <Widget>[
+      if (open) ..._named(theme, fields, title, subject, verb),
+      if (output.isNotEmpty)
+        agentOutputBlock(theme, output, key: const Key('agent-tool-output')),
+      ...after,
+      // A declined call has no output to show, but opening it still shows
+      // what was asked for: its input and locations.
+      if (open) ..._input(theme, fields),
+      if (open) ..._locations(theme, fields),
+      if (fields['locationsTruncated'] == true && (open || !declined))
         Text(
           'Locations were cut',
           key: const Key('agent-tool-locations-cut'),
-          style: TextStyle(color: theme.text.muted),
+          style: muted,
         ),
-      );
-    }
-    return Padding(
-      padding: EdgeInsets.only(bottom: theme.spacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AgentFoldHeader(
-            entry: entry,
-            folds: folds,
-            mark: _mark(theme, state),
-            child: header,
-          ),
-          if (body.isNotEmpty)
-            Padding(
-              padding: EdgeInsets.only(left: theme.spacing.indent),
-              child: DefaultTextStyle.merge(
-                style: mono,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: body,
-                ),
-              ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AgentFoldHeader(
+          entry: entry,
+          folds: folds,
+          mark: _mark(theme, state),
+          child: header,
+        ),
+        if (body.isNotEmpty)
+          Padding(
+            padding: agentItemBodyInsets(theme),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: theme.spacing.sm,
+              children: body,
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
-  List<Widget> _open(
+  /// The runtime's own tool name, whenever the line's verb is another one.
+  /// A title that only repeats the verb or the whole line is left out. A
+  /// title equal to the subject is still a name the verb differs from, such
+  /// as OMP's `bash` running `bash`. When the line shows the title itself as
+  /// its subject, the header ellipsizes it, so the full title is kept here
+  /// to read and copy.
+  List<Widget> _named(
     KumikoTheme theme,
     Json fields,
     String title,
     String subject,
     String? verb,
-    bool unified, {
-    required bool output,
-  }) {
-    final muted = TextStyle(color: theme.text.muted);
-    // The runtime's own tool name, whenever the line's verb is another one.
-    // A title that only repeats the verb or the whole line is left out. A
-    // title equal to the subject is still a name the verb differs from, such
-    // as OMP's `bash` running `bash`. When the line shows the title itself as
-    // its subject, the header ellipsizes it, so the full title is kept here
-    // to read and copy.
+  ) {
     final name = title.toLowerCase();
     final shown =
         title.isNotEmpty &&
@@ -248,32 +288,89 @@ class AgentToolBlock extends StatelessWidget {
         SelectableText(
           title,
           key: const Key('agent-tool-native-name'),
-          style: muted,
-        ),
-      if (output)
-        for (final item in (fields['content'] as List? ?? const []))
-          if (item is Map)
-            ..._item(
-              theme,
-              item.cast<String, Object?>(),
-              unified,
-              legacyCut: agentLegacyCut(fields),
-            ),
-      if (fields['input'] case final List<Object?> input) ...[
-        Text('Input', style: muted),
-        for (final value in input)
-          if (value is Map)
-            SelectableText('${value['name']}: ${value['value']}'),
-        if (fields['inputClipped'] == true) Text('Input clipped', style: muted),
-      ],
-      for (final location in (fields['locations'] as List? ?? const []))
-        if (location is Map)
-          SelectableText(
-            '${location['path']}${location['line'] == null ? '' : ':${location['line']}'}',
-            style: muted,
+          style: theme.typography.agent.detail.copyWith(
+            color: theme.text.muted,
           ),
+        ),
     ];
   }
+
+  List<Widget> _open(
+    KumikoTheme theme,
+    Json fields,
+    String title,
+    String subject,
+    String? verb,
+    bool unified,
+  ) => [
+    for (final item in (fields['content'] as List? ?? const []))
+      if (item is Map)
+        ..._item(
+          theme,
+          item.cast<String, Object?>(),
+          unified,
+          legacyCut: agentLegacyCut(fields),
+        ),
+  ];
+
+  /// The open item's input, under a hairline: every entry but the one the
+  /// subject came from (design D13), and the clipped note.
+  List<Widget> _input(KumikoTheme theme, Json fields) {
+    final input = [
+      for (final value in (fields['input'] as List? ?? const []))
+        if (value is Map) value,
+    ];
+    final rows = agentShownInput(
+      input,
+      subject: fields['subject'],
+      subjectInput: fields['subjectInput'],
+    );
+    final clipped = fields['inputClipped'] == true;
+    if (rows.isEmpty && !clipped) return const [];
+    return [
+      DecoratedBox(
+        key: const Key('agent-tool-input'),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: theme.edges.subtle,
+              width: theme.spacing.hairline,
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(top: theme.spacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: theme.spacing.xs,
+            children: [
+              for (final (name, value) in rows)
+                AgentToolInputRow(name: name, value: value),
+              if (clipped)
+                Text(
+                  'Input clipped',
+                  key: const Key('agent-tool-input-clipped'),
+                  style: theme.typography.agent.detail.copyWith(
+                    color: theme.status.warning.foreground,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _locations(KumikoTheme theme, Json fields) => [
+    for (final location in (fields['locations'] as List? ?? const []))
+      if (location is Map)
+        SelectableText(
+          '${location['path']}${location['line'] == null ? '' : ':${location['line']}'}',
+          style: theme.typography.agent.inputValue.copyWith(
+            color: theme.text.muted,
+          ),
+        ),
+  ];
 
   Iterable<Widget> _item(
     KumikoTheme theme,
@@ -466,6 +563,113 @@ class AgentToolBlock extends StatelessWidget {
   }
 }
 
+/// The input entries an open item shows, as name and value: all of them but
+/// the one named by [subjectInput], and that one only when exactly one
+/// entry has the name and its value still equals [subject] (design D13).
+List<(String, String)> agentShownInput(
+  List<Map<Object?, Object?>> input, {
+  required Object? subject,
+  required Object? subjectInput,
+}) {
+  var skip = -1;
+  if (subjectInput is String && subject is String) {
+    final named = [
+      for (var i = 0; i < input.length; i++)
+        if (input[i]['name'] == subjectInput) i,
+    ];
+    if (named.length == 1 && input[named.single]['value'] == subject) {
+      skip = named.single;
+    }
+  }
+  return [
+    for (var i = 0; i < input.length; i++)
+      if (i != skip) ('${input[i]['name']}', '${input[i]['value']}'),
+  ];
+}
+
+/// Where an item's body starts: under its verb, past the status mark.
+EdgeInsets agentItemBodyInsets(KumikoTheme theme) => EdgeInsets.only(
+  left: theme.spacing.md + theme.spacing.icon + theme.spacing.inline,
+  right: theme.spacing.md,
+  bottom: theme.spacing.md,
+);
+
+/// Tool output: the output role on the terminal surface.
+Widget agentOutputBlock(KumikoTheme theme, List<Widget> children, {Key? key}) =>
+    KeyedSubtree(
+      key: key,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.surfaces.terminal,
+          border: Border.all(
+            color: theme.edges.subtle,
+            width: theme.spacing.hairline,
+          ),
+          borderRadius: BorderRadius.circular(theme.radius.small),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: theme.spacing.md,
+            vertical: theme.spacing.sm,
+          ),
+          child: DefaultTextStyle.merge(
+            style: theme.typography.agent.output.copyWith(
+              color: theme.text.secondary,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children,
+            ),
+          ),
+        ),
+      ),
+    );
+
+/// One input entry of an open item: its name and value on one row, or, for
+/// a value with a line break, its name above the value in its own block.
+class AgentToolInputRow extends StatelessWidget {
+  const AgentToolInputRow({super.key, required this.name, required this.value});
+
+  final String name;
+  final String value;
+
+  /// Whether the value shows in its own block.
+  bool get block => value.contains('\n');
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final roles = theme.typography.agent;
+    final label = Text(
+      name,
+      style: roles.inputName.copyWith(color: theme.text.muted),
+    );
+    if (block) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: theme.spacing.xs,
+        children: [
+          label,
+          agentOutputBlock(theme, [SelectableText(value)]),
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: theme.spacing.indent,
+      children: [
+        label,
+        Expanded(
+          child: SelectableText(
+            value,
+            style: roles.inputValue.copyWith(color: theme.text.secondary),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Thinking from any runtime: its first line and how many lines are hidden
 /// when folded, all of it when open.
 class AgentThinkingBlock extends StatelessWidget {
@@ -483,7 +687,6 @@ class AgentThinkingBlock extends StatelessWidget {
     final theme = KumikoTheme.of(context);
     final text = entry.text;
     final open = folds.isOpen(entry);
-    final muted = TextStyle(color: theme.text.muted);
     final newline = text.indexOf('\n');
     final first = (newline < 0 ? text : text.substring(0, newline)).trimRight();
     // A final newline ends the last line; it starts no hidden one. Every
@@ -492,56 +695,60 @@ class AgentThinkingBlock extends StatelessWidget {
         ? 0
         : '\n'.allMatches(text).length + (text.endsWith('\n') ? 0 : 1);
     final hidden = lines > 1 ? lines - 1 : 0;
-    return Padding(
-      padding: EdgeInsets.only(bottom: theme.spacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AgentFoldHeader(
-            entry: entry,
-            folds: folds,
-            mark: Icon(
-              Icons.psychology_outlined,
-              size: theme.spacing.icon,
-              color: theme.text.muted,
-            ),
-            child: Text.rich(
-              TextSpan(
-                children: [
+    final roles = theme.typography.agent;
+    final muted = roles.detail.copyWith(color: theme.text.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AgentFoldHeader(
+          entry: entry,
+          folds: folds,
+          mark: Icon(
+            Icons.psychology_outlined,
+            size: theme.spacing.icon,
+            color: theme.text.muted,
+          ),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'Thinking',
+                  style: roles.verb.copyWith(color: theme.text.secondary),
+                ),
+                if (!open && first.isNotEmpty)
                   TextSpan(
-                    text: 'Thinking',
-                    style: theme.typography.emphasis.copyWith(
-                      color: theme.text.muted,
-                    ),
+                    text: '  $first',
+                    style: roles.thinking.copyWith(color: theme.text.muted),
                   ),
-                  if (!open && first.isNotEmpty)
-                    TextSpan(text: '  $first', style: muted),
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (open)
+          Padding(
+            padding: agentItemBodyInsets(theme),
+            child: SelectableText(
+              text,
+              style: roles.thinking.copyWith(color: theme.text.muted),
+            ),
+          )
+        else if (hidden > 0)
+          Padding(
+            padding: agentItemBodyInsets(theme),
+            child: Text(
+              hidden == 1 ? '1 more line hidden' : '$hidden more lines hidden',
+              key: const Key('agent-thinking-hidden'),
+              style: muted,
             ),
           ),
-          if (open)
-            Padding(
-              padding: EdgeInsets.only(left: theme.spacing.indent),
-              child: SelectableText(text, style: muted),
-            )
-          else if (hidden > 0)
-            Padding(
-              padding: EdgeInsets.only(left: theme.spacing.indent),
-              child: Text(
-                hidden == 1
-                    ? '1 more line hidden'
-                    : '$hidden more lines hidden',
-                key: const Key('agent-thinking-hidden'),
-                style: muted,
-              ),
-            ),
-          if (entry.fields['truncated'] == true)
-            Text('truncated', style: muted),
-        ],
-      ),
+        if (entry.fields['truncated'] == true)
+          Padding(
+            padding: agentItemBodyInsets(theme),
+            child: Text('truncated', style: muted),
+          ),
+      ],
     );
   }
 }
@@ -557,13 +764,10 @@ class AgentTurnEndLine extends StatelessWidget {
   Widget build(BuildContext context) {
     if (stopReason == 'end_turn') return const SizedBox.shrink();
     final theme = KumikoTheme.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: theme.spacing.sm),
-      child: Text(
-        'Turn ended: $stopReason',
-        key: const Key('agent-turn-end'),
-        style: TextStyle(color: theme.text.muted),
-      ),
+    return Text(
+      'Turn ended: $stopReason',
+      key: const Key('agent-turn-end'),
+      style: theme.typography.agent.detail.copyWith(color: theme.text.muted),
     );
   }
 }
@@ -593,20 +797,31 @@ class AgentFoldHeader extends StatelessWidget {
       child: InkWell(
         key: AgentFoldHeaderKey(entry),
         onTap: () => folds.toggle(entry),
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: theme.spacing.tight),
-          child: Row(
-            children: [
-              Icon(
-                open ? Icons.expand_more : Icons.chevron_right,
-                size: theme.spacing.icon,
-                color: theme.text.muted,
-              ),
-              SizedBox(width: theme.spacing.xs),
-              mark,
-              SizedBox(width: theme.spacing.xs),
-              Expanded(child: child),
-            ],
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: LayoutGeometry.agentToolLine,
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: theme.spacing.md,
+              vertical: theme.spacing.rowInset,
+            ),
+            child: Row(
+              crossAxisAlignment: open
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [
+                mark,
+                SizedBox(width: theme.spacing.inline),
+                Expanded(child: child),
+                SizedBox(width: theme.spacing.inline),
+                Icon(
+                  open ? Icons.expand_more : Icons.chevron_right,
+                  size: theme.spacing.icon,
+                  color: theme.text.muted,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -697,4 +912,97 @@ class _BlankLineMarksPainter extends CustomPainter {
       old.direction != direction ||
       old.scaler != scaler ||
       !listEquals(old.blanks, blanks);
+}
+
+/// One item's part of a run of tool and thinking items that share a raised
+/// surface: a one-pixel border, rounded at the run's ends, and a hairline
+/// between items.
+class AgentStackSegment extends StatelessWidget {
+  const AgentStackSegment({
+    super.key,
+    required this.first,
+    required this.last,
+    required this.child,
+  });
+
+  final bool first;
+  final bool last;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    return CustomPaint(
+      painter: _SegmentPainter(
+        first: first,
+        last: last,
+        fill: theme.surfaces.raised,
+        edge: theme.edges.subtle,
+        width: theme.spacing.hairline,
+        radius: theme.radius.medium,
+      ),
+      child: child,
+    );
+  }
+}
+
+class _SegmentPainter extends CustomPainter {
+  _SegmentPainter({
+    required this.first,
+    required this.last,
+    required this.fill,
+    required this.edge,
+    required this.width,
+    required this.radius,
+  });
+
+  final bool first, last;
+  final Color fill, edge;
+  final double width, radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final half = width / 2;
+    // The run's outline, extended past the ends this segment continues
+    // through, then cut at the segment's own bounds.
+    final shape = RRect.fromRectAndRadius(
+      Rect.fromLTRB(
+        half,
+        first ? half : -radius - width,
+        size.width - half,
+        last ? size.height - half : size.height + radius + width,
+      ),
+      Radius.circular(radius),
+    );
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size)
+      ..drawRRect(shape, Paint()..color = fill)
+      ..drawRRect(
+        shape,
+        Paint()
+          ..color = edge
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width,
+      );
+    if (!first) {
+      canvas.drawLine(
+        Offset(0, half),
+        Offset(size.width, half),
+        Paint()
+          ..color = edge
+          ..strokeWidth = width,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SegmentPainter old) =>
+      old.first != first ||
+      old.last != last ||
+      old.fill != fill ||
+      old.edge != edge ||
+      old.width != width ||
+      old.radius != radius;
 }
