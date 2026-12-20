@@ -597,7 +597,7 @@ void main() {
       isNotNull,
     );
     for (final id in [
-      'new-agent-chat',
+      for (final kind in ['claude-code', 'codex', 'omp']) 'new-agent-$kind',
       'header-branch',
       'sessions-toggle',
       'sessions-strip',
@@ -606,7 +606,9 @@ void main() {
       expect(key(id), findsNothing);
     }
     for (final label in [
-      'New agent chat',
+      'Claude Code',
+      'Codex',
+      'OMP',
       'New worktree',
       'Changes',
       'Files',
@@ -697,7 +699,7 @@ void main() {
         isNull,
       );
       expect(
-        tester.widget<OutlinedButton>(key('new-agent-chat')).onPressed,
+        tester.widget<OutlinedButton>(key('new-agent-claude-code')).onPressed,
         isNull,
       );
       final missing = row.id == 'missing';
@@ -720,7 +722,7 @@ void main() {
       isNotNull,
     );
     expect(
-      tester.widget<OutlinedButton>(key('new-agent-chat')).onPressed,
+      tester.widget<OutlinedButton>(key('new-agent-claude-code')).onPressed,
       isNotNull,
     );
     await checkLauncher(enabled: true);

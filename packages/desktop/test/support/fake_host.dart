@@ -9,10 +9,10 @@ import 'package:host_protocol/host_protocol.dart';
 HelloResult helloResult({
   HostState state = HostState.ready,
   String hostVersion = '0.1.0',
-  int version = 3,
+  int? version,
   Set<String> capabilities = workbenchCapabilities,
 }) => HelloResult(
-  version: version,
+  version: version ?? protocolVersions.max,
   capabilities: capabilities,
   instanceId: 'instance-1',
   hostVersion: hostVersion,
@@ -687,8 +687,14 @@ class FakeHostLink implements HostLink {
         executable: '/bin/node',
       ),
     ],
-    defaultAvailable: true,
-    defaultId: 'runtime-1',
+    defaults: [
+      RuntimeDefault(
+        runtimeKind: 'claude-code',
+        available: true,
+        profileId: 'runtime-1',
+        profileName: 'Claude Code',
+      ),
+    ],
   );
   final Queue<Object> agentStartAnswers = Queue();
   final questionSource =
@@ -788,8 +794,19 @@ class FakeHostLink implements HostLink {
           if (p.id != profile.id) p,
         profile,
       ],
-      defaultId: runtimes.defaultId ?? profile.id,
-      defaultAvailable: true,
+      defaults: [
+        for (final entry in runtimes.defaults)
+          if (entry.runtimeKind != profile.runtimeKind ||
+              entry.profileId != null)
+            entry,
+        if (runtimes.defaultFor(profile.runtimeKind)?.profileId == null)
+          RuntimeDefault(
+            runtimeKind: profile.runtimeKind,
+            available: true,
+            profileId: profile.id,
+            profileName: profile.name,
+          ),
+      ],
     );
     return profile;
   }
@@ -802,18 +819,40 @@ class FakeHostLink implements HostLink {
         for (final p in runtimes.profiles)
           if (p.id != id) p,
       ],
-      defaultId: runtimes.defaultId,
-      defaultAvailable: runtimes.defaultAvailable && runtimes.defaultId != id,
+      defaults: [
+        for (final entry in runtimes.defaults)
+          if (entry.profileId == id)
+            RuntimeDefault(
+              runtimeKind: entry.runtimeKind,
+              available: false,
+              profileId: id,
+              profileName: entry.profileName,
+            )
+          else
+            entry,
+      ],
     );
   }
 
   @override
-  Future<void> setDefaultRuntimeProfile(String id) async {
+  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) async {
     calls.add('runtime/setDefault $id');
+    final profile = runtimes.profiles
+        .where((p) => p.id == id && p.runtimeKind == runtimeKind)
+        .firstOrNull;
+    if (profile == null) throw RpcException(ErrorCode.invalidProfile);
     runtimes = RuntimeListResult(
       profiles: runtimes.profiles,
-      defaultId: id,
-      defaultAvailable: runtimes.profiles.any((p) => p.id == id),
+      defaults: [
+        for (final entry in runtimes.defaults)
+          if (entry.runtimeKind != runtimeKind) entry,
+        RuntimeDefault(
+          runtimeKind: runtimeKind,
+          available: true,
+          profileId: id,
+          profileName: profile.name,
+        ),
+      ],
     );
   }
 

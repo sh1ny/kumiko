@@ -286,10 +286,10 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   group('P2 Stale or incompatible peer', () {
-    test('a version 2 peer cannot start a session', () async {
+    test('a version 3 peer cannot start a session', () async {
       final host = await RawHost.start(
         profile,
-        versions: const VersionRange(2, 2),
+        versions: const VersionRange(3, 3),
       );
       addTearDown(host.dispose);
       expect(await failureReason(host.hello), ErrorCode.incompatibleVersion);

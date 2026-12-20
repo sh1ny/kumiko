@@ -991,7 +991,7 @@ Future<void> _realRun(
     );
     for (final p in list.profiles) {
       stdout.writeln(
-        '  ${p.id}: ${_display(p.name)}${p.id == list.defaultId ? ' (default)' : ''}',
+        '  ${p.id}: ${_display(p.name)}${p.id == list.defaultFor(p.runtimeKind)?.profileId ? ' (default)' : ''}',
       );
     }
     final chosen =

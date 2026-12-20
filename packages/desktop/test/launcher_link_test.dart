@@ -104,8 +104,13 @@ class _PromptRig {
                   executable: 'scripted-acp',
                 ),
               ],
-              defaultAvailable: true,
-              defaultId: 'scripted',
+              defaults: const [
+                RuntimeDefault(
+                  runtimeKind: 'claude-code',
+                  available: true,
+                  profileId: 'scripted',
+                ),
+              ],
             ).toJson();
           case Method.agentStart:
             final id = 'agent-${++starts}';

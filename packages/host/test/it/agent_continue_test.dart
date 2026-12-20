@@ -700,7 +700,7 @@ void main() {
     );
     await d.connection.request(
       Method.runtimeSetDefault,
-      const RuntimeSetDefaultParams('fallback'),
+      const RuntimeSetDefaultParams('fallback', 'claude-code'),
     );
     await d.connection.request(
       Method.runtimeRemove,
