@@ -31,4 +31,4 @@ The host SHALL store the widths sent with a workbench save as two `setting` rows
 
 #### Scenario: Store keeps its version
 - **WHEN** a store holding widths is reopened
-- **THEN** the store stays at version 9 and the version-9 migrations open it
+- **THEN** the store stays at the version main has without this change, version 10 since per-agent-default-profiles, and the migrations up to that version open it
