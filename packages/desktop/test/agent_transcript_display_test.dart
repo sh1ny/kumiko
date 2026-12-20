@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'agent_test.dart'
     show agentCapabilities, agentHost, agents, chat, session, start;
+import 'codex_agent_test.dart' show nativeChat, nativeHost;
 import 'support/fake_host.dart';
 import 'support/workbench_support.dart';
 
@@ -148,6 +149,27 @@ Future<Chat> openChat(
 }) async {
   final rig = await pumpRig(tester, agentHost(), size: size);
   await start(rig, tester);
+  return Chat(rig, tester);
+}
+
+/// A chat in a pane of [runtimeKind] (`claude-code`, `codex` or `omp`),
+/// launched the way the workbench launches that runtime.
+Future<Chat> runtimeChat(WidgetTester tester, String runtimeKind) async {
+  final Rig rig;
+  switch (runtimeKind) {
+    case 'claude-code':
+      return openChat(tester);
+    case 'codex':
+      rig = await nativeChat(tester, nativeHost());
+    case 'omp':
+      rig = await pumpRig(tester, _ompHost());
+      await tester.tap(find.byKey(const Key('add-tab')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('launch-omp')));
+      await flush(tester);
+    default:
+      throw ArgumentError.value(runtimeKind, 'runtimeKind');
+  }
   return Chat(rig, tester);
 }
 
@@ -600,8 +622,12 @@ void main() {
       tester,
     ) async {
       final shapes = <List<Object>>[];
-      for (final title in ['Read lib/a.dart', 'read']) {
-        final c = await openChat(tester);
+      for (final (runtime, title) in [
+        ('claude-code', 'Read lib/a.dart'),
+        ('omp', 'read'),
+      ]) {
+        final c = await runtimeChat(tester, runtime);
+        expect(c.link.runtimeKind, runtime);
         await c.emit([
           AgentEvent.text(AgentEventKind.thought, 'consider the file'),
           AgentEvent.tool(
@@ -1006,17 +1032,19 @@ void main() {
   });
 
   group('turn ends', () {
-    uiTest('end_turn from each runtime shows no end line', (tester) async {
-      final c = await openChat(tester);
-      for (final runtime in ['Claude Code', 'Codex', 'OMP']) {
+    for (final runtime in ['claude-code', 'codex', 'omp']) {
+      uiTest('end_turn from $runtime shows no end line', (tester) async {
+        final c = await runtimeChat(tester, runtime);
+        expect(c.link.runtimeKind, runtime);
         await c.emit([
           AgentEvent.text(AgentEventKind.agentText, '$runtime reply'),
           AgentEvent.turn('end_turn'),
         ]);
-      }
-      expect(find.byKey(const Key('agent-turn-end')), findsNothing);
-      expect(find.textContaining('Turn ended'), findsNothing);
-    });
+        expect(find.text('$runtime reply', findRichText: true), findsOneWidget);
+        expect(find.byKey(const Key('agent-turn-end')), findsNothing);
+        expect(find.textContaining('Turn ended'), findsNothing);
+      });
+    }
 
     uiTest('cancelled turn shows one stop line after its last item', (
       tester,
