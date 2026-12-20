@@ -245,7 +245,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
   - Showing every entry, as built. The OMP Write showed `path:` with the same path as its line.
 - **Reversal cost:** low. One optional field; an older desktop ignores it, and an older host never sends it, so the desktop shows every entry.
 - **Important:** yes. It changes what users see and adds a protocol field.
-- **Chosen by:** user. The owner asked for it on 2026-12-20; the field is the agent's choice after review.
+- **Chosen by:** user. The owner asked for it on 2026-12-20 and approved the `subjectInput` field, with Claude Code items keeping every entry, on 2026-12-20 (Orca message msg_67b8e03ced57).
 
 ### D14: Session details sit in one quiet header row (amended 2026-12-20)
 
@@ -269,7 +269,7 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
   - Carrying the delegated reason in `AgentDelegated`. A protocol addition for a reason the transcript already shows.
   - Per-capability reasons in the header (round 11's version). The desktop has no source for them; adding one is a protocol change for text the owner did not ask for.
   - Hiding all of it behind a menu. The `agent-tool-access` and `agent-runtimes` specs require the pane to show the Kumiko tools status and the load and resume capability.
-- **Readings of existing requirements:** `agent-runtimes` asks that the pane show load and resume as unavailable with the version named; the details line does, without a reason, as today. `codex-sessions` asks that incomplete delegated activity be shown with its reason; the warning shows in the header and the reason in the transcript notice, when the host sent one, as today. `omp-sessions` asks that "the chat explains that OMP settings decide when it asks". The explanation stays in the pane, behind the details button, with the same words, reachable by keyboard. The owner decides this reading together with the drawing.
+- **Readings of existing requirements:** `agent-runtimes` asks that the pane show load and resume as unavailable with the version named; the details line does, without a reason, as today. `codex-sessions` asks that incomplete delegated activity be shown with its reason; the warning shows in the header and the reason in the transcript notice, when the host sent one, as today. `omp-sessions` asks that "the chat explains that OMP settings decide when it asks". The explanation stays in the pane, behind the details button, with the same words, reachable by keyboard. The owner accepted this reading with the drawing on 2026-12-20 (msg_67b8e03ced57), and noted that the header names which of load and resume is unavailable without a reason.
 - **Reversal cost:** low
 - **Important:** yes. It changes what users see.
 - **Chosen by:** user. The owner asked for it on 2026-12-20.
