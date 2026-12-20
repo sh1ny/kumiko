@@ -24,6 +24,7 @@ Future<T> probeNativeVersion<T>(
   required String runtimeName,
   required T Function(String) parse,
   required Map<String, String> environment,
+  Duration? exitDeadline = const Duration(seconds: 5),
 }) async {
   final launch = await units.launch(
     target: profile.path,
@@ -66,13 +67,15 @@ Future<T> probeNativeVersion<T>(
     onError: fail,
   );
   try {
-    final status = await Future.any([launch.unit.exitCode, failure.future])
-        .timeout(
-          const Duration(seconds: 5),
-          onTimeout: () => throw NativeVersionProbeException(
-            '$runtimeName version probe timed out',
-          ),
-        );
+    final exit = Future.any([launch.unit.exitCode, failure.future]);
+    final status = await (exitDeadline == null
+        ? exit
+        : exit.timeout(
+            exitDeadline,
+            onTimeout: () => throw NativeVersionProbeException(
+              '$runtimeName version probe timed out',
+            ),
+          ));
     if (status != 0) {
       throw NativeVersionProbeException(
         '$runtimeName version probe exited $status',

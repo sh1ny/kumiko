@@ -100,6 +100,7 @@ final class CodexPrivateTemp {
         ],
         _units.options,
         runtimeName: 'Codex private TEMP ACL',
+        exitDeadline: _units.options.codexTempAclExitDeadline,
         environment: {
           'SystemRoot': system,
           'KUMIKO_TEMP_PROFILE': canonical,

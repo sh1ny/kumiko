@@ -1933,9 +1933,9 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
       final error = await rpcFailure(
         AgentPeer(f.desktop).start(f.workspace, runtime: 'native'),
       );
-      final folder = Directory(
-        File(joinPath(scratch.path, 'temp-fault-unit')).readAsStringSync(),
-      );
+      final marker = File(joinPath(scratch.path, 'temp-fault-unit'));
+      expect(marker.existsSync(), isTrue, reason: 'Unexpected refusal: $error');
+      final folder = Directory(marker.readAsStringSync());
       final ledger = LedgerView(f.profile);
       final rows = ledger.units().where(
         (row) => row['target_path'] == parent.path,

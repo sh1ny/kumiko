@@ -179,6 +179,7 @@ class TestHostExtension implements HostExtension {
                         'unknown Codex signal',
                       )),
               },
+        codexTempAclExitDeadline: null,
         codexTempBaseForTesting: env['KUMIKO_TEST_CODEX_TEMP_BASE'],
         codexTempFaultForTesting: _codexTempFault(env),
         disableCodexTempSweepForTesting:
