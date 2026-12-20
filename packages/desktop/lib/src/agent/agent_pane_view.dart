@@ -711,6 +711,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
           const {
             AgentEventKind.agentText,
             AgentEventKind.thought,
+            AgentEventKind.notice,
             AgentEventKind.tool,
             AgentEventKind.toolUpdate,
             AgentEventKind.plan,
@@ -867,6 +868,8 @@ Widget _readOnlyEntry(
       return AgentToolBlock(key: ValueKey(entry), entry: entry, folds: folds);
     case AgentEventKind.thought:
       return AgentThinkingBlock(entry: entry, folds: folds);
+    case AgentEventKind.notice when entry.permission == null:
+      return AgentNoticeBlock(entry: entry, folds: folds);
     case AgentEventKind.turn:
       return AgentTurnEndLine(stopReason: fields['stopReason'] as String?);
     case AgentEventKind.plan:

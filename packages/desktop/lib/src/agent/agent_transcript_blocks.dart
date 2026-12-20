@@ -794,6 +794,65 @@ class AgentThinkingBlock extends StatelessWidget {
   }
 }
 
+/// A runtime notice, such as hook output: one folded line, like a tool, so
+/// it never reads as part of the reply. Its first line is the summary; the
+/// item opens to the whole text.
+class AgentNoticeBlock extends StatelessWidget {
+  const AgentNoticeBlock({super.key, required this.entry, required this.folds});
+
+  final AgentTranscriptEntry entry;
+  final AgentFoldState folds;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final text = entry.text;
+    final open = folds.isOpen(entry);
+    final newline = text.indexOf('\n');
+    final first = (newline < 0 ? text : text.substring(0, newline)).trimRight();
+    final roles = theme.typography.agent;
+    final muted = roles.detail.copyWith(color: theme.text.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AgentFoldHeader(
+          entry: entry,
+          folds: folds,
+          mark: Icon(
+            Icons.info_outline,
+            size: theme.spacing.icon,
+            color: theme.text.muted,
+          ),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'Notice',
+                  style: roles.verb.copyWith(color: theme.text.secondary),
+                ),
+                if (!open && first.isNotEmpty)
+                  TextSpan(text: '  $first', style: muted),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (open)
+          Padding(
+            padding: agentItemBodyInsets(theme),
+            child: SelectableText(text, style: muted),
+          ),
+        if (entry.fields['truncated'] == true)
+          Padding(
+            padding: agentItemBodyInsets(theme),
+            child: Text('truncated', style: muted),
+          ),
+      ],
+    );
+  }
+}
+
 /// The line a turn event leaves: none for a normal end (`end_turn`), and one
 /// line naming any other stop reason.
 class AgentTurnEndLine extends StatelessWidget {

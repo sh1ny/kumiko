@@ -248,19 +248,25 @@ void main() {
       await _wheel(tester, link, -500);
       expect(find.text('Jump to latest'), findsOneWidget);
       final viewport = tester.getRect(_scrollOf(link));
+      // Each notice is a folded line reading "Notice  Retained entry <i>".
       final visible = find.byWidgetPredicate(
         (widget) =>
-            widget is SelectableText &&
-            (widget.data?.startsWith('Retained entry ') ?? false),
+            widget is Text &&
+            (widget.textSpan?.toPlainText().startsWith(
+                  'Notice  Retained entry ',
+                ) ??
+                false),
       );
-      final label = tester.widgetList<SelectableText>(visible).firstWhere((
-        text,
-      ) {
-        final rect = tester.getRect(find.byWidget(text));
-        return viewport.top <= rect.top && rect.bottom < viewport.bottom;
-      }).data!;
+      final label = tester
+          .widgetList<Text>(visible)
+          .firstWhere((text) {
+            final rect = tester.getRect(find.byWidget(text));
+            return viewport.top <= rect.top && rect.bottom < viewport.bottom;
+          })
+          .textSpan!
+          .toPlainText();
       double offset() =>
-          tester.getTopLeft(find.text(label)).dy -
+          tester.getTopLeft(find.text(label, findRichText: true)).dy -
           tester.getTopLeft(_scrollOf(link)).dy;
       final before = offset();
 

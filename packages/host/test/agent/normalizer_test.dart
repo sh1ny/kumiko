@@ -32,6 +32,48 @@ List<AgentEvent> mapped(
     AgentEvent.fromJson(jsonDecode(utf8.decode(bytes.encode())) as Json),
 ];
 void main() {
+  group('Claude informational messages', () {
+    Json informational(String text, String level) => {
+      'sessionUpdate': 'agent_message_chunk',
+      'content': {'type': 'text', 'text': text},
+      '_meta': {
+        'claudeCode': {'kind': 'informational', 'level': level},
+      },
+    };
+
+    test('become a notice without the bold label', () {
+      final notice = events(
+        informational('**Notice:** UserPromptSubmit says: hi\nmore', 'notice'),
+      ).single;
+      expect(notice.kind, AgentEventKind.notice);
+      expect(notice.text, 'UserPromptSubmit says: hi\nmore');
+      final info = events(informational('plain info', 'info')).single;
+      expect(info.kind, AgentEventKind.notice);
+      expect(info.text, 'plain info');
+    });
+
+    test('a warning keeps its level as plain text', () {
+      final warning = events(
+        informational('**Warning:** hook failed', 'warning'),
+      ).single;
+      expect(warning.kind, AgentEventKind.notice);
+      expect(warning.text, 'Warning: hook failed');
+    });
+
+    test('other message chunks stay reply text', () {
+      expect(
+        events({
+          'sessionUpdate': 'agent_message_chunk',
+          'content': {'type': 'text', 'text': '**Notice:** a reply'},
+          '_meta': {
+            'claudeCode': {'kind': 'other'},
+          },
+        }).single.kind,
+        AgentEventKind.agentText,
+      );
+    });
+  });
+
   test('a title-only update of an other call replaces its verb', () {
     final route = TranscriptFieldsRoute(
       redact: (text) => text,

@@ -437,7 +437,8 @@ class AgentTranscriptEntry {
   bool get foldable =>
       kind == AgentEventKind.tool ||
       kind == AgentEventKind.toolUpdate ||
-      kind == AgentEventKind.thought;
+      kind == AgentEventKind.thought ||
+      (kind == AgentEventKind.notice && permission == null);
 
   final StringBuffer _text = StringBuffer();
   int bytes = 0;

@@ -516,7 +516,11 @@ class AgentSession {
     if (update is! Json) throw AcpProtocolException('invalid session/update');
     final kind = update['sessionUpdate'];
     final content = update['content'];
+    // A Claude informational message is a whole notice, not streamed reply
+    // text: it takes the path below, which releases any held text first and
+    // redacts the message whole.
     if (_textChunkKinds.contains(kind) &&
+        claudeInformationalText(update) == null &&
         content is Json &&
         content['type'] == 'text' &&
         content['text'] is String) {

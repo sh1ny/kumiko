@@ -680,6 +680,58 @@ void main() {
       expect(find.text('still rendering', findRichText: true), findsOneWidget);
     });
 
+    uiTest('a notice is its own folded item, apart from the reply', (
+      tester,
+    ) async {
+      final c = await openChat(tester);
+      await c.emit([
+        AgentEvent.notice('UserPromptSubmit says: recall\nthe recalled pages'),
+        AgentEvent.text(AgentEventKind.agentText, 'Hey.'),
+      ]);
+      final notice = find.byType(AgentNoticeBlock);
+      expect(notice, findsOneWidget);
+      final entry = c.link.transcript.entries.firstWhere(
+        (e) => e.kind == AgentEventKind.notice,
+      );
+      expect(c.link.folds.isOpen(entry), isFalse);
+      expect(
+        find.descendant(
+          of: notice,
+          matching: find.text(
+            'Notice  UserPromptSubmit says: recall',
+            findRichText: true,
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('the recalled pages', findRichText: true),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AgentPlainText),
+          matching: find.textContaining('UserPromptSubmit', findRichText: true),
+        ),
+        findsNothing,
+      );
+      final reply = find.text('Hey.', findRichText: true);
+      expect(reply, findsOneWidget);
+      final name = tester.getRect(find.byType(AgentNameRow));
+      expect(name.bottom, lessThanOrEqualTo(tester.getRect(notice).top));
+      expect(
+        tester.getRect(notice).bottom,
+        lessThanOrEqualTo(tester.getTopLeft(reply).dy),
+      );
+      await tester.tap(find.byType(AgentFoldHeader).first);
+      await tester.pump();
+      expect(c.link.folds.isOpen(entry), isTrue);
+      expect(
+        find.textContaining('the recalled pages', findRichText: true),
+        findsOneWidget,
+      );
+    });
+
     uiTest(
       'events from a host without the capability render with the fallback line',
       (tester) async {

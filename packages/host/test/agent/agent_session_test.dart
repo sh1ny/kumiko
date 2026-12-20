@@ -1377,6 +1377,33 @@ void main() {
       ]);
     });
 
+    test(
+      'a Claude informational message is its own notice, never reply text',
+      () async {
+        s.acceptPrompt('hello');
+        chunk('agent_message_chunk', 'hi abcd');
+        p.update({
+          'sessionUpdate': 'agent_message_chunk',
+          'content': {
+            'type': 'text',
+            'text': '**Notice:** UserPromptSubmit says: recall $secret',
+          },
+          '_meta': {
+            'claudeCode': {'kind': 'informational', 'level': 'notice'},
+          },
+        });
+        chunk('agent_message_chunk', 'Hey.');
+        await finish('end_turn');
+        expect(streamed(), [
+          (AgentEventKind.agentText, 'hi '),
+          (AgentEventKind.agentText, '<redacted>'),
+          (AgentEventKind.notice, 'UserPromptSubmit says: recall <redacted>'),
+          (AgentEventKind.agentText, 'Hey.'),
+          (AgentEventKind.turn, null),
+        ]);
+      },
+    );
+
     test('a secret streamed in three parts is redacted', () async {
       s.acceptPrompt('hello');
       chunk('agent_message_chunk', 'key a');

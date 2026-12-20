@@ -21,6 +21,14 @@ Iterable<TranscriptRecord> normalizeAcpUpdate(
 }) {
   AgentEvent? event;
   final kind = update['sessionUpdate'];
+  if (claudeInformationalText(update) case final source?) {
+    // A Claude SDK message such as hook output, sent as a message chunk to a
+    // client without ACP notices: its own notice, never part of the reply.
+    return TranscriptRecord.project(
+      AgentEvent.notice(clampUtf8(source, maxAgentTextChunkBytes)),
+      live: live,
+    );
+  }
   if (kind == 'user_message_chunk' ||
       kind == 'agent_message_chunk' ||
       kind == 'agent_thought_chunk') {
@@ -125,3 +133,26 @@ Iterable<Json> _toolContent(Json item) sync* {
       yield {'type': 'terminal', 'terminalId': ?item['terminalId']};
   }
 }
+
+/// The text of a Claude adapter informational message, or null for any other
+/// update. claude-agent-acp sends one as an `agent_message_chunk` marked
+/// `_meta.claudeCode.kind: informational` to a client without ACP notices,
+/// with its level as a leading bold label. The label goes, except for a
+/// warning, which keeps its level as plain text.
+String? claudeInformationalText(Json update) {
+  if (update['sessionUpdate'] != 'agent_message_chunk') return null;
+  final meta = update['_meta'];
+  if (meta is! Json) return null;
+  final claude = meta['claudeCode'];
+  if (claude is! Json || claude['kind'] != 'informational') return null;
+  final content = update['content'];
+  if (content is! Json || content['type'] != 'text') return null;
+  final text = content['text'];
+  if (text is! String) return null;
+  final label = _boldLabel.firstMatch(text);
+  if (label == null) return text;
+  final rest = text.substring(label.end);
+  return label.group(1) == 'Warning' ? 'Warning: $rest' : rest;
+}
+
+final _boldLabel = RegExp(r'^\*\*([A-Z][a-z]+):\*\* ');

@@ -375,6 +375,7 @@ class _AgentTranscriptListState extends State<AgentTranscriptList> {
         AgentEventKind.tool,
         AgentEventKind.toolUpdate,
         AgentEventKind.thought,
+        AgentEventKind.notice,
       }.contains(row.kind);
 
   Widget _jumpButton(KumikoTheme theme) {
