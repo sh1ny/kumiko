@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:host_protocol/host_protocol.dart';
@@ -38,8 +41,13 @@ class _RecoveryProfileHost extends FakeHostLink {
     storedLayout = jsonOf(docOf([], selected: 'A'));
     runtimes = const RuntimeListResult(
       profiles: [_originalRuntime, _currentRuntime],
-      defaultAvailable: true,
-      defaultId: 'P',
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'claude-code',
+          available: true,
+          profileId: 'P',
+        ),
+      ],
     );
   }
 
@@ -49,7 +57,9 @@ class _RecoveryProfileHost extends FakeHostLink {
   Future<AgentStartResult> startAgent(AgentStartParams params) async {
     final wanted =
         params.runtimeProfileId ??
-        (runtimes.defaultAvailable ? runtimes.defaultId : null);
+        (runtimes.defaultFor('claude-code')?.available == true
+            ? runtimes.defaultFor('claude-code')?.profileId
+            : null);
     final profile = runtimes.profiles.where((p) => p.id == wanted).firstOrNull;
     if (profile == null) {
       agentStartAnswers.addFirst(
@@ -90,7 +100,592 @@ Future<void> _continueUnavailable(WidgetTester tester, Rig rig) async {
   expect(find.textContaining('history-unavailable'), findsOneWidget);
 }
 
+const _codexWork = RuntimeProfile(
+  id: 'codex-work',
+  name: 'Codex work',
+  runtimeKind: 'codex',
+  executable: '/codex',
+);
+const _codexOther = RuntimeProfile(
+  id: 'codex-other',
+  name: 'Codex other',
+  runtimeKind: 'codex',
+  executable: '/other',
+);
+const _ompDev = RuntimeProfile(
+  id: 'omp-dev',
+  name: 'OMP dev',
+  runtimeKind: 'omp',
+  executable: '/omp',
+);
+
+class _ProfileFlowHost extends FakeHostLink {
+  _ProfileFlowHost({bool scratch = false})
+    : super(
+        hello: helloResult(
+          capabilities: {
+            ...agentCapabilities,
+            Capability.codex,
+            Capability.agentExtensionsV1,
+            Capability.omp,
+          },
+        ),
+      ) {
+    records.add(workspaceRecord('A'));
+    storedLayout = jsonOf(docOf([], selected: scratch ? null : 'A'));
+    runtimes = const RuntimeListResult(
+      profiles: [_originalRuntime, _codexWork, _codexOther, _ompDev],
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'claude-code',
+          available: true,
+          profileId: 'P',
+          profileName: 'Original runtime',
+        ),
+        RuntimeDefault(
+          runtimeKind: 'codex',
+          available: true,
+          profileId: 'codex-work',
+          profileName: 'Codex work',
+        ),
+        RuntimeDefault(
+          runtimeKind: 'omp',
+          available: true,
+          profileId: 'omp-dev',
+          profileName: 'OMP dev',
+        ),
+      ],
+    );
+  }
+
+  Object? setError;
+  bool failList = false;
+  bool failListAfterSet = false;
+  bool removeAfterSet = false;
+
+  @override
+  Future<RuntimeListResult> runtimeList() async {
+    final result = await super.runtimeList();
+    if (failList) throw RpcException(ErrorCode.storeError, 'test list failure');
+    return result;
+  }
+
+  @override
+  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) async {
+    if (setError case final error?) throw error;
+    await super.setDefaultRuntimeProfile(id, runtimeKind);
+    if (removeAfterSet) await removeRuntimeProfile(id);
+    if (failListAfterSet) failList = true;
+  }
+
+  @override
+  Future<AgentStartResult> startAgent(AgentStartParams params) {
+    if (!runtimes.profiles.any(
+      (p) =>
+          p.id == params.runtimeProfileId &&
+          p.runtimeKind == params.runtimeKind,
+    )) {
+      agentStartAnswers.addFirst(
+        RpcException(
+          ErrorCode.noRuntimeProfile,
+          'The selected runtime profile is unavailable.',
+        ),
+      );
+    }
+    return super.startAgent(params);
+  }
+}
+
+void _launcherCases() {
+  for (final (label, keyName, kind, expected) in [
+    (
+      'launcher: Open Claude Code from the launcher',
+      'launch-agent-chat',
+      'claude-code',
+      'P',
+    ),
+    (
+      'launcher: Codex starts its own default in one click',
+      'launch-codex',
+      'codex',
+      'codex-work',
+    ),
+    (
+      'empty state: Start Codex from an empty folder',
+      'new-agent-codex',
+      'codex',
+      'codex-work',
+    ),
+  ]) {
+    uiTest(label, (tester) async {
+      final host = _ProfileFlowHost();
+      final rig = await pumpRig(tester, host);
+      if (keyName.startsWith('new-')) {
+        await tester.tap(key(keyName));
+        await flush(tester);
+      } else {
+        await launch(tester, entry: keyName);
+      }
+      expect(host.agentStarts.single.runtimeKind, kind);
+      expect(host.agentStarts.single.runtimeProfileId, expected);
+      expect(rig.layout.tabs, hasLength(1));
+      expect(key('runtime-profile-picker'), findsNothing);
+    });
+  }
+
+  uiTest('launcher: The entry names the default', (tester) async {
+    await pumpRig(tester, _ProfileFlowHost());
+    await tester.tap(key('add-tab'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: key('launch-codex'),
+        matching: find.text('Codex work'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  uiTest('launcher: Second session in the same workspace', (tester) async {
+    final host = _ProfileFlowHost();
+    final rig = await pumpRig(tester, host);
+    await launch(tester, entry: 'launch-agent-chat');
+    final first = session(rig);
+    await launch(tester, entry: 'launch-agent-chat');
+    expect(
+      rig.layout.panes.map((pane) => agents(rig).linkOf(pane.id)?.sessionId),
+      unorderedEquals([first, 'agent-2']),
+    );
+    expect(rig.layout.tabs, hasLength(2));
+    expect(host.agentStarts.map((start) => start.workspaceId), ['A', 'A']);
+  });
+
+  for (final empty in [true, false]) {
+    uiTest(
+      empty
+          ? 'empty state: Agent with no profile'
+          : 'launcher: No runtime profile',
+      (tester) async {
+        final host = _ProfileFlowHost();
+        await host.removeRuntimeProfile('omp-dev');
+        host.runtimes = RuntimeListResult(
+          profiles: host.runtimes.profiles,
+          defaults: host.runtimes.defaults
+              .where((d) => d.runtimeKind != 'omp')
+              .toList(),
+        );
+        final rig = await pumpRig(tester, host);
+        if (empty) {
+          await tester.tap(key('new-agent-omp'));
+          await flush(tester);
+        } else {
+          await launch(tester, entry: 'launch-omp');
+        }
+        expect(find.textContaining('Install the native OMP'), findsOneWidget);
+        await tester.tap(find.text('Add OMP profile'));
+        await flush(tester);
+        expect(
+          tester
+              .widget<DropdownButtonFormField<String>>(key('runtime-kind'))
+              .initialValue,
+          'omp',
+        );
+        expect(rig.layout.tabs, isEmpty);
+      },
+    );
+  }
+
+  uiTest('launcher: Default names a missing profile', (tester) async {
+    final host = _ProfileFlowHost();
+    await host.removeRuntimeProfile('codex-work');
+    await pumpRig(tester, host);
+    await launch(tester, entry: 'launch-codex');
+    expect(
+      find.text('The default profile Codex work is missing.'),
+      findsOneWidget,
+    );
+    expect(key('pick-runtime-P'), findsNothing);
+    expect(
+      tester.widget<CheckboxListTile>(key('make-runtime-default')).value,
+      isTrue,
+    );
+    await tester.tap(key('pick-runtime-codex-other'));
+    await flush(tester);
+    expect(host.agentStarts.single.runtimeProfileId, 'codex-other');
+    expect(host.runtimes.defaultFor('codex')?.profileId, 'codex-other');
+  });
+
+  for (final makeDefault in [true, false]) {
+    uiTest('launcher: Add from missing default picker, default=$makeDefault', (
+      tester,
+    ) async {
+      final host = _ProfileFlowHost();
+      await host.removeRuntimeProfile('codex-work');
+      await pumpRig(tester, host);
+      await launch(tester, entry: 'launch-codex');
+      if (!makeDefault) await tester.tap(key('make-runtime-default'));
+      await tester.tap(find.text('Add profile'));
+      await flush(tester);
+      await tester.enterText(key('runtime-profile-name'), 'New Codex');
+      await tester.enterText(key('runtime-profile-executable'), '/codex');
+      await tester.ensureVisible(key('runtime-profile-save'));
+      await tester.tap(key('runtime-profile-save'));
+      await flush(tester);
+      final added = host.runtimes.profiles.singleWhere(
+        (p) => p.name == 'New Codex',
+      );
+      expect(host.agentStarts.single.runtimeProfileId, added.id);
+      expect(
+        host.runtimes.defaultFor('codex')?.profileId,
+        makeDefault ? added.id : 'codex-work',
+      );
+    });
+  }
+
+  uiTest('launcher: Missing default and no other profile of that agent', (
+    tester,
+  ) async {
+    final host = _ProfileFlowHost();
+    await host.removeRuntimeProfile('omp-dev');
+    await pumpRig(tester, host);
+    await launch(tester, entry: 'launch-omp');
+    expect(
+      find.textContaining('The default profile OMP dev is missing.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Add OMP profile'));
+    await flush(tester);
+    expect(
+      tester.widget<CheckboxListTile>(key('make-runtime-default')).value,
+      isTrue,
+    );
+    await tester.tap(key('make-runtime-default'));
+    await tester.enterText(key('runtime-profile-name'), 'New OMP');
+    await tester.enterText(key('runtime-profile-executable'), '/omp');
+    await tester.ensureVisible(key('runtime-profile-save'));
+    await tester.tap(key('runtime-profile-save'));
+    await flush(tester);
+    expect(host.runtimes.defaultFor('omp')?.profileId, 'omp-dev');
+    expect(
+      host.agentStarts.single.runtimeProfileId,
+      host.runtimes.profiles.last.id,
+    );
+  });
+
+  uiTest('empty state: Labels before the first list', (tester) async {
+    final barrier = Completer<void>();
+    final host = _ProfileFlowHost()..runtimeListGate = barrier;
+    await pumpRig(tester, host);
+    expect(key('new-agent-codex'), findsOneWidget);
+    expect(find.text('Codex work'), findsNothing);
+    expect(host.calls, contains('runtime/list'));
+    barrier.complete();
+    await flush(tester);
+    expect(find.text('Codex work'), findsOneWidget);
+  });
+
+  uiTest('empty state: Listing fails', (tester) async {
+    final host = _ProfileFlowHost()..failList = true;
+    final rig = await pumpRig(tester, host);
+    expect(find.text('Codex work'), findsNothing);
+    await tester.tap(key('new-agent-codex'));
+    await flush(tester);
+    expect(host.agentStarts, isEmpty);
+    expect(rig.controller.message, contains('Could not list runtime profiles'));
+    host.failList = false;
+    await tester.tap(key('new-agent-codex'));
+    await flush(tester);
+    expect(host.agentStarts.single.runtimeProfileId, 'codex-work');
+  });
+
+  uiTest('empty state: Scratch shows no agent buttons', (tester) async {
+    await pumpRig(tester, _ProfileFlowHost(scratch: true));
+    expect(find.text('New terminal'), findsOneWidget);
+    for (final kind in supportedRuntimeKinds) {
+      expect(key('new-agent-$kind'), findsNothing);
+    }
+  });
+}
+
+void _pickerCases() {
+  for (final (scenario, tick, removed, failStore, failList, removeAfter, close)
+      in [
+        (
+          'Start a non-default profile once',
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+        ),
+        ('Pick and make default', true, false, false, false, false, false),
+        (
+          'The picked profile was removed meanwhile',
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+        ),
+        (
+          'The pick is no longer valid when setting the default',
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+        ),
+        (
+          'Storing the default fails for a valid pick',
+          true,
+          false,
+          true,
+          false,
+          false,
+          false,
+        ),
+        (
+          'Default stored but the list after it fails',
+          true,
+          false,
+          false,
+          true,
+          false,
+          false,
+        ),
+        (
+          'Removed after the default is stored, before the start',
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+        ),
+        (
+          'The host is lost while making it the default',
+          true,
+          false,
+          false,
+          false,
+          false,
+          true,
+        ),
+      ]) {
+    uiTest('picker: $scenario', (tester) async {
+      final host = _ProfileFlowHost()
+        ..setError = close
+            ? ConnectionClosedException(
+                const CloseReason(CloseReason.inputClosed),
+              )
+            : failStore
+            ? RpcException(ErrorCode.storeError, 'disk write failed')
+            : null
+        ..failListAfterSet = failList
+        ..removeAfterSet = removeAfter;
+      final rig = await pumpRig(tester, host);
+      await launch(tester, entry: 'launch-agent-profile');
+      expect(
+        tester.widget<CheckboxListTile>(key('make-runtime-default')).value,
+        isFalse,
+      );
+      if (removed) await host.removeRuntimeProfile('codex-other');
+      if (tick) await tester.tap(key('make-runtime-default'));
+      await tester.tap(key('pick-runtime-codex-other'));
+      await flush(tester);
+      if (removed || close) {
+        expect(host.agentStarts, isEmpty);
+        expect(
+          find.textContaining(
+            close ? 'Host lost' : 'Codex other is no longer a Codex profile',
+          ),
+          findsOneWidget,
+        );
+      } else {
+        expect(host.agentStarts.single.runtimeProfileId, 'codex-other');
+      }
+      final expected = tick && !removed && !failStore && !close
+          ? 'codex-other'
+          : 'codex-work';
+      expect(host.runtimes.defaultFor('codex')?.profileId, expected);
+      expect(host.runtimes.defaultFor('claude-code')?.profileId, 'P');
+      if (failStore) {
+        expect(find.textContaining('disk write failed'), findsOneWidget);
+      }
+      if (removeAfter) {
+        expect(host.runtimes.defaultFor('codex')?.available, isFalse);
+        expect(
+          agents(rig).linkOf(chat(rig).id)?.errorCode,
+          ErrorCode.noRuntimeProfile,
+        );
+      }
+      if (failList) {
+        expect(rig.controller.runtimes, isNull);
+        host.failList = false;
+        await rig.controller.refreshRuntimes();
+        expect(rig.controller.runtimeDefaultLabel('codex'), 'Codex other');
+      }
+    });
+  }
+
+  uiTest('picker: Keyboard use', (tester) async {
+    final host = _ProfileFlowHost();
+    await pumpRig(tester, host);
+    await launch(tester, entry: 'launch-agent-profile');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(
+      tester
+          .widget<ListTile>(key('pick-runtime-codex-other'))
+          .focusNode
+          ?.hasFocus,
+      isTrue,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(
+      tester.widget<CheckboxListTile>(key('make-runtime-default')).value,
+      isTrue,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await flush(tester);
+    expect(host.agentStarts.single.runtimeProfileId, 'codex-other');
+    expect(host.runtimes.defaultFor('codex')?.profileId, 'codex-other');
+  });
+}
+
+void _sectionCases() {
+  uiTest('profiles section: Set the OMP default', (tester) async {
+    final host = _ProfileFlowHost();
+    await host.saveRuntimeProfile(
+      const RuntimeProfile(
+        id: 'omp-other',
+        name: 'OMP other',
+        runtimeKind: 'omp',
+        executable: '/other',
+      ),
+    );
+    await pumpRig(tester, host);
+    await editor(tester);
+    await tester.ensureVisible(key('runtime-set-default-omp-other'));
+    await tester.tap(key('runtime-set-default-omp-other'));
+    await flush(tester);
+    expect(find.text('OMP other (default)'), findsOneWidget);
+    expect(host.runtimes.defaultFor('codex')?.profileId, 'codex-work');
+    expect(host.runtimes.defaultFor('claude-code')?.profileId, 'P');
+  });
+
+  uiTest('profiles section: Start from the list', (tester) async {
+    final host = _ProfileFlowHost();
+    await pumpRig(tester, host);
+    await editor(tester);
+    await tester.tap(key('runtime-start-codex-other'));
+    await flush(tester);
+    expect(host.agentStarts.single.runtimeProfileId, 'codex-other');
+    expect(host.runtimes.defaultFor('codex')?.profileId, 'codex-work');
+  });
+
+  uiTest('profiles section: Start with no workspace selected', (tester) async {
+    await pumpRig(tester, _ProfileFlowHost(scratch: true));
+    await editor(tester);
+    expect(
+      tester.widget<TextButton>(key('runtime-start-codex-work')).onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<Tooltip>(
+            find
+                .ancestor(
+                  of: key('runtime-start-codex-work'),
+                  matching: find.byType(Tooltip),
+                )
+                .first,
+          )
+          .message,
+      contains('project folder'),
+    );
+  });
+
+  uiTest('profiles section: Missing default shown on its group', (
+    tester,
+  ) async {
+    final host = _ProfileFlowHost();
+    await host.removeRuntimeProfile('codex-work');
+    await pumpRig(tester, host);
+    await editor(tester);
+    expect(
+      find.descendant(
+        of: key('runtime-group-codex'),
+        matching: find.text('Default missing: Codex work'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  uiTest('profiles section: Profile of an unsupported kind', (tester) async {
+    final host = _ProfileFlowHost();
+    await host.saveRuntimeProfile(
+      const RuntimeProfile(
+        id: 'old',
+        name: 'Old',
+        runtimeKind: 'agy',
+        executable: '/agy',
+      ),
+    );
+    await pumpRig(tester, host);
+    await editor(tester);
+    expect(find.text('This version cannot run agy.'), findsOneWidget);
+    expect(key('runtime-start-old'), findsNothing);
+    expect(key('runtime-edit-old'), findsNothing);
+    expect(key('runtime-set-default-old'), findsNothing);
+    expect(key('runtime-copy-old'), findsOneWidget);
+    expect(key('runtime-remove-old'), findsOneWidget);
+  });
+
+  uiTest('profile kind: Copy to change the kind', (tester) async {
+    final host = _ProfileFlowHost();
+    await pumpRig(tester, host);
+    await editor(tester);
+    await tester.tap(key('runtime-edit-codex-work'));
+    await flush(tester);
+    expect(
+      tester
+          .widget<DropdownButtonFormField<String>>(key('runtime-kind'))
+          .onChanged,
+      isNull,
+    );
+    await tester.ensureVisible(key('runtime-copy-editing'));
+    await tester.tap(key('runtime-copy-editing'));
+    await flush(tester);
+    final kind = tester.widget<DropdownButtonFormField<String>>(
+      key('runtime-kind'),
+    );
+    kind.onChanged!('omp');
+    await flush(tester);
+    await tester.ensureVisible(key('runtime-profile-save'));
+    await tester.tap(key('runtime-profile-save'));
+    await flush(tester);
+    final copied = host.runtimes.profiles.last;
+    expect(copied.id, isNot('codex-work'));
+    expect(copied.runtimeKind, 'omp');
+    expect(
+      host.runtimes.profiles.singleWhere((p) => p.id == 'codex-work'),
+      same(_codexWork),
+    );
+    expect(host.runtimes.defaultFor('codex')?.profileId, 'codex-work');
+  });
+}
+
 void main() {
+  _launcherCases();
+  _pickerCases();
+  _sectionCases();
   uiTest(
     'fresh recovery replaces deleted runtime with current default in the same workspace',
     (tester) async {
@@ -100,7 +695,7 @@ void main() {
       final old = session(rig);
       final saved = host.savedLaunches[old]!;
       await rig.controller.removeRuntimeProfile('P');
-      await rig.controller.setDefaultRuntimeProfile('Q');
+      await rig.controller.setDefaultRuntimeProfile('Q', 'claude-code');
       await _continueUnavailable(tester, rig);
 
       await tester.tap(key('agent-new-$pane'));
@@ -137,7 +732,7 @@ void main() {
       final pane = chat(rig).id;
       final old = session(rig);
       final saved = host.savedLaunches[old]!;
-      await rig.controller.setDefaultRuntimeProfile('Q');
+      await rig.controller.setDefaultRuntimeProfile('Q', 'claude-code');
       await _continueUnavailable(tester, rig);
 
       await tester.tap(key('agent-new-$pane'));
@@ -219,8 +814,9 @@ void main() {
         ),
       );
       await rig.controller.removeRuntimeProfile('Q');
-      await rig.controller.setDefaultRuntimeProfile('R');
+      await rig.controller.setDefaultRuntimeProfile('R', 'claude-code');
 
+      await tester.tap(key('make-runtime-default'));
       await tester.tap(key('pick-runtime-Q'));
       await flush(tester);
 
@@ -262,7 +858,9 @@ void main() {
       expect(host.savedLaunches[old], same(saved));
       await tester.tap(key('agent-new-$pane'));
       await flush(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Add profile'));
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Add Claude Code profile'),
+      );
       await flush(tester);
       expect(key('runtime-profiles-dialog'), findsOneWidget);
       expect(key('runtime-profile-executable'), findsOneWidget);
@@ -305,7 +903,7 @@ void main() {
       final old = session(rig);
       final saved = host.savedLaunches[old]!;
       await rig.controller.removeRuntimeProfile('P');
-      await rig.controller.setDefaultRuntimeProfile('Q');
+      await rig.controller.setDefaultRuntimeProfile('Q', 'claude-code');
       await _continueUnavailable(tester, rig);
       host.agentStartAnswers.add(
         RpcException(ErrorCode.authRequired, 'native authentication required'),
@@ -326,7 +924,7 @@ void main() {
         ),
       );
       await rig.controller.removeRuntimeProfile('Q');
-      await rig.controller.setDefaultRuntimeProfile('R');
+      await rig.controller.setDefaultRuntimeProfile('R', 'claude-code');
 
       await tester.tap(key('agent-retry-$pane'));
       await flush(tester);
@@ -371,7 +969,10 @@ void main() {
       expect(profile.runtimeKind, 'claude-code');
       await tester.tap(key('runtime-set-default-${profile.id}'));
       await flush(tester);
-      expect(host.runtimes.defaultId, profile.id);
+      expect(
+        host.runtimes.defaultFor(profile.runtimeKind)?.profileId,
+        profile.id,
+      );
       await tester.tap(key('runtime-edit-${profile.id}'));
       await tester.pump();
       await tester.enterText(key('runtime-profile-name'), 'Edited runtime');
@@ -399,8 +1000,13 @@ void main() {
             env: {'VALUE': 'one\ntwo'},
           ),
         ],
-        defaultAvailable: true,
-        defaultId: 'builtin:claude',
+        defaults: [
+          RuntimeDefault(
+            runtimeKind: 'claude-code',
+            available: true,
+            profileId: 'builtin:claude',
+          ),
+        ],
       );
       await pumpRig(tester, host);
       await editor(tester);

@@ -65,12 +65,14 @@ class AgentPaneView extends StatefulWidget {
     required this.paneId,
     required this.focused,
     this.chooseRuntimeProfile,
+    this.editFailedProfile,
   });
   final AgentController controller;
   final String paneId;
   final bool focused;
-  final Future<String?> Function(RuntimeListResult profiles)?
+  final Future<RuntimeSelection?> Function(RuntimeListResult profiles)?
   chooseRuntimeProfile;
+  final VoidCallback? editFailedProfile;
   @override
   State<AgentPaneView> createState() => _AgentPaneViewState();
 }
@@ -158,6 +160,38 @@ class _AgentPaneViewState extends State<AgentPaneView> {
                         style: muted,
                       ),
                     ),
+                  if (link.canNewSession &&
+                      !link.known &&
+                      link.error != null) ...[
+                    OutlinedButton(
+                      key: Key('agent-another-profile-$id'),
+                      onPressed: launchBlocked
+                          ? null
+                          : () => widget.controller.newSession(
+                              id,
+                              chooseProfile: widget.chooseRuntimeProfile,
+                              forcePicker: true,
+                              confirmDraftLoss: (paneId, reason) =>
+                                  showCloseWarning(context, [
+                                    (
+                                      paneId: paneId,
+                                      title: 'Agent chat',
+                                      folder: widget.controller.folderOf(
+                                        paneId,
+                                      ),
+                                      reason: reason,
+                                    ),
+                                  ]),
+                            ),
+                      child: const Text('Start with another profile...'),
+                    ),
+                    if (widget.editFailedProfile != null)
+                      OutlinedButton(
+                        key: Key('agent-edit-profile-$id'),
+                        onPressed: widget.editFailedProfile,
+                        child: const Text('Edit profile'),
+                      ),
+                  ],
                 ],
               ),
             ),

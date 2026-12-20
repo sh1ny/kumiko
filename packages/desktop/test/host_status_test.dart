@@ -61,7 +61,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Host connected'), findsOneWidget);
-    expect(find.textContaining('Protocol version 3'), findsOneWidget);
+    expect(
+      find.textContaining('Protocol version ${protocolVersions.max}'),
+      findsOneWidget,
+    );
     expect(find.textContaining('0.1.0'), findsOneWidget);
   });
 
@@ -137,7 +140,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Incompatible host'), findsOneWidget);
-    expect(find.textContaining('3..3'), findsOneWidget);
+    expect(
+      find.textContaining('${protocolVersions.min}..${protocolVersions.max}'),
+      findsOneWidget,
+    );
     expect(find.textContaining('2..2'), findsOneWidget);
   });
 
@@ -145,7 +151,7 @@ void main() {
     ('version 2', helloResult(version: 2)),
     (
       'missing projectFrame',
-      helloResult(version: 3, capabilities: const {Capability.workbench}),
+      helloResult(capabilities: const {Capability.workbench}),
     ),
   ]) {
     test('P2 refuses a $peer peer before attaching the workbench', () async {

@@ -54,6 +54,52 @@ void main() {
     return (d, a, report);
   }
 
+  for (final (label, kind) in [
+    ('Fresh Claude recovery with Codex default', 'claude-code'),
+    ('Absent runtimeKind uses Claude Code', null),
+    ('Codex launcher with incompatible default', 'codex'),
+  ]) {
+    test('per-kind default: $label', () async {
+      final d = await desktop(
+        capabilities: {Capability.codex, Capability.agentExtensionsV1},
+      );
+      final workspace = (await d.openWorkspace(work.path)).workspace.id;
+      await saveAgentFixture(d, work, id: 'claude-default');
+      if (kind != 'codex') {
+        await d.connection.request(
+          Method.runtimeSave,
+          const RuntimeSaveParams(
+            RuntimeProfile(
+              id: 'codex-default',
+              name: 'Codex',
+              runtimeKind: 'codex',
+              executable: 'codex',
+            ),
+          ),
+        );
+      }
+      final params = AgentStartParams(
+        workspaceId: workspace,
+        runtimeKind: kind,
+      );
+      if (kind == 'codex') {
+        final error = await rpcFailure(
+          d.connection.request(Method.agentStart, params),
+        );
+        expect(error.reason, ErrorCode.noRuntimeProfile);
+        expect(error.message, contains('codex'));
+        expect(agentRows(profile), isEmpty);
+      } else {
+        final wire = await d.connection.request(Method.agentStart, params);
+        final id = AgentStartResult.fromJson(wire as Json).sessionId;
+        final row = agentRows(profile).single;
+        expect(row['id'], id);
+        expect(row['runtime_profile_id'], 'claude-default');
+        await d.connection.request(Method.agentClose, {'sessionId': id});
+      }
+    });
+  }
+
   void noResources() {
     expect(LedgerView(profile).units(), isEmpty);
     expect(agentRows(profile), isEmpty);

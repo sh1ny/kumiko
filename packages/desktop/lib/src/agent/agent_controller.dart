@@ -576,6 +576,8 @@ class AgentLink extends ChangeNotifier {
 
 /// Owns only desktop display state. Host state notifications are authoritative;
 /// data events never change the turn state, including late trailing data.
+typedef RuntimeSelection = ({RuntimeProfile profile, bool checked});
+
 class AgentController extends ChangeNotifier implements ViewCloser {
   AgentController({
     required this.removePane,
@@ -1386,7 +1388,8 @@ class AgentController extends ChangeNotifier implements ViewCloser {
 
   Future<void> continueSession(
     String paneId, {
-    Future<String?> Function(RuntimeListResult profiles)? chooseProfile,
+    Future<RuntimeSelection?> Function(RuntimeListResult profiles)?
+    chooseProfile,
   }) async {
     final link = _links[paneId];
     final host = _host;
@@ -1489,23 +1492,30 @@ class AgentController extends ChangeNotifier implements ViewCloser {
         if (selected == null || launchBlocked(link.workspaceId)) {
           return cancelSelection();
         }
-        final current = _compatibleRuntimes(
-          await host.runtimeList(),
-          link.runtimeKind,
-        );
-        if (!_current(host, generation) ||
-            !_owns(link) ||
-            link.phase != AgentLinkPhase.pending) {
-          return;
-        }
-        if (launchBlocked(link.workspaceId)) return cancelSelection();
-        if (!current.profiles.any((profile) => profile.id == selected)) {
-          throw RpcException(
-            ErrorCode.noRuntimeProfile,
-            'The selected compatible runtime profile is unavailable. Choose or add a profile.',
+        if (!selected.checked) {
+          final current = _compatibleRuntimes(
+            await host.runtimeList(),
+            link.runtimeKind,
           );
+          if (!_current(host, generation) ||
+              !_owns(link) ||
+              link.phase != AgentLinkPhase.pending) {
+            return;
+          }
+          if (launchBlocked(link.workspaceId)) return cancelSelection();
+          if (!current.profiles.any(
+            (profile) => profile.id == selected.profile.id,
+          )) {
+            throw RpcException(
+              ErrorCode.noRuntimeProfile,
+              'The selected compatible runtime profile is unavailable. Choose or add a profile.',
+            );
+          }
         }
-        result = await host.continueAgent(id, runtimeProfileId: selected);
+        result = await host.continueAgent(
+          id,
+          runtimeProfileId: selected.profile.id,
+        );
       }
       if (!_current(host, generation) || !_owns(link)) {
         if (!_disposed && link.phase != AgentLinkPhase.ended) {
@@ -1545,18 +1555,14 @@ class AgentController extends ChangeNotifier implements ViewCloser {
   RuntimeListResult _compatibleRuntimes(RuntimeListResult list, String kind) =>
       RuntimeListResult(
         profiles: list.profiles.where((p) => p.runtimeKind == kind).toList(),
-        defaultId: list.defaultId,
-        defaultAvailable:
-            list.defaultAvailable &&
-            list.profiles.any(
-              (p) => p.id == list.defaultId && p.runtimeKind == kind,
-            ),
-        defaultReason: list.defaultReason,
+        defaults: [?list.defaultFor(kind)],
       );
 
   Future<void> newSession(
     String paneId, {
-    Future<String?> Function(RuntimeListResult profiles)? chooseProfile,
+    Future<RuntimeSelection?> Function(RuntimeListResult profiles)?
+    chooseProfile,
+    bool forcePicker = false,
     Future<bool> Function(String paneId, String reason)? confirmDraftLoss,
   }) async {
     final link = _links[paneId];
@@ -1581,25 +1587,39 @@ class AgentController extends ChangeNotifier implements ViewCloser {
       if (!current()) return;
       // A surviving explicit choice remains authoritative. Only a deleted
       // original choice rejoins the normal default/profile-picker flow.
+      final selectedDefault = list.defaultFor(link.runtimeKind);
       var wanted = link.runtimeProfileId;
       if (!list.profiles.any((profile) => profile.id == wanted)) {
-        wanted = list.defaultAvailable ? list.defaultId : null;
+        wanted = selectedDefault?.available == true
+            ? selectedDefault?.profileId
+            : null;
       }
-      var profile = list.profiles.where((p) => p.id == wanted).firstOrNull;
+      var profile = forcePicker
+          ? null
+          : list.profiles.where((p) => p.id == wanted).firstOrNull;
       if (profile == null) {
         if (chooseProfile == null) {
           throw RpcException(
             ErrorCode.noRuntimeProfile,
-            list.defaultReason ?? 'The default runtime profile is unavailable. Choose or add a profile.',
+            selectedDefault?.reason ?? 'The default runtime profile is unavailable. Choose or add a profile.',
           );
         }
         final selected = await chooseProfile(list);
         if (!current() || selected == null) return;
         // The picker can outlive profile edits. Never replace an explicit
         // selection that disappeared while the dialog was open.
-        list = _compatibleRuntimes(await host.runtimeList(), link.runtimeKind);
-        if (!current()) return;
-        profile = list.profiles.where((p) => p.id == selected).firstOrNull;
+        if (selected.checked) {
+          profile = selected.profile;
+        } else {
+          list = _compatibleRuntimes(
+            await host.runtimeList(),
+            link.runtimeKind,
+          );
+          if (!current()) return;
+          profile = list.profiles
+              .where((p) => p.id == selected.profile.id)
+              .firstOrNull;
+        }
         if (profile == null) {
           throw RpcException(
             ErrorCode.noRuntimeProfile,
@@ -1674,7 +1694,8 @@ class AgentController extends ChangeNotifier implements ViewCloser {
 
   Future<void> retry(
     String paneId, {
-    Future<String?> Function(RuntimeListResult profiles)? chooseProfile,
+    Future<RuntimeSelection?> Function(RuntimeListResult profiles)?
+    chooseProfile,
   }) async {
     final link = _links[paneId];
     if (link == null || !link.canRetry) return;

@@ -138,10 +138,11 @@ RuntimeProfile selectQualificationProfile(
   RuntimeListResult list,
   String? selected,
 ) {
-  final id = selected ?? list.defaultId;
-  if (id == null || (selected == null && !list.defaultAvailable)) {
+  final entry = list.defaultFor('claude-code');
+  final id = selected ?? entry?.profileId;
+  if (id == null || (selected == null && entry?.available != true)) {
     throw StateError(
-      'No available default runtime profile: ${list.defaultReason ?? 'not configured'}',
+      'No available default Claude Code runtime profile: ${entry?.reason ?? 'not configured'}',
     );
   }
   for (final profile in list.profiles) {

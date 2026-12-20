@@ -150,7 +150,52 @@ CREATE TABLE agent_session(
   (db) {
     db.execute('CREATE TABLE frame_preference(workspace_id TEXT PRIMARY KEY)');
   },
+  _v10RuntimeDefaults,
 ];
+
+/// Retains the old setting as historical data. There is no profile foreign
+/// key: a removed profile stays named and is reported as missing.
+void _v10RuntimeDefaults(Database db) {
+  db.execute('''
+CREATE TABLE runtime_default(
+  runtime_kind TEXT PRIMARY KEY,
+  profile_id TEXT NOT NULL,
+  profile_name TEXT NOT NULL
+)''');
+  final legacy = db.select(
+    "SELECT value FROM setting WHERE key = 'default_runtime'",
+  );
+  if (legacy.isEmpty) return;
+  final id = legacy.single['value'] as String;
+  final (kind, name) = switch (id) {
+    'builtin:claude-code' => ('claude-code', 'Claude Code'),
+    'builtin:codex' => ('codex', 'Codex'),
+    'builtin:omp' => ('omp', 'OMP'),
+    _ => _legacyRuntimeProfile(db, id),
+  };
+  if (kind == null) return;
+  db.execute('INSERT INTO runtime_default VALUES (?, ?, ?)', [kind, id, name]);
+}
+
+(String?, String) _legacyRuntimeProfile(Database db, String id) {
+  final profile = db.select(
+    'SELECT runtime_kind, name FROM runtime_profile WHERE id = ?',
+    [id],
+  );
+  if (profile.isNotEmpty) {
+    final row = profile.single;
+    return (row['runtime_kind'] as String, row['name'] as String);
+  }
+  final session = db.select(
+    'SELECT runtime_kind FROM agent_session WHERE runtime_profile_id = ? '
+    'ORDER BY updated_at DESC, rowid DESC LIMIT 1',
+    [id],
+  );
+  return (
+    session.isEmpty ? null : session.single['runtime_kind'] as String,
+    id,
+  );
+}
 
 /// v8 (project-surfaces D1, D5, D6): one `surface` row per workspace or
 /// Scratch with a tab, and the single `workbench_state` row. The format 2

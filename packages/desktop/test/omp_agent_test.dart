@@ -36,8 +36,13 @@ FakeHostLink _host({bool supportsOmp = true, bool supportsHistory = false}) {
   host.storedLayout = jsonOf(docOf([], selected: 'A'));
   host.runtimes = const RuntimeListResult(
     profiles: [_profile],
-    defaultId: 'native-omp',
-    defaultAvailable: true,
+    defaults: [
+      RuntimeDefault(
+        runtimeKind: 'omp',
+        available: true,
+        profileId: 'native-omp',
+      ),
+    ],
   );
   return host;
 }
@@ -56,16 +61,20 @@ Future<Rig> _chat(WidgetTester tester, FakeHostLink host) async {
 }
 
 void main() {
-  uiTest('OMP: Compatible host enables both OMP launch items', (tester) async {
+  uiTest('OMP: Compatible host enables the launcher and shared picker', (
+    tester,
+  ) async {
     final host = _host();
     await pumpRig(tester, host);
     await _menu(tester);
-    for (final id in ['launch-omp', 'launch-omp-profile']) {
-      expect(tester.widget<PopupMenuItem<String>>(key(id)).enabled, isTrue);
-    }
-    await tester.tap(key('launch-omp-profile'));
+    expect(
+      tester.widget<PopupMenuItem<String>>(key('launch-omp')).enabled,
+      isTrue,
+    );
+    expect(key('launch-omp-profile'), findsNothing);
+    await tester.tap(key('launch-agent-profile'));
     await flush(tester);
-    await tester.tap(find.text('Native OMP'));
+    await tester.tap(key('pick-runtime-native-omp'));
     await flush(tester);
     expect(host.agentStarts.single.runtimeProfileId, _profile.id);
   });
@@ -76,11 +85,9 @@ void main() {
     final host = _host(supportsOmp: false);
     await pumpRig(tester, host);
     await _menu(tester);
-    for (final id in ['launch-omp', 'launch-omp-profile']) {
-      final item = tester.widget<PopupMenuItem<String>>(key(id));
-      expect(item.enabled, isFalse);
-      expect((item.child as Text).data, contains('OMP requires omp'));
-    }
+    final item = tester.widget<PopupMenuItem<String>>(key('launch-omp'));
+    expect(item.enabled, isFalse);
+    expect(find.textContaining('OMP requires omp'), findsWidgets);
     expect(host.agentStarts, isEmpty);
   });
 
