@@ -1686,14 +1686,14 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         await _waitPrivateTemp(f.desktop);
         expect(directory.existsSync(), isFalse);
         expect(outside.readAsStringSync(), 'outside private TEMP');
-        // A crash can leave settled folders on disk. A restricted child must
-        // not block the rest of the sweep or change workspace cleanup state.
+        // A crash can leave settled folders on disk. A child held without
+        // delete sharing must not block other cleanup or gate the workspace.
         final namespace = directory.parent;
         final blocked = Directory(
           joinPath(namespace.path, 'u0-0000000000000001'),
         )..createSync();
-        final child = Directory(joinPath(blocked.path, 'inaccessible'))
-          ..createSync();
+        final child = File(joinPath(blocked.path, 'held-open'))
+          ..writeAsStringSync('held through two sweeps');
         final healthy = joinPath(namespace.path, 'u0-0000000000000002');
         final olderLink = await Process.run('cmd', [
           '/d',
@@ -1711,42 +1711,36 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
           Platform.environment['SystemRoot']!,
           r'System32\WindowsPowerShell\v1.0\powershell.exe',
         );
-        Future<void> denyListing(bool deny) async {
-          final result = await Process.run(
-            powershell,
-            [
-              '-NoProfile',
-              '-NonInteractive',
-              '-Command',
-              r'''
-$ErrorActionPreference='Stop'
-$dir=$env:KUMIKO_ACL_CHILD
-$acl=[IO.Directory]::GetAccessControl($dir)
-$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
-$rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'ListDirectory','Deny')
-if ($env:KUMIKO_ACL_DENY -eq '1') { $acl.AddAccessRule($rule) }
-else { $acl.RemoveAccessRuleSpecific($rule) }
-[IO.Directory]::SetAccessControl($dir,$acl)
-''',
-            ],
-            environment: {
-              'KUMIKO_ACL_CHILD': child.path,
-              'KUMIKO_ACL_DENY': deny ? '1' : '0',
-            },
-          );
-          expect(result.exitCode, 0, reason: '${result.stderr}');
-        }
-
         await f.desktop.session.quit();
-        await denyListing(true);
+        final holder = await Process.start(
+          powershell,
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            r'''
+$ErrorActionPreference='Stop'
+$file=[IO.File]::Open($env:KUMIKO_HELD_TEMP_FILE,'Open','Read','ReadWrite')
+try {
+  [Console]::WriteLine('READY')
+  [Console]::Out.Flush()
+  [Threading.Thread]::Sleep([Threading.Timeout]::Infinite)
+} finally {
+  $file.Dispose()
+}
+''',
+          ],
+          environment: {'KUMIKO_HELD_TEMP_FILE': child.path},
+        );
+        final holderErrors = holder.stderr.transform(utf8.decoder).join();
         try {
-          int failures() => readHostLog(f.profile)
-              .where(
-                (row) =>
-                    row['op'] == 'codex-temp-cleanup-failed' &&
-                    row['unit'] == 'u0-0000000000000001',
-              )
-              .length;
+          expect(
+            await holder.stdout
+                .transform(utf8.decoder)
+                .transform(const LineSplitter())
+                .first,
+            'READY',
+          );
           for (var attempt = 1; attempt <= 2; attempt++) {
             await f.desktop.restart();
             try {
@@ -1754,8 +1748,15 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
               expect(state.unresolvedUnits, 0);
               expect(state.unresolvedWorkspaces, 0);
               await _waitPrivateTemp(f.desktop);
-              expect(failures(), attempt);
-              expect(blocked.existsSync(), isTrue);
+              final failures = readHostLog(f.profile)
+                  .where((row) => row['op'] == 'codex-temp-cleanup-failed')
+                  .toList();
+              expect(
+                failures.where((row) => row['unit'] == 'u0-0000000000000001'),
+                hasLength(attempt),
+                reason: 'Startup cleanup log: $failures',
+              );
+              expect(child.existsSync(), isTrue);
               expect(healthyExists(), isFalse);
               expect(outside.readAsStringSync(), 'outside private TEMP');
             } finally {
@@ -1763,7 +1764,18 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
             }
           }
         } finally {
-          if (child.existsSync()) await denyListing(false);
+          // Wait for process exit, when Windows has closed the file handle.
+          final stopped = holder.kill();
+          await holder.exitCode;
+          expect(stopped, isTrue, reason: await holderErrors);
+        }
+        await f.desktop.restart();
+        try {
+          await f.desktop.waitState();
+          await _waitPrivateTemp(f.desktop);
+          expect(blocked.existsSync(), isFalse);
+        } finally {
+          await f.desktop.session.quit();
         }
         return;
       } else {
