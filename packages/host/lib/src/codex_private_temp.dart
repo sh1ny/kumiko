@@ -33,7 +33,8 @@ final class CodexPrivateTemp {
   final _pending = Queue<String>();
   Future<String?>? _checking;
   String? _namespace;
-  bool _draining = false;
+  Future<void>? _draining;
+  Future<void>? _startupSweep;
 
   // Existence is only a wake-up hint: it never authorizes or locates cleanup.
   // Persist it before a unit can create its folder, so profiles that have
@@ -178,7 +179,17 @@ final class CodexPrivateTemp {
     unawaited(_drain());
   }
 
-  Future<void> sweep() async {
+  void startSweep() {
+    _startupSweep = _sweep();
+  }
+
+  /// Test-host barrier for the real startup scan and committed removals.
+  Future<void> waitForSettled() async {
+    await _startupSweep;
+    await _draining;
+  }
+
+  Future<void> _sweep() async {
     try {
       if (!_sweepMarker.existsSync()) return;
       final namespace = _namespace ?? await _inspect(create: false);
@@ -192,9 +203,15 @@ final class CodexPrivateTemp {
     }
   }
 
-  Future<void> _drain() async {
-    if (_draining || _units.shuttingDown) return;
-    _draining = true;
+  Future<void> _drain() {
+    if (_draining case final active?) return active;
+    final done = Completer<void>();
+    _draining = done.future;
+    done.complete(_drainQueued());
+    return done.future;
+  }
+
+  Future<void> _drainQueued() async {
     try {
       final namespace = _namespace!;
       while (_pending.isNotEmpty && !_units.shuttingDown) {
@@ -207,7 +224,7 @@ final class CodexPrivateTemp {
         }
       }
     } finally {
-      _draining = false;
+      _draining = null;
     }
   }
 

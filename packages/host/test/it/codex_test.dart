@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math' show min;
 
 import 'package:host_protocol/host_protocol.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
@@ -16,6 +17,10 @@ const _codexCaps = {
   Capability.agentExtensionsV1,
 };
 const _holdStopDeadline = {'KUMIKO_TEST_AGENT_STOP_HELD': '1'};
+
+Future<void> _waitPrivateTemp(Desktop desktop) async {
+  await desktop.connection.request('test/codex.temp.settled', {});
+}
 
 Future<void> _observeControl(
   AgentPeer peer,
@@ -1677,14 +1682,8 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
           overridden.path,
         ]);
         expect(junction.exitCode, 0, reason: '${junction.stderr}');
-        final events = StreamIterator(directory.parent.watch());
-        addTearDown(events.cancel);
-        final observed = events.moveNext();
         await peer.close();
-        var changed = await observed;
-        while (directory.existsSync() && changed) {
-          changed = await events.moveNext();
-        }
+        await _waitPrivateTemp(f.desktop);
         expect(directory.existsSync(), isFalse);
         expect(outside.readAsStringSync(), 'outside private TEMP');
         // A crash can leave settled folders on disk. A restricted child must
@@ -1740,39 +1739,31 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
 
         await f.desktop.session.quit();
         await denyListing(true);
-        addTearDown(() => denyListing(false));
-        int failures() => readHostLog(f.profile)
-            .where(
-              (row) =>
-                  row['op'] == 'codex-temp-cleanup-failed' &&
-                  row['unit'] == 'u0-0000000000000001',
-            )
-            .length;
-        for (var attempt = 1; attempt <= 2; attempt++) {
-          final logDirectory = Directory(joinPath(f.profile.path, 'logs'));
-          final logs = StreamIterator(logDirectory.watch());
-          final firstLog = logs.moveNext();
-          final healthyRemoved = healthyExists()
-              ? namespace.watch().firstWhere((event) => !healthyExists())
-              : null;
-          try {
+        try {
+          int failures() => readHostLog(f.profile)
+              .where(
+                (row) =>
+                    row['op'] == 'codex-temp-cleanup-failed' &&
+                    row['unit'] == 'u0-0000000000000001',
+              )
+              .length;
+          for (var attempt = 1; attempt <= 2; attempt++) {
             await f.desktop.restart();
-            final state = await f.desktop.waitState();
-            expect(state.unresolvedUnits, 0);
-            expect(state.unresolvedWorkspaces, 0);
-            var newLog = await firstLog;
-            while (failures() < attempt && newLog) {
-              newLog = await logs.moveNext();
+            try {
+              final state = await f.desktop.waitState();
+              expect(state.unresolvedUnits, 0);
+              expect(state.unresolvedWorkspaces, 0);
+              await _waitPrivateTemp(f.desktop);
+              expect(failures(), attempt);
+              expect(blocked.existsSync(), isTrue);
+              expect(healthyExists(), isFalse);
+              expect(outside.readAsStringSync(), 'outside private TEMP');
+            } finally {
+              await f.desktop.session.quit();
             }
-            expect(failures(), attempt);
-            expect(blocked.existsSync(), isTrue);
-            if (healthyRemoved != null) await healthyRemoved;
-            expect(healthyExists(), isFalse);
-            expect(outside.readAsStringSync(), 'outside private TEMP');
-          } finally {
-            await logs.cancel();
-            await f.desktop.session.quit();
           }
+        } finally {
+          if (child.existsSync()) await denyListing(false);
         }
         return;
       } else {
@@ -1791,7 +1782,7 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
         expect(f.requests.where((r) => r['method'] == 'command/exec'), isEmpty);
         expect(peer.events.where((e) => e['kind'] == 'preparation'), isEmpty);
       }
-    });
+    }, timeout: const Timeout(Duration(minutes: 8)));
   }
 
   test(
@@ -1853,11 +1844,10 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
       final otherLeftover = Directory(
         joinPath(otherNamespace.path, 'u0-0000000000000003'),
       )..createSync();
-      final swept = otherNamespace.watch().firstWhere(
-        (event) => !otherLeftover.existsSync(),
-      );
       await other.desktop.restart();
-      await swept;
+      await other.desktop.waitState();
+      await _waitPrivateTemp(other.desktop);
+      expect(otherLeftover.existsSync(), isFalse);
       expect(leftover.existsSync(), isTrue);
       File(joinPath(namespace.path, 'profile'))
           .writeAsStringSync('a different locked profile');
@@ -1937,15 +1927,13 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
       expect(marker.existsSync(), isTrue, reason: 'Unexpected refusal: $error');
       final folder = Directory(marker.readAsStringSync());
       final ledger = LedgerView(f.profile);
-      final rows = ledger.units().where(
-        (row) => row['target_path'] == parent.path,
-      );
+      final unit = p.basename(folder.path);
       expect(f.reports.where((row) => row['launch'] == 'root'), isEmpty);
 
       if (fault == 'occupied') {
         expect(error.reason, ErrorCode.workspaceUnavailable);
         expect(error.message, contains('The unit folder already exists'));
-        expect(rows, isEmpty);
+        expect(ledger.unit(unit), isNull);
         expect(
           File(joinPath(folder.path, 'not-owned')).readAsStringSync(),
           'do not reclaim',
@@ -1955,7 +1943,7 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
 
       var desktop = f.desktop;
       if (fault == 'unconfirmed') {
-        expect(rows.single['state'], 'unresolved');
+        expect(ledger.unit(unit)?['state'], 'unresolved');
         expect(folder.existsSync(), isTrue);
         await desktop.session.quit();
         // A fresh launcher has no attestation for the earlier job, so the
@@ -1967,6 +1955,7 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
         addTearDown(desktop.dispose);
         final state = await desktop.waitState();
         expect(state.unresolvedUnits, 1);
+        await _waitPrivateTemp(desktop);
         expect(folder.existsSync(), isTrue);
         final workspace = (await desktop.allWorkspaces()).single;
         final retried = await desktop.retry(workspace.targetIdentity);
@@ -1974,17 +1963,13 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
         expect(folder.existsSync(), isTrue);
         final confirmed = await desktop.confirm(workspace.targetIdentity);
         expect(confirmed.resolvedUnits, 1);
-      } else {
-        expect(rows, isEmpty);
       }
-
-      final remaining = folder.existsSync();
-      final swept = remaining
-          ? folder.parent.watch().firstWhere((event) => !folder.existsSync())
-          : null;
+      expect(ledger.unit(unit), isNull);
+      await _waitPrivateTemp(desktop);
       await desktop.session.quit();
       await desktop.restart();
-      if (swept != null) await swept;
+      await desktop.waitState();
+      await _waitPrivateTemp(desktop);
       expect(folder.existsSync(), isFalse);
     }, skip: Platform.isWindows ? false : 'Windows private TEMP only');
   }

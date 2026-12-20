@@ -78,8 +78,7 @@ class CleanupService {
     ledger.deleteUnreferencedInstances();
     units.reconciling = false;
     if (!options.disableCodexTempSweepForTesting) {
-      final sweep = units.codexTemp?.sweep();
-      if (sweep != null) unawaited(sweep);
+      units.codexTemp?.startSweep();
     }
     log.event(
       'reconciled',

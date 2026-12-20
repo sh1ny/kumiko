@@ -291,6 +291,10 @@ class TestHostExtension implements HostExtension {
   @override
   Future<Object?> handle(HostServices host, String method, Json params) async {
     switch (method) {
+      case 'test/codex.temp.settled':
+        EmptyParams.fromJson(params);
+        await host.units.codexTemp?.waitForSettled();
+        return const <String, Object?>{};
       case 'test/codex.audit.prepare':
         // Closed two-key allowlist: nothing else, including protected names or
         // budgets, can be supplied through this request.
