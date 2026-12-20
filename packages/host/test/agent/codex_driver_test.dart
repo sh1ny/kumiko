@@ -1827,6 +1827,31 @@ void main() {
       },
     );
 
+    test('dynamic tool output is redacted before its bound, so text that fits '
+        'after redaction is kept whole', () async {
+      final secret = 'KUMIKO-CODEX-SECRET-${'0123456789' * 100}';
+      driver.mappingRedact = (text) => text.replaceAll(secret, '<redacted>');
+      // Over the item bound raw, well under it once redacted.
+      final raw = '${List.filled(80, secret).join(' ')} the end';
+      expect(utf8.encode(raw).length, greaterThan(maxAgentToolItemBytes));
+      await live([
+        (
+          'item/completed',
+          dynamicCall(
+            'completed',
+            success: true,
+            items: [
+              {'type': 'inputText', 'text': raw},
+            ],
+          ),
+        ),
+      ]);
+      final event = tools().single;
+      expect(outputText(event), endsWith(' the end'));
+      expect(outputText(event), isNot(contains(secret)));
+      expect(event.truncated, isNot(isTrue));
+    });
+
     test('failed dynamic tool call shows its error text', () async {
       await live([
         (

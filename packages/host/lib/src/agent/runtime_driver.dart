@@ -2174,7 +2174,9 @@ class CodexRuntimeDriver extends RuntimeDriver {
         }
       }
     }
-    final text = joinTextItems(parts);
+    // Run secrets are redacted before the bound, so output that fits once
+    // redacted is kept whole (D3, C6); the session redacts the event again.
+    final text = mappingRedact(joinTextItems(parts));
     final bounded = clampUtf8(text, maxAgentToolItemBytes);
     // The image note is its own item, after the bounded text: it is not
     // output, and cutting the text never removes it.
