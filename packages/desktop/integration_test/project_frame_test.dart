@@ -25,7 +25,7 @@ void main() {
   const guard = Timeout(Duration(minutes: 3));
 
   testWidgets('E9 Git fails with a shell running', (tester) async {
-    final h = _Projects(tester);
+    final h = _Projects(tester, fixtureLeadersOnly: !Platform.isWindows);
     addTearDown(h.dispose);
     final c = await h.openWideRepository();
     final id = c.selectedWorkspace!;
@@ -501,12 +501,25 @@ Future<String> _outcome(Future<Object> request) async {
 
 const _wide = Size(1440, 800);
 const _large = Size(1920, 900);
+const _fixtureLeadersOption = 'KUMIKO_TEST_PROJECT_FRAME_LEADERS';
+const _shellStartupOverrides = {
+  'ENV',
+  'BASH_ENV',
+  'SHELLOPTS',
+  'BASHOPTS',
+  'PROMPT_COMMAND',
+  'PS0',
+  'PS1',
+  'PS2',
+  'PS4',
+};
 
 class _Projects extends AgentHarness implements FolderPicker {
-  _Projects(this.tester)
+  _Projects(this.tester, {this.fixtureLeadersOnly = false})
     : super(Directory.systemTemp.createTempSync('kumiko-frame-'));
 
   final WidgetTester tester;
+  final bool fixtureLeadersOnly;
   late Directory picked = workspace;
   File get report => File(p.join(root.path, 'launch.jsonl'));
 
@@ -526,9 +539,18 @@ class _Projects extends AgentHarness implements FolderPicker {
     }
   }
 
+  bool _keepParentVariable(String name) {
+    final key = name.toUpperCase();
+    return !key.startsWith('GIT_') &&
+        key != _fixtureLeadersOption &&
+        !(fixtureLeadersOnly &&
+            (_shellStartupOverrides.contains(key) ||
+                key.startsWith('BASH_FUNC_')));
+  }
+
   late final _environment = {
     for (final entry in Platform.environment.entries)
-      if (!entry.key.toUpperCase().startsWith('GIT_')) entry.key: entry.value,
+      if (_keepParentVariable(entry.key)) entry.key: entry.value,
     'HOME': root.path,
     'USERPROFILE': root.path,
     'GIT_CONFIG_NOSYSTEM': '1',
@@ -615,6 +637,7 @@ class _Projects extends AgentHarness implements FolderPicker {
       includeParentEnvironment: false,
       environment: {
         ..._environment,
+        if (fixtureLeadersOnly) _fixtureLeadersOption: '1',
         'KUMIKO_TEST_RESOLVE_TIMEOUT_MS': '300000',
         'KUMIKO_TEST_RUNTIME_PATH': '',
         'KUMIKO_TEST_SHELL_PATH': '',
@@ -673,8 +696,13 @@ class _Projects extends AgentHarness implements FolderPicker {
     await link!.closeTerminal(shell.terminalId!);
     await until(
       tester,
-      () => shell.status == TerminalStatus.ended,
-      'shell exited',
+      () => shell.status == TerminalStatus.ended || shell.closeFailure != null,
+      'shell close settled',
+    );
+    expect(
+      shell.closeFailure,
+      isNull,
+      reason: 'terminal/closeFailed: ${shell.closeFailure}',
     );
     await tester.pump();
   }
@@ -689,8 +717,9 @@ class _Projects extends AgentHarness implements FolderPicker {
     final ack = File(p.join(root.path, '$tag.ack'));
     final home = Platform.isWindows ? '%FRAME_ROOT%' : r'$FRAME_ROOT';
     final surface = shell.surface as AlacrittySurface;
+    final echo = fixtureLeadersOnly ? 'command echo' : 'echo';
     surface.engine.write(
-      utf8.encode('echo ok > $tag.out && echo done > "$home/$tag.ack"\r'),
+      utf8.encode('$echo ok > $tag.out && $echo done > "$home/$tag.ack"\r'),
     );
     await until(tester, ack.existsSync, 'shell acknowledged $tag');
     expect(

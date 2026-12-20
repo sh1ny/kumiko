@@ -5,6 +5,7 @@ import 'package:process_containment/process_containment.dart';
 
 import 'host_faults.dart';
 import 'host_log.dart';
+import 'host_options.dart';
 import 'ledger.dart';
 
 /// The reason a failed spawn's row carries when the unit's identity was not
@@ -56,6 +57,7 @@ class Settler {
     required this.log,
     required this.faults,
     this.killWait,
+    this.fixtureScanTable,
     ProcessTable? table,
   }) : _table = table ?? (Platform.isWindows ? null : PosixProcessTable());
 
@@ -66,10 +68,14 @@ class Settler {
   /// The wait after a live POSIX unit's last signal; null keeps the
   /// unit's default.
   final Duration? killWait;
+  final FixtureScanTable? fixtureScanTable;
   final ProcessTable? _table;
 
   /// Terminates and scans for [rows], without writing the ledger. [live]
   /// holds the handles this host instance still has.
+  ///
+  /// A test table applies to one successfully terminated fixture in this
+  /// settlement only. Missing or uncertain eligibility keeps the native table.
   ///
   /// A scan that reports a failure (unlistable, timed out, unreadable, a
   /// marked survivor) leaves its rows unresolved. A scan that throws
@@ -82,6 +88,8 @@ class Settler {
     required Map<String, LiveUnit> live,
     WindowsEvidence evidence = const WindowsEvidence(),
   }) async {
+    final factory = fixtureScanTable;
+    final fixture = factory == null ? null : _fixtureLeader(rows, live);
     final reasons = <String, String?>{};
     await Future.wait([
       for (final row in rows)
@@ -96,8 +104,15 @@ class Settler {
     final table = _table;
     if (table != null && rows.isNotEmpty) {
       if (faults.takeScanThrows()) throw StateError('injected scan failure');
+      final scanTable =
+          factory != null &&
+              fixture != null &&
+              reasons[fixture.id] == null &&
+              !faults.killFails
+          ? factory(table, fixture.pid, fixture.startTime)
+          : table;
       scan = await runMarkerScan(
-        table: faults.killFails ? _NoKillTable(table) : table,
+        table: faults.killFails ? _NoKillTable(scanTable) : scanTable,
         markers: {for (final r in rows) r.containmentId},
         oldestCreatedAt: rows
             .map((r) => r.createdAt)
@@ -111,6 +126,34 @@ class Settler {
           reasons[row.containmentId] ?? _scanFailure(scan, row),
         ),
     };
+  }
+
+  ({String id, int pid, int startTime})? _fixtureLeader(
+    List<UnitRow> rows,
+    Map<String, LiveUnit> live,
+  ) {
+    if (rows.length != 1 || faults.killFails || faults.terminateHangs) {
+      return null;
+    }
+    final row = rows.single;
+    final id = row.containmentId;
+    final pid = row.pid;
+    final startTime = row.startedAt;
+    final unit = live[id]?.unit;
+    if (row.state != 'running' ||
+        row.hostInstanceId != ledger.instanceId ||
+        pid == null ||
+        pid <= 0 ||
+        startTime == null ||
+        startTime <= 0 ||
+        unit == null ||
+        unit is WindowsUnit ||
+        unit.containmentId != id ||
+        unit.pid != pid ||
+        unit.startTime != startTime) {
+      return null;
+    }
+    return (id: id, pid: pid, startTime: startTime);
   }
 
   /// POSIX: the marker scan for a unit whose spawn failed after its leader

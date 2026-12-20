@@ -89,24 +89,24 @@ class _Pass {
 /// [ProcessTable.confirmedExits] confirms its full exit. The population
 /// filter (another uid, or a known start before the window) runs first; a
 /// null snapshot whose exit is not confirmed is skipped when
-/// [ProcessTable.foreignPids] names it. Every exit check runs at the pid's
-/// own failed read, inside the pass clock, never deferred to the end of the
-/// pass. A pending pid is cleared only by a confirmed exit before the
-/// second listing, at that check or while the scan settles; it
-/// disappearing later clears nothing, and the settle's expiry is never an
-/// outcome in itself: an unconfirmed pid is `scan-unreadable` (issue #40,
-/// design D1, C1).
+/// [ProcessTable.foreignPids] names it. Each failed read checks that pid's
+/// exit inside the pass clock. After the first settle, one separate
+/// synchronous batch checks only the remaining unread pids immediately
+/// before the second listing, with no added wait (issue #75, design D1).
+/// Only a confirmed exit before that listing clears a first-pass failure.
+/// A later disappearance clears nothing; a pid still unconfirmed is
+/// `scan-unreadable`.
 ///
 /// Any match or pid not read, pending or not, makes the second pass run, so
 /// the second listing always comes after the exit evidence. The second
 /// pass only verifies: it kills nothing, and a marked process there is a
 /// survivor. A pid it cannot read is cleared only by
 /// [ProcessTable.confirmedExits], at its read or in the bounded settle
-/// after that pass, the same settle as the first pass's; otherwise it is
-/// unreadable. There is no third marker-scan pass (issue #42, design D1,
-/// C1). That settle runs only when the second pass listed, did not time
-/// out and left a pid pending, and the first settle left none unconfirmed
-/// (D2).
+/// after that pass; otherwise it is unreadable. There is no extra exit
+/// check after the final settle and no third marker-scan pass. The final
+/// settle runs only when the second pass listed, did not time out and
+/// left a pid pending, and no first-pass reads remain unconfirmed
+/// (issues #42 and #75).
 ///
 /// A process can start a child after the final listing and vanish before
 /// it is read, or have its exit confirmed only in the settle after the
@@ -152,10 +152,15 @@ Future<MarkerScanResult> runMarkerScan({
     first.pending,
     settleClockForTesting,
   );
+  if (unconfirmed.isNotEmpty) {
+    for (final pid in table.confirmedExits(unconfirmed)) {
+      unconfirmed.remove(pid);
+    }
+  }
   final second = await pass();
   // The settle after the final pass runs only when it can change the
   // result: not after a failed listing or a timeout, which take
-  // precedence, nor when the first settle already left a pid unconfirmed,
+  // precedence, nor when the first pass still has an unconfirmed pid,
   // which is named first (issue #42, design D2).
   final settles =
       second.listed &&
@@ -168,12 +173,12 @@ Future<MarkerScanResult> runMarkerScan({
           const [],
           second.pending,
           settleClockForTesting,
-        )).firstOrNull
+        )).keys.firstOrNull
       : second.pending.keys.firstOrNull;
   return MarkerScanResult(
     listed: second.listed,
     timedOut: second.timedOut,
-    unreadablePid: unconfirmed.firstOrNull ?? lastUnconfirmed,
+    unreadablePid: unconfirmed.keys.firstOrNull ?? lastUnconfirmed,
     killed: killed,
     remaining: second.matches,
   );
@@ -262,8 +267,9 @@ Future<_Pass> _pass(
 /// one [ProcessTable.confirmedExits] call per sweep. A killed process is not
 /// taken as gone from a null snapshot or a zombie, which the second pass
 /// does not accept either (pre-ship review round 4, F1). Returns the
-/// pending pids still unconfirmed, in listing order.
-Future<List<int>> _settle(
+/// pending pid and start-time map with only unconfirmed entries left,
+/// in listing order.
+Future<Map<int, int?>> _settle(
   ProcessTable table,
   List<MarkedProcess> killed,
   Map<int, int?> pending,
@@ -281,15 +287,20 @@ Future<List<int>> _settle(
   final dying = {
     for (final m in killed) m.pid: m.startTime == 0 ? null : m.startTime,
   };
-  final waiting = Map.of(pending);
-  while ((dying.isNotEmpty || waiting.isNotEmpty) &&
+  while ((dying.isNotEmpty || pending.isNotEmpty) &&
       elapsed() < const Duration(seconds: 1)) {
-    final confirmed = table.confirmedExits({...dying, ...waiting});
-    dying.removeWhere((pid, _) => confirmed.contains(pid));
-    waiting.removeWhere((pid, _) => confirmed.contains(pid));
-    if (dying.isNotEmpty || waiting.isNotEmpty) {
+    final checking = dying.isEmpty
+        ? pending
+        : pending.isEmpty
+        ? dying
+        : {...dying, ...pending};
+    for (final pid in table.confirmedExits(checking)) {
+      dying.remove(pid);
+      pending.remove(pid);
+    }
+    if (dying.isNotEmpty || pending.isNotEmpty) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
   }
-  return waiting.keys.toList();
+  return pending;
 }

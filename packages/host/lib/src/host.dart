@@ -279,6 +279,7 @@ class Host {
       log: log,
       faults: faults,
       killWait: options.killWait,
+      fixtureScanTable: options.fixtureScanTable,
     );
     final resolver = WorkspaceResolver(
       faults: faults,
