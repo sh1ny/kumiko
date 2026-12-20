@@ -146,10 +146,14 @@ class AgentToolBlock extends StatelessWidget {
                 child: Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    // The subject takes its own clicks for selection, so a
+                    // plain click folds the item here, as on the header;
+                    // a drag still selects.
                     SelectableText(
                       subject,
                       key: const Key('agent-tool-subject'),
                       style: subjectStyle,
+                      onTap: () => folds.toggle(entry),
                     ),
                     ?summaryText,
                   ],

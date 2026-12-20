@@ -1,3 +1,5 @@
+import 'dart:math' show max, min;
+
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:host_protocol/host_protocol.dart';
@@ -261,7 +263,6 @@ class AgentDetailsButton extends StatefulWidget {
 
 class _AgentDetailsButtonState extends State<AgentDetailsButton> {
   final _portal = OverlayPortalController();
-  final _anchor = LayerLink();
   final _focus = FocusNode(debugLabel: 'Session details');
   final _region = Object();
   bool _hover = false, _pinned = false, _shut = false;
@@ -349,57 +350,55 @@ class _AgentDetailsButtonState extends State<AgentDetailsButton> {
           _sync();
         }
       },
-      child: CompositedTransformTarget(
-        link: _anchor,
-        child: OverlayPortal(
-          controller: _portal,
-          overlayChildBuilder: (context) => CompositedTransformFollower(
-            link: _anchor,
-            targetAnchor: Alignment.bottomRight,
-            followerAnchor: Alignment.topRight,
-            offset: Offset(0, theme.spacing.rowInset),
-            child: Align(
-              alignment: Alignment.topRight,
-              child: TapRegion(
-                groupId: _region,
-                child: _panel(theme, lines, id),
-              ),
+      // The panel opens below the button, or above it when there is more
+      // room there, and shifts sideways to stay in the window; content
+      // taller than the room scrolls.
+      child: OverlayPortal.overlayChildLayoutBuilder(
+        controller: _portal,
+        overlayChildBuilder: (context, info) => CustomSingleChildLayout(
+          delegate: _PanelPlacement(
+            anchor: MatrixUtils.transformRect(
+              info.childPaintTransform,
+              Offset.zero & info.childSize,
             ),
+            gap: theme.spacing.rowInset,
+            margin: theme.spacing.md,
           ),
-          child: MouseRegion(
-            onEnter: (_) {
-              _hover = true;
-              _sync();
+          child: TapRegion(groupId: _region, child: _panel(theme, lines, id)),
+        ),
+        child: MouseRegion(
+          onEnter: (_) {
+            _hover = true;
+            _sync();
+          },
+          onExit: (_) {
+            _hover = false;
+            if (!_focus.hasFocus) _shut = false;
+            _sync();
+          },
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (_, event) {
+              if (event is KeyDownEvent &&
+                  event.logicalKey == LogicalKeyboardKey.escape &&
+                  _shown) {
+                _close();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
             },
-            onExit: (_) {
-              _hover = false;
-              if (!_focus.hasFocus) _shut = false;
-              _sync();
-            },
-            child: Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onKeyEvent: (_, event) {
-                if (event is KeyDownEvent &&
-                    event.logicalKey == LogicalKeyboardKey.escape &&
-                    _shown) {
-                  _close();
-                  return KeyEventResult.handled;
-                }
-                return KeyEventResult.ignored;
-              },
-              child: Semantics(
-                hint: lines.join('\n'),
-                child: IconButton(
-                  key: Key('agent-details-button-$id'),
-                  focusNode: _focus,
-                  onPressed: _activate,
-                  iconSize: theme.spacing.icon,
-                  color: _shown ? theme.text.primary : theme.text.muted,
-                  icon: const Icon(
-                    Icons.info_outline,
-                    semanticLabel: 'Session details',
-                  ),
+            child: Semantics(
+              hint: lines.join('\n'),
+              child: IconButton(
+                key: Key('agent-details-button-$id'),
+                focusNode: _focus,
+                onPressed: _activate,
+                iconSize: theme.spacing.icon,
+                color: _shown ? theme.text.primary : theme.text.muted,
+                icon: const Icon(
+                  Icons.info_outline,
+                  semanticLabel: 'Session details',
                 ),
               ),
             ),
@@ -429,7 +428,7 @@ class _AgentDetailsButtonState extends State<AgentDetailsButton> {
             ),
             borderRadius: BorderRadius.circular(theme.radius.medium),
           ),
-          child: Padding(
+          child: SingleChildScrollView(
             padding: EdgeInsets.symmetric(
               horizontal: theme.spacing.md,
               vertical: theme.spacing.inline,
@@ -445,4 +444,47 @@ class _AgentDetailsButtonState extends State<AgentDetailsButton> {
       ),
     );
   }
+}
+
+/// Places the details panel by its button ([anchor], in the overlay's
+/// coordinates): below it when it fits, otherwise on the side with more
+/// room, its right edge on the button's where the window allows, and never
+/// closer than [margin] to the overlay's edges.
+class _PanelPlacement extends SingleChildLayoutDelegate {
+  const _PanelPlacement({
+    required this.anchor,
+    required this.gap,
+    required this.margin,
+  });
+
+  final Rect anchor;
+  final double gap;
+  final double margin;
+
+  double _below(Size size) => size.height - anchor.bottom - gap - margin;
+  double _above() => anchor.top - gap - margin;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final size = constraints.biggest;
+    return BoxConstraints(
+      maxWidth: max(0, size.width - 2 * margin),
+      maxHeight: max(0, max(_below(size), _above())),
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final below = childSize.height <= _below(size) || _below(size) >= _above();
+    final top = below
+        ? anchor.bottom + gap
+        : anchor.top - gap - childSize.height;
+    final right = size.width - margin - childSize.width;
+    final left = min(max(anchor.right - childSize.width, margin), right);
+    return Offset(max(left, margin), top);
+  }
+
+  @override
+  bool shouldRelayout(_PanelPlacement old) =>
+      anchor != old.anchor || gap != old.gap || margin != old.margin;
 }

@@ -5,6 +5,7 @@ import 'package:desktop/src/agent/agent_markdown.dart';
 import 'package:desktop/src/agent/agent_pane_view.dart';
 import 'package:desktop/src/layout_geometry.dart';
 import 'package:desktop/src/theme/kumiko_theme.dart';
+import 'package:domain/domain.dart' show SplitDirection;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
@@ -2240,6 +2241,28 @@ void main() {
       expect(c.inputRows('t'), isEmpty);
     });
 
+    uiTest('a click on an open subject folds the item', (tester) async {
+      final command = 'mise run test:fast ${'--verbose ' * 20}';
+      final c = await openTool(
+        tester,
+        title: 'bash',
+        category: AgentToolCategory.run,
+        subject: command,
+        subjectInput: 'command',
+        input: [AgentToolInput('command', command)],
+      );
+      final subject = find.descendant(
+        of: c.header(c.tool('t')),
+        matching: find.byKey(const Key('agent-tool-subject')),
+      );
+      await tester.tapAt(
+        tester.getRect(subject).topLeft + const Offset(20, 4),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(c.link.folds.isOpen(c.tool('t')), isFalse);
+    });
+
     uiTest('dragging across an open subject selects it and keeps it open', (
       tester,
     ) async {
@@ -2767,6 +2790,67 @@ void main() {
       await mouse.moveTo(tester.getCenter(button));
       await tester.pump();
       expect(panel, findsOneWidget);
+    });
+
+    Future<Rect> openPanel(WidgetTester tester, Chat c) async {
+      c.host.agentStateSource.add(
+        AgentStateParams(
+          sessionId: c.id,
+          seq: 10,
+          state: AgentState.idle,
+          tools: const AgentTools(AgentToolsStatus.notYetUsed),
+          delegated: const AgentDelegated(),
+        ),
+      );
+      await flush(tester);
+      await tester.tap(find.byKey(Key('agent-details-button-${c.pane}')));
+      await tester.pump();
+      final panel = find.byKey(Key('agent-details-panel-${c.pane}'));
+      expect(panel, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      return tester.getRect(panel);
+    }
+
+    uiTest('the details panel opens above the button in a bottom pane', (
+      tester,
+    ) async {
+      final c = await ompChat(tester, size: const Size(1000, 560));
+      // A terminal tab takes the OMP tab into a vertical split, which
+      // stacks the panes with the moved tab below.
+      final ompTab = c.rig.layout.tabs.single.id;
+      await c.rig.controller.launchTerminal();
+      await flush(tester);
+      c.rig.controller.moveTabIntoSplit(ompTab, SplitDirection.vertical);
+      await flush(tester);
+      final button = tester.getRect(
+        find.byKey(Key('agent-details-button-${c.pane}')),
+      );
+      expect(button.top, greaterThan(560 / 2), reason: 'a bottom pane');
+      final panel = await openPanel(tester, c);
+      final window = Offset.zero & const Size(1000, 560);
+      expect(window.contains(panel.topLeft), isTrue, reason: '$panel');
+      expect(window.contains(panel.bottomRight), isTrue, reason: '$panel');
+      expect(panel.bottom, lessThanOrEqualTo(button.top));
+    });
+
+    uiTest('the details panel stays inside the window in a narrow left pane', (
+      tester,
+    ) async {
+      final c = await ompChat(tester, size: const Size(440, 700));
+      c.rig.controller.setSidebarCollapsed(true);
+      // A horizontal split puts a terminal to the right of the OMP pane.
+      await c.rig.controller.splitWithTerminal(
+        c.pane,
+        SplitDirection.horizontal,
+      );
+      await flush(tester);
+      final pane = tester.getRect(find.byKey(Key('agent-header-${c.pane}')));
+      expect(pane.left, lessThan(LayoutGeometry.agentDetailsWidth / 4));
+      expect(pane.width, lessThan(LayoutGeometry.agentDetailsWidth));
+      final panel = await openPanel(tester, c);
+      expect(panel.left, greaterThanOrEqualTo(0));
+      expect(panel.right, lessThanOrEqualTo(440));
+      expect(panel.bottom, lessThanOrEqualTo(700));
     });
 
     uiTest('a click outside closes a panel opened by keyboard focus', (
