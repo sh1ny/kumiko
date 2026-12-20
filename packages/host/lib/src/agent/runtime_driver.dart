@@ -462,8 +462,10 @@ class CodexRuntimeDriver extends RuntimeDriver {
     };
   }
 
-  /// Verify the thread contract before publishing the root or accepting
-  /// history. Continue publishes the settings only after restoration succeeds.
+  /// Verify the working directory, sandbox, approval policy, and approvals
+  /// reviewer on negotiated Start and Continue before publishing run settings.
+  /// Continue also requires successful history restoration. Send is enabled
+  /// only when the run is ready and its verified `runSettings` has arrived.
   void _checkSettings(String cwd, Json answer, {bool start = false}) {
     final policy = _policy;
     if (policy == null) return;
