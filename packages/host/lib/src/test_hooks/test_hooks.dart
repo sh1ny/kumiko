@@ -19,6 +19,7 @@ import '../host_options.dart';
 import '../profiles/shell_detector.dart' show splitSearchPath;
 import 'acp_agent_fixture.dart' show acpFixtureName, acpFixtureVersion;
 import 'fixtures.dart';
+import 'project_frame_process_table.dart';
 
 /// The test build's registrations (design D10): the `test.*` capabilities,
 /// the `test/*` methods and the `--test-fixture` modes. Only
@@ -84,6 +85,10 @@ class TestHostExtension implements HostExtension {
   /// forces a POSIX spawn's start time read, `KUMIKO_TEST_KILL_WAIT_MS` the
   /// wait after a unit's last signal, and `KUMIKO_TEST_FAULTS` (fault names,
   /// comma-separated) turns faults on before reconciliation starts.
+  ///
+  /// `KUMIKO_TEST_PROJECT_FRAME_LEADERS=1` limits POSIX settlement scans
+  /// to recorded leaders for E9's childless fixtures. That test cannot
+  /// establish whether an escaped descendant would have been found.
   factory TestHostExtension.fromEnvironment(Map<String, String> env) {
     int? number(String name) => int.tryParse(env['KUMIKO_TEST_$name'] ?? '');
     Duration? millis(String name) {
@@ -212,6 +217,9 @@ class TestHostExtension implements HostExtension {
           env['KUMIKO_TEST_SPAWN_IDENTITY'],
         ),
         killWait: millis('KILL_WAIT_MS'),
+        fixtureScanTable: env['KUMIKO_TEST_PROJECT_FRAME_LEADERS'] == '1'
+            ? ProjectFrameProcessTable.new
+            : null,
         initialFaults: {
           for (final name in (env['KUMIKO_TEST_FAULTS'] ?? '').split(','))
             if (name.trim().isNotEmpty)

@@ -1,4 +1,5 @@
 import 'package:host_protocol/host_protocol.dart' show TestFault;
+import 'package:process_containment/process_containment.dart' show ProcessTable;
 
 import 'agent/acp/acp_client.dart' show AcpSettingsTimer;
 import 'agent/agent_session.dart' show AgentDeadlineFactory;
@@ -18,6 +19,13 @@ enum SpawnIdentityForTesting {
   /// unit.
   forcedGone,
 }
+
+/// Builds a process table for one test fixture's recorded leader.
+typedef FixtureScanTable = ProcessTable Function(
+  ProcessTable nativeTable,
+  int pid,
+  int startTime,
+);
 
 /// Host settings. The release host uses the defaults; a test build can change
 /// them to make timing deterministic.
@@ -61,6 +69,7 @@ class HostOptions {
     this.ompProbeArgs,
     this.spawnIdentityForTesting,
     this.killWait,
+    this.fixtureScanTable,
     this.initialFaults = const {},
     // Keep the existing public named override while storing its nullable sentinel.
     Set<CodexAuthSignal>? codexAuthSignatures,
@@ -181,6 +190,9 @@ class HostOptions {
   /// The wait for a POSIX unit's exit after its last signal when the host
   /// ends it; null keeps the unit's own default (tests only).
   final Duration? killWait;
+
+  /// Optionally limits a test settlement scan to the fixture's leader.
+  final FixtureScanTable? fixtureScanTable;
 
   /// Faults on from the start, before reconciliation runs (tests only).
   final Set<TestFault> initialFaults;
