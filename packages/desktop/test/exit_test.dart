@@ -375,7 +375,7 @@ void main() {
     final request = await _quit(env, tester);
     expect(_item(root.paneId), findsOneWidget);
     expect(env.exit.items.map((item) => item.paneId), [root.paneId]);
-    expect(find.textContaining('2 active children'), findsWidgets);
+    expect(find.textContaining('2 subagents working'), findsWidgets);
     expect(env.host.quitAnnounced, isFalse);
     expect(request.answer, isNull);
     await _tap(tester, 'exit-cancel');

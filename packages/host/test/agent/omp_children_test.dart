@@ -444,6 +444,21 @@ void main() {
     );
   }
 
+  test('subagent completed during Stop settles Stop as before', () async {
+    peer.send(lifecycle('worker', 'started'));
+    await barrier();
+    session.stop();
+    final cancel = peer.writes.last;
+    expect(cancel['type'], 'cancel_subagent');
+    peer.send(lifecycle('worker', 'completed'));
+    peer.result(cancel['id']! as String, {'cancelled': true});
+    peer.send({'type': 'session_settled'});
+    await barrier();
+    expect(stopped.single.outcome, AgentStopOutcome.finishedFirst);
+    expect(states.last.delegated?.activeChildren, 0);
+    expect(states.last.state, AgentState.idle);
+  });
+
   test('OMP: Refused child Stop cannot report Stopped', () async {
     peer.send(lifecycle('worker', 'started'));
     await barrier();

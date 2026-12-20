@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kumiko UX · One transcript structure for every agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Shippori+Mincho:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Lattice theme tokens, as in packages/desktop/lib/src/theme/lattice.dart. This page is self-contained on purpose. */
+:root{
+  color-scheme:dark;
+  --surface-base:#16130F;--surface-sunken:#13100C;--surface-raised:#1D1914;--surface-selected:#2A231B;
+  --surface-attention:#221B12;--surface-terminal:#0F0D0A;--border-subtle:#2E2820;--border-strong:#8F806E;
+  --text-primary:#EDE6DA;--text-secondary:#CFC6B8;--text-muted:#A89F90;
+  --accent:#E2B26C;--accent-on:#1A140C;--accent-soft:#34291C;
+  --status-ok:#7FCB8A;--status-ok-bg:#1F2820;--status-error:#E8907A;--status-error-bg:#33211A;--status-warn:#E2B26C;
+  --font-display:"Shippori Mincho",serif;--font-body:"Inter",system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,monospace;
+  --radius-sm:6px;--radius-md:10px;--radius-lg:14px;
+  --hover:color-mix(in srgb,var(--surface-selected) 60%,transparent);
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--surface-base);color:var(--text-primary);font:13px/1.45 var(--font-body);-webkit-font-smoothing:antialiased}
+::selection{background:#534127;color:var(--text-primary)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:left}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:var(--radius-sm)}
+.mono{font-family:var(--font-mono);font-size:12px}
+kbd{font:11px var(--font-mono);border:1px solid var(--border-strong);border-radius:4px;box-shadow:inset 0 -1px 0 var(--border-strong);padding:0 4px;background:var(--surface-raised);color:var(--text-secondary)}
+
+/* ---------- page ---------- */
+.page{max-width:1640px;margin:0 auto;padding:28px 28px 80px}
+h1{font-family:var(--font-display);font-size:28px;margin:0 0 6px}
+h2{font-family:var(--font-display);font-size:20px;margin:48px 0 6px;scroll-margin-top:64px}
+.lead{color:var(--text-secondary);max-width:900px;margin:0 0 6px;line-height:1.6}
+.note{color:var(--text-muted);font-size:12.5px;max-width:900px;line-height:1.6;margin:4px 0}
+.toc{position:sticky;top:0;z-index:5;display:flex;gap:4px;flex-wrap:wrap;align-items:center;padding:8px 0;background:var(--surface-base);border-bottom:1px solid var(--border-subtle);margin:18px 0 0}
+.toc a{color:var(--text-secondary);text-decoration:none;padding:3px 9px;border-radius:var(--radius-sm)}
+.toc a:hover{background:var(--hover)}
+.toc .mode{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--text-muted)}
+.seg{display:inline-flex;padding:2px;gap:2px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);overflow:hidden}
+.seg button{padding:3px 10px;color:var(--text-secondary)}
+.seg button[aria-pressed="true"]{background:var(--surface-selected);color:var(--text-primary);font-weight:600}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:12px;margin:14px 0}
+.rule{border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:12px 14px;background:var(--surface-raised)}
+.rule b{display:block;margin-bottom:4px}
+.rule p{margin:0;color:var(--text-secondary);line-height:1.55}
+.rule.new{border-color:color-mix(in srgb,var(--accent) 40%,var(--border-subtle))}
+.rule.new b::after{content:"Amended";margin-left:8px;font:600 10.5px var(--font-body);color:var(--accent);background:var(--accent-soft);padding:1px 6px;border-radius:4px;vertical-align:1px}
+table.map{border-collapse:collapse;width:100%;margin:12px 0;font-size:12.5px}
+table.map th,table.map td{border:1px solid var(--border-subtle);padding:7px 9px;vertical-align:top;text-align:left}
+table.map th{background:var(--surface-raised);font-weight:600}
+table.map td:first-child{font-weight:600;white-space:nowrap}
+table.map code{font:12px var(--font-mono);color:var(--text-secondary)}
+table.spec td:first-child{white-space:nowrap}
+table.spec td:nth-child(2){color:var(--text-secondary)}
+figure{margin:14px 0}
+figure img{display:block;max-width:min(100%,1200px);border:1px solid var(--border-subtle);border-radius:var(--radius-md)}
+figcaption{color:var(--text-muted);font-size:12.5px;margin-top:6px}
+
+/* ---------- the three columns ---------- */
+.agents{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px}
+@media (max-width:1200px){.agents{grid-template-columns:1fr}}
+.pane{border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--surface-base);display:flex;flex-direction:column}
+.pane>.ph{border-radius:var(--radius-md) var(--radius-md) 0 0}
+.mark{width:18px;height:18px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font:700 10px var(--font-body);color:var(--accent-on);background:var(--accent);flex:none}
+.mark.codex{background:#CFC6B8}.mark.omp{background:#7FCB8A}
+
+/* ---------- pane header (redrawn) ---------- */
+.ph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:38px;padding:7px 14px;border-bottom:1px solid var(--border-subtle);background:var(--surface-sunken)}
+.ph .title{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;max-width:50%;min-width:4em}
+.ph .chip,.ph .info{flex:none}
+.ph .info{margin-left:auto}
+.ph .chip{flex:none}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-secondary);padding:1px 7px;border-radius:999px;background:var(--surface-raised);border:1px solid var(--border-subtle);white-space:nowrap}
+.chip .dot{width:6px;height:6px;border-radius:50%;background:var(--status-ok)}
+.chip.run .dot{background:var(--accent)}
+/* The title truncates first; the details wrap whole items onto further lines and are never cut. */
+.ph .detail{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px 6px;color:var(--text-muted);font-size:12px;flex:1 1 240px;min-width:0}
+.ph .info{flex:none}
+.ph .detail>span{overflow-wrap:anywhere}
+.ph .detail .sep{opacity:.5}
+.ph .detail .warn{color:var(--status-warn)}
+.ph .info{display:inline-flex;color:var(--text-muted);padding:3px;border-radius:var(--radius-sm);position:relative}
+.ph .info:hover,.ph .info:focus-visible{color:var(--text-primary);background:var(--hover)}
+.tip{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:320px;padding:10px 12px;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:var(--radius-md);box-shadow:0 8px 24px rgb(0 0 0 / .45);color:var(--text-secondary);font-size:12px;line-height:1.55;white-space:normal;text-align:left}
+.tip dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;margin:0}
+.tip dt{color:var(--text-muted)}.tip dd{margin:0}
+.tip p{margin:8px 0 0;color:var(--text-muted)}
+.ph .info:hover .tip,.ph .info:focus .tip,.ph .info.pin .tip{display:block}
+.ph .info.shut .tip{display:none}
+.alert{display:flex;gap:8px;align-items:flex-start;margin:10px 14px 0;padding:8px 12px;border-radius:var(--radius-md);background:var(--surface-attention);border:1px solid color-mix(in srgb,var(--status-warn) 35%,var(--border-subtle));color:var(--text-secondary);font-size:12.5px;line-height:1.5}
+.alert svg{color:var(--status-warn);flex:none;margin-top:2px}
+
+/* ---------- transcript (redrawn) ---------- */
+.tr{padding:20px}
+.col{max-width:760px;margin:0 auto;display:flex;flex-direction:column}
+.turn{display:flex;flex-direction:column;gap:14px}
+.turn+.turn{margin-top:32px}
+.msg-u{align-self:flex-end;max-width:82%;background:var(--surface-selected);border-radius:var(--radius-lg) var(--radius-lg) 4px var(--radius-lg);padding:9px 14px;font-size:14px;line-height:1.55;color:var(--text-primary)}
+.who{display:flex;align-items:center;gap:8px;color:var(--text-secondary);font-size:12.5px;font-weight:600;margin-top:4px}
+.text{font-size:14px;line-height:1.65;color:var(--text-primary);max-width:640px}
+.text p{margin:0 0 10px}.text p:last-child{margin:0}
+.text code{font:12.5px var(--font-mono);background:var(--surface-raised);border:1px solid var(--border-subtle);padding:0 5px;border-radius:4px;color:var(--text-secondary)}
+.sub{font-size:12px;color:var(--text-muted);font-weight:600;margin-top:6px}
+
+.stack{display:flex;flex-direction:column;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--surface-raised);overflow:hidden}
+.blk+.blk{border-top:1px solid var(--border-subtle)}
+.bh{display:flex;align-items:center;gap:10px;width:100%;padding:7px 12px;min-height:36px}
+.bh:hover{background:var(--hover)}
+.bh .st{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.bh .vb{font-weight:600;font-size:13px;color:var(--text-primary);flex:none}
+.bh .sj{font:12.5px var(--font-mono);color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+/* Open, the header shows the whole subject, wrapped and selectable. */
+.blk.open .bh{align-items:flex-start}
+.blk.open .bh .sj{white-space:pre-wrap;word-break:break-word;user-select:text;cursor:text}
+.bh .sm{color:var(--text-muted);font-size:12px;white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
+.bh .sm.err{color:var(--status-error)}
+.bh .sm.warn{color:var(--status-warn)}
+.bh .chev{margin-left:auto;color:var(--text-muted);flex:none;transition:transform .15s ease-out}
+.blk.open .bh .chev{transform:rotate(90deg)}
+.ok{color:var(--status-ok)}.bad{color:var(--status-error)}.inc{color:var(--status-warn)}
+.spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--accent-soft);border-top-color:var(--accent);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.body{padding:0 12px 12px 38px;display:flex;flex-direction:column;gap:8px}
+.out{background:var(--surface-terminal);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:8px 12px;font:12px/1.6 var(--font-mono);color:var(--text-secondary);white-space:pre-wrap;word-break:break-word}
+.out .del{color:var(--status-error)}.out .add{color:var(--status-ok)}
+.out.wait{font-family:var(--font-body);font-size:12.5px;color:var(--text-muted)}
+.more{align-self:flex-start;display:flex;align-items:center;gap:8px;color:var(--text-muted);font-size:12px;padding:2px 0}
+.more:hover{color:var(--text-primary)}
+.more .kb{opacity:.8}
+.inp{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;padding-top:8px;border-top:1px solid var(--border-subtle);font-size:12px}
+.inp .k{color:var(--text-muted)}
+.inp .v{font:12px/1.55 var(--font-mono);color:var(--text-secondary);white-space:pre-wrap;word-break:break-word}
+.inp .k.blockk{grid-column:1 / -1;margin-top:2px}
+.inp .out{grid-column:1 / -1}
+.loss{color:var(--status-warn);font-size:12px}
+.think .vb{font-weight:500;color:var(--text-secondary)}
+.think .out{background:none;border:0;padding:0;font:13px/1.65 var(--font-body);font-style:italic;color:var(--text-muted)}
+.think .live{padding:0 12px 9px 38px;font-style:italic;color:var(--text-muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.endline{display:flex;align-items:center;gap:10px;color:var(--text-muted);font-size:12px}
+.endline::after{content:"";flex:1;height:1px;background:var(--border-subtle)}
+.endline.err{color:var(--status-error)}
+.notice{display:flex;gap:8px;align-items:flex-start;color:var(--text-secondary);font-size:12.5px;line-height:1.5}
+.notice svg{color:var(--status-warn);flex:none;margin-top:2px}
+.built .notice{font-size:11.5px}
+
+/* composer (redrawn) */
+.cmp{border-top:1px solid var(--border-subtle);padding:12px 18px 14px;background:var(--surface-base)}
+.cmp .box{max-width:760px;margin:0 auto;display:flex;align-items:flex-end;gap:8px;border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--surface-raised);padding:8px 8px 8px 14px}
+.cmp .ph-t{flex:1;color:var(--text-muted);font-size:14px;padding:4px 0}
+.btn{padding:5px 12px;border-radius:var(--radius-sm);font-weight:600;font-size:12.5px}
+.btn.pri{background:var(--accent);color:var(--accent-on)}
+.btn.sec{border:1px solid var(--border-subtle);color:var(--text-secondary)}
+
+/* ---------- as built (the current build, for comparison) ---------- */
+.built .ph{display:none}
+.built .oldh{display:block}
+.oldh{display:none;padding:6px 10px 4px;font-size:12px;line-height:1.45;color:var(--text-secondary);border-bottom:1px solid var(--border-subtle)}
+.oldh .s{color:var(--status-ok);display:flex;justify-content:space-between}
+.oldh .s span:last-child{color:var(--text-muted)}
+.built .tr{padding:6px 10px}
+.built .col{max-width:none}
+.built .turn{gap:4px}
+.built .turn+.turn{margin-top:6px}
+.built .msg-u{align-self:stretch;max-width:none;background:none;border-radius:0;padding:0;font-size:12px;line-height:1.4}
+.built .msg-u::before{content:"You";display:block;color:var(--text-secondary)}
+.built .who{display:none}
+.built .text{font-size:12.5px;line-height:1.45;max-width:none}
+.built .text code{font-size:11px;background:none;border:0;padding:0}
+.built .stack{border:0;background:none;border-radius:0}
+.built .blk+.blk{border-top:0}
+.built .bh{min-height:20px;padding:1px 4px;gap:5px}
+.built .bh .chev{margin-left:0;order:-1}
+.built .bh .vb{font-size:12px}
+.built .bh .sj{font:12px var(--font-body);color:var(--text-primary)}
+.built .bh .sm{font-size:11.5px}
+.built .body{padding:0 4px 2px 14px;gap:0}
+.built .out{background:none;border:0;border-radius:0;padding:0;font-size:11px;line-height:1.45}
+.built .inp{display:block;border:0;padding:0;font:11px/1.45 var(--font-mono)}
+.built .inp::before{content:"Input";display:block;color:var(--text-muted)}
+.built .inp .k,.built .inp .v{display:inline;font:inherit;color:var(--text-secondary)}
+.built .inp .k::after{content:": "}
+.built .inp .v::after{content:"\A";white-space:pre}
+.built .inp .k.blockk{display:none}
+.built .inp .out{display:inline;color:var(--text-secondary)}
+.built .more{font-size:11px;padding:0}
+.built .more .kb{display:none}
+.built .think .out{font-size:11.5px}
+.built .cmp{padding:4px 10px 8px}
+.built .cmp::before{content:attr(data-caps);display:block;color:var(--text-muted);font-size:11px;margin-bottom:6px}
+.built .cmp .box{max-width:none;border-color:var(--accent);background:none;border-radius:4px;padding:4px 4px 4px 8px}
+.built .cmp .ph-t{font-size:12px}
+
+/* ---------- window mocks at real size ---------- */
+.winpick{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;color:var(--text-muted)}
+.winwrap{overflow:hidden;border:1px solid var(--border-subtle);border-radius:var(--radius-md);margin-top:12px}
+.win{display:grid;grid-template-rows:30px 1fr 22px;background:var(--surface-base);transform-origin:0 0}
+.win .bar{display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle);font-size:12px;color:var(--text-muted)}
+.win .bar b{font-family:var(--font-display);color:var(--text-primary);font-weight:600}
+.win .main{display:grid;min-height:0}
+.win .side{border-right:1px solid var(--border-subtle);background:var(--surface-sunken);padding:10px;font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:7px}
+.win .side .h{color:var(--text-muted);font-size:11px}
+.win .side .on{background:var(--surface-selected);border-radius:4px;padding:2px 6px;margin:0 -6px}
+.win .sess{border-left:1px solid var(--border-subtle);background:var(--surface-sunken);padding:10px;font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:10px}
+.win .center{display:grid;grid-template-rows:30px 1fr;min-height:0}
+.win .tabs{display:flex;align-items:flex-end;gap:2px;padding:0 8px;border-bottom:1px solid var(--border-subtle);font-size:12px;color:var(--text-muted)}
+.win .tabs span{padding:6px 12px;border-radius:6px 6px 0 0}
+.win .tabs .on{background:var(--surface-base);color:var(--text-primary);border:1px solid var(--border-subtle);border-bottom-color:var(--surface-base);margin-bottom:-1px}
+.win .chat{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.win .chat .tr{min-height:0}
+.win .chat .tr{overflow:hidden}
+.win .foot{display:flex;align-items:center;gap:14px;padding:0 10px;border-top:1px solid var(--border-subtle);font-size:11px;color:var(--text-muted);background:var(--surface-sunken)}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>One transcript structure for every agent</h1>
+<p class="lead">Item 538. Claude Code, Codex and OMP chats show turns, thinking, tool calls, tool output and status in the same shapes. Long output starts folded and opens per item, or all at once with <kbd>Ctrl</kbd>+<kbd>O</kbd>, the way the CLI agents do it.</p>
+<p class="lead"><b>Amendment, 2026-12-20.</b> The owner walked the build: it works, but the chat looks raw. This revision fixes the look and keeps the structure and behaviour approved on 2026-12-18. The type, spacing and colour below are now part of the design, not notes. Use the switch in the bar to compare each section <b>As built</b> (the current build, redrawn here from it) with <b>Redrawn</b>.</p>
+<p class="note">Try it: click any tool or thinking header to fold or open that item. Press <kbd>Ctrl</kbd>+<kbd>O</kbd> anywhere on the page to open or fold every item in all panes at once; in the app, Ctrl+O acts on the focused chat only. Hover or focus the <b>i</b> in a pane header to see the session details. Sample text is invented. The drawing simplifies three things the display spec governs: Ctrl+O here acts on every pane on the page (in the app, on the focused chat only, with the reading position anchored); the real-size windows do not scroll; and diff colouring marks file headers by a simple pattern, not by counted hunks.</p>
+
+<nav class="toc">
+  <a href="#window">Window</a><a href="#look">Type and spacing</a><a href="#header">Pane header</a><a href="#rules">Rules</a><a href="#normal">Normal turn</a><a href="#long">Long result</a><a href="#running">Running tool</a><a href="#failed">Failed tool</a><a href="#thinking">Thinking</a><a href="#multi">Multi-tool turn</a><a href="#ends">Turn endings</a><a href="#map">Adapter mapping</a>
+  <span class="mode"><span class="seg" role="group" aria-label="Look"><button data-look="built" aria-pressed="false">As built</button><button data-look="redrawn" aria-pressed="true">Redrawn</button></span> All chats: <b id="modeLabel">Folded</b> <kbd>Ctrl</kbd>+<kbd>O</kbd></span>
+</nav>
+
+<h2 id="window">The window, at real sizes</h2>
+<p class="note">The owner's screenshot of the build (OMP chat, open Write, 3440 × 1369 window, chat pane only). Three status lines sit above the chat and a capability line above the composer. The open Write repeats its own line as <span class="mono">path:</span>, and every line is the same small grey text from edge to edge of a 2,700 px pane.</p>
+<figure><img src="before-omp-write.png" alt="The current build: an OMP chat with an open Write tool showing Input, path and content as plain lines, three status lines above and a capability line above the composer"><figcaption>Before: the build at <span class="mono">20d5322</span>, cropped to the chat pane.</figcaption></figure>
+<p class="note">Redrawn in a 1266 × 713 window at 1:1, then in the owner's 3440 × 1369 window scaled to fit this page. Pick the agent and the scene for both windows. The transcript is a reading column at most 760 px wide, centred in the pane, so a wide window adds margin, not line length. The switch in the bar shows both windows as built.</p>
+<div class="winpick"><span class="seg" role="group" aria-label="Agent in the windows"><button data-wrt="claude" aria-pressed="false">Claude Code</button><button data-wrt="codex" aria-pressed="false">Codex</button><button data-wrt="omp" aria-pressed="true">OMP</button></span><span class="seg" role="group" aria-label="Scene in the windows"><button data-wsc="header" aria-pressed="true">Header states</button><button data-wsc="normal" aria-pressed="false">Normal turn</button><button data-wsc="long" aria-pressed="false">Long result</button><button data-wsc="running" aria-pressed="false">Running tool</button><button data-wsc="failed" aria-pressed="false">Failed tool</button><button data-wsc="thinking" aria-pressed="false">Thinking</button><button data-wsc="multi" aria-pressed="false">Multi-tool turn</button><button data-wsc="ends" aria-pressed="false">Turn endings</button></span></div>
+<div class="winwrap" id="winSmall"></div>
+<div class="winwrap" id="winWide"></div>
+
+<h2 id="look">Type and spacing</h2>
+<p class="note">What differs from the build. All values use the Lattice tokens the app already has (<span class="mono">lattice.dart</span>). Monospace is kept for code, paths, commands and tool output, and nothing else.</p>
+<table class="map spec">
+<tr><th>Element</th><th>Style</th><th>As built</th></tr>
+<tr><td>Agent prose</td><td>Inter 14 / 1.65, text-primary, at most 640 px</td><td>Inter 12.5, full pane width</td></tr>
+<tr><td>User message</td><td>Inter 14 / 1.55 in a selected-surface bubble, right, at most 82%</td><td>"You" label over plain 12 px text</td></tr>
+<tr><td>Agent name</td><td>Inter 12.5 / 600, text-secondary, 18 px mark</td><td>none</td></tr>
+<tr><td>Tool line</td><td>36 px row; verb Inter 13 / 600; subject mono 12.5 text-secondary; summary Inter 12 muted, tabular figures; chevron right</td><td>20 px row, chevron left, subject in Inter</td></tr>
+<tr><td>Tool stack</td><td>raised surface, 1 px subtle border, radius 10, hairline between calls</td><td>no surface</td></tr>
+<tr><td>Tool output</td><td>mono 12 / 1.6 on the terminal surface, radius 6, inset 38 px to line up under the verb</td><td>mono 11, no surface</td></tr>
+<tr><td>Input</td><td>only entries that add something; a hairline, then label Inter 12 muted and value mono 12; a multi-line value gets its own output block under its label</td><td>"Input" then <span class="mono">key: value</span> lines</td></tr>
+<tr><td>Thinking</td><td>Inter 13 / 1.65 italic, muted</td><td>11.5 px</td></tr>
+<tr><td>Spacing</td><td>32 px between turns, 14 px between blocks of a turn, 20 px transcript padding</td><td>4–6 px</td></tr>
+<tr><td>Composer</td><td>in the same 760 px column, Inter 14, raised surface, strong border</td><td>full width, under the capability line</td></tr>
+</table>
+
+<h2 id="header">Pane header</h2>
+<p class="note">The three status lines and the Load/Resume line become one header row: title, state, a quiet details line, and an <b>i</b> button. The details line keeps what the specs require the pane to show, shortened: the adapter version, the Kumiko tools status, the delegated summary whenever the session has delegated state (the counts, <i>No subagents</i> when they are zero with nothing uncertain, then each warning on its own), and load or resume when one is unavailable, each named on its own. The <b>i</b> button holds today's full lines and OMP's approvals note; it opens on hover, focus, click or Enter and closes on Escape or a click elsewhere. States that need action show in the warning colour. Tools unavailable also gets a notice under the header with its reason. Incomplete delegated activity shows its reason in the chat notice when the host sends one; the header never promises it. The desktop is not told why load or resume is unavailable, so the header only names which one. The title truncates first; the details wrap and are never cut.</p>
+<p class="note">Claude Code: tools unavailable, resume unsupported, a long title. Codex: delegated activity incomplete with one child working, and the host's notice in the chat. OMP: two subagents working and one waiting. Panels here are clipped by the drawing's frames; in the app the panel is an overlay.</p>
+<div class="agents" data-scene="header"></div>
+
+<h2 id="rules">Rules</h2>
+<div class="rules">
+  <div class="rule"><b>A turn has one shape</b><p>Your message, then the agent's blocks in the order they arrived: thinking, text, tool calls, plan, questions and approvals. A turn that ends normally shows no end line. Only a stop, a failure or a cut-off answer gets one.</p></div>
+  <div class="rule"><b>A tool call is one line</b><p>Status mark, verb, subject, summary, chevron. The verb comes from a shared set: Read, Edit, Write, Run, Search, Fetch, Agent, or <span class="mono">server.tool</span> for MCP. A tool outside the set shows its own name. The status mark is a spinner, a check, a red cross, Declined or Incomplete. The raw status history ("in_progress → completed") is never shown.</p></div>
+  <div class="rule"><b>Folded keeps a preview</b><p>Read, Search and list tools: the header and a count only ("212 lines", "6 matches"). Run, Fetch, MCP and other tools: the last 4 output lines. Edit and Write: the diff up to 12 lines, or the last 4 lines of text when the agent sends no diff (OMP). Thinking: one line. A running or failed tool always shows its last 4 lines. Where lines are hidden, a "Show N more lines" link opens the item.</p></div>
+  <div class="rule new"><b>Open shows what the line does not</b><p>The whole retained output, then the input. The host names the input entry the subject came from (<span class="mono">subjectInput</span>: the argument of an OMP tool, the <span class="mono">command</span> of a Codex Run), and the open item leaves out that one entry when it still equals the subject. Claude Code's subject comes from a location, not a named argument, so Claude Code items keep every entry. Every other entry stays, even an empty one. The open header shows the whole subject, wrapped and selectable. A one-line value is a label and a value; a multi-line value, such as a Write's <span class="mono">content</span>, is a labelled output block. If the host shortened the output or the input, a note says so.</p></div>
+  <div class="rule"><b>Ctrl+O folds or opens the whole chat</b><p>In a focused chat, from the transcript or the composer, Ctrl+O switches every foldable item between folded and open, and new items follow. Clicking a header, or Enter/Space on a focused header, changes that one item until the next Ctrl+O. Each chat starts folded. The item under the pointer or focus stays where it is on screen.</p></div>
+  <div class="rule"><b>Failures and running work stay visible</b><p>A failed tool is marked red and shows its last 4 lines even when folded. A running tool shows its live last lines, if the agent streams any. A thinking block shows its first line while it streams and when done.</p></div>
+  <div class="rule new"><b>A reading column, quiet chrome</b><p>The transcript and the composer share a column at most 760 px wide, centred in the pane. Prose, user messages, tool lines and output each have their own size, weight and surface (see Type and spacing). Session details sit in one header row; only a state that needs action is shown in the warning colour.</p></div>
+</div>
+<p class="note">Thinking folds with Ctrl+O together with tool output; there is no separate Ctrl+T.</p>
+
+<h2 id="normal">Normal turn</h2>
+<p class="note">One question, short thinking, one tool, an answer. Codex reads files through a shell command, so its call is a Run with a 4-line preview. Claude Code and OMP get a Read with a line count. Opened, the entry the subject came from is left out where the host names it: OMP shows no input and Codex shows only its <span class="mono">cwd</span>. Claude Code keeps its <span class="mono">file_path</span>, because its subject comes from the location.</p>
+<div class="agents" data-scene="normal"></div>
+
+<h2 id="long">Long tool result, folded and open</h2>
+<p class="note">Each column shows the same item folded, then open. Open, every received line shows. OMP's open Write is the owner's case: the host names <span class="mono">path</span> as the subject's entry, so it is left out, and the written <span class="mono">content</span> is a labelled block under the result. Claude Code keeps its <span class="mono">description</span>, Codex its <span class="mono">cwd</span>.</p>
+<div class="agents" data-scene="long"></div>
+
+<h2 id="running">Running tool</h2>
+<p class="note">Codex and OMP stream partial output, so the last lines update live. Claude Code sends output when the tool ends, so its running line has no output under it yet.</p>
+<div class="agents" data-scene="running"></div>
+
+<h2 id="failed">Failed tool</h2>
+<p class="note">Red cross, red summary, and the last 4 lines shown even when folded. The second item shows a declined call (Claude Code, Codex) or one OMP reports incomplete.</p>
+<div class="agents" data-scene="failed"></div>
+
+<h2 id="thinking">Thinking</h2>
+<p class="note">Folded, thinking shows its first line: while it streams, with "Thinking" and a spinner; when it is done, with "Thought" and a line count. Open shows the full text. Codex sends a reasoning summary, which reads the same way.</p>
+<div class="agents" data-scene="thinking"></div>
+
+<h2 id="multi">Multi-tool turn</h2>
+<p class="note">Tool calls in a row share one stack, so a turn with many calls stays compact. Text between them splits the stack. Every call keeps its own fold.</p>
+<div class="agents" data-scene="multi"></div>
+
+<h2 id="ends">Turn endings</h2>
+<p class="note">A normal end shows nothing. Stopped, failed and cut-off turns get one end line.</p>
+<div class="agents" data-scene="ends"></div>
+
+<h2 id="map">Adapter mapping</h2>
+<p class="note">What each adapter gives Kumiko, and the shared field the host derives from it. The desktop renders only the shared fields, so it has no per-agent branches. Unchanged by this amendment.</p>
+<table class="map">
+<tr><th>Shared field</th><th>Claude Code (ACP)</th><th>Codex (app-server)</th><th>OMP (RPC)</th></tr>
+<tr><td>Verb (category)</td><td>tool <code>kind</code>: read, edit, delete, move, search, execute, think, fetch, other</td><td>item type: <code>commandExecution</code> → Run, <code>fileChange</code> → Edit, <code>mcpToolCall</code> → server.tool</td><td>tool name: read, write, edit, bash, grep, find, ls, fetch, task … → category; any other name is shown as itself</td></tr>
+<tr><td>Subject</td><td><code>locations[0].path</code>, else the title</td><td>the command; the changed paths; <code>server.tool</code></td><td>from the arguments: <code>path</code>, <code>command</code>, <code>pattern</code>, <code>url</code></td></tr>
+<tr><td>Status</td><td>pending, in_progress, completed, failed</td><td>inProgress, completed, failed, declined</td><td>in_progress, completed, failed, incomplete</td></tr>
+<tr><td>→ shared status</td><td colspan="3">running · done · failed · declined · incomplete (OMP)</td></tr>
+<tr><td>Input</td><td><code>rawInput</code></td><td>command and cwd; MCP arguments</td><td><code>args</code></td></tr>
+<tr><td>Output</td><td>content text, diffs, terminal ids</td><td><code>aggregatedOutput</code>, output deltas, file diffs, MCP result</td><td>result text blocks, partial results</td></tr>
+<tr><td>Summary</td><td colspan="3">line count, match count, <code>+added −removed</code> for diffs, exit code where the agent reports one (Codex), "failed" otherwise</td></tr>
+<tr><td>Thinking</td><td><code>agent_thought_chunk</code></td><td>reasoning summary deltas, reasoning item</td><td><code>thinking_delta</code>, thinking blocks</td></tr>
+<tr><td>Turn end</td><td>end_turn · cancelled · max_tokens, max_turn_requests · refusal</td><td>completed · interrupted · failed</td><td>completed · aborted · failed</td></tr>
+<tr><td>→ shared end</td><td colspan="3">normal (no line) · stopped · cut off · refused · failed</td></tr>
+</table>
+<p class="note">Subagent (OMP child) views use the same blocks and the same column, since they render through the same list. Panel resizing and the small-window layout of the side panels stay with their own change.</p>
+</div>
+
+<script>
+const AG = {
+  claude:{name:'Claude Code',mark:'C',cls:'',ver:'claude-code-acp 0.12.4',tools:'Tools connected',caps:'Load: available · Resume: available'},
+  codex:{name:'Codex',mark:'X',cls:'codex',ver:'codex 0.77.0',tools:'Tools connected',caps:'Load: available · Resume: available'},
+  omp:{name:'OMP',mark:'O',cls:'omp',ver:'omp-rpc 19.8.6',tools:'Tools not yet used',caps:'Load: unavailable for 19.8.6 · Resume: unavailable for 19.8.6',short:'No load or resume in 19.8.6'},
+};
+const lines = (n, f) => Array.from({length:n}, (_, i) => f(i + 1));
+const STEPS = n => lines(n, i => `00:${String(2 + (i>>3)).padStart(2,'0')} +${i}: LayoutDocument ${['saves','loads','splits','merges','clamps'][i%5]} case ${i}`);
+const PASS_OUT = ['00:01 +0: loading test/layout_test.dart', ...STEPS(44), '00:09 +45: All tests passed!'];
+const TEST_OUT = ['00:01 +0: loading test/layout_test.dart', ...STEPS(30), '00:07 +31 -1: Some tests failed.', '', 'Expected: <2>  Actual: <3>'];
+const FILE = lines(212, i => i === 1 ? "import 'package:test/test.dart';" : `  // line ${i} of layout_test.dart`);
+const THOUGHT = ['The test passes on Linux and fails on Windows, so the difference is likely in path handling or line endings.','LayoutDocument.save writes with \\n; the golden file in the repo may have been checked out with CRLF.','Check .gitattributes for the test data folder before touching the code.','If the golden is CRLF, the byte compare fails while the JSON is identical.','A parse-and-compare in the test would be the fix, not a change to save().'];
+const FACTS = 'A few fun facts about me\n\n- I read and edit files in this workspace.\n- I read text in chunks called tokens.\n- I can write a limerick about a compiler.\n- I have no keyboard, yet I still make typos.';
+
+const ICON = {
+  ok:'<svg width="14" height="14" viewBox="0 0 14 14" class="ok" aria-label="Done"><path d="M3 7.4l2.6 2.6L11 4.4" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  bad:'<svg width="14" height="14" viewBox="0 0 14 14" class="bad" aria-label="Failed"><path d="M4 4l6 6M10 4l-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  declined:'<svg width="14" height="14" viewBox="0 0 14 14" class="inc" aria-label="Declined"><circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M3.8 10.2l6.4-6.4" stroke="currentColor" stroke-width="1.5"/></svg>',
+  inc:'<svg width="14" height="14" viewBox="0 0 14 14" class="inc" aria-label="Incomplete"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="currentColor"/></svg>',
+  run:'<span class="spin" aria-label="Running"></span>',
+  chev:'<svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  info:'<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="4.9" r=".9" fill="currentColor"/></svg>',
+  warn:'<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2l6.2 11H1.8z" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linejoin="round"/><path d="M8 6.4v3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".8" fill="currentColor"/></svg>',
+};
+
+let look = new URLSearchParams(location.search).get('look') === 'built' ? 'built' : 'redrawn';
+function summary(b){
+  if (b.sm !== undefined) return b.sm;
+  if (b.st === 'run') return '';
+  const n = (b.out||[]).length;
+  if (b.prev === 'diff') { const body=b.out.filter((l,i)=>!isHead(b.out,i)); const a=body.filter(l=>l.startsWith('+')).length, d=body.filter(l=>l.startsWith('-')).length; return `+${a} −${d}` + (b.more ? ` · ${b.more} more file${b.more===1?'':'s'}` : ''); }
+  return `${n} line${n===1?'':'s'}`;
+}
+function preview(b){
+  const out = b.out || [];
+  if (b.st === 'run' || b.st === 'bad') return out.slice(-4);
+  if (b.prev === 'none') return [];
+  if (b.prev === 'diff') return out.slice(0, 12);
+  return out.slice(-4);
+}
+// The amended input rule: drop an entry that repeats the subject; a multi-line value is a block.
+function inputParts(b){
+  const all = Object.entries(b.input || {});
+  if (look === 'built') return all.map(([k,v]) => ({k, v:String(v), block:false}));
+  return all.filter(([k,v]) => !(b.si === k && String(v) === b.sj)).map(([k,v]) => ({k, v:String(v), block:String(v).includes('\n')}));
+}
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const isHead = (o, i) => (o[i].startsWith('--- ') && (o[i+1]||'').startsWith('+++ ')) || (o[i].startsWith('+++ ') && (o[i-1]||'').startsWith('--- ')) || o[i].startsWith('@@');
+const diffLine = (l, i, o) => isHead(o, i) ? `<span style="color:var(--text-muted)">${esc(l)}</span>` : l.startsWith('+') ? `<span class="add">${esc(l)}</span>` : l.startsWith('-') ? `<span class="del">${esc(l)}</span>` : esc(l);
+
+function renderBlock(b, open){
+  const div = document.createElement('div');
+  div.className = 'blk' + (b.t==='think'?' think':'');
+  div._b = b; div._own = null;
+  draw(div, open);
+  return div;
+}
+function draw(div, open){
+  const b = div._b; div.classList.toggle('open', open);
+  let h = '';
+  if (b.t === 'think') {
+    const running = b.st === 'run';
+    h += `<button class="bh" aria-expanded="${open}"><span class="st">${running?ICON.run:''}</span><span class="vb">${running?'Thinking':'Thought'}</span><span class="sm">${running?'':b.out.length+' lines'}</span>${ICON.chev}</button>`;
+    if (open) h += `<div class="body"><div class="out">${esc(b.out.join('\n'))}</div></div>`;
+    else h += `<div class="live">${esc(b.out[0])}</div>`;
+  } else {
+    const sm = summary(b);
+    const label = b.st==='declined' ? '<span class="sm warn">Declined</span>' : b.st==='inc' ? '<span class="sm">Incomplete</span>' : '';
+    h += `<button class="bh" aria-expanded="${open}"><span class="st">${ICON[b.st]}</span><span class="vb">${esc(b.verb)}</span><span class="sj">${esc(b.sj)}</span>${label}${sm||b.elapsed?`<span class="sm${b.st==='bad'?' err':''}">${esc([sm,b.elapsed].filter(Boolean).join(' · '))}</span>`:''}${ICON.chev}</button>`;
+    const out = b.out || [];
+    const shown = open ? out : preview(b);
+    const fmt = b.prev === 'diff' ? diffLine : (l => esc(l));
+    let body = '';
+    if (shown.length) body += `<div class="out">${shown.map(fmt).join('\n')}</div>`;
+    const hidden = out.length - shown.length;
+    if (!open && hidden > 0 && b.prev !== 'none') body += `<button class="more" data-more>Show ${hidden} more line${hidden===1?'':'s'} <span class="kb"><kbd>Ctrl</kbd>+<kbd>O</kbd></span></button>`;
+    if (open) {
+      const parts = inputParts(b);
+      if (parts.length) body += `<div class="inp">${parts.map(p => p.block ? `<span class="k blockk">${esc(p.k)}</span><span class="k" style="display:none">${esc(p.k)}</span><div class="out">${esc(p.v)}</div>` : `<span class="k">${esc(p.k)}</span><span class="v">${esc(p.v)}</span>`).join('')}</div>`;
+      if (b.loss) body += `<div class="loss">${esc(b.loss)}</div>`;
+    }
+    if (body) h += `<div class="body">${body}</div>`;
+  }
+  div.innerHTML = h;
+  div.querySelector('.bh').onclick = () => { const sel = getSelection(); if (sel && !sel.isCollapsed && div.querySelector('.bh').contains(sel.anchorNode)) return; div._own = !div.classList.contains('open'); draw(div, div._own); div.querySelector('.bh').focus(); };
+  const more = div.querySelector('[data-more]'); if (more) more.onclick = () => { div._own = true; draw(div, true); div.querySelector('.bh').focus(); };
+}
+
+const ASK = 'Why does the layout test fail on Windows only?';
+const ANSWER = '<p>The golden file is compared byte for byte, and Git checks it out with CRLF on Windows. I will compare parsed JSON instead.</p>';
+const S = {
+header:{
+  claude:{head:{state:'Idle', title:'Claude Code · kumiko · rename plainText across the desktop package', tools:'Tools unavailable', toolsWarn:true, toolsFull:'unavailable for claude-code-acp 0.12.4: the Kumiko tool endpoint could not start (pipe in use)', alert:'Kumiko tools unavailable for claude-code-acp 0.12.4: the Kumiko tool endpoint could not start (pipe in use).', caps:'Load: available · Resume: unavailable for 0.12.4', short:'No resume in 0.12.4'}, parts:[['u','Rename plainText to displayText.'],['who'],['text','<p>Done in 2 files.</p>']]},
+  codex:{head:{state:'Running', deleg:{active:1, waiting:0, incomplete:true}}, parts:[['u','Run the desktop tests.'],['note','Delegated activity incomplete: the child thread list could not be read (thread/list timed out). Root prompts, approvals and Stop keep working.'],['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'run',prev:'tail',out:PASS_OUT.slice(0,9)}]]]},
+  omp:{head:{state:'Idle', deleg:{active:2, waiting:1, maybe:false}}, parts:[['u','create a omp-readme.txt and write some fun facts about yourself in it.'],['who'],['stack',[{t:'tool',verb:'Write',sj:'omp-readme.txt',st:'ok',prev:'tail',out:['Successfully wrote 351 bytes to omp-readme.txt'],input:{path:'omp-readme.txt',content:FACTS},si:'path'}],true],['text','<p>Created <code>omp-readme.txt</code> with four fun facts about me.</p>']]},
+},
+normal:{
+  claude:[['u',ASK],['who'],['stack',[{t:'think',st:'ok',out:THOUGHT}, {t:'tool',verb:'Read',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'none',out:FILE,input:{file_path:'packages/domain/test/layout_test.dart'}}]],['text',ANSWER]],
+  codex:[['u',ASK],['who'],['stack',[{t:'think',st:'ok',out:THOUGHT.slice(0,3)}, {t:'tool',verb:'Run',sj:"sed -n '1,220p' packages/domain/test/layout_test.dart",st:'ok',prev:'tail',sm:'212 lines · exit 0',out:FILE,input:{command:"sed -n '1,220p' packages/domain/test/layout_test.dart",cwd:'F:/Dev/kumiko'},si:'command'}]],['text',ANSWER]],
+  omp:[['u',ASK],['who'],['stack',[{t:'think',st:'ok',out:THOUGHT}, {t:'tool',verb:'Read',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'none',out:FILE,input:{path:'packages/domain/test/layout_test.dart'},si:'path'}]],['text',ANSWER]],
+},
+long:{
+  claude:[['sub','Folded'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',out:PASS_OUT,input:{command:'mise run test:domain',description:'Run the domain tests'}}]],['sub','Open'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',out:PASS_OUT,input:{command:'mise run test:domain',description:'Run the domain tests'}}],true]],
+  codex:[['sub','Folded'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',sm:'46 lines · exit 0',out:PASS_OUT,input:{command:'mise run test:domain',cwd:'F:/Dev/kumiko'},si:'command'}]],['sub','Open'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'ok',prev:'tail',sm:'46 lines · exit 0',out:PASS_OUT,input:{command:'mise run test:domain',cwd:'F:/Dev/kumiko'},si:'command'}],true]],
+  omp:[['sub','Folded'],['stack',[{t:'tool',verb:'Write',sj:'omp-readme.txt',st:'ok',prev:'tail',out:['Successfully wrote 351 bytes to omp-readme.txt'],input:{path:'omp-readme.txt',content:FACTS},si:'path'}]],['sub','Open'],['stack',[{t:'tool',verb:'Write',sj:'omp-readme.txt',st:'ok',prev:'tail',out:['Successfully wrote 351 bytes to omp-readme.txt'],input:{path:'omp-readme.txt',content:FACTS},si:'path'}],true]],
+},
+running:{
+  claude:[['who'],['stack',[{t:'tool',verb:'Edit',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'diff',out:['-    expect(bytes, golden);','+    expect(jsonDecode(text), jsonDecode(goldenText));']},{t:'tool',verb:'Run',sj:'mise run test:domain',st:'run',out:[]}]]],
+  codex:[['who'],['stack',[{t:'tool',verb:'Edit',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'diff',out:['-    expect(bytes, golden);','+    expect(jsonDecode(text), jsonDecode(goldenText));']},{t:'tool',verb:'Run',sj:'mise run test:domain',st:'run',prev:'tail',out:PASS_OUT.slice(0,20)}]]],
+  omp:[['who'],['stack',[{t:'tool',verb:'Edit',sj:'packages/domain/test/layout_test.dart',st:'ok',prev:'tail',out:['Replaced 1 block in packages/domain/test/layout_test.dart.','The file has 64 lines.']},{t:'tool',verb:'Run',sj:'mise run test:domain',st:'run',prev:'tail',out:PASS_OUT.slice(0,20)}]]],
+},
+failed:{
+  claude:[['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'bad',prev:'tail',sm:'failed',out:TEST_OUT},{t:'tool',verb:'Edit',sj:'.gitattributes',st:'declined',prev:'diff',sm:'',out:[]}]],['text','<p>One test still fails. You declined the <code>.gitattributes</code> edit, so I will fix the test instead.</p>']],
+  codex:[['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'bad',prev:'tail',sm:'exit 1',out:TEST_OUT},{t:'tool',verb:'Edit',sj:'.gitattributes',st:'declined',prev:'diff',sm:'',out:[]}]],['text','<p>One test still fails. The <code>.gitattributes</code> change was declined, so I will fix the test instead.</p>']],
+  omp:[['who'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:domain',st:'bad',prev:'tail',sm:'failed',out:TEST_OUT},{t:'tool',verb:'Run',sj:'git log --oneline -5',st:'inc',prev:'tail',sm:'',out:['bbf5322 Merge pull request #67']}]],['end','stopped','Stopped by you']],
+},
+thinking:{
+  claude:[['sub','Streaming'],['stack',[{t:'think',st:'run',out:THOUGHT.slice(0,2)}]],['sub','Done, folded and open'],['stack',[{t:'think',st:'ok',out:THOUGHT}]],['stack',[{t:'think',st:'ok',out:THOUGHT}],true]],
+  codex:[['sub','Streaming'],['stack',[{t:'think',st:'run',out:['Checking line endings','Comparing the golden file bytes with what save() writes.']}]],['sub','Done, folded and open'],['stack',[{t:'think',st:'ok',out:['Checking line endings','Comparing the golden file bytes with what save() writes.','','Choosing the fix','A parsed compare in the test avoids depending on checkout settings.']}]],['stack',[{t:'think',st:'ok',out:['Checking line endings','Comparing the golden file bytes with what save() writes.','','Choosing the fix','A parsed compare in the test avoids depending on checkout settings.']}],true]],
+  omp:[['sub','Streaming'],['stack',[{t:'think',st:'run',out:THOUGHT.slice(0,3)}]],['sub','Done, folded and open'],['stack',[{t:'think',st:'ok',out:THOUGHT}]],['stack',[{t:'think',st:'ok',out:THOUGHT}],true]],
+},
+multi:{
+  claude:[['u','Rename AgentTranscriptEntry.plainText to displayText everywhere.'],['who'],['text','<p>I will find the call sites first.</p>'],['stack',[{t:'tool',verb:'Search',sj:'plainText',st:'ok',prev:'none',sm:'6 matches in 3 files',out:lines(6,i=>`agent_transcript.dart:${70+i}: plainText`)},{t:'tool',verb:'Read',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'none',out:lines(212,i=>`line ${i}`)},{t:'tool',verb:'Edit',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'diff',out:['-  String get plainText {','+  String get displayText {']},{t:'tool',verb:'Edit',sj:'packages/desktop/lib/src/agent/agent_pane_view.dart',st:'ok',prev:'diff',out:['-        AgentPlainText(entry.plainText),','+        AgentPlainText(entry.displayText),']}]],['text','<p>Renamed in 2 files. Running the desktop tests next.</p>'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'ok',prev:'tail',out:lines(40,i=>i===40?'00:31 +412: All tests passed!':`00:${String(i).padStart(2,'0')} +${i*10}: running`)}]]],
+  codex:[['u','Rename AgentTranscriptEntry.plainText to displayText everywhere.'],['who'],['text','<p>I will find the call sites first.</p>'],['stack',[{t:'tool',verb:'Run',sj:'rg -n plainText packages/desktop',st:'ok',prev:'tail',sm:'6 lines · exit 0',out:lines(6,i=>`lib/src/agent/agent_transcript.dart:${70+i}:  plainText`)},{t:'tool',verb:'Edit',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'diff',more:1,out:['--- a/lib/src/agent/agent_transcript.dart','+++ b/lib/src/agent/agent_transcript.dart','@@ -70 +70 @@','-  String get plainText {','+  String get displayText {','--- a/lib/src/agent/agent_pane_view.dart','+++ b/lib/src/agent/agent_pane_view.dart','@@ -412 +412 @@','-        AgentPlainText(entry.plainText),','+        AgentPlainText(entry.displayText),']},{t:'tool',verb:'kumiko.open_file',sj:'agent_transcript.dart',st:'ok',prev:'tail',out:['Opened in pane 2.']}]],['text','<p>Renamed in 2 files. Running the desktop tests next.</p>'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'ok',prev:'tail',sm:'40 lines · exit 0',out:lines(40,i=>i===40?'00:31 +412: All tests passed!':`00:${String(i).padStart(2,'0')} +${i*10}: running`)}]]],
+  omp:[['u','Rename AgentTranscriptEntry.plainText to displayText everywhere.'],['who'],['text','<p>I will find the call sites first.</p>'],['stack',[{t:'tool',verb:'Search',sj:'plainText',st:'ok',prev:'none',sm:'6 matches in 3 files',out:lines(6,i=>`agent_transcript.dart:${70+i}`),input:{pattern:'plainText',path:'packages/desktop'},si:'pattern'},{t:'tool',verb:'Read',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'none',out:lines(212,i=>`line ${i}`)},{t:'tool',verb:'Edit',sj:'packages/desktop/lib/src/agent/agent_transcript.dart',st:'ok',prev:'tail',out:['Replaced 1 block in packages/desktop/lib/src/agent/agent_transcript.dart.','The file has 612 lines.']},{t:'tool',verb:'todo_write',sj:'',st:'ok',prev:'tail',out:['[x] find call sites','[x] rename','[ ] run tests']}]],['text','<p>Renamed in 2 files. Running the desktop tests next.</p>'],['stack',[{t:'tool',verb:'Run',sj:'mise run test:desktop',st:'ok',prev:'tail',out:lines(40,i=>i===40?'00:31 +412: All tests passed!':`00:${String(i).padStart(2,'0')} +${i*10}: running`)}]]],
+},
+ends:{
+  claude:[['sub','Normal end: nothing'],['text','<p>Done. The test now compares parsed JSON.</p>'],['sub','Cut off (max_tokens)'],['text','<p>The three call sites are in…</p>'],['end','warn','Cut off: the answer hit the length limit'],['sub','Refused'],['end','warn','Claude Code declined to answer']],
+  codex:[['sub','Normal end: nothing'],['text','<p>Done. The test now compares parsed JSON.</p>'],['sub','Stopped'],['end','warn','Stopped by you'],['sub','Failed'],['end','err','Turn failed: stream disconnected before completion']],
+  omp:[['sub','Normal end: nothing'],['text','<p>Done. The test now compares parsed JSON.</p>'],['sub','Stopped (aborted)'],['end','warn','Stopped by you'],['sub','Failed'],['end','err','Turn failed: provider returned 529 overloaded']],
+},
+};
+
+let globalOpen = false;
+let tipSeq = 0;
+function delegParts(d, a){
+  if (!d) return [];
+  const flags = [];
+  if (a.name==='OMP' && (d.incomplete || d.native)) flags.push('OMP may still be working');
+  else if (d.incomplete) flags.push('incomplete');
+  if (d.hidden) flags.push('subagent activity unavailable');
+  const counts = (!d.active && !d.waiting && !flags.length) ? 'No subagents' : `${d.active} subagent${d.active===1?'':'s'} working · ${d.waiting} waiting`;
+  return [[counts, false], ...flags.map(f => [f, true])];
+}
+function delegToday(d, a){
+  const u = a.name==='OMP' && (d.incomplete || d.native) ? '; OMP may still be working' : d.incomplete ? '; incomplete' : '';
+  return `Delegated activity: ${d.active} active child${d.active===1?'':'ren'}, ${d.waiting} waiting requests${u}${d.hidden?'; subagent activity unavailable':''}`;
+}
+function header(a, head){
+  const state = head.state || 'Idle';
+  const d = 'deleg' in head ? head.deleg : {active:0, waiting:0};
+  const tools = head.tools || a.tools;
+  const caps = head.caps || a.caps;
+  const short = 'short' in head ? head.short : a.short;
+  const item = (t, warn) => `<span${warn?' class="warn"':''}>${esc(t)}</span>`;
+  const items = [item(a.ver), item(tools, head.toolsWarn), ...delegParts(d, a).map(([t,w]) => item(t, w)), short ? item(short) : ''].filter(Boolean);
+  const id = 'tip' + (++tipSeq);
+  const tip = `<span class="tip" role="tooltip" id="${id}"><dl><dt>Runtime</dt><dd>${esc(a.ver)}</dd><dt>Kumiko tools</dt><dd>${esc(head.toolsFull || tools.replace('Tools ',''))}</dd>${d?`<dt>Delegated activity</dt><dd>${esc(delegToday(d, a).replace('Delegated activity: ',''))}</dd>`:''}<dt>Continue</dt><dd>${esc(caps)}</dd></dl>${a.name==='OMP'?'<p>OMP settings decide when tools ask. Kumiko only answers supported one-shot approvals and does not sandbox OMP.</p>':''}</span>`;
+  const old = `<div class="oldh"><div class="s"><span>✓ ${state}</span><span>${esc(a.ver)}</span></div>${d?esc(delegToday(d, a))+'<br>':''}Kumiko tools: ${esc(head.toolsFull || tools.replace('Tools ',''))}${a.name==='OMP'?'<br>OMP settings decide when tools ask. Kumiko only answers supported one-shot approvals and does not sandbox OMP.':''}</div>`;
+  return `<div class="ph"><span class="mark ${a.cls}">${a.mark}</span><span class="title">${esc(head.title || a.name + ' · kumiko')}</span><span class="chip${state==='Running'?' run':''}"><span class="dot"></span>${state}</span><span class="detail">${items.join('<span class="sep">·</span>')}</span><button class="info" aria-label="Session details" aria-describedby="${id}">${ICON.info}${tip}</button></div>${old}${head.alert?`<div class="alert" role="status">${ICON.warn}<span>${esc(head.alert)}</span></div>`:''}`;
+}
+function fillTranscript(col, a, parts){
+  let turn = document.createElement('div'); turn.className = 'turn'; col.append(turn);
+  for (const part of parts) {
+    const [k, v, w] = part;
+    if (k === 'u' && turn.childElementCount) { turn = document.createElement('div'); turn.className = 'turn'; col.append(turn); }
+    if (k === 'u') { const d=document.createElement('div'); d.className='msg-u'; d.textContent=v; turn.append(d); }
+    else if (k === 'who') { const d=document.createElement('div'); d.className='who'; d.innerHTML=`<span class="mark ${a.cls}">${a.mark}</span>${a.name}`; turn.append(d); }
+    else if (k === 'text') { const d=document.createElement('div'); d.className='text'; d.innerHTML=v; turn.append(d); }
+    else if (k === 'sub') { const d=document.createElement('div'); d.className='sub'; d.textContent=v; turn.append(d); }
+    else if (k === 'note') { const d=document.createElement('div'); d.className='notice'; d.innerHTML=ICON.warn+`<span>${esc(v)}</span>`; turn.append(d); }
+    else if (k === 'end') { const d=document.createElement('div'); d.className='endline'+(v==='err'?' err':''); d.textContent=w; turn.append(d); }
+    else if (k === 'stack') {
+      const st=document.createElement('div'); st.className='stack';
+      for (const b of v) { const el = renderBlock(b, w === true || globalOpen); el._pinned = w === true; st.append(el); }
+      turn.append(st);
+    }
+  }
+}
+function composer(a){ return `<div class="cmp" data-caps="${esc(a.caps)}"><div class="box"><span class="ph-t">Message ${a.name}</span><button class="btn pri">Send</button><button class="btn sec">Stop</button></div></div>`; }
+
+function build(){
+  document.body.classList.toggle('built', look === 'built');
+  for (const host of document.querySelectorAll('[data-scene]')) {
+    host.innerHTML = '';
+    const scene = S[host.dataset.scene];
+    for (const id of ['claude','codex','omp']) {
+      const a = AG[id];
+      const sc = scene[id];
+      const parts = Array.isArray(sc) ? sc : sc.parts;
+      const pane = document.createElement('div'); pane.className = 'pane';
+      pane.innerHTML = (Array.isArray(sc) ? header(a, {}) : header(a, sc.head)) + `<div class="tr"><div class="col"></div></div>` + (Array.isArray(sc) ? '' : composer(a));
+      fillTranscript(pane.querySelector('.col'), a, parts);
+      host.append(pane);
+    }
+  }
+  buildWindows();
+}
+const qp = new URLSearchParams(location.search);
+let winRt = qp.get('wrt') || 'omp', winSc = qp.get('wsc') || 'header';
+document.querySelectorAll('[data-wrt]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.wrt === winRt)));
+document.querySelectorAll('[data-wsc]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.wsc === winSc)));
+function buildWindows(){ buildWindow('winSmall', 1266, 713, 1, 220, 0); buildWindow('winWide', 3440, 1369, null, 302, 403); }
+function buildWindow(id, w, h, scale, side, sess){
+  const wrap = document.getElementById(id);
+  const avail = wrap.parentElement.clientWidth - 2;
+  const s = scale || Math.min(1, avail / w);
+  wrap.style.width = Math.round(w * s + 2) + 'px'; wrap.style.height = Math.round(h * s + 2) + 'px';
+  const a = AG[winRt];
+  const sc = S[winSc][winRt];
+  const parts = Array.isArray(sc) ? sc : sc.parts;
+  const head = Array.isArray(sc) ? {} : sc.head;
+  wrap.innerHTML = `<div class="win" style="width:${w}px;height:${h}px;transform:scale(${s})">
+    <div class="bar"><b>kumiko</b> › blackgrid › auto-blackgrid-arch-run-8 <span style="margin-left:auto">${w} × ${h}</span></div>
+    <div class="main" style="grid-template-columns:${side}px 1fr${sess?` ${sess}px`:''}">
+      <div class="side"><span class="h">Projects</span><span>kumiko</span><span>agent-transcript-structure</span><span>codex-session-speed</span><span>blackgrid</span><span class="on">auto-blackgrid-arch-run-8</span><span>tests-without-docs-text</span></div>
+      <div class="center"><div class="tabs"><span>Claude Code · auto-…</span><span class="on">${a.name} · auto-blackgrid…</span><span>Codex · auto-blackg…</span></div>
+        <div class="chat"><div class="hd">${header(a, head)}</div><div class="tr"><div class="col"></div></div>${composer(a)}</div></div>
+      ${sess?'<div class="sess"><span class="h" style="color:var(--text-muted);font-size:11px">Sessions</span><span>Claude Code · auto-blackgrid-arch-run-8</span><span>OMP · auto-blackgrid-arch-run-8</span><span>Codex · auto-blackgrid-arch-run-8</span></div>':''}
+    </div>
+    <div class="foot"><span>Host connected</span><span>F:\\Dev\\Orca\\Workspace\\blackgrid\\auto-blackgrid-arch-run-8</span></div>
+  </div>`;
+  fillTranscript(wrap.querySelector('.col'), a, parts);
+}
+document.querySelectorAll('[data-look]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.look === look)));
+build();
+window.addEventListener('resize', buildWindows);
+document.querySelectorAll('[data-wrt],[data-wsc]').forEach(b => b.onclick = () => {
+  const key = b.dataset.wrt ? 'wrt' : 'wsc';
+  if (key === 'wrt') winRt = b.dataset.wrt; else winSc = b.dataset.wsc;
+  document.querySelectorAll(`[data-${key}]`).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  buildWindows();
+});
+document.querySelectorAll('[data-look]').forEach(b => b.onclick = () => {
+  look = b.dataset.look;
+  document.querySelectorAll('[data-look]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  build();
+});
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+    e.preventDefault();
+    globalOpen = [...document.querySelectorAll('.blk')].some(el => !el.classList.contains('open'));
+    document.getElementById('modeLabel').textContent = globalOpen ? 'Open' : 'Folded';
+    document.querySelectorAll('.blk').forEach(el => { el._own = null; el._pinned = false; draw(el, globalOpen); });
+  }
+});
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.info');
+  document.querySelectorAll('.info.pin').forEach(i => { if (i !== btn) i.classList.remove('pin'); });
+  if (btn) { btn.classList.toggle('pin'); btn.classList.remove('shut'); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('.info').forEach(i => { i.classList.remove('pin'); if (i === document.activeElement || i.matches(':hover')) i.classList.add('shut'); });
+});
+document.addEventListener('mouseout', e => { const b = e.target.closest && e.target.closest('.info'); if (b && !b.contains(e.relatedTarget) && document.activeElement !== b) b.classList.remove('shut'); });
+document.addEventListener('focusout', e => { const b = e.target.closest && e.target.closest('.info'); if (b) b.classList.remove('shut'); });
+</script>
+</body>
+</html>

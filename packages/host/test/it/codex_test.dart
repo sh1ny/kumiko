@@ -2135,6 +2135,122 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     await peer.close();
   });
 
+  test(
+    'negotiated Codex history replay carries the live normalized fields',
+    () async {
+      Json command({required String thread, required String turn}) => {
+        'threadId': thread,
+        'turnId': turn,
+        'item': {
+          'id': 'cmd',
+          'type': 'commandExecution',
+          'command': 'dart test',
+          'cwd': '/fixture',
+          'commandActions': <Object?>[],
+          'status': 'completed',
+          'exitCode': 1,
+          'aggregatedOutput': 'one failure',
+        },
+      };
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'turns': [
+            {
+              'actions': [
+                nativeEvent(
+                  'item/completed',
+                  command(thread: r'$thread', turn: r'$turn'),
+                ),
+                terminalEvent('completed'),
+              ],
+            },
+          ],
+          'resumeThread': {
+            'id': 'root-thread',
+            'historyMode': 'legacy',
+            'status': {'type': 'idle'},
+            'turns': [
+              {
+                'id': 'old-turn',
+                'status': 'completed',
+                'itemsView': 'full',
+                'items': [
+                  command(thread: 'root-thread', turn: 'old-turn')['item'],
+                ],
+              },
+            ],
+          },
+        },
+      );
+      await f.open(caps: {..._codexCaps, Capability.agentTranscriptV1});
+      final original = await f.start();
+      await original.prompt();
+      await original.wait(
+        Method.agentTurnEnded,
+        within: const Duration(minutes: 2),
+      );
+      await eventually(
+        () => original.events.any((e) => e['kind'] == 'turn'),
+        within: const Duration(minutes: 2),
+      );
+      Json normalized(Json event) => {
+        for (final key in [
+          'category',
+          'verb',
+          'subject',
+          'state',
+          'exitCode',
+          'input',
+          'inputClipped',
+          'subjectInput',
+        ])
+          if (event.containsKey(key)) key: event[key],
+      };
+      final live = normalized(
+        original.events.singleWhere((e) => e['toolKind'] == 'commandExecution'),
+      );
+      expect(live, {
+        'category': 'run',
+        'subject': 'dart test',
+        'state': 'failed',
+        'exitCode': 1,
+        'input': [
+          {'name': 'command', 'value': 'dart test'},
+          {'name': 'cwd', 'value': '/fixture'},
+        ],
+        'subjectInput': 'command',
+      });
+      final row = agentRows(profile()).single;
+      await original.close();
+      await original.call(Method.agentRelease);
+      final peer = AgentPeer(f.desktop);
+      final resumed = AgentContinueResult.fromJson(
+        await peer.call(Method.agentContinue, {'sessionId': row['id']}),
+      );
+      peer.started = AgentStartResult(
+        sessionId: row['id']! as String,
+        eventChannel: resumed.eventChannel,
+        adapter: resumed.adapter,
+        capabilities: resumed.capabilities,
+      );
+      await peer.attach();
+      await eventually(
+        () => peer.events.any(
+          (e) => e['kind'] == 'replay' && e['phase'] == 'end',
+        ),
+        within: const Duration(minutes: 2),
+      );
+      final replayed = peer.events.singleWhere(
+        (e) => e['toolKind'] == 'commandExecution',
+      );
+      expect(normalized(replayed), live);
+      await peer.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
   test('Codex: content-free audit cause maps attach without changing failure semantics', () async {
     final home = tempDir('audit_diag_home_');
     addTearDown(() => deleteTree(home));
@@ -3758,6 +3874,268 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
     });
     await a.close();
   });
+  test('Codex: run secrets in runtime ids reach no desktop message', () async {
+    final f = await fixture();
+    final report = await saveAgentFixture(
+      f.desktop,
+      work(),
+      id: 'id-secret-owner',
+    );
+    final owner = AgentPeer(f.desktop);
+    await owner.start(f.workspace, runtime: 'id-secret-owner');
+    await owner.attach();
+    final launch = await waitFixture(
+      report,
+      (row) => row['mcpServers'] is List,
+    );
+    final server = (launch['mcpServers'] as List).single as Json;
+    final secret =
+        ((server['env'] as List).cast<Json>().firstWhere(
+              (entry) => entry['name'] == 'KUMIKO_TOOL_SECRET',
+            )['value'])!
+            as String;
+    await owner.close();
+    final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
+    script['turns'] = [
+      {
+        // The native turn id carries the secret, so the desktop's answer
+        // names the turn by its stand-in and the host must restore it.
+        'turnId': 'turn-$secret',
+        'actions': [
+          nativeEvent('item/completed', {
+            'threadId': r'$thread',
+            'turnId': r'$turn',
+            'item': {
+              'id': 'tool-$secret',
+              'type': 'commandExecution',
+              'command': 'ls',
+              'cwd': '/fixture',
+              'commandActions': <Object?>[],
+              'status': 'completed',
+              'aggregatedOutput': 'done',
+            },
+          }),
+          {
+            'send': {
+              'id': 'question-$secret',
+              'method': 'item/tool/requestUserInput',
+              'params': {
+                'threadId': r'$thread',
+                'turnId': r'$turn',
+                'itemId': 'item-$secret',
+                'isBlocking': true,
+                'questions': [
+                  {
+                    'id': 'choice-$secret',
+                    'header': 'Choice',
+                    'question': 'Which?',
+                    'options': [
+                      {'label': 'One', 'description': 'First'},
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          {'waitReply': 'question-$secret'},
+          terminalEvent('completed'),
+        ],
+      },
+    ];
+    f.scriptFile.writeAsStringSync(jsonEncode(script));
+    final a = await f.start();
+    await a.prompt();
+    final q = await a.wait(Method.agentQuestionRequested);
+    final question = (q['questions'] as List).single as Json;
+    final option = (question['options'] as List).single as Json;
+    expect((q['turnId']! as String).startsWith('redacted-'), true);
+    // The desktop answers with the ids it was given; the host names
+    // questions itself, so the native question ids never leave it. The
+    // turn's stand-in is mapped back to the native turn id.
+    await a.call(Method.agentQuestionAnswer, {
+      'sessionId': a.id,
+      'runId': q['runId'],
+      'turnId': q['turnId'],
+      'requestId': q['requestId'],
+      'answers': [
+        {
+          'questionId': question['id'],
+          'values': [option['id']],
+        },
+      ],
+    });
+    await a.wait(Method.agentTurnEnded);
+    bool tool(Json e) => e['kind'] == 'tool' || e['kind'] == 'toolUpdate';
+    await eventually(() => a.events.any(tool));
+    expect(
+      a.events
+          .where(tool)
+          .every((e) => (e['toolCallId']! as String).startsWith('redacted-')),
+      true,
+    );
+    final public = '${a.events}${a.notifications}';
+    // Only booleans reach a failing assertion, never this ephemeral grant.
+    expect(public.contains(secret), false);
+    // The runtime gets its own native ids back.
+    final reply = f.requests
+        .where((m) => m['id'] == 'question-$secret')
+        .single['result'];
+    expect(
+      jsonEncode(reply) ==
+          jsonEncode({
+            'answers': {
+              'choice-$secret': {
+                'answers': ['One'],
+              },
+            },
+          }),
+      true,
+    );
+    await a.close();
+  });
+  test(
+    'Codex: an answer that fits the desktop bound reaches the runtime',
+    () async {
+      // A native turn id that looks like a stand-in is mapped to a 41-byte
+      // one, so the answer the desktop sends is about 4 KiB smaller than the
+      // same answer with the native id restored.
+      final turn = 'redacted-${'x' * 4000}';
+      final f = await fixture();
+      final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
+      script['turns'] = [
+        {
+          'turnId': turn,
+          'actions': [
+            {
+              'send': {
+                'id': 'question',
+                'method': 'item/tool/requestUserInput',
+                'params': {
+                  'threadId': r'$thread',
+                  'turnId': r'$turn',
+                  'itemId': 'item',
+                  'isBlocking': true,
+                  'questions': [
+                    {
+                      'id': 'choice',
+                      'header': 'Choice',
+                      'question': 'Which?',
+                      'isOther': true,
+                      'options': [
+                        {'label': 'One', 'description': 'First'},
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+            {'waitReply': 'question'},
+            terminalEvent('completed'),
+          ],
+        },
+      ];
+      f.scriptFile.writeAsStringSync(jsonEncode(script));
+      final a = await f.start();
+      await a.prompt();
+      final q = await a.wait(Method.agentQuestionRequested);
+      final question = (q['questions'] as List).single as Json;
+      Json answer(String other) => {
+        'sessionId': a.id,
+        'runId': q['runId'],
+        'turnId': q['turnId'],
+        'requestId': q['requestId'],
+        'answers': [
+          {'questionId': question['id'], 'values': <String>[], 'other': other},
+        ],
+      };
+      // Free text that puts the desktop's envelope 16 bytes under the bound.
+      final other =
+          'a' * (64 * 1024 - 16 - utf8.encode(jsonEncode(answer(''))).length);
+      await a.call(Method.agentQuestionAnswer, answer(other));
+      await a.wait(Method.agentTurnEnded);
+      final reply = f.requests
+          .where((m) => m['id'] == 'question')
+          .single['result'];
+      expect(
+        jsonEncode(reply) ==
+            jsonEncode({
+              'answers': {
+                'choice': {
+                  'answers': [other],
+                },
+              },
+            }),
+        true,
+      );
+      await a.close();
+    },
+  );
+  test(
+    'Codex: a run secret in an id stays mapped while the run drains',
+    () async {
+      // No revoked secret is kept, so only the run's own mapping can know it.
+      // The relay holds the run's records until the test releases it. No id
+      // holds the secret before the held item, so the mapping first meets it
+      // after the grant is revoked: a secret kept from an earlier match
+      // cannot stand in for the run's own.
+      final f = await fixture(const {}, const {
+        'KUMIKO_TEST_REVOKED_SECRETS_KEPT': '0',
+      });
+      final armed = File('${f.scriptFile.parent.path}/relay-held');
+      final admitted = File('${f.scriptFile.parent.path}/record-admitted');
+      final script = jsonDecode(f.scriptFile.readAsStringSync()) as Json;
+      script['turns'] = [
+        {
+          'actions': [
+            // The runtime sends the item only once the relay is held.
+            {'waitFile': armed.path},
+            nativeEvent('item/completed', {
+              'threadId': r'$thread',
+              'turnId': r'$turn',
+              'item': {
+                // The item id is the run's own tool secret.
+                'id': r'$ownSecret',
+                'type': 'commandExecution',
+                'command': 'ls',
+                'cwd': '/fixture',
+                'commandActions': <Object?>[],
+                'status': 'completed',
+                'aggregatedOutput': 'done',
+              },
+            }),
+            terminalEvent('completed'),
+            // The runtime exits only once the host holds the item's record.
+            {'waitFile': admitted.path},
+            {'exit': 0},
+          ],
+        },
+      ];
+      f.scriptFile.writeAsStringSync(jsonEncode(script));
+      final a = await f.start();
+      await a.prompt();
+      // The hold starts after the prompt, so the item is the first record
+      // that reaches it.
+      await a.call('test/agent.holdRelay');
+      armed.writeAsStringSync('');
+      await a.call('test/agent.waitRelayHeld');
+      admitted.writeAsStringSync('');
+      // The native exit revokes the grant while the record is still held.
+      await a.wait(
+        Method.agentState,
+        where: (p) => p['state'] == AgentState.failed.name,
+      );
+      await a.call('test/agent.releaseRelay');
+      bool tool(Json e) => e['kind'] == 'tool' || e['kind'] == 'toolUpdate';
+      await eventually(() => a.events.any(tool));
+      // A secret the mapping no longer knew would reach the desktop as the
+      // raw id; a known one reaches it only as its stand-in.
+      expect([
+        for (final e in a.events.where(tool))
+          (e['toolCallId']! as String).startsWith('redacted-'),
+      ], everyElement(true));
+    },
+  );
+
   test(
     'Codex: free text that looks like an option identity stays text',
     () async {

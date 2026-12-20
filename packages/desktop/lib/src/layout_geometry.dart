@@ -45,6 +45,26 @@ abstract final class LayoutGeometry {
   static const double agentErrorHeight = 140;
   static const double composerWide = 360;
 
+  /// The agent chat's reading column (design D12): the transcript and the
+  /// composer are at most this wide, centred in the pane.
+  static const double agentColumn = 760;
+
+  /// The widest agent prose runs within the column.
+  static const double agentProse = 640;
+
+  /// The least height of a tool line.
+  static const double agentToolLine = 36;
+
+  /// The share of the column a user message may take.
+  static const double agentUserShare = 0.82;
+
+  /// The widest share of a tool line a verb or an input name may take, so
+  /// a long native name never pushes the subject or value off the line.
+  static const double agentLabelShare = 0.4;
+
+  /// The width of the session details panel under its button.
+  static const double agentDetailsWidth = 320;
+
   /// The share of the window height a notice banner may take before its
   /// text scrolls.
   static const double noticeHeightShare = 0.25;

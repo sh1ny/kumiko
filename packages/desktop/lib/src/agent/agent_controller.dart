@@ -10,11 +10,13 @@ import 'package:host_protocol/host_protocol.dart';
 
 import '../host_link.dart';
 import '../view_closer.dart';
+import 'agent_fold_state.dart';
 import 'agent_transcript.dart';
 import 'agent_text_ingress.dart';
 import 'draft_saver.dart';
 import 'omp_child_view.dart';
 
+export 'agent_fold_state.dart';
 export 'agent_transcript.dart';
 
 const agentChatKind = 'agent-chat';
@@ -75,6 +77,7 @@ class AgentLink extends ChangeNotifier {
     );
     _lastText = prompt.text;
     prompt.addListener(_promptChanged);
+    folds.watch(transcript);
   }
   final String paneId;
   final String workspaceId;
@@ -163,6 +166,9 @@ class AgentLink extends ChangeNotifier {
   AgentAdapter? adapter;
   List<String> capabilities = const [];
   final AgentTranscript transcript = AgentTranscript();
+
+  /// This chat's open and folded items: view state, never stored (D4).
+  final AgentFoldState folds = AgentFoldState();
   final TextEditingController prompt = TextEditingController();
   final FocusNode promptFocus = FocusNode();
   final Map<String, AgentPermission> _pendingPermissions = {};
@@ -315,6 +321,34 @@ class AgentLink extends ChangeNotifier {
     return 'Delegated activity: $count active child${count == 1 ? '' : 'ren'}, '
         '${activity.waitingRequests} waiting requests$uncertainty'
         '${activity.childVisibilityUnavailable ? '; subagent activity unavailable' : ''}';
+  }
+
+  /// The delegated summary of the pane header (design D14), from the same
+  /// facts as [delegatedLabel], each part apart and whether it warns: the
+  /// counts, then OMP's or another runtime's uncertainty, then unavailable
+  /// subagent activity. Null without delegated state.
+  List<(String, bool)>? get delegatedSummary {
+    final activity = delegated;
+    if (activity == null) return null;
+    final flags = [
+      if (runtimeKind == 'omp' && (activity.incomplete || activity.nativeWork))
+        'OMP may still be working'
+      else if (activity.incomplete)
+        'incomplete',
+      if (activity.childVisibilityUnavailable) 'subagent activity unavailable',
+    ];
+    final active = activity.activeChildren;
+    final waiting = activity.waitingRequests;
+    return [
+      (
+        active == 0 && waiting == 0 && flags.isEmpty
+            ? 'No subagents'
+            : '$active subagent${active == 1 ? '' : 's'} working · '
+                  '$waiting waiting',
+        false,
+      ),
+      for (final flag in flags) (flag, true),
+    ];
   }
 
   /// Stores this session's composer text on the host (design D3).
@@ -582,6 +616,10 @@ class AgentLink extends ChangeNotifier {
     prompt.removeListener(_promptChanged);
     prompt.dispose();
     promptFocus.dispose();
+    transcript
+      ..onDrop = null
+      ..onReset = null;
+    folds.dispose();
     super.dispose();
   }
 }

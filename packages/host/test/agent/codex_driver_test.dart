@@ -3,8 +3,10 @@ import 'dart:convert';
 
 import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/codex/codex_client.dart';
+import 'package:host/src/agent/desktop_ids.dart';
 
 import 'package:host/src/agent/runtime_driver.dart';
+import 'package:host/src/agent/transcript_fields.dart';
 import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
@@ -523,6 +525,117 @@ void main() {
       timeout: const Timeout(Duration(minutes: 4)),
     );
   }
+  group('a question near the control bound', () {
+    // A stand-in-prefixed native turn id becomes a 41-byte stand-in.
+    const turn = 'redacted-x';
+    String padding() {
+      // The host's envelope for the question, as the session builds it,
+      // 15 bytes under the bound: the stand-in adds 31.
+      int size(String text) => utf8
+          .encode(
+            jsonEncode(
+              AgentQuestionRequestedParams(
+                sessionId: 'session',
+                seq: 1,
+                runId: 'run',
+                requestId: 'run:question-1',
+                turnId: turn,
+                rootThreadId: 'root',
+                threadId: 'root',
+                questions: [
+                  AgentQuestion(
+                    id: 'question-0',
+                    header: 'H',
+                    text: text,
+                    secret: false,
+                    allowOther: false,
+                    options: const [
+                      AgentQuestionOption(id: 'option-0', label: 'One'),
+                    ],
+                  ),
+                ],
+              ).toJson(),
+            ),
+          )
+          .length;
+      return 'q' * (64 * 1024 - 15 - size(''));
+    }
+
+    Future<(bool, Object?)> ask(Json Function(Json)? view) async {
+      await driver.newSession('/fixture');
+      final asked = Completer<bool>();
+      final reply = Completer<Object?>();
+      final session = AgentSession(
+        sessionId: 'session',
+        driver: driver,
+        runId: 'run',
+        onState: (_) {},
+        onPermissionRequested: (_) {},
+        onPermissionResolved: (_) {},
+        onStopResult: (_) {},
+        onTurnEnded: (_) {
+          if (!asked.isCompleted) asked.complete(false);
+        },
+        onQuestionRequested: (_) => asked.complete(true),
+        desktopView: view ?? (params) => params,
+        enqueueEvents: (_) {},
+      )..ready(nativeSessionId: 'root');
+      addTearDown(session.dispose);
+      peer.onWrite = (m) {
+        if (m['method'] == 'turn/start') {
+          peer.result(m['id']!, {
+            'turn': {'id': turn, 'status': 'inProgress', 'items': <Object?>[]},
+          });
+          peer.send({
+            'id': 'question',
+            'method': 'item/tool/requestUserInput',
+            'params': {
+              'threadId': 'root',
+              'turnId': turn,
+              'itemId': 'q',
+              'isBlocking': true,
+              'questions': [
+                {
+                  'id': 'choice',
+                  'header': 'H',
+                  'question': padding(),
+                  'options': [
+                    {'label': 'One'},
+                  ],
+                },
+              ],
+            },
+          });
+        } else if (m['id'] == 'question') {
+          reply.complete(m['result']);
+          peer.event('turn/completed', {
+            'threadId': 'root',
+            'turn': {'id': turn, 'status': 'completed', 'items': <Object?>[]},
+          });
+        }
+      };
+      session.acceptPrompt('run');
+      final offered = await asked.future;
+      return (offered, offered ? null : await reply.future);
+    }
+
+    test('fits before the id mapping', () async {
+      final (offered, _) = await ask(null);
+      expect(offered, true);
+    }, timeout: const Timeout(Duration(minutes: 4)));
+
+    test('is refused when the mapped envelope exceeds it', () async {
+      final ids = DesktopIds(() => const [], remember: true);
+      final (offered, reply) = await ask(
+        (params) => ids.preview(params)! as Json,
+      );
+      expect(offered, false);
+      expect(reply, {'answers': <String, Object?>{}});
+      // A preview keeps no stand-in for a desktop reply.
+      expect(ids.fromDesktopId(ids.toDesktop(turn)), ids.toDesktop(turn));
+    }, timeout: const Timeout(Duration(minutes: 4)));
+  });
+
   test(
     'Codex publishes an early approval between its reserved text records',
     () async {
@@ -1243,5 +1356,884 @@ void main() {
     await marked.future.timeout(const Duration(seconds: 5));
     await pumpCodex();
     expect(notices, 1);
+  });
+
+  group('normalized fields under agent-transcript-v1', () {
+    late List<AgentEvent> seen;
+    // Every line as the desktop receives it.
+    late List<String> raw;
+    void collect(Iterable<TranscriptRecord> records) {
+      for (final line in records) {
+        final text = utf8.decode(line.encode());
+        raw.add(text);
+        seen.add(AgentEvent.fromJson(jsonDecode(text) as Json));
+      }
+    }
+
+    setUp(() {
+      seen = [];
+      raw = [];
+      driver.transcriptFields = true;
+      driver.normalizeUpdate = (u) => TranscriptRecord.project(
+        u.event ??
+            (u.kind == AgentEventKind.notice
+                ? AgentEvent.notice(u.text)
+                : AgentEvent.text(u.kind, u.text)),
+      );
+      driver.consumeNotification = (value) {
+        if (value is RuntimeDelivery) {
+          collect(value.admitRecords());
+          value.release();
+          value.after?.call();
+        } else if (value is Iterable<TranscriptRecord>) {
+          collect(value);
+        }
+      };
+    });
+
+    Future<void> live(List<(String, Json)> items) async {
+      await driver.newSession('/fixture');
+      driver.prompt('root', 'fixture').ignore();
+      await pumpCodex();
+      for (final (method, item) in items) {
+        peer.event(method, {
+          'threadId': 'root',
+          'turnId': 'turn',
+          'item': item,
+        });
+      }
+      await pumpCodex();
+      await pumpCodex();
+    }
+
+    Future<void> history(List<Json> items) async {
+      var reads = 0;
+      peer.onWrite = (m) {
+        if (m['method'] == 'thread/read') {
+          peer.result(m['id']!, {
+            'thread': {
+              'id': 'root',
+              'historyMode': 'legacy',
+              'status': {'type': reads++ == 0 ? 'notLoaded' : 'idle'},
+            },
+          });
+        } else if (m['method'] == 'thread/resume') {
+          peer.result(m['id']!, {
+            'thread': {
+              'id': 'root',
+              'historyMode': 'legacy',
+              'status': {'type': 'idle'},
+              'turns': [
+                {'id': 'old', 'status': 'completed', 'items': items},
+              ],
+            },
+          });
+        }
+      };
+      await driver.loadSession('root', '/fixture');
+    }
+
+    Json command(String status, {int? exitCode, String id = 'c1'}) => {
+      'id': id,
+      'type': 'commandExecution',
+      'command': 'dart test',
+      'cwd': '/fixture',
+      'status': status,
+      'commandActions': <Object?>[],
+      'exitCode': ?exitCode,
+    };
+
+    Json dynamicCall(String status, {List<Json>? items, bool? success}) => {
+      'id': 'd1',
+      'type': 'dynamicToolCall',
+      'tool': 'lookup',
+      'arguments': {'query': 'kumiko'},
+      'status': status,
+      'contentItems': items,
+      'success': success,
+    };
+
+    Iterable<AgentEvent> tools() => seen.where(
+      (e) =>
+          e.kind == AgentEventKind.tool || e.kind == AgentEventKind.toolUpdate,
+    );
+
+    String? outputText(AgentEvent event) => [
+      for (final item in event.content)
+        if (item case {'content': {'text': final String text}}) text,
+    ].join('\n');
+
+    test('command start shows a running run line before completion', () async {
+      await live([('item/started', command('inProgress'))]);
+      final event = tools().single;
+      expect(event.kind, AgentEventKind.tool);
+      expect(event.category, AgentToolCategory.run);
+      expect(event.subject, 'dart test');
+      expect(event.state, AgentToolState.running);
+    });
+
+    test(
+      'completed command with exit code 1 maps to failed with its exit code',
+      () async {
+        await live([
+          ('item/started', command('inProgress')),
+          ('item/completed', command('completed', exitCode: 1)),
+        ]);
+        final done = tools().last;
+        expect(done.category, AgentToolCategory.run);
+        expect(done.subject, 'dart test');
+        expect(done.state, AgentToolState.failed);
+        expect(done.exitCode, 1);
+        expect(done.status, 'completed');
+      },
+    );
+
+    test('unknown status after running sends no state', () async {
+      await live([
+        ('item/started', command('inProgress')),
+        ('item/completed', command('paused')),
+      ]);
+      expect(tools().first.state, AgentToolState.running);
+      expect(tools().last.state, isNull);
+      expect(tools().last.status, 'paused');
+    });
+
+    test(
+      'file change adding and updating maps to edit with both diffs',
+      () async {
+        await live([
+          (
+            'item/completed',
+            {
+              'id': 'f1',
+              'type': 'fileChange',
+              'status': 'completed',
+              'changes': [
+                {
+                  'path': 'lib/new.dart',
+                  'kind': {'type': 'add'},
+                  'diff': 'one\ntwo\n',
+                },
+                {
+                  'path': 'lib/old.dart',
+                  'kind': {'type': 'update', 'move_path': null},
+                  'diff': '@@ -1 +1 @@\n-a\n+b\n',
+                },
+              ],
+            },
+          ),
+        ]);
+        final event = tools().single;
+        expect(event.category, AgentToolCategory.edit);
+        expect(event.subject, 'lib/new.dart');
+        expect(event.content.map((c) => c['path']), [
+          'lib/new.dart',
+          'lib/old.dart',
+        ]);
+        expect(event.linesAdded, 3);
+        expect(event.linesRemoved, 1);
+        expect(event.diffFormat, AgentDiffFormat.texts);
+      },
+    );
+
+    test('file change cuts a long-escaping diff and keeps it first', () async {
+      // 50000 control characters escape to about 300 KiB of JSON: over the
+      // selection budget unless the item bound is applied first.
+      await live([
+        (
+          'item/completed',
+          {
+            'id': 'f4',
+            'type': 'fileChange',
+            'status': 'completed',
+            'changes': [
+              {
+                'path': 'lib/control.txt',
+                'kind': {'type': 'add'},
+                'diff': '\u0001' * 50000,
+              },
+              {
+                'path': 'lib/small.txt',
+                'kind': {'type': 'add'},
+                'diff': 'small\n',
+              },
+            ],
+          },
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.subject, 'lib/control.txt');
+      expect(event.content.map((c) => c['path']), [
+        'lib/control.txt',
+        'lib/small.txt',
+      ]);
+      expect(event.truncated, isTrue);
+    });
+
+    test('file change content is an ordered prefix of its changes', () async {
+      Json change(String path, String diff) => {
+        'path': path,
+        'kind': {'type': 'add'},
+        'diff': diff,
+      };
+      // Each large diff fits on its own; the fourth passes the budget, and
+      // the small fifth is not shown in its place.
+      await live([
+        (
+          'item/completed',
+          {
+            'id': 'f5',
+            'type': 'fileChange',
+            'status': 'completed',
+            'changes': [
+              for (var i = 0; i < 4; i++) change('lib/big$i.txt', 'a' * 62000),
+              change('lib/small.txt', 'small\n'),
+            ],
+          },
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.content.map((c) => c['path']), [
+        'lib/big0.txt',
+        'lib/big1.txt',
+        'lib/big2.txt',
+      ]);
+      expect(event.omittedItems, 2);
+    });
+
+    test('an older desktop keeps its file change selection', () async {
+      driver.transcriptFields = false;
+      Json change(String path, String diff) => {
+        'path': path,
+        'kind': {'type': 'add'},
+        'diff': diff,
+      };
+      await live([
+        (
+          'item/completed',
+          {
+            'id': 'f6',
+            'type': 'fileChange',
+            'status': 'completed',
+            'changes': [
+              for (var i = 0; i < 4; i++) change('lib/big$i.txt', 'a' * 62000),
+              change('lib/small.txt', 'small\n'),
+            ],
+          },
+        ),
+      ]);
+      // A change past the budget is skipped and a later one still fits.
+      final event = tools().single;
+      expect(event.content.map((c) => c['path']), [
+        'lib/big0.txt',
+        'lib/big1.txt',
+        'lib/big2.txt',
+        'lib/small.txt',
+      ]);
+      expect(event.omittedItems, 1);
+    });
+
+    test('file change only deleting is texts without counts', () async {
+      await live([
+        (
+          'item/completed',
+          {
+            'id': 'f3',
+            'type': 'fileChange',
+            'status': 'completed',
+            'changes': [
+              {
+                'path': 'lib/gone.dart',
+                'kind': {'type': 'delete'},
+                'diff': '@@ -1 +1 @@\n-x\n+y\n',
+              },
+            ],
+          },
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.linesAdded, isNull);
+      expect(event.linesRemoved, isNull);
+      expect(event.diffFormat, AgentDiffFormat.texts);
+    });
+
+    test('file change updating and deleting is texts', () async {
+      // The deleted file's own text looks like a patch; it is not one.
+      await live([
+        (
+          'item/completed',
+          {
+            'id': 'f2',
+            'type': 'fileChange',
+            'status': 'completed',
+            'changes': [
+              {
+                'path': 'lib/old.dart',
+                'kind': {'type': 'update', 'move_path': null},
+                'diff': '@@ -1 +1 @@\n-a\n+b\n',
+              },
+              {
+                'path': 'lib/gone.dart',
+                'kind': {'type': 'delete'},
+                'diff': '@@ -1 +1 @@\n-x\n+y\n',
+              },
+            ],
+          },
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.linesAdded, 1);
+      expect(event.linesRemoved, 1);
+      expect(event.diffFormat, AgentDiffFormat.texts);
+    });
+
+    test('negotiated dynamic tool call updates one card from running to succeeded with text', () async {
+      await live([
+        ('item/started', dynamicCall('inProgress')),
+        (
+          'item/completed',
+          dynamicCall(
+            'completed',
+            success: true,
+            items: [
+              {'type': 'inputText', 'text': 'found it'},
+            ],
+          ),
+        ),
+      ]);
+      final events = tools().toList();
+      expect(events.map((e) => e.toolCallId).toSet(), hasLength(1));
+      expect(events.first.kind, AgentEventKind.tool);
+      expect(events.first.verb, 'lookup');
+      expect(events.first.category, AgentToolCategory.other);
+      expect(events.first.state, AgentToolState.running);
+      expect(
+        [for (final e in events.first.input!) (e.name, e.value)],
+        [('query', 'kumiko')],
+      );
+      // Only a command execution names its subject entry.
+      expect(events.first.subjectInput, isNull);
+      expect(events.last.state, AgentToolState.succeeded);
+      expect(outputText(events.last), 'found it');
+    });
+
+    for (final negotiated in [false, true]) {
+      test('MCP text items join as the ${negotiated ? 'negotiated' : 'older'} '
+          'desktop expects', () async {
+        driver.transcriptFields = negotiated;
+        await live([
+          (
+            'item/completed',
+            {
+              'id': 'm2',
+              'type': 'mcpToolCall',
+              'server': 'docs',
+              'tool': 'search',
+              'arguments': <String, Object?>{},
+              'status': 'completed',
+              'result': {
+                'content': [
+                  {'type': 'text', 'text': 'first\n'},
+                  {'type': 'text', 'text': ''},
+                  {'type': 'text', 'text': 'second'},
+                ],
+              },
+              'error': null,
+            },
+          ),
+        ]);
+        expect(
+          outputText(tools().single),
+          negotiated ? 'first\nsecond' : 'first\n\n\nsecond',
+        );
+      });
+    }
+
+    test('negotiated MCP call maps category, verb, input and state', () async {
+      Json mcpCall(String status, {Json? result}) => {
+        'id': 'm1',
+        'type': 'mcpToolCall',
+        'server': 'docs',
+        'tool': 'search',
+        'arguments': {'query': 'kumiko', 'limit': 3},
+        'status': status,
+        'result': result,
+        'error': null,
+      };
+      await live([
+        ('item/started', mcpCall('inProgress')),
+        (
+          'item/completed',
+          mcpCall(
+            'completed',
+            result: {
+              'content': [
+                {'type': 'text', 'text': 'two hits'},
+              ],
+            },
+          ),
+        ),
+      ]);
+      final events = tools().toList();
+      expect(events.map((e) => e.toolCallId).toSet(), hasLength(1));
+      for (final event in events) {
+        expect(event.category, AgentToolCategory.mcp);
+        expect(event.verb, 'docs.search');
+        expect(
+          [for (final e in event.input!) (e.name, e.value)],
+          [('query', 'kumiko'), ('limit', '3')],
+        );
+      }
+      expect(events.first.state, AgentToolState.running);
+      expect(events.last.state, AgentToolState.succeeded);
+      expect(outputText(events.last), 'two hits');
+    });
+
+    test('dynamic text items keep their own line ends', () async {
+      await live([
+        (
+          'item/completed',
+          dynamicCall(
+            'completed',
+            success: true,
+            items: [
+              {'type': 'inputText', 'text': 'first\n'},
+              {'type': 'inputText', 'text': 'second\n'},
+            ],
+          ),
+        ),
+      ]);
+      expect(outputText(tools().single), 'first\nsecond\n');
+    });
+
+    test(
+      'dynamic tool input is redacted by the mapping before its bounds',
+      () async {
+        final secret = 'KUMIKO-CODEX-SECRET-${'0123456789' * 30}';
+        driver.mappingRedact = (text) => text.replaceAll(secret, '<redacted>');
+        await live([
+          (
+            'item/started',
+            {
+              ...dynamicCall('inProgress'),
+              'arguments': {'q$secret': 'find $secret'},
+            },
+          ),
+        ]);
+        expect(
+          [for (final e in tools().single.input!) (e.name, e.value)],
+          [('q<redacted>', 'find <redacted>')],
+        );
+      },
+    );
+
+    test('dynamic tool output is redacted before its bound, so text that fits '
+        'after redaction is kept whole', () async {
+      final secret = 'KUMIKO-CODEX-SECRET-${'0123456789' * 100}';
+      driver.mappingRedact = (text) => text.replaceAll(secret, '<redacted>');
+      // Over the item bound raw, well under it once redacted.
+      final raw = '${List.filled(80, secret).join(' ')} the end';
+      expect(utf8.encode(raw).length, greaterThan(maxAgentToolItemBytes));
+      await live([
+        (
+          'item/completed',
+          dynamicCall(
+            'completed',
+            success: true,
+            items: [
+              {'type': 'inputText', 'text': raw},
+            ],
+          ),
+        ),
+      ]);
+      final event = tools().single;
+      expect(outputText(event), endsWith(' the end'));
+      expect(outputText(event), isNot(contains(secret)));
+      expect(event.truncated, isNot(isTrue));
+    });
+
+    test('failed dynamic tool call shows its error text', () async {
+      await live([
+        (
+          'item/completed',
+          dynamicCall(
+            'failed',
+            success: false,
+            items: [
+              {'type': 'inputText', 'text': 'lookup failed: no index'},
+            ],
+          ),
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.state, AgentToolState.failed);
+      expect(outputText(event), 'lookup failed: no index');
+    });
+
+    test('historical dynamic tool call with an image item is succeeded with an image note', () async {
+      await history([
+        dynamicCall(
+          'completed',
+          success: true,
+          items: [
+            {'type': 'inputImage', 'imageUrl': 'https://example.invalid/i.png'},
+          ],
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.state, AgentToolState.succeeded);
+      expect(jsonEncode(event.toJson()), isNot(contains('example.invalid')));
+      expect(event.content, [
+        {'type': 'note', 'text': codexImageOutputNote},
+      ]);
+      expect(outputText(event), isEmpty);
+    });
+
+    test('an image note survives text output cut at its bound', () async {
+      await history([
+        dynamicCall(
+          'completed',
+          success: true,
+          items: [
+            {'type': 'inputText', 'text': 'x' * (maxAgentToolItemBytes + 10)},
+            {'type': 'inputImage', 'imageUrl': 'https://example.invalid/i.png'},
+          ],
+        ),
+      ]);
+      final event = tools().single;
+      expect(event.toJson()['contentTruncated'], isTrue);
+      expect(event.content.last, {
+        'type': 'note',
+        'text': codexImageOutputNote,
+      });
+      expect(outputText(event), isNot(contains(codexImageOutputNote)));
+    });
+
+    test(
+      'a command carries its whole command and working folder as input',
+      () async {
+        final long = 'dart test ${'test/agent/codex_driver_test.dart ' * 12}';
+        await live([
+          (
+            'item/started',
+            {...command('inProgress'), 'command': long, 'cwd': '/repo'},
+          ),
+        ]);
+        final event = tools().single;
+        expect(event.subject, long);
+        expect(
+          [for (final e in event.input!) (e.name, e.value)],
+          [('command', long), ('cwd', '/repo')],
+        );
+        expect(event.inputClipped, isNot(isTrue));
+      },
+    );
+
+    test(
+      'a command input is redacted by the mapping before its bounds',
+      () async {
+        final secret = 'KUMIKO-CODEX-SECRET-${'0123456789' * 30}';
+        driver.mappingRedact = (text) => text.replaceAll(secret, '<redacted>');
+        await live([
+          (
+            'item/started',
+            {
+              ...command('inProgress'),
+              'command': 'deploy --token $secret ${'x' * 800}',
+              'cwd': '/repo/$secret',
+            },
+          ),
+        ]);
+        expect(
+          [for (final e in tools().single.input!) (e.name, e.value)],
+          [
+            ('command', 'deploy --token <redacted> ${'x' * 800}'),
+            ('cwd', '/repo/<redacted>'),
+          ],
+        );
+        expect(tools().single.inputClipped, isNot(isTrue));
+      },
+    );
+
+    test('history command first seen completed maps to succeeded', () async {
+      await history([command('completed', exitCode: 0)]);
+      final event = tools().single;
+      expect(event.state, AgentToolState.succeeded);
+      expect(event.exitCode, 0);
+    });
+
+    test('history command first seen declined maps to declined', () async {
+      await history([command('declined')]);
+      expect(tools().single.state, AgentToolState.declined);
+    });
+
+    test('webSearch sleep and unknown items add no tool line', () async {
+      await live([
+        ('item/started', {'id': 'w', 'type': 'webSearch', 'query': 'q'}),
+        ('item/started', {'id': 's', 'type': 'sleep', 'durationMs': 5}),
+        (
+          'item/started',
+          {'id': 'u', 'type': 'somethingNew', 'status': 'inProgress'},
+        ),
+      ]);
+      expect(tools(), isEmpty);
+    });
+
+    test(
+      'command without status is still rejected under the capability',
+      () async {
+        await driver.newSession('/fixture');
+        driver.prompt('root', 'fixture').ignore();
+        await pumpCodex();
+        final failed = Completer<Object>();
+        driver.onFailure = failed.complete;
+        peer.event('item/started', {
+          'threadId': 'root',
+          'turnId': 'turn',
+          'item': command('inProgress')..remove('status'),
+        });
+        expect(await failed.future, isA<CodexProtocolException>());
+        expect(tools(), isEmpty);
+      },
+    );
+
+    group('oversized identity', () {
+      late AgentSession session;
+      setUp(() async {
+        await driver.newSession('/fixture');
+        session = AgentSession(
+          sessionId: 'session',
+          driver: driver,
+          runId: 'run',
+          nativeSessionId: 'root',
+          transcriptFields: true,
+          onState: (_) {},
+          onPermissionRequested: (_) {},
+          onPermissionResolved: (_) {},
+          onStopResult: (_) {},
+          onTurnEnded: (_) {},
+          enqueueEvents: collect,
+        );
+        addTearDown(session.dispose);
+        session.ready(nativeSessionId: 'root');
+      });
+
+      // A delegated thread's identity and the item's compose the call's.
+      final thread = 't' * (2 * 1024);
+      Future<void> turn(List<String> ids) async {
+        session.acceptPrompt('fixture');
+        await pumpCodex();
+        peer.event('thread/started', {
+          'thread': {'id': thread, 'parentThreadId': 'root'},
+        });
+        for (final id in ids) {
+          peer.event('item/started', {
+            'threadId': thread,
+            'turnId': 'child-turn',
+            'item': command('inProgress', id: id),
+          });
+          // Streamed output takes its own path to a sparse tool update.
+          for (var n = 0; n < 3; n++) {
+            peer.event('item/commandExecution/outputDelta', {
+              'threadId': thread,
+              'turnId': 'child-turn',
+              'itemId': id,
+              'delta': 'line $n\n',
+            });
+          }
+          peer.event('item/completed', {
+            'threadId': thread,
+            'turnId': 'child-turn',
+            'item': command('completed', id: id, exitCode: 0),
+          });
+        }
+        await pumpCodex();
+        await pumpCodex();
+      }
+
+      Iterable<AgentEvent> notices() => seen.where(
+        (e) => e.kind == AgentEventKind.notice && e.text == omittedToolNotice,
+      );
+
+      test('5 KiB composed identity omits the call with one notice', () async {
+        await turn(['i' * (3 * 1024)]);
+        expect(tools(), isEmpty);
+        expect(notices(), hasLength(1));
+      });
+
+      test('updates of omitted calls in one turn send one notice', () async {
+        await turn(['a' * (3 * 1024), 'b' * (3 * 1024), 'short']);
+        // Only the valid call reaches the transcript: its start, its three
+        // output updates and its completion.
+        expect(tools().map((e) => e.toolCallId).toSet(), hasLength(1));
+        expect(tools().first.toolCallId, endsWith('short'));
+        expect(tools(), hasLength(5));
+        expect(tools().first.state, AgentToolState.running);
+        expect(tools().last.state, AgentToolState.succeeded);
+        expect(notices(), hasLength(1));
+      });
+      test(
+        'omitted calls take no place in the streamed-output cache',
+        () async {
+          session.acceptPrompt('fixture');
+          await pumpCodex();
+          peer.event('thread/started', {
+            'thread': {'id': thread, 'parentThreadId': 'root'},
+          });
+          void delta(String id, String text) =>
+              peer.event('item/commandExecution/outputDelta', {
+                'threadId': thread,
+                'turnId': 'child-turn',
+                'itemId': id,
+                'delta': text,
+              });
+          peer.event('item/started', {
+            'threadId': thread,
+            'turnId': 'child-turn',
+            'item': command('inProgress', id: 'short'),
+          });
+          delta('short', 'first\n');
+          // More oversized calls than the cache holds stream between the
+          // valid call's two deltas.
+          for (var i = 0; i < 40; i++) {
+            delta('$i${'i' * (3 * 1024)}', 'big\n');
+          }
+          delta('short', 'second\n');
+          await pumpCodex();
+          await pumpCodex();
+          final last = tools().last;
+          expect(last.toolCallId, endsWith('short'));
+          expect(last.content.single['content'], {
+            'type': 'text',
+            'text': 'first\nsecond\n',
+          });
+          expect(last.truncated, isFalse);
+          expect(notices(), hasLength(1));
+        },
+      );
+    });
+
+    group('identity through session redaction', () {
+      final secret = 'KUMIKO-CODEX-SECRET-${'0123456789' * 100}';
+      final ids = DesktopIds(() => [secret]);
+      late AgentSession session;
+      setUp(() async {
+        await driver.newSession('/fixture');
+        session = AgentSession(
+          sessionId: 'session',
+          driver: driver,
+          runId: 'run',
+          nativeSessionId: 'root',
+          transcriptFields: true,
+          onState: (_) {},
+          onPermissionRequested: (_) {},
+          onPermissionResolved: (_) {},
+          onStopResult: (_) {},
+          onTurnEnded: (_) {},
+          redact: (text) => text.replaceAll(secret, '<redacted>'),
+          secrets: () => [secret],
+          // As the host's desktop id mapping passes them on.
+          enqueueEvents: (records) => collect(records.expand(ids.record)),
+        );
+        addTearDown(session.dispose);
+        session.ready(nativeSessionId: 'root');
+      });
+
+      Future<void> turn(String thread, String id) async {
+        session.acceptPrompt('fixture');
+        await pumpCodex();
+        peer.event('thread/started', {
+          'thread': {'id': thread, 'parentThreadId': 'root'},
+        });
+        peer.event('item/started', {
+          'threadId': thread,
+          'turnId': 'child-turn',
+          'item': command('inProgress', id: id),
+        });
+        await pumpCodex();
+        await pumpCodex();
+      }
+
+      test(
+        'a run secret in thread and item ids reaches no desktop message',
+        () async {
+          final thread = 'child-$secret';
+          session.acceptPrompt('fixture');
+          await pumpCodex();
+          peer.event('thread/started', {
+            'thread': {'id': thread, 'parentThreadId': 'root'},
+          });
+          for (final id in ['a-$secret', 'b-$secret']) {
+            peer.event('item/started', {
+              'threadId': thread,
+              'turnId': 'child-turn',
+              'item': command('inProgress', id: id),
+            });
+            peer.event('item/commandExecution/outputDelta', {
+              'threadId': thread,
+              'turnId': 'child-turn',
+              'itemId': id,
+              'delta': 'line\n',
+            });
+            peer.event('item/completed', {
+              'threadId': thread,
+              'turnId': 'child-turn',
+              'item': command('completed', id: id, exitCode: 0),
+            });
+          }
+          peer.event('item/agentMessage/delta', {
+            'threadId': thread,
+            'turnId': 'child-turn',
+            'itemId': 'message',
+            'delta': 'child text',
+          });
+          await pumpCodex();
+          await pumpCodex();
+          expect(raw, isNotEmpty);
+          for (final line in raw) {
+            expect(line, isNot(contains('KUMIKO-CODEX-SECRET')));
+          }
+          // Each call's start, output and completion share one stand-in.
+          final ids = [for (final e in tools()) e.toolCallId];
+          expect(ids, hasLength(6));
+          expect(ids.toSet(), hasLength(2));
+          expect(ids.sublist(0, 3).toSet(), hasLength(1));
+          expect(ids.every((id) => id!.startsWith('redacted-')), isTrue);
+          // The thread maps to one stand-in on tool and text events alike.
+          final text = seen.where((e) => e.kind == AgentEventKind.agentText);
+          expect(text, isNotEmpty);
+          final threads = {
+            for (final e in [...tools(), ...text]) e.threadId,
+          };
+          expect(threads, hasLength(1));
+          expect(threads.single, startsWith('redacted-'));
+        },
+      );
+
+      test('an id without a run secret is sent as it is', () async {
+        await turn('child', 'c1');
+        final event = tools().single;
+        expect(event.threadId, 'child');
+        expect(event.toolCallId, '5:child2:c1');
+      });
+
+      test(
+        'an oversized identity is omitted even when redaction would shrink it',
+        () async {
+          // Each part is within its own bound; composed they are about 5 KiB
+          // as sent, and about 2 KiB once the item id is redacted.
+          await turn('t' * (2 * 1024), '$secret$secret$secret');
+          expect(tools(), isEmpty);
+          expect(
+            seen.where(
+              (e) =>
+                  e.kind == AgentEventKind.notice &&
+                  e.text == omittedToolNotice,
+            ),
+            hasLength(1),
+          );
+        },
+      );
+    });
   });
 }

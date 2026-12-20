@@ -6,6 +6,7 @@ import 'package:host_protocol/host_protocol.dart';
 import '../qualification.dart';
 import '../runtime_driver.dart';
 import '../tool_secret_redaction.dart';
+import '../transcript_fields.dart';
 import '../transcript_record.dart';
 import '../tools/tool_catalog.dart';
 import 'omp_children.dart';
@@ -44,6 +45,12 @@ class OmpRuntimeDriver extends RuntimeDriver {
 
   final String runId;
   final Iterable<String> Function()? _toolSecrets;
+
+  /// The run-secret redaction the tool mapping applies to input before its
+  /// bounds (D10); [_visibleEvent] redacts again with the secrets current at
+  /// send time.
+  String _mappingRedact(String text) =>
+      redactToolSecrets(text, _toolSecrets?.call() ?? const <String>[]);
   static const rootCapabilities = ['prompt', 'streaming', 'cancel'];
   final OmpClient client;
   late final _hostTools = OmpHostTools(client);
@@ -51,7 +58,11 @@ class OmpRuntimeDriver extends RuntimeDriver {
   final _ready = Completer<void>();
   final _messages = <String, Set<int>>{};
   final _refusedPromptIds = <String>{};
-  late final _activity = OmpToolActivity(cardPrefix: runId);
+  late final _activity = OmpToolActivity(
+    cardPrefix: runId,
+    transcriptFields: transcriptFields,
+    redact: _mappingRedact,
+  );
   List<Uint8List>? _replay;
   int _historyEpoch = 0;
   int? _replayEpoch;
@@ -150,7 +161,12 @@ class OmpRuntimeDriver extends RuntimeDriver {
   }
 
   Future<void> configureChildren({required bool views}) async {
-    final children = _children = OmpChildren(runId, views: views);
+    final children = _children = OmpChildren(
+      runId,
+      views: views,
+      transcriptFields: transcriptFields,
+      redact: _mappingRedact,
+    );
     final level = views ? 'events' : 'progress';
     const timeout = Duration(seconds: 10);
     try {
@@ -266,6 +282,8 @@ class OmpRuntimeDriver extends RuntimeDriver {
           child: child.key,
           token: params.viewToken,
           encode: _encodeVisibleEvent,
+          transcriptFields: transcriptFields,
+          redact: _mappingRedact,
         ),
       );
       if (response is! List<Uint8List> || !sameChild()) {
@@ -419,7 +437,12 @@ class OmpRuntimeDriver extends RuntimeDriver {
       return AgentContinueMode.resume;
     }
 
-    final snapshot = OmpHistory(runId, encode: _encodeVisibleEvent);
+    final snapshot = OmpHistory(
+      runId,
+      encode: _encodeVisibleEvent,
+      transcriptFields: transcriptFields,
+      redact: _mappingRedact,
+    );
     final clock = Stopwatch()..start();
     const budget = Duration(seconds: 60);
     const identityGrace = Duration(seconds: 10);
@@ -573,9 +596,10 @@ class OmpRuntimeDriver extends RuntimeDriver {
               _addLines(lines, update);
             }
             turn.staged.clear();
+            // A prompt handled without the agent ends normally (D9).
             final terminal = invoked
                 ? turn.earlyEnd
-                : const RuntimeTurnResult('completed');
+                : const RuntimeTurnResult('end_turn');
             return terminal == null
                 ? _delivery(lines)
                 : _terminalDelivery(lines, turn, terminal);
@@ -753,7 +777,8 @@ class OmpRuntimeDriver extends RuntimeDriver {
       final settled = frame['sessionSettled'];
       if (settled is bool) _setNativeWork(!settled);
       final result = switch (frame['status']) {
-        'completed' => const RuntimeTurnResult('completed'),
+        // A normal root reply is reported as end of turn on every desktop (D9).
+        'completed' => const RuntimeTurnResult('end_turn'),
         'aborted' => const RuntimeTurnResult('cancelled', isCancelled: true),
         'error' => _promptError(frame['error']),
         _ => throw OmpProtocolException('invalid OMP prompt result'),
@@ -808,7 +833,12 @@ class OmpRuntimeDriver extends RuntimeDriver {
       if (result != null) onNativeTurnEnded?.call(key, ticket, result);
     })) {
       if (!draining) {
-        lines.addAll(TranscriptRecord.project(_visibleEvent(event)));
+        lines.addAll(
+          TranscriptRecord.project(
+            _visibleEvent(event),
+            markCutItems: transcriptFields,
+          ),
+        );
       }
     }
     if (children.active != count || children.incomplete != wasIncomplete) {
@@ -819,25 +849,35 @@ class OmpRuntimeDriver extends RuntimeDriver {
   }
 
   Iterable<Uint8List> _encodeVisibleEvent(AgentEvent event) =>
-      encodeAgentEvent(_visibleEvent(event));
+      encodeAgentEvent(_visibleEvent(event), markCutItems: transcriptFields);
 
   AgentEvent _visibleEvent(AgentEvent event) {
     if (event.kind == AgentEventKind.replay ||
         event.kind == AgentEventKind.child) {
       return event;
     }
-    final secrets = _toolSecrets?.call();
-    if (secrets == null || secrets.isEmpty) return event;
-    final wire = event.toJson();
+    final secrets = _toolSecrets?.call() ?? const <String>[];
     String redact(String text) => redactToolSecrets(text, secrets);
-    // Redact presentation fields, not the host-generated routing identities,
-    // tool card IDs or the desktop's replay token.
-    for (final key in const ['text', 'title', 'content', 'locations']) {
-      if (wire[key] case final value?) {
-        wire[key] = redactToolJson(value, redact);
+    final tool =
+        transcriptFields &&
+        (event.kind == AgentEventKind.tool ||
+            event.kind == AgentEventKind.toolUpdate);
+    if (secrets.isEmpty && !tool) return event;
+    var visible = event;
+    if (secrets.isNotEmpty) {
+      final wire = event.toJson();
+      // Redact presentation fields, not the host-generated routing
+      // identities, tool card IDs or the desktop's replay token.
+      for (final key in const ['text', 'title', 'content', 'locations']) {
+        if (wire[key] case final value?) {
+          wire[key] = redactToolJson(value, redact);
+        }
       }
+      visible = AgentEvent.fromJson(wire, allowOmpChildEvents: true);
     }
-    return AgentEvent.fromJson(wire, allowOmpChildEvents: true);
+    // The mapped input, subject and verb are redacted, then bounded (D10).
+    // Card identities are host-generated and always within their bound.
+    return tool ? finishToolEvent(visible, redact: redact) ?? visible : visible;
   }
 
   static RuntimeTurnResult _promptError(Object? payload) {
@@ -1147,6 +1187,7 @@ class OmpRuntimeDriver extends RuntimeDriver {
   }
 
   void _toolEvent(List<TranscriptRecord> lines, _Turn? turn, AgentEvent event) {
+    if (transcriptFields) event = _visibleEvent(event);
     final update = RuntimeUpdate(event.kind, '', event: event);
     if (turn != null && !turn.accepted) {
       // Stage projected fields, never the native frame. Charge for encoded
@@ -1155,6 +1196,15 @@ class OmpRuntimeDriver extends RuntimeDriver {
       for (final block in event.content) {
         bytes += 32 + jsonStringContentBytes(block['text']! as String);
       }
+      for (final entry in event.input ?? const <AgentToolInput>[]) {
+        bytes +=
+            32 +
+            jsonStringContentBytes(entry.name) +
+            jsonStringContentBytes(entry.value);
+      }
+      bytes +=
+          jsonStringContentBytes(event.subject ?? '') +
+          jsonStringContentBytes(event.verb ?? '');
       _stage(turn, update, eventBytes: bytes);
     } else {
       _addLines(lines, update);

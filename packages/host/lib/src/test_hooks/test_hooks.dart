@@ -70,6 +70,9 @@ class TestHostExtension implements HostExtension {
   /// `KUMIKO_TEST_AGENT_STOP_HELD=1` holds the Stop deadline so a native
   /// fixture can release a completion barrier after its control ACK.
   /// `KUMIKO_TEST_NO_AGENT_STREAM_ORDER=1` plays an older host in Hello.
+  /// `test/agent.holdRelay` holds a run's records from then on, before they
+  /// are mapped and queued, until `test/agent.releaseRelay`;
+  /// `test/agent.waitRelayHeld` waits until records wait in that hold.
   ///
   /// A test host runs a 2-minute draft deadline when `DRAFT_DEADLINE_MS` is
   /// missing: a hang guard, not a bound under test. A test that needs the
@@ -404,6 +407,18 @@ class TestHostExtension implements HostExtension {
       case 'test/draft.releaseOpen':
         EmptyParams.fromJson(params);
         return {'released': host.agents.releaseDraftOpen()};
+      case 'test/agent.holdRelay':
+        final p = AgentSessionParams.fromJson(params);
+        host.agents.holdRelayForTesting(p.sessionId);
+        return <String, Object?>{};
+      case 'test/agent.releaseRelay':
+        final p = AgentSessionParams.fromJson(params);
+        host.agents.releaseRelayForTesting(p.sessionId);
+        return <String, Object?>{};
+      case 'test/agent.waitRelayHeld':
+        final p = AgentSessionParams.fromJson(params);
+        await host.agents.waitForRelayHeldForTesting(p.sessionId);
+        return <String, Object?>{};
       case 'test/agent.waitRelayPause':
         final p = AgentSessionParams.fromJson(params);
         await host.agents.waitForRelayPauseForTesting(p.sessionId);

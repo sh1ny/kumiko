@@ -4,7 +4,9 @@ import 'dart:convert';
 import 'package:host/src/agent/runtime_driver.dart';
 
 import 'package:host/src/agent/acp/acp_client.dart';
+import 'package:host/src/agent/agent_service.dart' show AgentEventRelay;
 import 'package:host/src/agent/agent_session.dart';
+import 'package:host/src/agent/desktop_ids.dart';
 import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
@@ -35,6 +37,8 @@ void main() {
   late List<AgentStopResultParams> stops;
   late List<AgentTurnEndedParams> ends;
   late List<AgentEvent> events;
+  // The desktop's view of a notification, as the run's id mapping makes it.
+  late Json Function(Json) view;
   setUp(() {
     p = AcpPeer();
     clock = ManualDeadline();
@@ -44,8 +48,10 @@ void main() {
     stops = [];
     ends = [];
     events = [];
+    view = (params) => params;
     s = AgentSession(
       sessionId: 'host',
+      desktopView: (params) => view(params),
       client: p.client,
       onState: states.add,
       onPermissionRequested: requests.add,
@@ -104,6 +110,40 @@ void main() {
       s.permissionReply(requests[i].requestId, options[i]);
     }
   }
+
+  test(
+    'a held relay passes an empty delivery queued before a record',
+    () async {
+      final relay = AgentEventRelay()..toDesktop = (record) => [record];
+      s.dispose();
+      s = AgentSession(
+        sessionId: 'host',
+        client: p.client,
+        onState: states.add,
+        onPermissionRequested: requests.add,
+        onPermissionResolved: resolved.add,
+        onStopResult: stops.add,
+        onTurnEnded: ends.add,
+        enqueueEvents: relay.enqueue,
+        enqueueReserved: relay.enqueueReserved,
+      );
+      relay.holdForTesting();
+      final consume = p.client.consumeNotification!;
+      // Both through the session's ordered queue: the empty delivery first.
+      final empty = consume(RuntimeDelivery(const [], 0, null, null));
+      final records = TranscriptRecord.project(AgentEvent.notice('held'))
+          .toList();
+      final full = consume(
+        RuntimeDelivery(records, records.first.bytes, null, null),
+      );
+      await relay.waitDeliveryHeldForTesting();
+      expect(relay.eventCount, 0, reason: 'still held, not mapped or queued');
+      relay.releaseForTesting();
+      await Future.wait([Future.value(empty), Future.value(full)]);
+      expect(relay.eventCount, 1);
+      relay.close();
+    },
+  );
 
   test('content-free approval diagnostic measures redacted strings', () async {
     final peer = AcpPeer();
@@ -445,6 +485,49 @@ void main() {
       expect(s.failure, same(failure));
     },
   );
+
+  test('a permission is sized for the option ids the desktop gets', () async {
+    final ids = DesktopIds(() => const []);
+    view = (params) => ids.preview(params)! as Json;
+    s.acceptPrompt('permission near the bound');
+    // Short native ids that each map to a 41-byte stand-in, and a preview
+    // of control characters that escapes to fill the whole budget.
+    p.send({
+      'jsonrpc': '2.0',
+      'id': 'wide',
+      'method': 'session/request_permission',
+      'params': {
+        'sessionId': 'native',
+        'toolCall': {
+          'toolCallId': 'tool',
+          'title': 'Execute',
+          'content': [
+            {
+              'type': 'content',
+              'content': {'type': 'text', 'text': '\u0001' * (16 * 1024)},
+            },
+          ],
+        },
+        'options': [
+          for (var i = 0; i < maxPermissionOptions; i++)
+            {
+              'optionId': 'redacted-$i',
+              'name': 'Option $i',
+              'kind': 'allow_once',
+            },
+        ],
+      },
+    });
+    await pumpAcp();
+    final sent = requests.single;
+    expect(sent.truncated, isTrue);
+    final wire = ids.json(sent.toJson())! as Json;
+    expect(utf8.encode(jsonEncode(wire)).length, lessThanOrEqualTo(64 * 1024));
+    // The desktop decodes it as sent, cutting nothing more.
+    expect(AgentPermissionRequestedParams.fromJson(wire).preview, sent.preview);
+    // Native ids stay native for the reply.
+    expect(sent.options.first.optionId, 'redacted-0');
+  });
 
   test('bounded native permission IDs preserve exact selected and cancelled replies', () async {
     s.acceptPrompt('bounded permission IDs');
@@ -887,6 +970,314 @@ void main() {
     expect(s.state, AgentState.idle);
   });
 
+  test('the session gives its driver the redaction the tool mapping uses', () {
+    s.dispose();
+    s = AgentSession(
+      sessionId: 'host',
+      client: p.client,
+      transcriptFields: true,
+      onState: states.add,
+      onPermissionRequested: requests.add,
+      onPermissionResolved: resolved.add,
+      onStopResult: stops.add,
+      onTurnEnded: ends.add,
+      redact: (text) => text.replaceAll('SECRET', '<redacted>'),
+      enqueueEvents: (_) {},
+    );
+    expect(s.client.mappingRedact('echo SECRET'), 'echo <redacted>');
+  });
+
+  test('run secret in ACP top-level and nested keys is redacted live and in history', () async {
+    const secret = 'KUMIKO-RUN-SECRET-1234567890';
+    s.dispose();
+    AgentSession session(String? saved) => AgentSession(
+      sessionId: 'host',
+      client: p.client,
+      nativeSessionId: saved,
+      transcriptFields: true,
+      onState: states.add,
+      onPermissionRequested: requests.add,
+      onPermissionResolved: resolved.add,
+      onStopResult: stops.add,
+      onTurnEnded: ends.add,
+      redact: (text) => text.replaceAll(secret, '<redacted>'),
+      secrets: () => const [secret],
+      enqueueEvents: (lines) {
+        final decoder = AgentEventDecoder();
+        for (final line in lines) {
+          events.addAll(decoder.add(line.encode()));
+        }
+        decoder.close();
+      },
+    );
+    Json tool(String id) => {
+      'sessionUpdate': 'tool_call',
+      'toolCallId': id,
+      'title': 'Run',
+      'kind': 'execute',
+      'status': 'pending',
+      'rawInput': {
+        secret: 'top-level key',
+        'options': {
+          secret: true,
+          'list': [secret],
+        },
+        'command': 'echo $secret',
+      },
+    };
+    void expectClean() {
+      final tools = events.where((e) => e.kind == AgentEventKind.tool);
+      expect(tools, isNotEmpty);
+      for (final event in tools) {
+        expect(event.input, isNotEmpty);
+        for (final entry in event.input!) {
+          expect(entry.name, isNot(contains(secret)));
+          expect(entry.value, isNot(contains(secret)));
+        }
+      }
+    }
+
+    // History: a Continue replay before ready.
+    s = session('saved');
+    await s.replayStarted();
+    p.send({
+      'jsonrpc': '2.0',
+      'method': 'session/update',
+      'params': {'sessionId': 'saved', 'update': tool('history-call')},
+    });
+    await pumpAcp();
+    await s.replayEnded();
+    expectClean();
+    s.dispose();
+    events.clear();
+
+    // Live.
+    s = session(null);
+    s.ready(nativeSessionId: 'native');
+    s.acceptPrompt('go');
+    p.update(tool('live-call'));
+    await finish('end_turn');
+    expectClean();
+  });
+
+  group('ACP tool calls under agent-transcript-v1', () {
+    const secret = 'KUMIKO-RUN-SECRET-1234567890';
+    var redactions = 0;
+    // Every line as the desktop receives it, through the host's id mapping.
+    late List<String> raw;
+    late DesktopIds ids;
+    setUp(() {
+      redactions = 0;
+      raw = [];
+      ids = DesktopIds(() => const [secret]);
+      s.dispose();
+      s = AgentSession(
+        sessionId: 'host',
+        client: p.client,
+        transcriptFields: true,
+        onState: states.add,
+        onPermissionRequested: requests.add,
+        onPermissionResolved: resolved.add,
+        onStopResult: stops.add,
+        onTurnEnded: ends.add,
+        redact: (text) {
+          redactions++;
+          return text.replaceAll(secret, '<redacted>');
+        },
+        secrets: () => const [secret],
+        enqueueEvents: (lines) {
+          final decoder = AgentEventDecoder();
+          for (final line in lines.expand(ids.record)) {
+            raw.add(utf8.decode(line.encode()));
+            events.addAll(decoder.add(line.encode()));
+          }
+          decoder.close();
+        },
+      );
+      s.ready(nativeSessionId: 'native');
+      s.acceptPrompt('go');
+    });
+
+    test('diff counts read the native texts, not the redacted ones', () async {
+      // Redaction makes the two sides equal; the edit still changed a line.
+      p.update({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'edit',
+        'title': 'Edit',
+        'kind': 'edit',
+        'status': 'completed',
+        'content': [
+          {
+            'type': 'diff',
+            'path': 'a',
+            'oldText': 'key = $secret\n',
+            'newText': 'key = <redacted>\n',
+          },
+        ],
+      });
+      await finish('end_turn');
+      for (final line in raw) {
+        expect(line, isNot(contains(secret)));
+      }
+      final tool = events.singleWhere((e) => e.kind == AgentEventKind.tool);
+      expect(tool.linesAdded, 1);
+      expect(tool.linesRemoved, 1);
+      expect(tool.diffFormat, AgentDiffFormat.texts);
+    });
+
+    test('two terminal ids that redact alike stay two terminals', () async {
+      p.update({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'run',
+        'title': 'Run',
+        'kind': 'execute',
+        'status': 'pending',
+        'content': [
+          {'type': 'terminal', 'terminalId': 'term-$secret'},
+          {'type': 'terminal', 'terminalId': 'term-<redacted>'},
+        ],
+      });
+      await finish('end_turn');
+      for (final line in raw) {
+        expect(line, isNot(contains(secret)));
+      }
+      final tool = events.singleWhere((e) => e.kind == AgentEventKind.tool);
+      final terminals = [for (final item in tool.content) item['terminalId']];
+      expect(terminals, hasLength(2));
+      expect((terminals.first! as String).startsWith(DesktopIds.prefix), true);
+      expect(terminals.last, 'term-<redacted>');
+    });
+
+    test('a terminal id over the item bound is omitted, not cut', () async {
+      // The secret crosses the 64 KiB item bound: a cut id would keep part
+      // of it.
+      final id = '${'t' * (64 * 1024 - 40)}$secret';
+      p.update({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'run',
+        'title': 'Run',
+        'kind': 'execute',
+        'status': 'pending',
+        'content': [
+          {'type': 'terminal', 'terminalId': id},
+        ],
+      });
+      await finish('end_turn');
+      final fragment = secret.substring(0, secret.length ~/ 2);
+      for (final line in raw) {
+        expect(line, isNot(contains(fragment)));
+      }
+      final tool = events.singleWhere((e) => e.kind == AgentEventKind.tool);
+      expect(tool.content, isEmpty);
+      expect(tool.toJson()['omittedItems'], 1);
+    });
+
+    test('two option ids that redact alike stay two options', () async {
+      // Both native ids read `allow-<redacted>` after redaction.
+      const withSecret = 'allow-$secret';
+      const alike = 'allow-<redacted>';
+      final mapper = DesktopIds(() => const [secret], remember: true);
+      Future<Object?> choose(int index, Object rpcId) async {
+        requests.clear();
+        p.permission(
+          rpcId,
+          options: [
+            {
+              'optionId': withSecret,
+              'name': 'Allow $secret',
+              'kind': 'allow_once',
+            },
+            {'optionId': alike, 'name': 'Allow always', 'kind': 'allow_always'},
+          ],
+        );
+        await pumpAcp();
+        // As the desktop receives it, then as the host reads the reply.
+        final sent = AgentPermissionRequestedParams.fromJson(
+          mapper.json(requests.single.toJson())! as Json,
+        );
+        expect(jsonEncode(sent.toJson()), isNot(contains(secret)));
+        expect(sent.options.map((o) => o.optionId).toSet(), hasLength(2));
+        final reply = mapper.fromDesktop({
+          'sessionId': 'host',
+          'requestId': sent.requestId,
+          'optionId': sent.options[index].optionId,
+        });
+        s.permissionReply(
+          reply['requestId']! as String,
+          reply['optionId']! as String,
+        );
+        await pumpAcp();
+        final answer = p.writes.lastWhere((w) => w['id'] == rpcId);
+        return ((answer['result'] as Json)['outcome'] as Json)['optionId'];
+      }
+
+      expect(await choose(1, 'second'), alike);
+      expect(await choose(0, 'first'), withSecret);
+    });
+
+    test('a run secret in a call id reaches no desktop message', () async {
+      Json call(String id, {bool update = false, String? status}) => {
+        'sessionUpdate': update ? 'tool_call_update' : 'tool_call',
+        'toolCallId': id,
+        if (!update) 'title': 'Run $secret',
+        if (!update) 'kind': 'execute',
+        'status': status ?? 'pending',
+      };
+      p.update(call('call-$secret'));
+      p.update(call('other-$secret'));
+      p.update(call('call-$secret', update: true, status: 'completed'));
+      await finish('end_turn');
+      expect(raw, isNotEmpty);
+      for (final line in raw) {
+        expect(line, isNot(contains(secret)));
+      }
+      final tools = events.where(
+        (e) =>
+            e.kind == AgentEventKind.tool ||
+            e.kind == AgentEventKind.toolUpdate,
+      );
+      final ids = [for (final e in tools) e.toolCallId];
+      expect(ids, hasLength(3));
+      expect(ids.every((id) => id!.startsWith('redacted-')), isTrue);
+      // The update attaches to its call; two calls keep two stand-ins.
+      expect(ids[2], ids[0]);
+      expect(ids[1], isNot(ids[0]));
+      expect(tools.first.title, 'Run <redacted>');
+    });
+
+    test('a call id without a run secret is sent as it is', () async {
+      p.update({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'call-1',
+        'title': 'Run',
+        'kind': 'execute',
+        'status': 'pending',
+      });
+      await finish('end_turn');
+      expect(
+        events.singleWhere((e) => e.kind == AgentEventKind.tool).toolCallId,
+        'call-1',
+      );
+    });
+
+    test('raw input is read only within the converter bounds', () async {
+      p.update({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'call',
+        'title': 'Run',
+        'kind': 'execute',
+        'status': 'pending',
+        'rawInput': {for (var i = 0; i < 2000; i++) 'arg$i': 'value $i'},
+      });
+      await finish('end_turn');
+      final tool = events.singleWhere((e) => e.kind == AgentEventKind.tool);
+      expect(tool.inputClipped, isTrue);
+      // A recursive pass over the input would redact all 4000 names and
+      // values; the converter redacts at most 256 entries.
+      expect(redactions, lessThan(2 * 256 + 64));
+    });
+  });
+
   group('secret split across streamed text chunks', () {
     const secret = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
     setUp(() {
@@ -985,6 +1376,33 @@ void main() {
         (AgentEventKind.turn, null),
       ]);
     });
+
+    test(
+      'a Claude informational message is its own notice, never reply text',
+      () async {
+        s.acceptPrompt('hello');
+        chunk('agent_message_chunk', 'hi abcd');
+        p.update({
+          'sessionUpdate': 'agent_message_chunk',
+          'content': {
+            'type': 'text',
+            'text': '**Notice:** UserPromptSubmit says: recall $secret',
+          },
+          '_meta': {
+            'claudeCode': {'kind': 'informational', 'level': 'notice'},
+          },
+        });
+        chunk('agent_message_chunk', 'Hey.');
+        await finish('end_turn');
+        expect(streamed(), [
+          (AgentEventKind.agentText, 'hi '),
+          (AgentEventKind.agentText, '<redacted>'),
+          (AgentEventKind.notice, 'UserPromptSubmit says: recall <redacted>'),
+          (AgentEventKind.agentText, 'Hey.'),
+          (AgentEventKind.turn, null),
+        ]);
+      },
+    );
 
     test('a secret streamed in three parts is redacted', () async {
       s.acceptPrompt('hello');

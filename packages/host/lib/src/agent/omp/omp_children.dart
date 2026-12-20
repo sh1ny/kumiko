@@ -43,8 +43,18 @@ final class OmpChild {
 /// Lifecycle/roster facts from one private OMP connection. Neither a parent
 /// tool call id nor a model-provided label establishes a parent relationship.
 final class OmpChildren {
-  OmpChildren(this.runId, {required this.views})
-    : _tools = OmpToolActivity(cardPrefix: '$runId-child');
+  OmpChildren(
+    this.runId, {
+    required this.views,
+    bool transcriptFields = false,
+    String Function(String)? redact,
+  }) : _tools = OmpToolActivity(
+         cardPrefix: '$runId-child',
+         transcriptFields: transcriptFields,
+         redact: redact ?? _unchanged,
+       );
+
+  static String _unchanged(String text) => text;
 
   static const _activeLimit = 16;
   static const _completedLimit = 64;
