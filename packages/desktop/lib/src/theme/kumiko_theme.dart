@@ -5,6 +5,14 @@ part 'material_theme.dart';
 part 'theme_contrast.dart';
 
 typedef ColorPair = ({Color foreground, Color background});
+
+/// [style] with the weight Flutter's text widgets add when the platform asks
+/// for bold text, for laying out text again exactly as such a widget shows
+/// it.
+TextStyle platformTextStyle(BuildContext context, TextStyle style) =>
+    MediaQuery.boldTextOf(context)
+    ? style.merge(const TextStyle(fontWeight: FontWeight.bold))
+    : style;
 typedef SurfaceTokens = ({
   Color base,
   Color sunken,
@@ -32,10 +40,12 @@ typedef SpacingTokens = ({
   double md,
   double indent,
   double lg,
+  double blockGap,
   double icon,
   double xl,
   double xxl,
   double xxxl,
+  double turnGap,
 });
 typedef RadiusTokens = ({
   double small,
@@ -51,8 +61,28 @@ typedef TypeTokens = ({
   TextStyle mono,
   TextStyle strong,
   TextStyle emphasis,
+  AgentTypeRoles agent,
   double terminalSize,
   double terminalLineHeight,
+});
+
+/// The text roles of an agent chat (design D12): each has its own size,
+/// weight and family, so prose, tool lines, output and thinking read apart.
+/// Colours come from the text and surface roles where each is used.
+typedef AgentTypeRoles = ({
+  TextStyle prose,
+  TextStyle user,
+  TextStyle name,
+  TextStyle verb,
+  TextStyle subject,
+  TextStyle summary,
+  TextStyle output,
+  TextStyle inputName,
+  TextStyle inputValue,
+  TextStyle thinking,
+  TextStyle title,
+  TextStyle detail,
+  TextStyle notice,
 });
 typedef DiffTokens = ({
   ColorPair context,

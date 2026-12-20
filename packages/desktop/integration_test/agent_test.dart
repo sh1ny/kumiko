@@ -77,6 +77,18 @@ void main() {
             .map((entry) => entry.text),
         ['make the fixture change', 'another turn'],
       );
+      // The new permission card follows the message; in a small runner
+      // window the message sits above the fold, so scroll back to it.
+      await tester.scrollUntilVisible(
+        find.text('another turn'),
+        -100,
+        scrollable: find
+            .descendant(
+              of: find.byKey(Key('agent-transcript-$pane')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('another turn'), findsOneWidget);
       await tester.tap(find.byKey(Key('close-pane-$pane')));
       await tester.pumpAndSettle();

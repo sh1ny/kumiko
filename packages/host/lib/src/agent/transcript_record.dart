@@ -10,9 +10,12 @@ sealed class TranscriptRecord {
   int get bytes;
   Uint8List encode();
 
+  /// [markCutItems] marks each cut tool content item, for a desktop that
+  /// negotiated agent-transcript-v1 (see [encodeAgentEvent]).
   static Iterable<TranscriptRecord> project(
     AgentEvent event, {
     bool live = true,
+    bool markCutItems = false,
   }) {
     if (live &&
         !event.truncated &&
@@ -22,7 +25,10 @@ sealed class TranscriptRecord {
       final record = TranscriptText(event);
       if (record.bytes <= TranscriptText.limit) return [record];
     }
-    return encodeAgentEvent(event).map(TranscriptLine.new);
+    return encodeAgentEvent(
+      event,
+      markCutItems: markCutItems,
+    ).map(TranscriptLine.new);
   }
 }
 

@@ -99,6 +99,11 @@ void main() {
       List<String> picks = const [],
       Set<String> capabilities = workbenchCapabilities,
     ]) async {
+      // Wide enough for Projects beside the centre with a folder's Sessions
+      // rail: the macOS runner's 800 px window shows only the Projects rail
+      // once a folder is open (200 + 44 + 600 > 800).
+      await tester.binding.setSurfaceSize(const Size(1440, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final os = HostOs.current;
       final hostPath = resolveHostExecutable(
         override: const String.fromEnvironment('KUMIKO_HOST'),

@@ -97,14 +97,15 @@ jobs:
 
       # Throughput runs in a profile build, as a user would see it. CI VMs
       # render in software, so frame times are printed but judged only on real
-      # hardware (KUMIKO_GATE_FRAMES; spike-results.md).
+      # hardware (KUMIKO_GATE_FRAMES; spike-results.md). CI also reports
+      # interrupt latency without enforcing the owner's 1 s budget.
       - name: Desktop integration test (profile)
         working-directory: packages/desktop
         run: |
           host="$PWD/../host/build/host/bundle/bin/kumiko_host"
           set -e
           for file in integration_test/profile/*_test.dart; do
-            args=(--profile --driver=test_driver/integration_test.dart --target="$file")
+            args=(--profile --driver=test_driver/integration_test.dart --target="$file" --dart-define=KUMIKO_CI=true)
             case "$RUNNER_OS" in
               Windows) mise exec -- flutter drive "${args[@]}" -d windows --dart-define=KUMIKO_HOST="$(cygpath -w "$host.exe")" ;;
               Linux) xvfb-run -a mise exec -- flutter drive "${args[@]}" -d linux --dart-define=KUMIKO_HOST="$host" ;;

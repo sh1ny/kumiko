@@ -178,9 +178,13 @@ class AgentSteerParams {
     this.draftRevision,
     this.draftSynced,
   });
-  factory AgentSteerParams.fromJson(Json json) {
+
+  /// [bounded] false skips the encoded-size bound: for a host that checked
+  /// it on the desktop's form before restoring native ids, which may be
+  /// longer than their stand-ins.
+  factory AgentSteerParams.fromJson(Json json, {bool bounded = true}) {
     // Leave headroom for the JSON-RPC envelope within the 1 MiB control cap.
-    _codexControlBound(json, 1024 * 1024 - 4096);
+    if (bounded) _codexControlBound(json, 1024 * 1024 - 4096);
     final prompt = AgentPromptParams.fromJson(json);
     return AgentSteerParams._(
       sessionId: _codexId(json, 'sessionId'),
@@ -395,8 +399,10 @@ class AgentQuestionAnswerParams {
     required this.answers,
     this.turnId,
   });
-  factory AgentQuestionAnswerParams.fromJson(Json json) {
-    _codexControlBound(json);
+
+  /// [bounded] false skips the encoded-size bound, as for [AgentSteerParams].
+  factory AgentQuestionAnswerParams.fromJson(Json json, {bool bounded = true}) {
+    if (bounded) _codexControlBound(json);
     final answers = [
       for (final answer in _list<Json>(json, 'answers'))
         AgentQuestionAnswer.fromJson(answer),

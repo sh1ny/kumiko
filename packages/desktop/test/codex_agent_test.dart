@@ -642,7 +642,7 @@ void main() {
       final link = agents(rig).linkOf(pane)!;
       expect(link.canStop, true);
       expect(agents(rig).exitWork(pane), contains('Delegated'));
-      expect(find.textContaining('1 active child'), findsOneWidget);
+      expect(find.textContaining('1 subagent working'), findsOneWidget);
       await tester.tap(key('agent-stop-$pane'));
       await flush(tester);
       expect(host.agentStops, hasLength(1));

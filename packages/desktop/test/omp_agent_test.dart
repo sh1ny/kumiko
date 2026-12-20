@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:desktop/src/agent/agent_transcript_blocks.dart';
 import 'package:desktop/src/agent/agent_controller.dart' show agentCloseWarning;
 import 'package:domain/domain.dart';
 import 'package:material_ui/material_ui.dart';
@@ -270,7 +271,11 @@ void main() {
   uiTest('OMP: Approval guidance states native policy and limits', (
     tester,
   ) async {
-    await _chat(tester, _host());
+    final rig = await _chat(tester, _host());
+    // The guidance sits behind the header's details button.
+    expect(find.textContaining('decides when OMP asks'), findsNothing);
+    await tester.tap(find.byKey(Key('agent-details-button-${chat(rig).id}')));
+    await tester.pump();
     expect(
       find.textContaining(
         'The approval mode Kumiko chose for this session decides when OMP asks.',
@@ -314,9 +319,8 @@ void main() {
       ('read', 'read finished'),
       ('write', 'write failed'),
     ]) {
-      final card = find.ancestor(
-        of: find.text(name, findRichText: true),
-        matching: find.byType(Card),
+      final card = find.byWidgetPredicate(
+        (w) => w is AgentToolBlock && w.entry.fields['title'] == name,
       );
       expect(
         find.descendant(

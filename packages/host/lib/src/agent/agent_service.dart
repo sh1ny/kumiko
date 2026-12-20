@@ -26,6 +26,8 @@ import 'codex/native_home_audit.dart';
 import 'tool_file_audit.dart';
 import 'runtime_driver.dart';
 import 'agent_session.dart';
+import 'agent_outbound.dart';
+import 'desktop_ids.dart';
 import 'adapter_detector.dart';
 import 'draft_store.dart';
 import 'executable_resolver.dart';
@@ -208,6 +210,13 @@ class AgentEventRelay {
   }
 
   Future<void> enqueueReserved(RuntimeDelivery delivery) async {
+    // A delivery without records passes the test hold: the session queues
+    // deliveries in order, so a held empty one would stop the record a test
+    // waits for.
+    if (delivery.bytes > 0) {
+      _noteHeld();
+      await _held();
+    }
     if (_closed || _sealed) {
       delivery.release();
       return;
@@ -267,6 +276,49 @@ class AgentEventRelay {
     }
   }
 
+  /// Holds every record that arrives after [holdForTesting] ([enqueue] and
+  /// [enqueueReserved]) before it is mapped and queued, until
+  /// [releaseForTesting]; null unless a test holds the relay. A delivery
+  /// without records is not held.
+  Completer<void>? _testHold;
+
+  void holdForTesting() => _testHold ??= Completer<void>();
+
+  /// Whether records reached the held relay.
+  bool _deliveryHeld = false;
+  Completer<void>? _heldDelivery;
+
+  void _noteHeld() {
+    if (_testHold case final hold? when !hold.isCompleted) {
+      _heldDelivery?.complete();
+      _heldDelivery = null;
+      _deliveryHeld = true;
+    }
+  }
+
+  /// Completes once records wait in the test hold: the host has read and
+  /// admitted them, before mapping.
+  Future<void> waitDeliveryHeldForTesting() {
+    if (_deliveryHeld) return Future.value();
+    if (_closed || _sealed) {
+      throw RpcException(ErrorCode.unknownSession, 'agent relay has ended');
+    }
+    if (_testHold == null) {
+      throw RpcException(ErrorCode.invalidParams, 'agent relay is not held');
+    }
+    return (_heldDelivery ??= Completer<void>()).future;
+  }
+
+  void releaseForTesting() {
+    if (_testHold case final hold? when !hold.isCompleted) hold.complete();
+  }
+
+  Future<void> _held() async {
+    if (_testHold case final hold? when !_closed && !_sealed) {
+      await hold.future;
+    }
+  }
+
   Future<void> _admit() async {
     while (!_closed && !_sealed && _bytes + _reserved >= _queueLimit) {
       _pause(true);
@@ -276,6 +328,9 @@ class AgentEventRelay {
   }
 
   Future<void> enqueue(Iterable<TranscriptRecord> records) async {
+    if (_closed || _sealed) return;
+    _noteHeld();
+    await _held();
     if (_closed || _sealed) return;
     for (final record in records) {
       await _admit();
@@ -287,7 +342,18 @@ class AgentEventRelay {
     await _admit();
   }
 
-  void _append(TranscriptRecord record) {
+  /// Maps a record's runtime ids as the desktop receives them; every record
+  /// passes it before it is queued.
+  Iterable<TranscriptRecord> Function(TranscriptRecord) toDesktop = _asIs;
+  static Iterable<TranscriptRecord> _asIs(TranscriptRecord record) => [record];
+
+  void _append(TranscriptRecord queued) {
+    for (final record in toDesktop(queued)) {
+      _appendMapped(record);
+    }
+  }
+
+  void _appendMapped(TranscriptRecord record) {
     if (record is! TranscriptText) {
       flushText();
       _addLine(record.encode());
@@ -408,6 +474,7 @@ class AgentEventRelay {
   void seal() {
     flushText();
     _sealed = true;
+    releaseForTesting();
     _endTestPauseWait();
     _pause(false);
     _wake();
@@ -415,6 +482,7 @@ class AgentEventRelay {
 
   void close() {
     _closed = true;
+    releaseForTesting();
     _endTestPauseWait();
     _textDeadline?.cancel();
     _textDeadline = null;
@@ -486,6 +554,9 @@ class _Agent {
   final List<Json> mcpServers;
   bool restoring;
   final relay = AgentEventRelay();
+
+  /// This run's desktop id mapping.
+  late final DesktopIds ids;
   late final AgentSession session;
   Timer? attachTimer;
   bool attached = false;
@@ -524,7 +595,23 @@ class AgentService {
   }) {
     drafts.onAvailable = _draftStoreReady;
   }
-  final Connection connection;
+  final AgentOutbound connection;
+
+  /// Maps runtime ids in agent messages that belong to no run. Each run
+  /// has its own mapper, [idsFor], for everything that belongs to it.
+  late final _serviceIds = DesktopIds(
+    () => _secretsFor(null),
+    markCutItems: () => _transcriptFields,
+  );
+
+  /// The desktop id mapping of the run [sessionId], or the service's own when
+  /// no run has that id. Every agent RPC request and result passes it.
+  DesktopIds idsFor(Object? sessionId) =>
+      _agents[sessionId]?.ids ?? _serviceIds;
+
+  /// The one path of every agent notification to the desktop.
+  void _send(DesktopIds ids, String method, Json params) =>
+      connection.notify(ids, method, params);
   final Directory profileDirectory;
   final UnitManager units;
   final WorkspaceService workspaces;
@@ -569,6 +656,14 @@ class AgentService {
     return redactToolSecrets(text, _secretsFor(own));
   }
 
+  /// Whether this desktop negotiated agent-transcript-v1, which gates the
+  /// normalized tool fields on every route.
+  bool get _transcriptFields =>
+      connection.negotiated?.capabilities.contains(
+        Capability.agentTranscriptV1,
+      ) ??
+      false;
+
   /// Every secret [_redact] removes: the run's own, live and kept revoked.
   List<String> _secretsFor(ToolGrant? own) => [
     ?own?.secret,
@@ -593,6 +688,28 @@ class AgentService {
   };
 
   /// The test entry point can observe backpressure without polling or sleeping.
+  /// Holds the run's records from now on, before they are mapped and queued,
+  /// until [releaseRelayForTesting] (tests only).
+  void holdRelayForTesting(String sessionId) {
+    final a = _agents[sessionId];
+    if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
+    a.relay.holdForTesting();
+  }
+
+  /// Lets a held relay map and queue its records (tests only).
+  void releaseRelayForTesting(String sessionId) {
+    final a = _agents[sessionId];
+    if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
+    a.relay.releaseForTesting();
+  }
+
+  /// Completes once records wait in the run's held relay (tests only).
+  Future<void> waitForRelayHeldForTesting(String sessionId) {
+    final a = _agents[sessionId];
+    if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
+    return a.relay.waitDeliveryHeldForTesting();
+  }
+
   Future<void> waitForRelayPauseForTesting(String sessionId) {
     final a = _agents[sessionId];
     if (a == null) throw RpcException(ErrorCode.unknownSession, 'no agent run');
@@ -817,7 +934,7 @@ class AgentService {
   bool _current(_Agent a) =>
       !_disposed && a.callbacks && identical(_agents[a.record.id], a);
   void _notify(_Agent a, String method, Json params) {
-    if (_current(a)) connection.notify(method, params);
+    if (_current(a)) _send(a.ids, method, params);
   }
 
   bool get settingsPaused =>
@@ -1389,6 +1506,7 @@ class AgentService {
         codexModel: codexSettings ? plan.profile.model : null,
         codexEffort: codexSettings ? plan.profile.reasoningEffort : null,
       );
+      io.client.transcriptFields = _transcriptFields;
       if (io.client case final CodexRuntimeDriver driver) {
         driver.onMalformedHook = () =>
             units.log.event('codex-hook-malformed', ids: {'unit': launch.id});
@@ -1791,11 +1909,20 @@ class AgentService {
       runSettings: runSettings,
       mcpServers: mcpServers,
     );
+    // The run's own secret stays mapped after its grant is revoked: records
+    // can still drain after native exit (D10).
+    a.ids = DesktopIds(
+      () => _secretsFor(grant),
+      keepMatched: true,
+      remember: true,
+      markCutItems: () => _transcriptFields,
+    );
     _agents[record.id] = a;
     // A saved Codex record is not a native binding until thread/resume and
     // bounded history restoration succeed. Early bridge calls keep waiting.
     if (record.runtimeKind != 'codex' || mode == null) grant?.bind(record.id);
     a.relay.onFailure = (error) => _fail(a, error);
+    a.relay.toDesktop = a.ids.record;
     final nativeTools = switch (io.client) {
       final OmpRuntimeDriver driver when driver.hostToolsRegistered => driver,
       _ => null,
@@ -1803,6 +1930,7 @@ class AgentService {
     a.session = AgentSession(
       sessionId: record.id,
       driver: io.client,
+      transcriptFields: _transcriptFields,
       runId:
           record.runtimeKind == 'codex' ||
               (record.runtimeKind == 'omp' && _ompHistoryPeer)
@@ -1841,6 +1969,7 @@ class AgentService {
       },
       onQuestionRequested: (p) =>
           _notify(a, Method.agentQuestionRequested, p.toJson()),
+      desktopView: (params) => a.ids.preview(params)! as Json,
       onQuestionResolved: (p) =>
           _notify(a, Method.agentQuestionResolved, p.toJson()),
       onPermissionBoundary: () {
@@ -2327,7 +2456,7 @@ class AgentService {
     if (_disposed) return;
     if (connection.negotiated?.capabilities.contains(Capability.agent) ??
         false) {
-      connection.notify(Method.agentDraftStoreReady, <String, Object?>{});
+      _send(_serviceIds, Method.agentDraftStoreReady, <String, Object?>{});
     }
   }
 

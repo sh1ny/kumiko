@@ -427,10 +427,10 @@ void main() {
       final asked = await a.wait(Method.agentPermissionRequested);
       expect(asked['title'], 'Run env: <redacted>');
       expect(asked['preview'], 'KUMIKO_TOOL_SECRET=<redacted>');
-      // The desktop sees and answers the redacted option id; the adapter
+      // The desktop sees and answers the option id's stand-in; the adapter
       // gets its own id back.
       final option = (asked['options'] as List).single as Json;
-      expect(option['optionId'], 'allow-<redacted>');
+      expect((option['optionId']! as String).startsWith('redacted-'), true);
       await a.call(Method.agentPermissionReply, {
         'sessionId': a.id,
         'requestId': asked['requestId'],

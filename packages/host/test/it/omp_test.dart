@@ -9,6 +9,8 @@ import 'package:process_containment/process_containment.dart'
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'support/codex_support.dart'
+    show NativeFixture, codexCaps, nativeEvent, terminalEvent;
 import 'support/omp_support.dart';
 
 void main() {
@@ -1066,8 +1068,198 @@ void main() {
     timeout: const Timeout(Duration(minutes: 4)),
   );
 
-  const infoTool = 'kumiko_session_info';
   const guard = Duration(minutes: 2);
+
+  List<Object?> readTurn() => [
+    accepted(),
+    {
+      'type': 'tool_execution_start',
+      'toolCallId': 'read-1',
+      'toolName': 'read',
+      'args': {'path': 'lib/a.dart', 'limit': 20},
+    },
+    {
+      'type': 'tool_execution_end',
+      'toolCallId': 'read-1',
+      'toolName': 'read',
+      'result': {
+        'content': [
+          {'type': 'text', 'text': 'file text'},
+        ],
+      },
+      'isError': false,
+    },
+    terminal('completed'),
+  ];
+
+  Future<List<Json>> toolEvents(OmpFixture fixture) async {
+    final peer = await fixture.start();
+    await peer.prompt();
+    await peer.wait(Method.agentTurnEnded, within: guard);
+    await eventually(
+      () => peer.events.any((e) => e['kind'] == 'turn'),
+      within: guard,
+    );
+    await peer.close();
+    return [
+      for (final e in peer.events)
+        if (e['kind'] == 'tool' || e['kind'] == 'toolUpdate') e,
+    ];
+  }
+
+  const normalizedKeys = [
+    'category',
+    'verb',
+    'subject',
+    'state',
+    'input',
+    'inputClipped',
+    'subjectInput',
+  ];
+
+  test(
+    'negotiated OMP tool start carries normalized fields and no Input text',
+    () async {
+      final fixture = await openFixture(
+        caps: {...ompCaps, Capability.agentTranscriptV1},
+        script: {
+          'commands': {
+            'prompt': [readTurn()],
+          },
+        },
+      );
+      final tools = await toolEvents(fixture);
+      final start = tools.first;
+      expect(start['kind'], 'tool');
+      expect(start['title'], 'read');
+      expect(start['category'], 'read');
+      expect(start['subject'], 'lib/a.dart');
+      expect(start['subjectInput'], 'path');
+      expect(start['state'], 'running');
+      expect(start['input'], [
+        {'name': 'path', 'value': 'lib/a.dart'},
+        {'name': 'limit', 'value': '20'},
+      ]);
+      expect(tools.last['state'], 'succeeded');
+      expect(jsonEncode(tools), isNot(contains('Input:')));
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'without agent-transcript-v1 tool events and dynamic calls are as before',
+    () async {
+      final fixture = await openFixture(
+        script: {
+          'commands': {
+            'prompt': [readTurn()],
+          },
+        },
+      );
+      expect(
+        fixture.desktop.connection.negotiated!.capabilities,
+        isNot(contains(Capability.agentTranscriptV1)),
+      );
+      final tools = await toolEvents(fixture);
+      for (final event in tools) {
+        for (final key in normalizedKeys) {
+          expect(event.containsKey(key), isFalse, reason: key);
+        }
+      }
+      expect(
+        (tools.first['content'] as List<Object?>).cast<Json>().first['text'],
+        startsWith('Input: {"path":"lib/a.dart"'),
+      );
+
+      final profile = tempDir('codex_transcript_profile');
+      final work = tempDir('codex_transcript_work');
+      addTearDown(() => deleteTree(profile));
+      addTearDown(() => deleteTree(work));
+      final codex = NativeFixture(
+        profile,
+        work,
+        script: {
+          'turns': [
+            {
+              'actions': [
+                for (final item in [
+                  {
+                    'id': 'dyn',
+                    'type': 'dynamicToolCall',
+                    'tool': 'lookup',
+                    'arguments': {'query': 'kumiko'},
+                    'status': 'completed',
+                    'success': true,
+                    'contentItems': [
+                      {'type': 'inputText', 'text': 'found'},
+                    ],
+                  },
+                  {
+                    'id': 'cmd',
+                    'type': 'commandExecution',
+                    'command': 'dart test',
+                    'cwd': '/fixture',
+                    'commandActions': <Object?>[],
+                    'status': 'completed',
+                    'exitCode': 0,
+                  },
+                ])
+                  nativeEvent('item/completed', {
+                    'threadId': r'$thread',
+                    'turnId': r'$turn',
+                    'item': item,
+                  }),
+                terminalEvent('completed'),
+              ],
+            },
+          ],
+        },
+      );
+      await codex.open(caps: codexCaps);
+      final peer = await codex.start();
+      await peer.prompt();
+      await peer.wait(Method.agentTurnEnded, within: guard);
+      await eventually(
+        () => peer.events.any((e) => e['kind'] == 'turn'),
+        within: guard,
+      );
+      await peer.close();
+      final codexTools = [
+        for (final e in peer.events)
+          if (e['kind'] == 'tool' || e['kind'] == 'toolUpdate') e,
+      ];
+      expect(codexTools.map((e) => e['toolKind']), ['commandExecution']);
+      for (final key in [...normalizedKeys, 'exitCode']) {
+        expect(codexTools.single.containsKey(key), isFalse, reason: key);
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'desktop without the capability receives end_turn in turn event and notice',
+    () async {
+      final fixture = await turns([
+        [accepted(), terminal('completed')],
+      ]);
+      final peer = await fixture.start();
+      await peer.prompt();
+      final ended = await peer.wait(Method.agentTurnEnded, within: guard);
+      expect(ended['stopReason'], 'end_turn');
+      await eventually(
+        () => peer.events.any((e) => e['kind'] == 'turn'),
+        within: guard,
+      );
+      expect(
+        peer.events.where((e) => e['kind'] == 'turn').single['stopReason'],
+        'end_turn',
+      );
+      await peer.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  const infoTool = 'kumiko_session_info';
 
   Json callTool(
     String id, {

@@ -12,6 +12,7 @@ import 'codex/codex_preparation.dart';
 import 'qualification.dart';
 import 'qualified_adapters.dart';
 import 'runtime_transport.dart';
+import 'transcript_fields.dart';
 import 'transcript_record.dart';
 
 class RuntimeIdentity {
@@ -133,6 +134,15 @@ class RuntimeTurnResult {
 /// root state and interaction records. No parallel lifecycle or raw event queue.
 abstract class RuntimeDriver implements RuntimeTransport {
   RuntimeTransport get transport;
+
+  /// Whether the desktop negotiated agent-transcript-v1: native tool events
+  /// then carry normalized fields, and Codex dynamic tool calls are shown.
+  bool transcriptFields = false;
+
+  /// The run-secret redaction the tool mapping applies to input before its
+  /// bounds (D10). The session sets it; the route redacts again at send time.
+  String Function(String) mappingRedact = _unchanged;
+  static String _unchanged(String text) => text;
   AcpClient? get acp => null;
   String? get turnId => null;
   void observeExit() {}
@@ -2116,6 +2126,16 @@ class CodexRuntimeDriver extends RuntimeDriver {
       final delta = raw['delta'];
       if (delta is! String) throw CodexProtocolException('invalid tool delta');
       final key = _nativeKey([raw['threadId'] as String? ?? root, id]);
+      if (transcriptFields &&
+          jsonStringContentBytes(key) > maxAgentToolIdentityBytes) {
+        // The session omits this call and says so once per turn; it keeps
+        // no output, so it never takes a valid call's place in the cache.
+        return RuntimeUpdate(
+          AgentEventKind.toolUpdate,
+          '',
+          event: AgentEvent.tool(toolCallId: key, update: true),
+        );
+      }
       var output = _toolOutput.remove(key);
       if (output == null) {
         output = _ToolOutput()..lossy = _evictedTools.remove(key);
@@ -2254,6 +2274,11 @@ class CodexRuntimeDriver extends RuntimeDriver {
     }
     if (type == 'reasoning') return _reasoning(raw, item, id, completed);
     if (type == 'mcpToolCall') return _mcpToolCall(raw, item, id, completed);
+    if (type == 'dynamicToolCall') {
+      return transcriptFields
+          ? _dynamicToolCall(raw, item, id, completed)
+          : null;
+    }
     if (type == 'plan' && item['text'] is String) {
       final text = item['text']! as String;
       return RuntimeUpdate(
@@ -2303,6 +2328,11 @@ class CodexRuntimeDriver extends RuntimeDriver {
       title = 'File changes';
       content = [];
       var bytes = 0;
+      // Under agent-transcript-v1 the retained changes are an ordered
+      // prefix: once one does not fit, no later change is shown in its
+      // place, so the card's first path and its preview stay the first
+      // change's. An older desktop keeps its selection (D2).
+      var full = false;
       for (final change in changes) {
         if (change is! Json ||
             change['path'] is! String ||
@@ -2319,16 +2349,17 @@ class CodexRuntimeDriver extends RuntimeDriver {
         }
         // Validate every known core entry even after the display prefix fills.
         // Retained values share the existing encoded event/item budget.
-        if (content.length >= 64) {
+        if (full || content.length >= 64) {
           omitted++;
           truncated = true;
           continue;
         }
         final path = clampUtf8(change['path']! as String, 4096);
-        final diff = clampUtf8(
-          change['diff']! as String,
-          maxAgentToolItemBytes,
-        );
+        // The item bound counts encoded bytes, so text that escapes long
+        // (control characters) is cut to fit before the prefix is chosen.
+        final diff = transcriptFields
+            ? clampJsonString(change['diff']! as String, maxAgentToolItemBytes)
+            : clampUtf8(change['diff']! as String, maxAgentToolItemBytes);
         final bounded = <String, Object?>{
           'type': 'diff',
           'path': path,
@@ -2338,6 +2369,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
         if (bytes + size > maxAgentEventBytes - 16 * 1024) {
           omitted++;
           truncated = true;
+          full = transcriptFields;
           continue;
         }
         bytes += size;
@@ -2353,17 +2385,88 @@ class CodexRuntimeDriver extends RuntimeDriver {
     return RuntimeUpdate(
       completed ? AgentEventKind.toolUpdate : AgentEventKind.tool,
       '',
-      event: _toolWithLoss(
-        AgentEvent.tool(
-          toolCallId: _nativeKey([raw['threadId'] as String? ?? root, id]),
-          update: completed,
-          title: title,
-          status: status,
-          toolKind: type,
-          content: content,
+      event: _withFields(
+        type,
+        item,
+        _toolWithLoss(
+          AgentEvent.tool(
+            toolCallId: _nativeKey([raw['threadId'] as String? ?? root, id]),
+            update: completed,
+            title: title,
+            status: status,
+            toolKind: type,
+            content: content,
+          ),
+          truncated: truncated,
+          omitted: omitted,
         ),
-        truncated: truncated,
-        omitted: omitted,
+      ),
+    );
+  }
+
+  /// [event] with the normalized fields of its Codex [item], when negotiated.
+  AgentEvent _withFields(String type, Json item, AgentEvent event) {
+    if (!transcriptFields) return event;
+    final fields = codexItemFields(type, item, redact: mappingRedact);
+    return fields == null ? event : event.withFields(fields);
+  }
+
+  /// A negotiated dynamic tool call is one card: its `inputText` items are
+  /// its output, in order, and an `inputImage` item is noted, never fetched
+  /// or shown (D11). The note is a separate `note` content item, which the
+  /// desktop shows apart from the output and does not count as a line. A
+  /// shape this version does not match is ignored like an unknown item.
+  RuntimeUpdate? _dynamicToolCall(
+    Json raw,
+    Json item,
+    String id,
+    bool completed,
+  ) {
+    final tool = item['tool'], status = item['status'];
+    if (tool is! String || status is! String) return null;
+    final parts = <String>[];
+    var image = false;
+    if (item['contentItems'] case final List<Object?> items) {
+      for (final part in items) {
+        switch (part) {
+          case {'type': 'inputText', 'text': final String text}:
+            parts.add(text);
+          case {'type': 'inputImage'}:
+            image = true;
+        }
+      }
+    }
+    // Run secrets are redacted before the bound, so output that fits once
+    // redacted is kept whole (D3, C6); the session redacts the event again.
+    final text = mappingRedact(joinTextItems(parts));
+    final bounded = clampUtf8(text, maxAgentToolItemBytes);
+    // The image note is its own item, after the bounded text: it is not
+    // output, and cutting the text never removes it.
+    final content = [
+      if (text.isNotEmpty)
+        {
+          'type': 'content',
+          'content': {'type': 'text', 'text': bounded},
+        },
+      if (image) {'type': 'note', 'text': codexImageOutputNote},
+    ];
+    return RuntimeUpdate(
+      completed ? AgentEventKind.toolUpdate : AgentEventKind.tool,
+      '',
+      event: _withFields(
+        'dynamicToolCall',
+        item,
+        _toolWithLoss(
+          AgentEvent.tool(
+            toolCallId: _nativeKey([raw['threadId'] as String? ?? root, id]),
+            update: completed,
+            title: clampUtf8(tool, 4096),
+            status: status,
+            toolKind: 'dynamicToolCall',
+            content: content.isEmpty ? null : content,
+          ),
+          truncated: bounded != text,
+        ),
       ),
     );
   }
@@ -2414,29 +2517,34 @@ class CodexRuntimeDriver extends RuntimeDriver {
     if (item['error'] case {'message': final String message}) {
       parts.add(message);
     }
-    final text = parts.join('\n');
+    // An older desktop keeps the LF between every item (D2).
+    final text = transcriptFields ? joinTextItems(parts) : parts.join('\n');
     final bounded = clampUtf8(text, maxAgentToolItemBytes);
     final key = _nativeKey([raw['threadId'] as String? ?? root, id]);
     return RuntimeUpdate(
       completed ? AgentEventKind.toolUpdate : AgentEventKind.tool,
       '',
-      event: _toolWithLoss(
-        AgentEvent.tool(
-          toolCallId: key,
-          update: completed,
-          title: clampUtf8('$server.$tool', 4096),
-          status: status,
-          toolKind: 'mcpToolCall',
-          content: text.isEmpty
-              ? null
-              : [
-                  {
-                    'type': 'content',
-                    'content': {'type': 'text', 'text': bounded},
-                  },
-                ],
+      event: _withFields(
+        'mcpToolCall',
+        item,
+        _toolWithLoss(
+          AgentEvent.tool(
+            toolCallId: key,
+            update: completed,
+            title: clampUtf8('$server.$tool', 4096),
+            status: status,
+            toolKind: 'mcpToolCall',
+            content: text.isEmpty
+                ? null
+                : [
+                    {
+                      'type': 'content',
+                      'content': {'type': 'text', 'text': bounded},
+                    },
+                  ],
+          ),
+          truncated: bounded != text,
         ),
-        truncated: bounded != text,
       ),
     );
   }

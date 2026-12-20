@@ -248,6 +248,9 @@ Future<int> runCodexFixture(List<String> args) async {
   Object? expand(Object? value, String turn) => switch (value) {
     r'$thread' => 'root-thread',
     r'$turn' => turn,
+    // This run's own tool secret, for tests of secret-bearing native ids.
+    r'$ownSecret' =>
+      (currentNativeEntry?['env'] as Json?)?['KUMIKO_TOOL_SECRET'] ?? '',
     final List<Object?> values => [for (final v in values) expand(v, turn)],
     final Map<String, Object?> values => {
       for (final e in values.entries) e.key: expand(e.value, turn),
@@ -297,6 +300,11 @@ Future<int> runCodexFixture(List<String> args) async {
         await stderr.flush();
       }
       if (action['closeStdout'] == true) await stdout.close();
+      if (action['exit'] case final int code) {
+        await outputReady;
+        await stdout.flush();
+        exit(code);
+      }
     }
   }
 
@@ -492,11 +500,13 @@ Future<int> runCodexFixture(List<String> args) async {
         await send({'id': id, 'result': script['preparationResult']});
       case 'turn/start':
         await runTools('prompt');
-        final turn = 'turn-${++turns}';
         final scripts = script['turns'] as List? ?? const [];
-        final row = turns <= scripts.length
+        final row = ++turns <= scripts.length
             ? scripts[turns - 1] as Json
             : <String, Object?>{};
+        // A turn row may name its native turn id, for tests of
+        // secret-bearing runtime ids.
+        final turn = row['turnId'] as String? ?? 'turn-$turns';
         if (row['error'] case final Json error) {
           await send({'id': id, 'error': error});
           continue;

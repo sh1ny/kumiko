@@ -127,6 +127,11 @@ abstract final class Capability {
   static const String agentExtensionsV1 = 'agent-extensions-v1';
   static const String agentStreamOrder = 'agent-stream-order';
 
+  /// Optional normalized tool fields on agent events, the newly mapped Codex
+  /// dynamic tool calls and the bounded fixed part of tool events
+  /// (agent-transcript-structure D2, D3).
+  static const String agentTranscriptV1 = 'agent-transcript-v1';
+
   /// `app/quit` and `app/previousExit` (app-exit-and-reopen D1, D5).
   static const String lifecycle = 'lifecycle';
 }
@@ -1043,6 +1048,7 @@ class WorkbenchSaveParams {
     required this.revision,
     this.dismissNotice = false,
     this.hiddenPanels = const [],
+    this.panelWidths,
   });
 
   factory WorkbenchSaveParams.fromJson(Json json) => WorkbenchSaveParams(
@@ -1052,6 +1058,7 @@ class WorkbenchSaveParams {
     hiddenPanels: json.containsKey('hiddenPanels')
         ? _hiddenPanels(json)
         : const [],
+    panelWidths: PanelWidths._read(json),
   );
 
   /// Every surface with a tab and the window state, as in
@@ -1068,11 +1075,20 @@ class WorkbenchSaveParams {
   /// Saved workspace IDs, independently budgeted from [workbench].
   final List<String> hiddenPanels;
 
+  /// The side panel widths, saved at this save's revision; null leaves the
+  /// stored widths as they are.
+  ///
+  /// Stored panel widths are checked only as finite positive numbers; the
+  /// limits are presentation and may change without a store or protocol
+  /// change.
+  final PanelWidths? panelWidths;
+
   Json toJson() => {
     'workbench': workbench,
     'revision': revision,
     'dismissNotice': dismissNotice,
     'hiddenPanels': hiddenPanels,
+    'panelWidths': ?panelWidths?.toJson(),
   };
 }
 
@@ -2993,12 +3009,18 @@ class AgentPermissionRequestedParams {
     String? preview,
     bool truncated = false,
     int? afterEventCount,
+    int reserve = 0,
   }) {
     if (afterEventCount != null && afterEventCount < 0) {
       throw RpcException(
         ErrorCode.invalidParams,
         'negative permission position',
       );
+    }
+    // [reserve] is bytes the notification grows by after it is built: a host
+    // whose id mapping lengthens option ids on the way out sizes for that.
+    if (reserve < 0) {
+      throw RpcException(ErrorCode.invalidParams, 'negative reserve');
     }
     final boundedTitle = clampUtf8(title, maxPermissionTitleBytes);
     final boundedPreview = preview == null
@@ -3035,7 +3057,8 @@ class AgentPermissionRequestedParams {
       'afterEventCount': ?afterEventCount,
       'truncated': true,
     };
-    var remaining = 64 * 1024 - utf8.encode(jsonEncode(skeleton)).length;
+    var remaining =
+        64 * 1024 - reserve - utf8.encode(jsonEncode(skeleton)).length;
     if (remaining < 0) {
       throw RpcException(
         ErrorCode.invalidParams,

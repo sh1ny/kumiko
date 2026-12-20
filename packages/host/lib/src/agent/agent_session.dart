@@ -13,6 +13,7 @@ import 'omp/omp_driver.dart';
 import 'qualification.dart';
 import 'runtime_driver.dart';
 import 'tool_secret_redaction.dart';
+import 'transcript_fields.dart';
 import 'transcript_record.dart';
 
 abstract interface class AgentDeadline {
@@ -57,11 +58,13 @@ class AgentSession {
     this.claims,
     this.runId,
     this.onQuestionRequested,
+    this.desktopView = _sameView,
     this.onQuestionResolved,
     this.reserveEarly,
     this.releaseEarly,
     this.enqueueReserved,
     this._nativeSessionId,
+    this.transcriptFields = false,
   }) : client = driver ?? AcpRuntimeDriver(client!),
        _deadlineFactory = deadlineFactory ?? _TimerDeadline.new,
        _redact = redact ?? _unredacted,
@@ -88,16 +91,36 @@ class AgentSession {
     }
     this.client.reserveEarly = reserveEarly;
     this.client.releaseEarly = releaseEarly;
+    this.client.mappingRedact = _redact;
     _publish();
   }
   final String sessionId;
   final String? runId;
+
+  /// Whether the desktop negotiated agent-transcript-v1: tool events then
+  /// carry normalized fields, redacted and bounded on this route.
+  final bool transcriptFields;
+  bool _omissionNoticed = false;
+  late final TranscriptFieldsRoute? _fields = transcriptFields
+      ? TranscriptFieldsRoute(
+          redact: _redact,
+          firstOmission: () {
+            if (_omissionNoticed) return false;
+            return _omissionNoticed = true;
+          },
+        )
+      : null;
   final RuntimeDriver client;
   final bool Function(int)? reserveEarly;
   final void Function(int)? releaseEarly;
   final Future<void> Function(RuntimeDelivery)? enqueueReserved;
   final void Function(AgentQuestionRequestedParams)? onQuestionRequested;
   final void Function(AgentQuestionResolvedParams)? onQuestionResolved;
+
+  /// A notification's params as the desktop receives them, after the run's
+  /// id mapping (D10): a stand-in can be longer than the id it replaces.
+  final Json Function(Json) desktopView;
+  static Json _sameView(Json params) => params;
   final _questions = <String, _Question>{};
 
   /// Removes Kumiko tool secrets from adapter text before it leaves the host
@@ -142,7 +165,11 @@ class AgentSession {
   bool _applyingSettings = false;
 
   Iterable<TranscriptRecord> _project(AgentEvent event) =>
-      TranscriptRecord.project(event, live: !_replaying);
+      TranscriptRecord.project(
+        event,
+        live: !_replaying,
+        markCutItems: transcriptFields,
+      );
   final AgentDeadlineFactory _deadlineFactory;
   AgentState _state = AgentState.starting;
   AgentState get state => _state;
@@ -358,6 +385,7 @@ class AgentSession {
   /// on the same ordered, bounded event path before transitioning to idle.
   Future<void> replayStarted() {
     _replaying = true;
+    _omissionNoticed = false;
     return _enqueue(_project(AgentEvent.replay(AgentReplayPhase.start)));
   }
 
@@ -395,6 +423,7 @@ class AgentSession {
     if (client case final OmpRuntimeDriver omp) return _admitOmp(omp, text);
     final completion = client.prompt(_nativeSessionId!, text);
     final turn = ++_turn;
+    _omissionNoticed = false;
     _hasTurn = true;
     _stopped = false;
     _notConfirmed = false;
@@ -412,6 +441,7 @@ class AgentSession {
 
   Future<void> _admitOmp(OmpRuntimeDriver omp, String text) async {
     final turn = ++_turn;
+    _omissionNoticed = false;
     _hasTurn = true;
     _stopped = false;
     _notConfirmed = false;
@@ -460,13 +490,19 @@ class AgentSession {
     };
     if (sourceEvent != null && sourceEvent.text == null ||
         sourceEvent != null && sourceEvent.kind == AgentEventKind.child) {
+      final redacted = AgentEvent.fromJson(
+        _redactKeeping(sourceEvent.toJson()),
+      );
+      final fields = _fields;
+      final event =
+          fields != null &&
+              (redacted.kind == AgentEventKind.tool ||
+                  redacted.kind == AgentEventKind.toolUpdate)
+          ? fields.finish(redacted)
+          : redacted;
       return prefix
           .followedBy(_flushHeld())
-          .followedBy(
-            _project(
-              AgentEvent.fromJson(_redactJson(sourceEvent.toJson())! as Json),
-            ),
-          );
+          .followedBy(event == null ? const [] : _project(event));
     }
     if (sourceEvent != null) {
       update = RuntimeUpdate(
@@ -542,7 +578,11 @@ class AgentSession {
     if (update is! Json) throw AcpProtocolException('invalid session/update');
     final kind = update['sessionUpdate'];
     final content = update['content'];
+    // A Claude informational message is a whole notice, not streamed reply
+    // text: it takes the path below, which releases any held text first and
+    // redacts the message whole.
     if (_textChunkKinds.contains(kind) &&
+        claudeInformationalText(update) == null &&
         content is Json &&
         content['type'] == 'text' &&
         content['text'] is String) {
@@ -582,7 +622,14 @@ class AgentSession {
     _sentKind = null;
     return [
       ..._flushHeld(),
-      ...normalizeAcpUpdate(_redactJson(update)! as Json, live: !_replaying),
+      // rawInput goes to the bounded converter unread: it redacts each
+      // entry it inspects, so the 256-entry and work bounds hold (D10).
+      ...normalizeAcpUpdate(
+        _redactKeeping(update, skip: const {'rawInput'}),
+        live: !_replaying,
+        fields: _fields,
+        native: update,
+      ),
     ];
   }
 
@@ -651,6 +698,60 @@ class AgentSession {
   /// [_redact] applied to every string in adapter JSON before any of it
   /// reaches the transcript or the desktop.
   Object? _redactJson(Object? value) => redactToolJson(value, _redact);
+
+  /// The routing identities of a tool event: a call's id and its thread
+  /// attribution.
+  static const _identityKeys = {
+    'toolCallId',
+    'rootThreadId',
+    'threadId',
+    'parentThreadId',
+  };
+
+  /// [json] redacted like [_redactJson], except for its routing identities,
+  /// which pass unredacted: redaction could make two calls collide or shrink
+  /// an identity under its bound, so the bound is checked on the native id.
+  /// `DesktopIds` maps an identity that holds a run secret to a stand-in at
+  /// the desktop boundary. Each key in [skip] passes unchanged and unread
+  /// under agent-transcript-v1, for a converter that redacts it within its
+  /// own work bounds.
+  Json _redactKeeping(Json json, {Set<String> skip = const {}}) {
+    final unread = _fields == null ? const <String>{} : skip;
+    final kept = {..._identityKeys, ...unread};
+    final redacted =
+        _redactJson({
+              for (final entry in json.entries)
+                if (!kept.contains(entry.key)) entry.key: entry.value,
+            })!
+            as Json;
+    return {
+      for (final entry in json.entries)
+        entry.key: kept.contains(entry.key)
+            ? entry.value
+            : entry.key == 'content'
+            ? _keepTerminalIds(entry.value, redacted[entry.key])
+            : redacted[entry.key],
+    };
+  }
+
+  /// [redacted] content with each terminal item's native `terminalId` put
+  /// back: it is an id, which the run's desktop id mapping replaces with its
+  /// own stand-in (D10). Redacted as text, two terminal ids that redact alike
+  /// would show as one terminal.
+  static Object? _keepTerminalIds(Object? native, Object? redacted) {
+    if (native is! List || redacted is! List) return redacted;
+    return [
+      for (var i = 0; i < redacted.length; i++)
+        switch ((i < native.length ? native[i] : null, redacted[i])) {
+          (
+            {'type': 'terminal', 'terminalId': final String id},
+            final Json item,
+          ) =>
+            {...item, 'terminalId': id},
+          (_, final item) => item,
+        },
+    ];
+  }
 
   Future<void> _consume(Object value) async {
     if (value is RuntimeDelivery) {
@@ -905,7 +1006,7 @@ class AgentSession {
       _observeWrite(client.reply(request.id, request.cancellation));
       return _project(
         AgentEvent.notice(
-          'Native interaction capacity or turn unavailable${request.threadId == null ? '' : ' for child ${request.threadId}'}; request cancelled.',
+          'Native interaction capacity or turn unavailable${request.threadId == null ? '' : ' for child ${_redact(request.threadId!)}'}; request cancelled.',
         ),
       );
     }
@@ -1017,7 +1118,7 @@ class AgentSession {
       }
       return _project(
         AgentEvent.notice(
-          'Native question capacity or turn unavailable${request.threadId == null ? '' : ' for child ${request.threadId}'}; request cancelled.',
+          'Native question capacity or turn unavailable${request.threadId == null ? '' : ' for child ${_redact(request.threadId!)}'}; request cancelled.',
         ),
       );
     }
@@ -1048,6 +1149,7 @@ class AgentSession {
     // Normalization adds identities and envelope fields, so a question that
     // fit its native bound can exceed the control bound. Check the final
     // envelope before any state changes and refuse only this question.
+    // The desktop reads it after the id mapping, so check that envelope too.
     final AgentQuestionRequestedParams checked;
     try {
       checked = AgentQuestionRequestedParams.fromJson(
@@ -1063,13 +1165,14 @@ class AgentSession {
           questions: display,
         ).toJson(),
       );
+      AgentQuestionRequestedParams.fromJson(desktopView(checked.toJson()));
     } on RpcException {
       if (!request.asyncItem) {
         _observeWrite(client.reply(request.id, {'answers': {}}));
       }
       return _project(
         AgentEvent.notice(
-          'Native question exceeds control capacity${request.threadId == null ? '' : ' for child ${request.threadId}'}; request cancelled.',
+          'Native question exceeds control capacity${request.threadId == null ? '' : ' for child ${_redact(request.threadId!)}'}; request cancelled.',
         ),
       );
     }
@@ -1229,7 +1332,22 @@ class AgentSession {
     // Opaque adapter ids never become desktop ids (numeric/string ids may
     // stringify identically). Keep the original JSON-RPC id for the answer.
     final id = 'permission-${++_requestId}';
+    // The desktop gets each option id's stand-in, which may be longer than
+    // the native id (a 41-byte stand-in for a short `redacted-` id): size
+    // the notification for the ids it carries on the wire.
+    var reserve = 0;
+    for (final option in options) {
+      if (option case {'optionId': final String native}) {
+        final shown = desktopView({'optionId': native})['optionId'];
+        if (shown is String) {
+          final growth =
+              jsonStringContentBytes(shown) - jsonStringContentBytes(native);
+          if (growth > 0) reserve += growth;
+        }
+      }
+    }
     final dto = AgentPermissionRequestedParams(
+      reserve: reserve,
       sessionId: sessionId,
       requestId: id,
       title:
@@ -1238,21 +1356,25 @@ class AgentSession {
           'Permission requested',
       preview: _permissionPreview(tool),
       afterEventCount: onPermissionBoundary?.call(),
+      // Option ids stay native: they are ids, which the run's desktop id
+      // mapping replaces with distinct stand-ins on the way out and restores
+      // on the reply (D10). Redacting them here would make two options that
+      // redact alike one option. Their names are text and are redacted.
       options: [
         for (final option in options)
           if (option is Json)
-            AgentPermissionOption.fromJson(_redactJson(option)! as Json),
+            AgentPermissionOption.fromJson({
+              ...?_redactJson(option) as Json?,
+              'optionId': ?option['optionId'],
+            }),
       ],
     );
-    // The desktop sees redacted option ids; the adapter gets its own back.
-    // If two native ids redact alike, the first one offered is kept.
-    final native = <String, Object?>{};
-    for (final option in options) {
-      if (option is Json && option['optionId'] is String) {
-        final nativeId = option['optionId']! as String;
-        native.putIfAbsent(_redact(nativeId), () => nativeId);
-      }
-    }
+    // The reply names a native option id, restored by the id mapping.
+    final native = <String, Object?>{
+      for (final option in options)
+        if (option is Json && option['optionId'] is String)
+          option['optionId']! as String: option['optionId'],
+    };
     _permissions[id] = _Permission(rpcId, native);
     _set(AgentState.waitingApproval);
     onPermissionRequested(dto);
@@ -1561,7 +1683,8 @@ class _Permission {
   final Json? cancellation;
   final Object rpcId;
 
-  /// Desktop (redacted) option id to the adapter's own id.
+  /// The option id a reply names to the result the runtime gets: a native
+  /// id to itself for an adapter, a generated token to its native result.
   final Map<String, Object?> options;
 }
 

@@ -69,9 +69,12 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 Licences for [`intl` 0.20.3](https://pub.dev/packages/intl/versions/0.20.3)
-and [`markdown` 7.3.1](https://pub.dev/packages/markdown/versions/7.3.1):
+and [`markdown` 7.3.1](https://pub.dev/packages/markdown/versions/7.3.1) in
+the desktop, and [`crypto` 3.0.8](https://pub.dev/packages/crypto/versions/3.0.8)
+in the host:
 
 ```text
+Copyright 2015, the Dart project authors.
 Copyright 2013, the Dart project authors.
 Copyright 2012, the Dart project authors.
 

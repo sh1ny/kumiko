@@ -2,6 +2,7 @@ import 'package:domain/domain.dart';
 import 'package:flutter/foundation.dart';
 import 'package:host_protocol/host_protocol.dart';
 
+import 'agent_fold_state.dart';
 import 'agent_transcript.dart';
 
 const ompChildKind = 'omp-child';
@@ -11,7 +12,9 @@ const ompChildKind = 'omp-child';
 final class OmpChildView extends ChangeNotifier {
   OmpChildView(PaneNode pane)
     : rootSessionId = _key(pane.state['rootSessionId']),
-      childKey = _key(pane.state['childKey']);
+      childKey = _key(pane.state['childKey']) {
+    live.onDrop = folds.forget;
+  }
 
   static String? _key(Object? value) =>
       value is String &&
@@ -29,6 +32,15 @@ final class OmpChildView extends ChangeNotifier {
   AgentTranscript? _staging;
   AgentTranscript? history;
   final live = AgentTranscript();
+
+  /// This view's own open and folded items, apart from its root chat's.
+  final folds = AgentFoldState();
+
+  /// Every retained entry: earlier history, then live activity.
+  Iterable<AgentTranscriptEntry> get entries => [
+    ...?history?.entries,
+    ...live.entries,
+  ];
 
   String? get availability => ended
       ? 'The parent OMP run ended. Displayed content is kept here.'
@@ -76,7 +88,8 @@ final class OmpChildView extends ChangeNotifier {
       if (token != viewToken || history != null) return;
       switch (event.phase) {
         case AgentReplayPhase.start:
-          _staging = AgentTranscript();
+          _staging = AgentTranscript()..onDrop = folds.forget;
+          folds.reset();
           return;
         case AgentReplayPhase.end:
           history = _staging;

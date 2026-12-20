@@ -151,6 +151,10 @@ void main() {
     Method.agentDraftLoad: 'agent/draftLoad',
     Method.agentDraftReset: 'agent/draftReset',
   };
+  test('transcript fields capability has its fixed wire name', () {
+    expect(Capability.agentTranscriptV1, 'agent-transcript-v1');
+  });
+
   test('all request names are gated; notifications are not gated', () {
     expect(Capability.agent, 'agent');
     requests.forEach((method, wire) {

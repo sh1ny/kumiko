@@ -8,8 +8,19 @@ import 'omp_tool_activity.dart';
 /// Stages one native snapshot. No raw message or arbitrary extension payload
 /// survives response decode. The same projection accepts child message entries.
 final class OmpHistory {
-  OmpHistory(String runId, {this.maxBytes = 1024 * 1024, required this.encode})
-    : _tools = OmpToolActivity(cardPrefix: '$runId-history');
+  OmpHistory(
+    String runId, {
+    this.maxBytes = 1024 * 1024,
+    required this.encode,
+    bool transcriptFields = false,
+    String Function(String)? redact,
+  }) : _tools = OmpToolActivity(
+         cardPrefix: '$runId-history',
+         transcriptFields: transcriptFields,
+         redact: redact ?? _unchanged,
+       );
+
+  static String _unchanged(String text) => text;
 
   static const pageSize = 50;
   static const maxPages = 32;
@@ -31,6 +42,8 @@ final class OmpHistory {
     required String child,
     required String token,
     required Iterable<Uint8List> Function(AgentEvent) encode,
+    bool transcriptFields = false,
+    String Function(String)? redact,
   }) {
     if (data is! Json ||
         data['sessionFile'] != path ||
@@ -58,6 +71,8 @@ final class OmpHistory {
       encode: (event) => encode(
         event.forOmpChild(rootId: root, childKey: child, viewToken: token),
       ),
+      transcriptFields: transcriptFields,
+      redact: redact,
     );
     if (!snapshot._append(AgentEvent.replay(AgentReplayPhase.start))) {
       return null;

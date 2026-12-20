@@ -66,12 +66,75 @@ class ProjectPreferencesParams {
 }
 
 class ProjectPreferencesResult {
-  const ProjectPreferencesResult(this.hiddenPanels);
+  const ProjectPreferencesResult(this.hiddenPanels, {this.panelWidths});
   factory ProjectPreferencesResult.fromJson(Json json) =>
-      ProjectPreferencesResult(_hiddenPanels(json));
+      ProjectPreferencesResult(
+        _hiddenPanels(json),
+        panelWidths: PanelWidths._read(json),
+      );
 
   final List<String> hiddenPanels;
-  Json toJson() => {'hiddenPanels': hiddenPanels};
+
+  /// The stored side panel widths at the asked revision; null when an older
+  /// host sent none.
+  final PanelWidths? panelWidths;
+
+  Json toJson() => {
+    'hiddenPanels': hiddenPanels,
+    'panelWidths': ?panelWidths?.toJson(),
+  };
+}
+
+/// The Projects sidebar and Sessions panel widths in logical pixels, sent
+/// beside the workbench snapshot (ADR 0024). A null side has no stored width.
+/// Values are only finite and positive here; the desktop owns the limits.
+class PanelWidths {
+  const PanelWidths({this.sidebar, this.sessions});
+
+  final double? sidebar;
+  final double? sessions;
+
+  static const _keys = {'sidebar', 'sessions'};
+
+  static PanelWidths? _read(Json json) {
+    if (!json.containsKey('panelWidths')) return null;
+    final value = json['panelWidths'];
+    if (value is! Map<String, Object?>) {
+      throw RpcException(ErrorCode.invalidParams, 'invalid "panelWidths"');
+    }
+    for (final key in value.keys) {
+      if (!_keys.contains(key)) {
+        throw RpcException(ErrorCode.invalidParams, 'invalid "panelWidths"');
+      }
+    }
+    return PanelWidths(
+      sidebar: _width(value, 'sidebar'),
+      sessions: _width(value, 'sessions'),
+    );
+  }
+
+  static double? _width(Map<String, Object?> json, String key) {
+    if (!json.containsKey(key)) return null;
+    final value = json[key];
+    if (value is! num || !value.isFinite || value <= 0) {
+      throw RpcException(ErrorCode.invalidParams, 'invalid width "$key"');
+    }
+    return value.toDouble();
+  }
+
+  Json toJson() => {'sidebar': ?sidebar, 'sessions': ?sessions};
+
+  @override
+  bool operator ==(Object other) =>
+      other is PanelWidths &&
+      other.sidebar == sidebar &&
+      other.sessions == sessions;
+
+  @override
+  int get hashCode => Object.hash(sidebar, sessions);
+
+  @override
+  String toString() => 'PanelWidths(sidebar: $sidebar, sessions: $sessions)';
 }
 
 enum ProjectRowKind { standalone, main, worktree, folder }

@@ -1,3 +1,5 @@
+export 'agent_session_header.dart' show AgentDetailItem, AgentRuntimeMark;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -8,7 +10,9 @@ import '../terminal/profiles_dialog.dart';
 import '../theme/interaction_card.dart';
 import '../theme/kumiko_theme.dart';
 import 'agent_controller.dart';
+import 'agent_session_header.dart';
 import 'native_question_form.dart';
+import 'agent_transcript_blocks.dart';
 import 'agent_transcript_list.dart';
 import 'codex_session_lines.dart';
 
@@ -138,450 +142,502 @@ class _AgentPaneViewState extends State<AgentPaneView> {
         ?link.error,
         ?link.transcriptOrderError,
       ].join('\n');
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(space.sm),
-            child: Row(
-              children: [
-                Expanded(
-                  child: AgentStatusChip(
+      return AgentFoldShortcut(
+        onToggleAll: () =>
+            link.folds.toggleAll(link.transcript.entries.where(_shownInRoot)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              key: Key('agent-header-$id'),
+              decoration: BoxDecoration(
+                color: theme.surfaces.sunken,
+                border: Border(
+                  bottom: BorderSide(
+                    color: theme.edges.subtle,
+                    width: space.hairline,
+                  ),
+                ),
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: space.indent,
+                  vertical: space.rowInset,
+                ),
+                child: AgentSessionHeader(
+                  link: link,
+                  title:
+                      '${agentRuntimeName(link.runtimeKind)} · '
+                      '${widget.controller.folderOf(id)}',
+                  state: AgentStatusChip(
                     link.statusLabel,
                     key: Key('agent-status-$id'),
                   ),
                 ),
-                if (link.adapter != null)
-                  Flexible(
-                    child: Text(
-                      '${link.adapter!.name} ${link.adapter!.version}',
-                      overflow: TextOverflow.ellipsis,
-                      style: muted,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (link.delegatedLabel case final label?)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.sm),
-              child: Text(label, key: Key('agent-delegated-$id')),
-            ),
-          if (link.toolsLabel case final label?)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.sm),
-              child: Text(label, key: Key('agent-tools-$id')),
-            ),
-          if (link.codexStatus case final status? when status.visible)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.sm),
-              child: CodexSessionLines(
-                preparation: status.preparation,
-                sessionHooks: status.sessionHooks,
-                turnHooks: status.turnHooks,
-                style: muted,
               ),
             ),
-          if (link.runtimeKind == 'omp')
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.sm),
-              child: const Text(
-                'The approval mode Kumiko chose for this session decides when OMP asks. '
-                'Kumiko only answers supported one-shot approvals and does not sandbox OMP.',
+            if (link.codexStatus case final status? when status.visible)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.indent),
+                child: CodexSessionLines(
+                  preparation: status.preparation,
+                  sessionHooks: status.sessionHooks,
+                  turnHooks: status.turnHooks,
+                  style: muted,
+                ),
               ),
-            ),
-          if (link.transcript.hiddenEntries > 0)
-            Text(
-              'Earlier messages hidden (${link.transcript.hiddenEntries} entries)',
-              key: Key('agent-hidden-$id'),
-            ),
-          if (children.isNotEmpty)
-            ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxHeight: LayoutGeometry.agentChildrenHeight,
-              ),
-              child: SingleChildScrollView(
-                padding: EdgeInsets.symmetric(horizontal: space.sm),
+            if (link.canStartAnyway || link.canChangeFailedProfile)
+              Padding(
+                padding: EdgeInsets.all(space.sm),
                 child: Wrap(
+                  spacing: space.sm,
                   children: [
-                    for (final child in children)
-                      TextButton(
-                        key: Key('omp-open-child-${child.threadId}'),
-                        onPressed:
-                            link.live &&
-                                !link.closeRequested &&
-                                link.runId == child.rootThreadId
-                            ? () => widget.controller.openOmpChild(link, child)
-                            : null,
-                        child: Text(
-                          'Subagent ${child.childOrdinal} · ${_ompChildStatus(child.status)}',
-                        ),
+                    if (link.canStartAnyway)
+                      FilledButton(
+                        key: Key('agent-start-anyway-$id'),
+                        onPressed: launchBlocked
+                            ? null
+                            : () => widget.controller.startAnyway(id),
+                        child: const Text('Start anyway'),
                       ),
-                  ],
-                ),
-              ),
-            ),
-          Expanded(
-            child: AgentTranscriptList(
-              listKey: Key('agent-transcript-$id'),
-              key: ObjectKey(link),
-              logicalLines: link.transcript.logicalLines,
-              visible: _visible,
-              rows: [
-                for (final entry in link.transcript.entries)
-                  if (entry.fields['parentThreadId'] == null ||
-                      entry.kind == AgentEventKind.child)
-                    entry
-                  else
-                    const SizedBox.shrink(),
-                for (final approval in link.hiddenPendingPermissions)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        approval.awaitingPosition
-                            ? 'Pending approval'
-                            : 'Pending approval (earlier entry hidden)',
-                      ),
-                      _permission(link, approval, theme),
-                    ],
-                  ),
-              ],
-              literal: (entry) => _entry(link, entry, theme),
-            ),
-          ),
-          if (link.questions.isNotEmpty)
-            ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxHeight: LayoutGeometry.agentQuestionHeight,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    for (final question in link.questions.values)
-                      NativeQuestionForm(
-                        key: ObjectKey(question),
-                        question: question,
-                        submit: (answers) => widget.controller.answerQuestion(
-                          id,
-                          question,
-                          answers,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          if (error.isNotEmpty)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.md),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxHeight: LayoutGeometry.agentErrorHeight,
-                ),
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    error,
-                    style: TextStyle(color: theme.status.error.foreground),
-                  ),
-                ),
-              ),
-            ),
-          if (link.known &&
-              link.phase == AgentLinkPhase.ended &&
-              link.continueUnavailable != null)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.md),
-              child: Text(link.continueUnavailable!),
-            ),
-          if (link.historyWarning case final warning?)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.md),
-              child: Text(warning),
-            ),
-          if (link.stopLabel != null)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.md),
-              child: SelectableText(
-                '${link.stopLabel}${link.stopResult?.message == null ? '' : ': ${link.stopResult!.message}'}',
-                key: Key('agent-stop-result-$id'),
-              ),
-            ),
-          if (link.phase == AgentLinkPhase.ended)
-            Padding(
-              padding: EdgeInsets.all(space.sm),
-              child: Wrap(
-                spacing: space.sm,
-                children: [
-                  if (link.canContinue)
-                    FilledButton(
-                      key: Key('agent-continue-$id'),
-                      onPressed: launchBlocked
-                          ? null
-                          : () => widget.controller.continueSession(
-                              id,
-                              chooseProfile: widget.chooseRuntimeProfile,
-                            ),
-                      child: const Text('Continue'),
-                    ),
-                  if (link.canNewSession)
-                    OutlinedButton(
-                      key: Key('agent-new-$id'),
-                      onPressed: launchBlocked
-                          ? null
-                          : () => widget.controller.newSession(
-                              id,
-                              chooseProfile: widget.chooseRuntimeProfile,
-                              confirmDraftLoss: (paneId, reason) =>
-                                  showCloseWarning(context, [
-                                    (
-                                      paneId: paneId,
-                                      title: 'Agent chat',
-                                      folder: widget.controller.folderOf(
-                                        paneId,
+                    if (link.canChangeFailedProfile)
+                      OutlinedButton(
+                        key: Key('agent-another-profile-$id'),
+                        onPressed: launchBlocked
+                            ? null
+                            : () => widget.controller.newSession(
+                                id,
+                                chooseProfile: widget.chooseRuntimeProfile,
+                                forcePicker: true,
+                                confirmDraftLoss: (paneId, reason) =>
+                                    showCloseWarning(context, [
+                                      (
+                                        paneId: paneId,
+                                        title: 'Agent chat',
+                                        folder: widget.controller.folderOf(
+                                          paneId,
+                                        ),
+                                        reason: reason,
                                       ),
-                                      reason: reason,
-                                    ),
-                                  ]),
-                            ),
-                      child: const Text('New session'),
-                    ),
-                  if (link.canStartAnyway)
-                    FilledButton(
-                      key: Key('agent-start-anyway-$id'),
-                      onPressed: launchBlocked
-                          ? null
-                          : () => widget.controller.startAnyway(id),
-                      child: const Text('Start anyway'),
-                    ),
-                  if (link.canChangeFailedProfile) ...[
-                    OutlinedButton(
-                      key: Key('agent-another-profile-$id'),
-                      onPressed: launchBlocked
-                          ? null
-                          : () => widget.controller.newSession(
-                              id,
-                              chooseProfile: widget.chooseRuntimeProfile,
-                              forcePicker: true,
-                              confirmDraftLoss: (paneId, reason) =>
-                                  showCloseWarning(context, [
-                                    (
-                                      paneId: paneId,
-                                      title: 'Agent chat',
-                                      folder: widget.controller.folderOf(
-                                        paneId,
-                                      ),
-                                      reason: reason,
-                                    ),
-                                  ]),
-                            ),
-                      child: const Text('Start with another profile...'),
-                    ),
-                    if (widget.editFailedProfile != null)
+                                    ]),
+                              ),
+                        child: const Text('Start with another profile...'),
+                      ),
+                    if (link.canChangeFailedProfile &&
+                        widget.editFailedProfile != null)
                       OutlinedButton(
                         key: Key('agent-edit-profile-$id'),
                         onPressed: widget.editFailedProfile,
                         child: const Text('Edit profile'),
                       ),
                   ],
-                ],
-              ),
-            ),
-          if (link.streamFailed && widget.closeFailedStream != null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton(
-                key: Key('agent-close-stream-$id'),
-                onPressed: widget.closeFailedStream,
-                child: const Text('Close'),
-              ),
-            ),
-          if (link.canRetry)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: space.sm),
-                child: FilledButton(
-                  key: Key('agent-retry-$id'),
-                  onPressed: launchBlocked
-                      ? null
-                      : () => widget.controller.retry(
-                          id,
-                          chooseProfile: widget.chooseRuntimeProfile,
-                        ),
-                  child: const Text('Retry'),
                 ),
               ),
-            ),
-          if (link.adapter != null)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.md),
-              child: Text(
-                'Load: ${link.capabilities.contains('load') ? 'available' : 'unavailable for ${link.adapter!.version}'}'
-                ' · Resume: ${link.capabilities.contains('resume') ? 'available' : 'unavailable for ${link.adapter!.version}'}'
-                '${link.runtimeKind != 'claude-code' ? '' : ' · Settings: ${link.capabilities.contains('settings')
-                          ? 'available'
-                          : link.waitingForSettings
-                          ? 'checking'
-                          : 'unavailable for ${link.adapter!.version}'}'}',
-                style: muted,
-              ),
-            ),
-          if (link.draftNotice case final notice?)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.md),
-              child: Text(
-                notice,
-                key: Key('agent-draft-notice-$id'),
-                style: muted,
-              ),
-            ),
-          if (widget.controller.draftsDisabled && !link.composerHidden)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: space.sm),
-              child: Wrap(
-                spacing: space.sm,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  OutlinedButton(
-                    key: Key('agent-draft-reset-$id'),
-                    onPressed: () => widget.controller.resetDraftStorage(
-                      id,
-                      () => _confirmReset(context),
+            // Kumiko tools unavailable needs action: its full status and
+            // reason show under the header (design D14).
+            if (link.tools?.status == AgentToolsStatus.unavailable &&
+                link.toolsLabel != null)
+              Padding(
+                padding: EdgeInsets.only(
+                  left: space.indent,
+                  top: space.inline,
+                  right: space.indent,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.surfaces.attention,
+                    border: Border.all(
+                      color: theme.status.warning.foreground,
+                      width: space.hairline,
                     ),
-                    child: const Text('Reset draft storage'),
+                    borderRadius: BorderRadius.circular(theme.radius.medium),
                   ),
-                  if (widget.controller.draftResetError case final error?)
-                    Text(
-                      'Reset failed: $error',
-                      key: Key('agent-draft-reset-error-$id'),
-                      style: TextStyle(color: theme.status.error.foreground),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: space.md,
+                      vertical: space.sm,
                     ),
-                ],
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.warning_amber_outlined,
+                          size: space.lg,
+                          color: theme.status.warning.foreground,
+                        ),
+                        SizedBox(width: space.sm),
+                        Expanded(
+                          child: Text(
+                            link.toolsLabel!,
+                            key: Key('agent-tools-notice-$id'),
+                            style: theme.typography.agent.notice.copyWith(
+                              color: theme.text.secondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-          if (link.mismatch case final mismatch?)
-            Padding(
-              padding: EdgeInsets.all(space.sm),
-              // A saved path can be long: the notice scrolls within the
-              // same bound as the error display.
-              child: ConstrainedBox(
-                key: Key('agent-mismatch-$id'),
+            if (link.transcript.hiddenEntries > 0)
+              Text(
+                'Earlier messages hidden (${link.transcript.hiddenEntries} entries)',
+                key: Key('agent-hidden-$id'),
+              ),
+            if (children.isNotEmpty)
+              ConstrainedBox(
                 constraints: const BoxConstraints(
-                  maxHeight: LayoutGeometry.agentErrorHeight,
+                  maxHeight: LayoutGeometry.agentChildrenHeight,
                 ),
                 child: SingleChildScrollView(
-                  child: SelectableText(
-                    link.savedPath == null
-                        ? mismatch
-                        : '$mismatch Saved in ${link.savedPath}.',
+                  padding: EdgeInsets.symmetric(horizontal: space.sm),
+                  child: Wrap(
+                    children: [
+                      for (final child in children)
+                        TextButton(
+                          key: Key('omp-open-child-${child.threadId}'),
+                          onPressed:
+                              link.live &&
+                                  !link.closeRequested &&
+                                  link.runId == child.rootThreadId
+                              ? () =>
+                                    widget.controller.openOmpChild(link, child)
+                              : null,
+                          child: Text(
+                            'Subagent ${child.childOrdinal} · ${_ompChildStatus(child.status)}',
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
-            )
-          else if (link.awaitingRecord)
-            Padding(
-              padding: EdgeInsets.all(space.sm),
-              child: Text(
-                link.error == null
-                    ? "Checking this chat's folder..."
-                    : "This chat's folder could not be checked, so it takes "
-                          'no text here.',
-                key: Key('agent-awaiting-record-$id'),
+            Expanded(
+              child: AgentTranscriptList(
+                listKey: Key('agent-transcript-$id'),
+                key: ObjectKey(link),
+                folds: link.folds,
+                logicalLines: link.transcript.logicalLines,
+                visible: _visible,
+                rows: [
+                  ..._withNames(link),
+                  for (final approval in link.hiddenPendingPermissions)
+                    Column(
+                      key: ValueKey((
+                        'agent-pending-approval',
+                        approval.request.requestId,
+                      )),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          approval.awaitingPosition
+                              ? 'Pending approval'
+                              : 'Pending approval (earlier entry hidden)',
+                        ),
+                        _permission(link, approval, theme),
+                      ],
+                    ),
+                ],
+                literal: (entry) => _entry(link, entry, theme),
               ),
-            )
-          else if (link.composerHidden)
-            Padding(
-              padding: EdgeInsets.all(space.sm),
-              child: Text(
-                'This session is open in another pane.',
-                key: Key('agent-composer-elsewhere-$id'),
+            ),
+            if (link.questions.isNotEmpty)
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxHeight: LayoutGeometry.agentQuestionHeight,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      for (final question in link.questions.values)
+                        NativeQuestionForm(
+                          key: ObjectKey(question),
+                          question: question,
+                          submit: (answers) => widget.controller.answerQuestion(
+                            id,
+                            question,
+                            answers,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
-            )
-          else ...[
-            if (link.waitingForSettings)
+            if (error.isNotEmpty)
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: space.sm),
+                padding: EdgeInsets.symmetric(horizontal: space.md),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxHeight: LayoutGeometry.agentErrorHeight,
+                  ),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      error,
+                      style: TextStyle(color: theme.status.error.foreground),
+                    ),
+                  ),
+                ),
+              ),
+            if (link.known &&
+                link.phase == AgentLinkPhase.ended &&
+                link.continueUnavailable != null)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.md),
+                child: Text(link.continueUnavailable!),
+              ),
+            if (link.historyWarning case final warning?)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.md),
+                child: Text(warning),
+              ),
+            if (link.stopLabel != null)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.md),
+                child: SelectableText(
+                  '${link.stopLabel}${link.stopResult?.message == null ? '' : ': ${link.stopResult!.message}'}',
+                  key: Key('agent-stop-result-$id'),
+                ),
+              ),
+            if (link.phase == AgentLinkPhase.ended)
+              Padding(
+                padding: EdgeInsets.all(space.sm),
+                child: Wrap(
+                  spacing: space.sm,
+                  children: [
+                    if (link.canContinue)
+                      FilledButton(
+                        key: Key('agent-continue-$id'),
+                        onPressed: launchBlocked
+                            ? null
+                            : () => widget.controller.continueSession(
+                                id,
+                                chooseProfile: widget.chooseRuntimeProfile,
+                              ),
+                        child: const Text('Continue'),
+                      ),
+                    if (link.canNewSession)
+                      OutlinedButton(
+                        key: Key('agent-new-$id'),
+                        onPressed: launchBlocked
+                            ? null
+                            : () => widget.controller.newSession(
+                                id,
+                                chooseProfile: widget.chooseRuntimeProfile,
+                                confirmDraftLoss: (paneId, reason) =>
+                                    showCloseWarning(context, [
+                                      (
+                                        paneId: paneId,
+                                        title: 'Agent chat',
+                                        folder: widget.controller.folderOf(
+                                          paneId,
+                                        ),
+                                        reason: reason,
+                                      ),
+                                    ]),
+                              ),
+                        child: const Text('New session'),
+                      ),
+                  ],
+                ),
+              ),
+            if (link.streamFailed && widget.closeFailedStream != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton(
+                  key: Key('agent-close-stream-$id'),
+                  onPressed: widget.closeFailedStream,
+                  child: const Text('Close'),
+                ),
+              ),
+            if (link.canRetry)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: space.sm),
+                  child: FilledButton(
+                    key: Key('agent-retry-$id'),
+                    onPressed: launchBlocked
+                        ? null
+                        : () => widget.controller.retry(
+                            id,
+                            chooseProfile: widget.chooseRuntimeProfile,
+                          ),
+                    child: const Text('Retry'),
+                  ),
+                ),
+              ),
+            if (link.draftNotice case final notice?)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.md),
                 child: Text(
-                  link.applyingSettings && link.state == AgentState.starting
-                      ? 'Applying settings'
-                      : 'Waiting for the session’s settings',
+                  notice,
+                  key: Key('agent-draft-notice-$id'),
                   style: muted,
                 ),
               ),
-            Padding(
-              padding: EdgeInsets.all(space.sm),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  Future<void> send() =>
-                      widget.controller.send(id, link.prompt.text);
-                  final prompt = Focus(
-                    canRequestFocus: false,
-                    onKeyEvent: (_, event) =>
-                        _handleComposerKey(link, event, send),
-                    child: TextField(
-                      key: Key('agent-prompt-$id'),
-                      controller: link.prompt,
-                      focusNode: link.promptFocus,
-                      autofocus: widget.focused,
-                      enabled: !link.waitingForSettings && !link.streamFailed,
-                      minLines: 1,
-                      maxLines: 5,
-                      decoration: InputDecoration(
-                        hintText: switch (link.runtimeKind) {
-                          'codex' => 'Message Codex',
-                          'omp' => 'Message OMP',
-                          _ => 'Message Claude Code',
-                        },
+            if (widget.controller.draftsDisabled && !link.composerHidden)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.sm),
+                child: Wrap(
+                  spacing: space.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    OutlinedButton(
+                      key: Key('agent-draft-reset-$id'),
+                      onPressed: () => widget.controller.resetDraftStorage(
+                        id,
+                        () => _confirmReset(context),
                       ),
+                      child: const Text('Reset draft storage'),
                     ),
-                  );
-                  final actions = Wrap(
-                    spacing: space.xs,
-                    children: [
-                      FilledButton(
-                        key: Key('agent-send-$id'),
-                        onPressed: link.canSend ? send : null,
-                        child: const Text('Send'),
+                    if (widget.controller.draftResetError case final error?)
+                      Text(
+                        'Reset failed: $error',
+                        key: Key('agent-draft-reset-error-$id'),
+                        style: TextStyle(color: theme.status.error.foreground),
                       ),
-                      if (link.runtimeKind == 'codex')
-                        OutlinedButton(
-                          key: Key('agent-steer-$id'),
-                          onPressed: link.canSteer
-                              ? () => widget.controller.steer(
-                                  id,
-                                  link.prompt.text,
-                                )
-                              : null,
-                          child: const Text('Steer'),
-                        ),
-                      OutlinedButton(
-                        key: Key('agent-stop-$id'),
-                        onPressed: link.canStop
-                            ? () => widget.controller.stop(id)
-                            : null,
-                        child: const Text('Stop'),
-                      ),
-                    ],
-                  );
-                  return constraints.maxWidth < LayoutGeometry.composerWide
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [prompt, actions],
-                        )
-                      : Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                  ],
+                ),
+              ),
+            if (link.mismatch case final mismatch?)
+              Padding(
+                padding: EdgeInsets.all(space.sm),
+                // A saved path can be long: the notice scrolls within the
+                // same bound as the error display.
+                child: ConstrainedBox(
+                  key: Key('agent-mismatch-$id'),
+                  constraints: const BoxConstraints(
+                    maxHeight: LayoutGeometry.agentErrorHeight,
+                  ),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      link.savedPath == null
+                          ? mismatch
+                          : '$mismatch Saved in ${link.savedPath}.',
+                    ),
+                  ),
+                ),
+              )
+            else if (link.awaitingRecord)
+              Padding(
+                padding: EdgeInsets.all(space.sm),
+                child: Text(
+                  link.error == null
+                      ? "Checking this chat's folder..."
+                      : "This chat's folder could not be checked, so it takes "
+                            'no text here.',
+                  key: Key('agent-awaiting-record-$id'),
+                ),
+              )
+            else if (link.composerHidden)
+              Padding(
+                padding: EdgeInsets.all(space.sm),
+                child: Text(
+                  'This session is open in another pane.',
+                  key: Key('agent-composer-elsewhere-$id'),
+                ),
+              )
+            else ...[
+              if (link.waitingForSettings)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: space.xl),
+                  child: Text(
+                    link.applyingSettings && link.state == AgentState.starting
+                        ? 'Applying settings'
+                        : 'Waiting for the session’s settings',
+                    style: muted,
+                  ),
+                ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  space.xl,
+                  space.md,
+                  space.xl,
+                  space.md,
+                ),
+                // The composer shares the transcript's column (design D12).
+                child: Center(
+                  child: ConstrainedBox(
+                    key: Key('agent-composer-$id'),
+                    constraints: const BoxConstraints(
+                      maxWidth: LayoutGeometry.agentColumn,
+                    ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        Future<void> send() =>
+                            widget.controller.send(id, link.prompt.text);
+                        final prompt = Focus(
+                          canRequestFocus: false,
+                          onKeyEvent: (_, event) =>
+                              _handleComposerKey(link, event, send),
+                          child: TextField(
+                            key: Key('agent-prompt-$id'),
+                            controller: link.prompt,
+                            focusNode: link.promptFocus,
+                            autofocus: widget.focused,
+                            enabled:
+                                !link.waitingForSettings && !link.streamFailed,
+                            minLines: 1,
+                            maxLines: 5,
+                            decoration: InputDecoration(
+                              hintText: switch (link.runtimeKind) {
+                                'codex' => 'Message Codex',
+                                'omp' => 'Message OMP',
+                                _ => 'Message Claude Code',
+                              },
+                            ),
+                          ),
+                        );
+                        final actions = Wrap(
+                          spacing: space.xs,
                           children: [
-                            Expanded(child: prompt),
-                            SizedBox(width: space.sm),
-                            actions,
+                            FilledButton(
+                              key: Key('agent-send-$id'),
+                              onPressed: link.canSend ? send : null,
+                              child: const Text('Send'),
+                            ),
+                            if (link.runtimeKind == 'codex')
+                              OutlinedButton(
+                                key: Key('agent-steer-$id'),
+                                onPressed: link.canSteer
+                                    ? () => widget.controller.steer(
+                                        id,
+                                        link.prompt.text,
+                                      )
+                                    : null,
+                                child: const Text('Steer'),
+                              ),
+                            OutlinedButton(
+                              key: Key('agent-stop-$id'),
+                              onPressed: link.canStop
+                                  ? () => widget.controller.stop(id)
+                                  : null,
+                              child: const Text('Stop'),
+                            ),
                           ],
                         );
-                },
+                        return constraints.maxWidth <
+                                LayoutGeometry.composerWide
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [prompt, actions],
+                              )
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(child: prompt),
+                                  SizedBox(width: space.sm),
+                                  actions,
+                                ],
+                              );
+                      },
+                    ),
+                  ),
+                ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       );
     },
   );
@@ -675,6 +731,46 @@ class _AgentPaneViewState extends State<AgentPaneView> {
       ) ??
       false;
 
+  /// Whether the root chat shows [entry]: a delegated child's own items stay
+  /// out of it, all but its lifecycle line. Ctrl+O uses the same rule, so a
+  /// hidden child item never decides whether the root chat opens or folds.
+  static bool _shownInRoot(AgentTranscriptEntry entry) =>
+      entry.fields['parentThreadId'] == null ||
+      entry.kind == AgentEventKind.child;
+
+  /// The root chat's rows: its shown entries, with the agent's name above
+  /// the first agent block after each user message (design D12). A left-out
+  /// entry keeps its place as an empty row.
+  static List<Object> _withNames(AgentLink link) {
+    final rows = <Object>[];
+    var named = false;
+    for (final entry in link.transcript.entries) {
+      if (!_shownInRoot(entry)) {
+        rows.add(const SizedBox.shrink());
+        continue;
+      }
+      if (entry.kind == AgentEventKind.user) {
+        named = false;
+      } else if (!named &&
+          entry.permission == null &&
+          const {
+            AgentEventKind.agentText,
+            AgentEventKind.thought,
+            AgentEventKind.notice,
+            AgentEventKind.tool,
+            AgentEventKind.toolUpdate,
+            AgentEventKind.plan,
+          }.contains(entry.kind)) {
+        named = true;
+        rows.add(
+          AgentNameRow(link.runtimeKind, key: ValueKey(('agent-name', entry))),
+        );
+      }
+      rows.add(entry);
+    }
+    return rows;
+  }
+
   Widget _entry(AgentLink link, AgentTranscriptEntry entry, KumikoTheme theme) {
     final permission = entry.permission;
     if (permission != null) return _permission(link, permission, theme);
@@ -688,7 +784,7 @@ class _AgentPaneViewState extends State<AgentPaneView> {
     if (entry.kind == AgentEventKind.settings) {
       return SelectableText(entry.text);
     }
-    return _readOnlyEntry(theme, entry);
+    return _readOnlyEntry(theme, entry, link.folds);
   }
 
   Widget _permission(
@@ -770,23 +866,38 @@ class OmpChildPaneView extends StatelessWidget {
         final hidden =
             (view.history?.hiddenEntries ?? 0) + view.live.hiddenEntries;
         final headings = <Widget>[
-          if (view.status.isNotEmpty) Text(_ompChildStatus(view.status)),
-          if (view.availability case final label?) Text(label),
-          if (hidden != 0) Text('Earlier messages hidden ($hidden entries)'),
-          const Text('Earlier history'),
-          if (view.historyStatus case final label?) Text(label),
+          if (view.status.isNotEmpty)
+            Text(
+              _ompChildStatus(view.status),
+              key: const Key('agent-child-status'),
+            ),
+          if (view.availability case final label?)
+            Text(label, key: const Key('agent-child-availability')),
+          if (hidden != 0)
+            Text(
+              'Earlier messages hidden ($hidden entries)',
+              key: const Key('agent-child-hidden'),
+            ),
+          const Text('Earlier history', key: Key('agent-child-history')),
+          if (view.historyStatus case final label?)
+            Text(label, key: const Key('agent-child-history-status')),
         ];
-        return AgentTranscriptList(
-          key: ObjectKey(view),
-          logicalLines: view.live.logicalLines,
-          visible: TickerMode.valuesOf(context).enabled,
-          rows: [
-            ...headings,
-            ...?view.history?.entries,
-            const Text('Live activity'),
-            ...view.live.entries,
-          ],
-          literal: (entry) => _readOnlyEntry(theme, entry, userLabel: 'Input'),
+        return AgentFoldShortcut(
+          onToggleAll: () => view.folds.toggleAll(view.entries),
+          child: AgentTranscriptList(
+            key: ObjectKey(view),
+            folds: view.folds,
+            logicalLines: view.live.logicalLines,
+            visible: TickerMode.valuesOf(context).enabled,
+            rows: [
+              ...headings,
+              ...?view.history?.entries,
+              const Text('Live activity', key: Key('agent-child-live-heading')),
+              ...view.live.entries,
+            ],
+            literal: (entry) =>
+                _readOnlyEntry(theme, entry, view.folds, userLabel: 'Input'),
+          ),
         );
       },
     );
@@ -795,109 +906,189 @@ class OmpChildPaneView extends StatelessWidget {
 
 Widget _readOnlyEntry(
   KumikoTheme theme,
-  AgentTranscriptEntry entry, {
+  AgentTranscriptEntry entry,
+  AgentFoldState folds, {
   String userLabel = 'You',
 }) {
   final fields = entry.fields;
-  if (entry.kind == AgentEventKind.tool ||
-      entry.kind == AgentEventKind.toolUpdate) {
-    final title = fields['title'] ?? 'Tool';
-    final kind = fields['toolKind'];
-    return Card(
-      key: ValueKey(entry),
-      child: Padding(
-        padding: EdgeInsets.all(theme.spacing.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SelectableText(kind == null ? '$title' : '$title · $kind'),
-            Text(entry.statuses.join(' → ')),
-            for (final location in (fields['locations'] as List? ?? const []))
-              SelectableText(
-                '${(location as Map)['path']}${location['line'] == null ? '' : ':${location['line']}'}',
-              ),
-            for (final content in (fields['content'] as List? ?? const []))
-              _toolContent(theme, (content as Map).cast<String, Object?>()),
-            if (fields['truncated'] == true)
-              Text(
-                'truncated${fields['omittedItems'] == null ? '' : ' · ${fields['omittedItems']} items omitted'}',
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-  if (entry.kind == AgentEventKind.plan) {
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(theme.spacing.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Plan'),
-            for (final value in (fields['entries'] as List? ?? const []))
-              SelectableText(
-                '${(value as Map)['status'] ?? ''} · ${value['priority'] ?? ''} · ${value['content'] ?? ''}',
-              ),
-            if (fields['truncated'] == true) const Text('truncated'),
-          ],
-        ),
-      ),
-    );
-  }
-  if (entry.kind == AgentEventKind.turn && fields['stopReason'] == 'end_turn') {
-    return const SizedBox();
-  }
-  return Padding(
-    padding: EdgeInsets.only(bottom: theme.spacing.sm),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (entry.kind == AgentEventKind.user) Text(userLabel),
-        if (entry.kind == AgentEventKind.thought)
-          Text(
-            'Thinking',
-            style: theme.typography.emphasis.copyWith(color: theme.text.muted),
+  switch (entry.kind) {
+    case AgentEventKind.tool || AgentEventKind.toolUpdate:
+      return AgentToolBlock(key: ValueKey(entry), entry: entry, folds: folds);
+    case AgentEventKind.thought:
+      return AgentThinkingBlock(entry: entry, folds: folds);
+    case AgentEventKind.notice when entry.permission == null:
+      return AgentNoticeBlock(entry: entry, folds: folds);
+    case AgentEventKind.turn:
+      return AgentTurnEndLine(stopReason: fields['stopReason'] as String?);
+    case AgentEventKind.plan:
+      return Card(
+        child: Padding(
+          padding: EdgeInsets.all(theme.spacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Plan'),
+              for (final value in (fields['entries'] as List? ?? const []))
+                SelectableText(
+                  '${(value as Map)['status'] ?? ''} · ${value['priority'] ?? ''} · ${value['content'] ?? ''}',
+                ),
+              if (fields['truncated'] == true) const Text('truncated'),
+            ],
           ),
-        AgentPlainText(entry.plainText),
-        if (fields['truncated'] == true) const Text('truncated'),
-      ],
-    ),
+        ),
+      );
+    default:
+  }
+  if (entry.kind == AgentEventKind.user) {
+    // Right-aligned, at most [LayoutGeometry.agentUserShare] of the column
+    // (design D12).
+    return LayoutBuilder(
+      builder: (context, box) => Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: box.maxWidth * LayoutGeometry.agentUserShare,
+          ),
+          child: AgentUserMessage(
+            entry.plainText,
+            label: userLabel,
+            truncated: fields['truncated'] == true,
+          ),
+        ),
+      ),
+    );
+  }
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      AgentPlainText(entry.plainText),
+      if (fields['truncated'] == true) const Text('truncated'),
+    ],
   );
 }
 
-Widget _toolContent(KumikoTheme theme, Json content) =>
-    switch (content['type']) {
-      'diff' => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SelectableText(
-            'Diff · ${content['path'] ?? ''}',
-            style: theme.typography.strong,
-          ),
-          SelectableText.rich(
-            TextSpan(
-              children: [
-                _diffSpan(theme.diff.removal, '- ${content['oldText'] ?? ''}'),
-                const TextSpan(text: '\n'),
-                _diffSpan(theme.diff.addition, '+ ${content['newText'] ?? ''}'),
-              ],
-            ),
-            style: theme.typography.mono,
-          ),
-        ],
-      ),
-      'terminal' => SelectableText('Terminal · ${content['terminalId'] ?? ''}'),
-      'content' => AgentPlainText(
-        ((content['content'] as Map?)?['text'] ?? '').toString(),
-      ),
-      _ => AgentPlainText((content['text'] ?? '').toString()),
-    };
+/// The user's message: right-aligned on the selected surface, at most
+/// [LayoutGeometry.agentUserShare] of the column (design D12). A [label]
+/// names it where it is not the user's own, such as a subagent's input.
+class AgentUserMessage extends StatelessWidget {
+  const AgentUserMessage(
+    this.text, {
+    super.key,
+    this.label,
+    this.truncated = false,
+  });
 
-TextSpan _diffSpan(ColorPair pair, String text) => TextSpan(
-  text: text,
-  style: TextStyle(color: pair.foreground, backgroundColor: pair.background),
-);
+  final String text;
+  final String? label;
+  final bool truncated;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final space = theme.spacing;
+    final radius = Radius.circular(theme.radius.large);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.surfaces.selected,
+        borderRadius: BorderRadius.only(
+          topLeft: radius,
+          topRight: radius,
+          bottomLeft: radius,
+          bottomRight: Radius.circular(theme.radius.small),
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: space.indent,
+          vertical: space.sm,
+        ),
+        child: DefaultTextStyle.merge(
+          style: theme.typography.agent.user.copyWith(
+            color: theme.text.primary,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (label case final label?)
+                Text(
+                  label,
+                  style: theme.typography.agent.name.copyWith(
+                    color: theme.text.secondary,
+                  ),
+                ),
+              AgentPlainText(text),
+              if (truncated) const Text('truncated'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The agent's name and mark above its blocks.
+class AgentNameRow extends StatelessWidget {
+  const AgentNameRow(this.runtimeKind, {super.key});
+
+  final String runtimeKind;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    return Row(
+      children: [
+        AgentRuntimeMark(runtimeKind),
+        SizedBox(width: theme.spacing.sm),
+        Text(
+          agentRuntimeName(runtimeKind),
+          style: theme.typography.agent.name.copyWith(
+            color: theme.text.secondary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Ctrl+O (Cmd+O on macOS) anywhere in a chat, its composer included, opens
+/// every item of that chat when any is folded and folds every one otherwise.
+/// The key is handled here, so the composer gets no text.
+class AgentFoldShortcut extends StatelessWidget {
+  const AgentFoldShortcut({
+    super.key,
+    required this.onToggleAll,
+    required this.child,
+  });
+
+  final VoidCallback onToggleAll;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    return Shortcuts(
+      shortcuts: {
+        SingleActivator(LogicalKeyboardKey.keyO, control: !mac, meta: mac):
+            const _ToggleAllIntent(),
+      },
+      child: Actions(
+        actions: {
+          _ToggleAllIntent: CallbackAction<_ToggleAllIntent>(
+            onInvoke: (_) {
+              onToggleAll();
+              return null;
+            },
+          ),
+        },
+        child: child,
+      ),
+    );
+  }
+}
+
+final class _ToggleAllIntent extends Intent {
+  const _ToggleAllIntent();
+}
 
 /// Plain text only; fenced regions use monospace without a Markdown engine.
 class AgentPlainText extends StatelessWidget {

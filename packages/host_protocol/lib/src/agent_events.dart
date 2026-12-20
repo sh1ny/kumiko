@@ -11,8 +11,81 @@ const int maxAgentLocations = 64;
 const int maxAgentPlanEntries = 256;
 const int maxAgentPlanEntryBytes = 1024;
 const int maxAgentEventFrameBytes = 64 * 1024;
+
+/// The most transcript entries a desktop keeps for one session. The host
+/// remembers at least as many of a session's tool calls, so a sparse update
+/// of a call the desktop still shows is never taken for its first event.
+const int maxAgentTranscriptEntries = 2000;
 const int maxAgentEventReassemblyBytes =
     maxAgentEventBytes + maxAgentEventFrameBytes;
+
+/// Bounds of the normalized tool fields and of a tool event's fixed part,
+/// on encoded JSON: a string by its contents without quotes, a list or the
+/// whole part by its full JSON (agent-transcript-structure D3).
+const int maxAgentToolSubjectBytes = 1024;
+const int maxAgentToolVerbBytes = 128;
+const int maxAgentToolInputBytes = 4096;
+const int maxAgentToolInputNameBytes = 64;
+const int maxAgentToolInputValueBytes = 1024;
+const int maxAgentToolIdentityBytes = 4096;
+const int maxAgentToolTitleBytes = 4096;
+const int maxAgentToolStatusBytes = 64;
+const int maxAgentLocationPathBytes = 4096;
+const int maxAgentLocationsBytes = 32 * 1024;
+const int maxAgentToolFixedBytes = 64 * 1024;
+
+/// The input names a subject may come from, and so the only values of a
+/// tool event's `subjectInput`: the OMP table's arguments and Codex's
+/// `command` (agent-transcript-structure D13). A receiver ignores any other.
+const Set<String> agentSubjectInputNames = {
+  'path',
+  'command',
+  'pattern',
+  'query',
+  'task',
+};
+
+/// Shared tool category of the transcript's tool line.
+enum AgentToolCategory {
+  read,
+  edit,
+  write,
+  run,
+  search,
+  fetch,
+  agent,
+  mcp,
+  other,
+}
+
+/// Normalized tool state. The native `status` keeps its own meaning.
+enum AgentToolState { running, succeeded, failed, declined, incomplete }
+
+/// How a tool's diff content is written: a unified patch, or old and new
+/// texts. Only unified diffs are coloured as a patch.
+enum AgentDiffFormat { unified, texts }
+
+/// One named entry of a tool's display input. Both are display strings.
+class AgentToolInput {
+  const AgentToolInput(this.name, this.value);
+  final String name;
+  final String value;
+  Json toJson() => {'name': name, 'value': value};
+}
+
+const _normalizedToolKeys = [
+  'category',
+  'verb',
+  'subject',
+  'state',
+  'exitCode',
+  'linesAdded',
+  'linesRemoved',
+  'diffFormat',
+  'input',
+  'inputClipped',
+  'subjectInput',
+];
 
 enum AgentEventKind {
   user,
@@ -40,6 +113,14 @@ enum AgentReplayPhase { start, end }
 /// the loss metadata belonging to the field it replaces.
 /// Use [encodeAgentEvent], not [toJson], when writing to a channel: it applies
 /// the host's size policy. [fromJson] validates a received wire event.
+///
+/// Tool events may carry normalized fields ([category], [verb], [subject],
+/// [state], [exitCode], [linesAdded], [linesRemoved], [diffFormat], [input],
+/// [inputClipped], [subjectInput]). They are optional: a receiver renders an
+/// event with any subset of them, and the host sends them only when both
+/// peers negotiated [Capability.agentTranscriptV1]. [fromJson] drops a
+/// normalized field with a wrong type or an unknown value and keeps the rest
+/// of the event.
 class AgentEvent {
   const AgentEvent._(this.kind, this._fields, [this.settings]);
 
@@ -55,6 +136,17 @@ class AgentEvent {
     String? toolKind,
     List<Json>? content,
     List<Json>? locations,
+    AgentToolCategory? category,
+    String? verb,
+    String? subject,
+    AgentToolState? state,
+    int? exitCode,
+    int? linesAdded,
+    int? linesRemoved,
+    AgentDiffFormat? diffFormat,
+    List<AgentToolInput>? input,
+    bool? inputClipped,
+    String? subjectInput,
   }) => AgentEvent._(update ? AgentEventKind.toolUpdate : AgentEventKind.tool, {
     'toolCallId': toolCallId,
     'title': ?title,
@@ -62,6 +154,17 @@ class AgentEvent {
     'toolKind': ?toolKind,
     'content': ?content,
     'locations': ?locations,
+    'category': ?category?.name,
+    'verb': ?verb,
+    'subject': ?subject,
+    'state': ?state?.name,
+    'exitCode': ?exitCode,
+    'linesAdded': ?linesAdded,
+    'linesRemoved': ?linesRemoved,
+    'diffFormat': ?diffFormat?.name,
+    if (input != null) 'input': [for (final e in input) e.toJson()],
+    if (inputClipped == true) 'inputClipped': true,
+    if (input != null && subjectInput != null) 'subjectInput': subjectInput,
   });
   factory AgentEvent.plan(List<Json> entries) =>
       AgentEvent._(AgentEventKind.plan, {'entries': entries});
@@ -253,7 +356,26 @@ class AgentEvent {
       }
     }
     final fields = Map<String, Object?>.of(json)..remove('kind');
+    if (kind == AgentEventKind.tool || kind == AgentEventKind.toolUpdate) {
+      _dropMalformedNormalized(fields);
+    } else {
+      // Only tool events carry normalized fields.
+      _normalizedToolKeys.forEach(fields.remove);
+    }
     return AgentEvent._(kind, fields);
+  }
+
+  /// A copy with the normalized fields replaced by [fields] (null removes).
+  AgentEvent withFields(Map<String, Object?> fields) {
+    final next = Map<String, Object?>.of(_fields);
+    fields.forEach((key, value) {
+      if (value == null) {
+        next.remove(key);
+      } else {
+        next[key] = value;
+      }
+    });
+    return AgentEvent._(kind, next);
   }
 
   /// Adds attribution for a verified OMP child on a negotiated stream.
@@ -306,8 +428,191 @@ class AgentEvent {
   List<Json> get entries =>
       (_fields['entries'] as List<Object?>? ?? const []).cast<Json>();
   bool get truncated => _fields['truncated'] == true;
+  AgentToolCategory? get category =>
+      _enumValue(AgentToolCategory.values, _fields['category']);
+  String? get verb => _fields['verb'] as String?;
+  String? get subject => _fields['subject'] as String?;
+  AgentToolState? get state =>
+      _enumValue(AgentToolState.values, _fields['state']);
+  int? get exitCode => _fields['exitCode'] as int?;
+  int? get linesAdded => _fields['linesAdded'] as int?;
+  int? get linesRemoved => _fields['linesRemoved'] as int?;
+  AgentDiffFormat? get diffFormat =>
+      _enumValue(AgentDiffFormat.values, _fields['diffFormat']);
+  List<AgentToolInput>? get input => switch (_fields['input']) {
+    final List<Object?> list => [
+      for (final e in list.cast<Json>())
+        AgentToolInput(e['name']! as String, e['value']! as String),
+    ],
+    _ => null,
+  };
+  bool get inputClipped => _fields['inputClipped'] == true;
+
+  /// The name of the input entry the subject came from (design D13). It comes
+  /// only with [input], and an update with input replaces it.
+  String? get subjectInput => _fields['subjectInput'] as String?;
   int get omittedItems => _fields['omittedItems'] as int? ?? 0;
   Json toJson() => {'kind': kind.name, ..._fields};
+}
+
+T? _enumValue<T extends Enum>(List<T> values, Object? name) =>
+    values.where((v) => v.name == name).firstOrNull;
+
+/// Drops normalized fields of a wrong type or an unknown value. With
+/// [bounded], a string over its byte bound counts as malformed too: the
+/// desktop decoder passes it, while host-built events are bounded later by
+/// [boundAgentToolEvent].
+void _dropMalformedNormalized(
+  Map<String, Object?> fields, {
+  bool bounded = false,
+}) {
+  bool string(Object? v, int bound) =>
+      v is String && (!bounded || jsonStringContentBytes(v) <= bound);
+  final valid = <String, bool Function(Object?)>{
+    'category': (v) => _enumValue(AgentToolCategory.values, v) != null,
+    'state': (v) => _enumValue(AgentToolState.values, v) != null,
+    'diffFormat': (v) => _enumValue(AgentDiffFormat.values, v) != null,
+    'verb': (v) => string(v, maxAgentToolVerbBytes),
+    'subject': (v) => string(v, maxAgentToolSubjectBytes),
+    'exitCode': (v) => v is int,
+    'linesAdded': (v) => v is int && v >= 0,
+    'linesRemoved': (v) => v is int && v >= 0,
+    'inputClipped': (v) => v is bool,
+    'subjectInput': (v) => v is String && agentSubjectInputNames.contains(v),
+    'input': (v) =>
+        v is List<Object?> &&
+        v.every(
+          (e) =>
+              e is Json &&
+              string(e['name'], maxAgentToolInputNameBytes) &&
+              string(e['value'], maxAgentToolInputValueBytes),
+        ) &&
+        (!bounded || _inputListBytes(v) <= maxAgentToolInputBytes),
+  };
+  valid.forEach((key, ok) {
+    if (fields.containsKey(key) && !ok(fields[key])) fields.remove(key);
+  });
+  // The clipped mark describes the input it comes with: without valid input
+  // it says nothing, and must not change the mark of input already shown.
+  if (!fields.containsKey('input')) {
+    fields
+      ..remove('inputClipped')
+      ..remove('subjectInput');
+  }
+}
+
+/// The encoded size of an input list as [boundAgentToolEvent] measures it:
+/// each entry's name and value, with brackets and commas.
+int _inputListBytes(List<Object?> input) {
+  var bytes = 2; // []
+  for (final (i, e) in input.indexed) {
+    final entry = e! as Json;
+    bytes +=
+        utf8
+            .encode(
+              jsonEncode({'name': entry['name'], 'value': entry['value']}),
+            )
+            .length +
+        (i == 0 ? 0 : 1);
+  }
+  return bytes;
+}
+
+/// Applies the bounds of a tool event's fixed part (D3) to an event whose
+/// presentation strings are already redacted: title, `status` and `toolKind`,
+/// each location path and all locations together, `subject`, `verb` and
+/// `input`. Input is cut by clamping long values, then dropping entries with
+/// long names, then dropping entries from the end; any cut sets
+/// `inputClipped`. Returns null when the identity is over its bound: an
+/// identity is never cut. Thread attributions are already bounded by
+/// [AgentEvent.fromJson]. With these bounds the non-content part stays within
+/// [maxAgentToolFixedBytes], so content always has room in the event.
+AgentEvent? boundAgentToolEvent(AgentEvent event) {
+  final json = event.toJson();
+  final id = json['toolCallId'];
+  if (id is! String || jsonStringContentBytes(id) > maxAgentToolIdentityBytes) {
+    return null;
+  }
+  void clamp(String key, int bound) {
+    if (json[key] case final String value) {
+      json[key] = clampJsonString(value, bound);
+    }
+  }
+
+  clamp('title', maxAgentToolTitleBytes);
+  clamp('status', maxAgentToolStatusBytes);
+  clamp('toolKind', maxAgentToolStatusBytes);
+  clamp('subject', maxAgentToolSubjectBytes);
+  clamp('verb', maxAgentToolVerbBytes);
+  if (json['locations'] case final List<Object?> locations) {
+    final kept = <Json>[];
+    var bytes = 2; // []
+    var truncated = locations.length > maxAgentLocations;
+    for (final location in locations.take(maxAgentLocations)) {
+      final item = Map<String, Object?>.of(location! as Json);
+      if (item['path'] case final String path) {
+        final clamped = clampJsonString(path, maxAgentLocationPathBytes);
+        // A shortened path is a lost location too, not a complete one.
+        truncated |= clamped.length != path.length;
+        item['path'] = clamped;
+      }
+      final size =
+          utf8.encode(jsonEncode(item)).length + (kept.isEmpty ? 0 : 1);
+      if (bytes + size > maxAgentLocationsBytes) {
+        truncated = true;
+        break;
+      }
+      bytes += size;
+      kept.add(item);
+    }
+    json['locations'] = kept;
+    if (truncated) {
+      json['locationsTruncated'] = true;
+      json['truncated'] = true;
+    }
+  }
+  if (json['input'] case final List<Object?> input) {
+    var clipped = json['inputClipped'] == true;
+    final entries = <Json>[];
+    for (final raw in input.cast<Json>()) {
+      final name = raw['name']! as String;
+      var value = raw['value']! as String;
+      final clamped = clampJsonString(value, maxAgentToolInputValueBytes);
+      if (clamped.length != value.length) {
+        clipped = true;
+        value = clamped;
+      }
+      entries.add({'name': name, 'value': value});
+    }
+    final named = <Json>[];
+    for (final entry in entries) {
+      if (jsonStringContentBytes(entry['name']! as String) >
+          maxAgentToolInputNameBytes) {
+        clipped = true;
+      } else {
+        named.add(entry);
+      }
+    }
+    final kept = <Json>[];
+    var bytes = 2; // []
+    for (final entry in named) {
+      final size =
+          utf8.encode(jsonEncode(entry)).length + (kept.isEmpty ? 0 : 1);
+      if (bytes + size > maxAgentToolInputBytes) {
+        clipped = true;
+        break;
+      }
+      bytes += size;
+      kept.add(entry);
+    }
+    json['input'] = kept;
+    if (clipped) {
+      json['inputClipped'] = true;
+    } else {
+      json.remove('inputClipped');
+    }
+  }
+  return AgentEvent.fromJson(json, allowOmpChildEvents: true);
 }
 
 bool _textKind(AgentEventKind kind) =>
@@ -349,7 +654,15 @@ final Json _tooLarge = {
 /// becomes a notice, never a session failure. Work is linear in source size:
 /// items are bounded/encoded once and totals are accumulated before one final
 /// event serialization.
-Iterable<Uint8List> encodeAgentEvent(AgentEvent event) sync* {
+///
+/// With [markCutItems], each tool content item the bound cuts also carries
+/// `truncated: true`. Only a desktop that negotiated
+/// [Capability.agentTranscriptV1] reads it; without it the encoding is the
+/// one older desktops know, byte for byte.
+Iterable<Uint8List> encodeAgentEvent(
+  AgentEvent event, {
+  bool markCutItems = false,
+}) sync* {
   if (_textKind(event.kind)) {
     final metadata = event.toJson()..remove('text');
     final source = event.text!;
@@ -411,6 +724,7 @@ Iterable<Uint8List> encodeAgentEvent(AgentEvent event) sync* {
       final bounded = _boundItem(
         input[i],
         plan ? maxAgentPlanEntryBytes : maxAgentToolItemBytes,
+        mark: markCutItems && !plan,
       );
       if (bounded == null) break;
       final itemBytes = utf8.encode(jsonEncode(bounded)).length;
@@ -468,16 +782,21 @@ Iterable<Uint8List> encodeAgentEvent(AgentEvent event) sync* {
 }
 
 /// Truncate string values without changing keys, arrays or scalar metadata.
-/// Structural metadata that alone exceeds the budget cannot be represented;
-/// the caller omits this item and everything after it. A full event's metadata
-/// is handled separately by the notice fallback.
-Json? _boundItem(Json item, int limit) {
-  final original = utf8.encode(jsonEncode(item));
-  if (original.length <= limit) return item;
+/// With [mark], the cut item also says `truncated: true`, so a reader can tell
+/// it from the event's intact items. Structural metadata that alone exceeds the budget
+/// cannot be represented; the caller omits this item and everything after it.
+/// A full event's metadata is handled separately by the notice fallback.
+Json? _boundItem(Json whole, int limit, {bool mark = false}) {
+  final original = utf8.encode(jsonEncode(whole));
+  if (original.length <= limit) return whole;
+  final item = mark ? {...whole, 'truncated': true} : whole;
   // Retain discriminators and statuses even when earlier text is enormous;
-  // otherwise a plan/tool item's meaning would depend on JSON key order.
+  // otherwise a plan/tool item's meaning would depend on JSON key order. A
+  // terminal id is an identity the host maps whole (D10): an item it does
+  // not fit in is omitted, never cut.
   bool metadata(String? key) =>
       key == 'type' ||
+      key == 'terminalId' ||
       key == 'status' ||
       key == 'priority' ||
       key == 'mimeType';
@@ -541,7 +860,7 @@ class AgentEventDecoder {
           allowOmpChildEvents: allowOmpChildEvents,
         );
         _validateBounds(event, _length);
-        result.add(event);
+        result.add(_boundedNormalized(event));
         _length = 0;
       } else {
         if (_length == maxAgentEventBytes) {
@@ -560,6 +879,16 @@ class AgentEventDecoder {
     _closed = true;
     if (_length != 0) throw const FormatException('incomplete agent event');
   }
+}
+
+AgentEvent _boundedNormalized(AgentEvent event) {
+  if (event.kind != AgentEventKind.tool &&
+      event.kind != AgentEventKind.toolUpdate) {
+    return event;
+  }
+  final fields = event.toJson();
+  _dropMalformedNormalized(fields, bounded: true);
+  return AgentEvent._(event.kind, fields..remove('kind'));
 }
 
 void _validateBounds(AgentEvent event, int bytes) {

@@ -6,6 +6,7 @@ import 'package:host/src/agent/acp/acp_client.dart';
 import 'package:host/src/agent/agent_service.dart';
 import 'package:host/src/agent/agent_session.dart';
 import 'package:host/src/agent/normalizer.dart';
+import 'package:host/src/agent/runtime_driver.dart';
 import 'package:host/src/agent/transcript_record.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:test/test.dart';
@@ -354,5 +355,85 @@ void main() {
     expect(relay.queuedBytes, 0);
     expect(relay.isPaused, isFalse);
     decoder.close();
+  });
+
+  test('a held relay maps no record until it is released', () async {
+    final relay = AgentEventRelay();
+    final mapped = <TranscriptRecord>[];
+    relay.toDesktop = (record) {
+      mapped.add(record);
+      return [record];
+    };
+    // A record before the hold passes, such as the prompt echo.
+    await relay.enqueue(TranscriptRecord.project(AgentEvent.notice('echo')));
+    expect(mapped, hasLength(1));
+    relay.holdForTesting();
+    var queued = 0;
+    final records = TranscriptRecord.project(AgentEvent.notice('held'))
+        .toList();
+    final reserved = relay
+        .enqueueReserved(
+          RuntimeDelivery(records, records.first.bytes, null, null),
+        )
+        .then((_) => queued++);
+    final plain = relay
+        .enqueue(TranscriptRecord.project(AgentEvent.notice('plain')))
+        .then((_) => queued++);
+    await Future<void>.delayed(Duration.zero);
+    expect(mapped, hasLength(1));
+    expect(queued, 0);
+    relay.releaseForTesting();
+    await Future.wait([reserved, plain]);
+    expect(mapped, hasLength(3));
+    relay.close();
+  });
+
+  test('a held relay reports records it holds', () async {
+    final relay = AgentEventRelay()..holdForTesting();
+    var held = false;
+    final waiting = relay.waitDeliveryHeldForTesting().then((_) => held = true);
+    // A delivery with no records is not the one a test waits for.
+    final empty = relay.enqueueReserved(
+      RuntimeDelivery(const [], 0, null, null),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(held, false);
+    final records = TranscriptRecord.project(AgentEvent.notice('held'))
+        .toList();
+    final full = relay.enqueueReserved(
+      RuntimeDelivery(records, records.first.bytes, null, null),
+    );
+    await waiting;
+    expect(relay.eventCount, 0, reason: 'still held, not mapped or queued');
+    relay.releaseForTesting();
+    await Future.wait([empty, full]);
+    expect(relay.eventCount, 1);
+    relay.close();
+  });
+
+  test('a held relay reports a plain enqueue it holds', () async {
+    final relay = AgentEventRelay()..holdForTesting();
+    final waiting = relay.waitDeliveryHeldForTesting();
+    final enqueued = relay.enqueue(
+      TranscriptRecord.project(AgentEvent.notice('held')),
+    );
+    await waiting;
+    expect(relay.eventCount, 0, reason: 'still held, not mapped or queued');
+    relay.releaseForTesting();
+    await enqueued;
+    expect(relay.eventCount, 1);
+    relay.close();
+  });
+
+  test('closing a held relay releases its waiting records', () async {
+    final relay = AgentEventRelay()..holdForTesting();
+    final records = TranscriptRecord.project(AgentEvent.notice('held'))
+        .toList();
+    final enqueued = relay.enqueueReserved(
+      RuntimeDelivery(records, records.first.bytes, null, null),
+    );
+    relay.close();
+    await enqueued;
+    expect(relay.eventCount, 0);
   });
 }

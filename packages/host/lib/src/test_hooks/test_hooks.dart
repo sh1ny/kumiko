@@ -22,6 +22,7 @@ import '../host_options.dart';
 import '../profiles/shell_detector.dart' show splitSearchPath;
 import 'acp_agent_fixture.dart' show acpFixtureName, acpFixtureVersion;
 import 'fixtures.dart';
+import 'project_frame_process_table.dart';
 
 void Function(String, String, {required bool created})? _codexTempFault(
   Map<String, String> env,
@@ -99,6 +100,9 @@ class TestHostExtension implements HostExtension {
   /// `KUMIKO_TEST_AGENT_STOP_HELD=1` holds the Stop deadline so a native
   /// fixture can release a completion barrier after its control ACK.
   /// `KUMIKO_TEST_NO_AGENT_STREAM_ORDER=1` plays an older host in Hello.
+  /// `test/agent.holdRelay` holds a run's records from then on, before they
+  /// are mapped and queued, until `test/agent.releaseRelay`;
+  /// `test/agent.waitRelayHeld` waits until records wait in that hold.
   ///
   /// A test host runs a 2-minute draft deadline when `DRAFT_DEADLINE_MS` is
   /// missing: a hang guard, not a bound under test. A test that needs the
@@ -114,6 +118,10 @@ class TestHostExtension implements HostExtension {
   /// forces a POSIX spawn's start time read, `KUMIKO_TEST_KILL_WAIT_MS` the
   /// wait after a unit's last signal, and `KUMIKO_TEST_FAULTS` (fault names,
   /// comma-separated) turns faults on before reconciliation starts.
+  ///
+  /// `KUMIKO_TEST_PROJECT_FRAME_LEADERS=1` limits POSIX settlement scans
+  /// to recorded leaders for E9's childless fixtures. That test cannot
+  /// establish whether an escaped descendant would have been found.
   factory TestHostExtension.fromEnvironment(Map<String, String> env) {
     int? number(String name) => int.tryParse(env['KUMIKO_TEST_$name'] ?? '');
     Duration? millis(String name) {
@@ -247,6 +255,9 @@ class TestHostExtension implements HostExtension {
           env['KUMIKO_TEST_SPAWN_IDENTITY'],
         ),
         killWait: millis('KILL_WAIT_MS'),
+        fixtureScanTable: env['KUMIKO_TEST_PROJECT_FRAME_LEADERS'] == '1'
+            ? ProjectFrameProcessTable.new
+            : null,
         initialFaults: {
           for (final name in (env['KUMIKO_TEST_FAULTS'] ?? '').split(','))
             if (name.trim().isNotEmpty)
@@ -435,6 +446,18 @@ class TestHostExtension implements HostExtension {
       case 'test/draft.releaseOpen':
         EmptyParams.fromJson(params);
         return {'released': host.agents.releaseDraftOpen()};
+      case 'test/agent.holdRelay':
+        final p = AgentSessionParams.fromJson(params);
+        host.agents.holdRelayForTesting(p.sessionId);
+        return <String, Object?>{};
+      case 'test/agent.releaseRelay':
+        final p = AgentSessionParams.fromJson(params);
+        host.agents.releaseRelayForTesting(p.sessionId);
+        return <String, Object?>{};
+      case 'test/agent.waitRelayHeld':
+        final p = AgentSessionParams.fromJson(params);
+        await host.agents.waitForRelayHeldForTesting(p.sessionId);
+        return <String, Object?>{};
       case 'test/agent.waitRelayPause':
         final p = AgentSessionParams.fromJson(params);
         await host.agents.waitForRelayPauseForTesting(p.sessionId);

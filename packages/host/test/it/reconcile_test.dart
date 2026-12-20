@@ -2,10 +2,13 @@ import 'dart:io';
 
 import 'package:host/src/host_faults.dart';
 import 'package:host/src/host_log.dart';
+import 'package:host/src/host_options.dart';
 import 'package:host/src/ledger.dart';
 import 'package:host/src/profile_lock.dart';
 import 'package:host/src/settler.dart';
 import 'package:host/src/store/store.dart';
+import 'package:host/src/unit_manager.dart';
+import 'package:host/src/workspace_resolver.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:process_containment/process_containment.dart';
 import 'package:test/test.dart';
@@ -162,7 +165,7 @@ void main() {
   for (final unreadable in [false, true]) {
     test(
       unreadable
-          ? 'settlement with an unreadable scan keeps both rows unresolved'
+          ? 'unreadable settlement gates the original workspace'
           : 'settlement with a clean scan removes both rows',
       () async {
         const previousInstance = 900;
@@ -171,13 +174,17 @@ void main() {
         final store = Store.open(profile, lock);
         addTearDown(store.close);
         seedInstance(store, id: previousInstance);
-        for (final name in ['one', 'two']) {
+        final targets = {
+          for (final name in ['one', 'two'])
+            name: directoryIdentity(workspace(name).path) as ResolvedDirectory,
+        };
+        for (final MapEntry(key: name, value: target) in targets.entries) {
           seedUnit(
             store,
             id: name,
             state: 'running',
-            path: workspace(name).path,
-            identity: 'seed:$name',
+            path: target.realPath,
+            identity: target.id,
             pid: 2147483000,
             startedAt: -1,
             instance: previousInstance,
@@ -191,10 +198,12 @@ void main() {
             desktopStartedAt: null,
             os: Platform.operatingSystem,
           );
+        final log = HostLog.open(profile, version: 'test');
+        final faults = HostFaults();
         final settler = Settler(
           ledger: ledger,
-          log: HostLog.open(profile, version: 'test'),
-          faults: HostFaults(),
+          log: log,
+          faults: faults,
           table: _SettlementTable(unreadable: unreadable),
         );
         final rows = ledger.earlierUnits();
@@ -207,12 +216,70 @@ void main() {
 
         final settled = ledger.earlierUnits();
         if (unreadable) {
-          expect(settled.map((row) => row.containmentId), ['one', 'two']);
+          List<Object?> originalFields(UnitRow row) => [
+            row.containmentId,
+            row.hostInstanceId,
+            row.kind,
+            row.targetPath,
+            row.targetIdentity,
+            row.createdAt,
+            row.pid,
+            row.startedAt,
+          ];
+          expect(settled.map(originalFields), rows.map(originalFields));
           expect(settled.map((row) => row.state), everyElement('unresolved'));
           expect(
             settled.map((row) => row.reason),
             everyElement('scan-unreadable:${_SettlementTable.unreadablePid}'),
           );
+          for (final target in targets.values) {
+            expect(
+              ledger.isUnresolved(identity: target.id, path: target.realPath),
+              isTrue,
+            );
+          }
+          // The in-process test has no desktop-owned Windows job. On POSIX
+          // reach the actual admission gate without starting another host.
+          if (!Platform.isWindows) {
+            // If admission regresses, refuse the pending write instead of
+            // starting a process. That error cannot satisfy the assertion.
+            faults.set(TestFault.pendingWriteFails, enabled: true);
+            final units = UnitManager(
+              ledger: ledger,
+              log: log,
+              faults: faults,
+              settler: settler,
+              options: const HostOptions(),
+              resolver: WorkspaceResolver(faults: faults),
+            )..reconciling = false;
+            for (final target in targets.values) {
+              await expectLater(
+                units.launch(
+                  target: target.realPath,
+                  resolved: target,
+                  kind: 'test',
+                  argv: [testHostExecutable(), '--test-fixture', 'sleeper'],
+                ),
+                throwsA(
+                  isA<RpcException>().having(
+                    (error) => error.reason,
+                    'reason',
+                    ErrorCode.cleanupUnresolved,
+                  ),
+                ),
+              );
+            }
+            expect(units.unitCount, 0);
+            expect(
+              store
+                  .select(
+                    'SELECT containment_id FROM unit '
+                    'ORDER BY containment_id',
+                  )
+                  .map((row) => row['containment_id']),
+              ['one', 'two'],
+            );
+          }
         } else {
           expect(settled, isEmpty);
         }
