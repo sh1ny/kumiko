@@ -26,7 +26,7 @@ Every requirement of this change that sends Codex settings, creates a private te
 
 ### Requirement: Codex permissions come from the profile
 
-Negotiated Codex Start and Continue SHALL use the current profile Permissions override or inherit the current all-agents level. Full access is the initial all-agents level, not a separate Codex fallback. The host SHALL send the mapped sandbox, approval policy and reviewer without reading them from or writing them to Codex config. Source: owner amendment, 2026-12-20, item 583.
+Negotiated Start and Continue SHALL use the profile Permissions override or the current all-agents level, initially Full access. The host SHALL send the mapped sandbox, approval and reviewer without editing Codex files. Workspace-write SHALL explicitly disable network access, verify that it is off and show this in the chat's verified settings. Source: owner amendment, 2026-12-20, item 583.
 
 #### Scenario: Settings shown before Send opens
 
@@ -80,13 +80,18 @@ Negotiated Codex Start and Continue SHALL use the current profile Permissions ov
 
 - **WHEN** the profile's Permissions value is accept edits
 
-- **THEN** the thread start names sandbox `workspace-write`, approval `on-request` and approvals reviewer `user`
+- **THEN** the thread start names sandbox `workspace-write`, approval `on-request` and approvals reviewer `user`, explicitly disables workspace sandbox network access, and is refused if Codex reports it enabled
 
 #### Scenario: Approve for me
 
 - **WHEN** the profile's Permissions value is approve for me
 
-- **THEN** the thread start names sandbox `workspace-write`, approval `on-request` and approvals reviewer `auto_review`
+- **THEN** the thread start names sandbox `workspace-write`, approval `on-request` and approvals reviewer `auto_review`, with the same network restriction and verification as Accept edits
+
+#### Scenario: Continue keeps workspace sandbox network access off
+
+- **WHEN** a chat is continued at Accept edits or Approve for me
+- **THEN** the resume request explicitly disables workspace sandbox network access, and restoration is refused if Codex reports it enabled
 
 #### Scenario: Continue uses the profile's current value
 
@@ -108,13 +113,13 @@ Negotiated Codex Start and Continue SHALL use the current profile Permissions ov
 
 #### Scenario: Codex reports a sandbox Kumiko cannot compare
 
-- **WHEN** Codex answers with a sandbox type other than the one requested, with network access on, with writable roots outside the session folder, or with a granular approval policy
+- **WHEN** Codex reports a different sandbox, network access on, absent or malformed network verification for workspace-write, temp exclusion for workspace-write, roots outside the session folder, or a granular approval policy
 
 - **THEN** the start or Continue fails visibly as a permissions difference, and the session does not run
 
 #### Scenario: Continue answer lacks settings
 
-- **WHEN** Codex answers a Continue without its sandbox, approval policy, approvals reviewer or model
+- **WHEN** Codex answers a Continue without its sandbox, approval policy, approvals reviewer, model or cwd
 
 - **THEN** Continue fails as malformed, the saved record is unchanged, the tool grant is revoked, the unit is settled or reported unresolved, and no settings are shown
 
@@ -312,11 +317,16 @@ A Codex process launched for a `workspace-write` session SHALL run with `TEMP` a
 
 ### Requirement: Kumiko prepares the Codex sandbox before the first prompt
 
-For a started Codex session with a `read-only` or `workspace-write` sandbox, the host SHALL attempt once, under ordinary request admission, to run one trivial command, a system executable it verified, with that sandbox in the session's folder through Codex, without a model request, and show "Preparing Codex sandbox" while it runs. Preparation SHALL NOT hold a prompt or block the chat, and Continue SHALL NOT prepare. Source: item 539 report, technique 3.
+On Linux and macOS, a `read-only` or `workspace-write` Start SHALL attempt one bounded, verified system command through Codex in the session folder under ordinary admission, without a model request. The chat SHALL show "Preparing Codex sandbox" while it runs. Preparation SHALL NOT hold a prompt or block the chat. Windows and Continue SHALL NOT prepare. Source: owner amendment, 2026-12-20, item 583.
+
+#### Scenario: Windows omits preparation
+
+- **WHEN** a sandboxed Codex chat starts on Windows
+- **THEN** no preparation request or line appears; the chat can accept prompts once its verified settings arrive
 
 #### Scenario: Prepared before the prompt
 
-- **WHEN** a Codex chat with Permissions accept edits starts in a folder and preparation finishes before the user sends a prompt
+- **WHEN** a Codex chat with Accept edits starts on Linux or macOS and preparation finishes before the user sends a prompt
 
 - **THEN** exactly one preparation command ran in that folder with the session's sandbox, no model request was made for it, and the first turn starts with no preparation line shown, when request admission had room for it
 
@@ -328,7 +338,7 @@ For a started Codex session with a `read-only` or `workspace-write` sandbox, the
 
 #### Scenario: Preparation skipped as busy
 
-- **WHEN** a session with Permissions accept edits starts while more than 8 native requests are pending, or request admission or the serialized writer refuses the preparation request
+- **WHEN** a session eligible for preparation starts while more than 8 native requests are pending, or request admission or the serialized writer refuses the preparation request
 
 - **THEN** no preparation command is sent or retried, the chat shows that preparation was skipped as busy, and turns start normally
 
@@ -382,13 +392,13 @@ The chat SHALL show the hooks Codex reports for the session start and the latest
 
 - **WHEN** Codex refuses a turn after hook notifications for it arrived
 
-- **THEN** those hooks are not shown
+- **THEN** waiting turn-scoped hooks are not shown; a verified-root `sessionStart` hook remains in the session group
 
-#### Scenario: Session start hook before any prompt
+#### Scenario: Session start hook belongs to the session group
 
-- **WHEN** Codex reports a `sessionStart` hook after the thread started and before the user sends a prompt
+- **WHEN** Codex reports a root `sessionStart` hook, including when its turn ID is absent, unacknowledged or belongs to the first turn after Continue
 
-- **THEN** the chat shows it at once
+- **THEN** the chat shows it in the session group once the root is verified, and the next sent turn does not clear it; `userPromptSubmit` and `stop` hooks stay scoped to their turn
 
 #### Scenario: New turn without hooks
 
@@ -440,7 +450,7 @@ The chat SHALL show the hooks Codex reports for the session start and the latest
 
 #### Scenario: Malformed hook notification
 
-- **WHEN** a hook notification lacks its run identity or event
+- **WHEN** a hook notification lacks its run identity or event, or a `userPromptSubmit` or `stop` hook lacks its turn ID
 
 - **THEN** it is ignored with a bounded diagnostic, and the turn continues
 

@@ -55,6 +55,12 @@ Owner approval: 2026-12-20, item 583. Route: Specwright Claude CLI (`claude-opus
 | 2 | APPROVE_WITH_CHANGES | Specified bounded display text for reported effort, updated managed-argument matching requirements and aligned the test map. |
 | 3 | APPROVE_WITH_CHANGES | No critical findings. Added the `agent-sessions` delta and corrected the older-host test to keep the legacy Codex-owned settings entry. |
 
+### Native-assumption amendment
+
+Owner approval: 2026-12-20, item 583. Reviewed twice by Specwright Claude CLI (`claude-opus-5-5`, Claude Code 2.1.353); Read, Grep and Glob; Windows Job containment. Actual thinking level was not reported. Both rounds returned APPROVE_WITH_CHANGES with no critical findings.
+
+Round 1 clarified always sending the workspace network key, handling `sessionStart` regardless of turn ID, omitting Windows preparation and showing network off. Round 2 confirmed those rules and requested an Accept edits measurement, explicit derivation of the network label, documented older-version refusal, executable checking and malformed-hook handling. These are reflected in design, specs and tasks; the future Windows measurement is not a test threshold.
+
 VERDICT: APPROVE_WITH_CHANGES
 
 CHANGES_APPLIED: yes

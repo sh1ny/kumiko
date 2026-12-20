@@ -29,7 +29,7 @@ When ready, a chat SHALL show one settings line per run, from that run's setting
 #### Scenario: Negotiated Codex chat
 
 - **WHEN** a negotiated Codex run becomes ready with verified settings
-- **THEN** its line reports the verified level and reported model, and labels effort as requested or Codex default rather than as passed on the command line
+- **THEN** its line reports the verified level and reported model, says network is off for workspace-write, and labels effort as requested or Codex default rather than as passed on the command line
 
 #### Scenario: Continue shows the settings of this run
 
