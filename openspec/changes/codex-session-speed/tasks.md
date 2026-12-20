@@ -99,7 +99,7 @@ Every row is new behaviour and starts red. Tests count events and check the sett
 
 ## 2. Roadmap
 
-- [ ] 2.1 Add M2-F4 to `openspec/roadmap.md` under Tracked follow-up: this change, with the prepared spare Codex process as a conditional follow-up change built only if the acceptance run (10.4) shows the start is still too long. Add a Later entry for launching `claude.exe` directly (report technique 8). Verify both lines are present and `mise run check` still passes.
+- [x] 2.1 Add M2-F4 to `openspec/roadmap.md` under Tracked follow-up: this change, with the prepared spare Codex process as a conditional follow-up change built only if the acceptance run (10.4) shows the start is still too long. Add a Later entry for launching `claude.exe` directly (report technique 8). Verify both lines are present and `mise run check` still passes.
 
 ## 3. Capability and messages
 

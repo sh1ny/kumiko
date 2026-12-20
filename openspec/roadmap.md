@@ -68,6 +68,8 @@ Personal agents come next (D62, replacing the read-only chat role of D54); owner
 
 ## Later
 
+- Direct Claude Code executable - Investigate launching `claude.exe` directly with stream-json instead of the Node ACP adapter (item 539, report technique 8).
+
 - Linux/macOS ports and qualification - Finish platform-specific integration and the full interactive terminal, shell, real-adapter, tools, lifecycle and recovery walks before claiming support. Retain existing CI coverage and unverified observations; schedule this milestone when port work begins.
 - M4 - Team server and collaboration: backend ADR (Serverpod candidate), deployment, identity and onboarding, invitations and access, shared plans, documents and human chat, who besides the owner may ask a personal agent, and capability negotiation in both upgrade orders (D2, D13, D26, D27, D41-D45, D62).
 - M5 - Integrations and attention: the GitHub and GHES integrations that changes 13 and 16 and M3's mention intake leave out (D62), Jira connections, linked external work and per-destination publication, the Needs attention inbox and notifications built on Agents mode's Needs you list, and usage statistics (D12, D17, D21, D37).
@@ -82,6 +84,8 @@ Personal agents come next (D62, replacing the read-only chat role of D54); owner
 - [M1-F1: Windows terminal close latency](../docs/qualification/m1-close.md#m1-f1-windows-terminal-close-latency) - User-approved deferral at M1 close; investigate the recorded 359.3 ms acknowledgement against the unchanged 250 ms bound. This remains open and is not reported as passing.
 - M2-F1: [Agent chat composer keys](https://github.com/sh1ny/kumiko/issues/11). The `agent-chat-composer-keys` change adds Enter to send, Shift+Enter for a line break, and Up to recall the last accepted prompt in an empty composer across Codex, Claude Code, and OMP. This is separate from `omp-rpc-history-and-children` and comes before it. Status follows the change's archive on main.
 - [M2-F2: Full live OMP qualification on Windows](../docs/qualification/omp-rpc.md#attempt-3-omp-1921-after-the-windows-quit-fix) - The owner approved deferring the full run when `omp-rpc-qualification` merged (PR #51). Run the full live qualification on the fixed build only after the owner approves the run and with the owner watching; OMP 19.2.1 remains not qualified until it passes.
+
+- M2-F4: Codex session speed - Apply profile settings to native Codex sessions, keep sandbox temporary folders small on Windows, and show hook timings. Build a prepared spare Codex process only if the owner acceptance run finds startup is still too long. UI evidence.
 
 ## Done
 
