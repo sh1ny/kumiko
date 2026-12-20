@@ -92,6 +92,9 @@ class HostFaults {
   /// Writing a profile or the default profile fails.
   bool get profileWriteFails => _active.contains(TestFault.profileWriteFails);
 
+  bool get runtimeListTooLarge =>
+      _active.contains(TestFault.runtimeListTooLarge);
+
   /// `terminal/activity` reads every leader image as unreadable.
   bool get activityImageUnreadable =>
       _active.contains(TestFault.activityImageUnreadable);
@@ -204,7 +207,12 @@ class HostFaults {
 /// A fault of the next resolution of one path: a delay, or a hang until
 /// released.
 class ResolveFault {
-  const ResolveFault({this.delay = Duration.zero, this.hang = false});
+  const ResolveFault({
+    this.delay = Duration.zero,
+    this.hang = false,
+    this.manualDeadline = false,
+  });
   final Duration delay;
   final bool hang;
+  final bool manualDeadline;
 }

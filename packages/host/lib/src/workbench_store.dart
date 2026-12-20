@@ -84,7 +84,7 @@ class WorkbenchStore {
     );
   });
 
-  /// The `setting` keys of the side panel widths (ADR 0023).
+  /// The `setting` keys of the side panel widths (ADR 0024).
   static const sidebarWidthKey = 'workbench.sidebarWidth';
   static const sessionsWidthKey = 'workbench.sessionsWidth';
 

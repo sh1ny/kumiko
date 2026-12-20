@@ -71,6 +71,7 @@ class AgentTranscriptEntry {
   String get plainText {
     if (permission case final p?) return '${p.request.title}\n${p.label}';
     if (kind == AgentEventKind.replay) return 'Replay ${fields['phase']}';
+    if (kind == AgentEventKind.settings) return '$text\n';
     if (textBytes > 0 || fields.containsKey('text')) return text;
     if (kind == AgentEventKind.turn) {
       final reason = fields['stopReason'];
@@ -172,6 +173,36 @@ class AgentTranscript {
     if (event.status case final status?) entry.statuses.add(status);
     _entries.add(entry);
     if (toolId != null) _tools[toolId] = entry;
+    bytes += entry.bytes;
+    _evict();
+  }
+
+  void addSettings(String kind, AgentRunSettings settings) {
+    final runtime = switch (kind) {
+      'codex' => 'Codex',
+      'omp' => 'OMP',
+      _ => 'Claude Code',
+    };
+    final label = switch (settings.settings) {
+      RuntimeSettingsApplied(
+        :final level,
+        :final inPlaceOf,
+        :final appliedBy,
+      ) =>
+        'Started with ${level.label}${inPlaceOf == null ? '' : ' in place of ${inPlaceOf.label}'}'
+            ' · ${settings.model == null ? '$runtime’s own model' : 'model ${settings.model}'}'
+            ' · ${settings.effort == null ? '$runtime’s own effort' : 'effort ${settings.effort!.name}'}'
+            ', ${appliedBy == RuntimeSettingsApplication.confirmed ? 'confirmed by $runtime' : 'on $runtime’s command line'}',
+      RuntimeSettingsNotApplied(:final adapterVersion)
+          when adapterVersion != null =>
+        'Started with the adapter’s own permissions, model and effort. '
+            'Kumiko’s settings were not applied (adapter $adapterVersion).',
+      RuntimeSettingsNotApplied() =>
+        'Started with $runtime’s own config for permissions, model and effort.',
+    };
+    final entry = AgentTranscriptEntry(AgentEventKind.settings, {});
+    entry.append(label, transcriptTextBytes(label));
+    _entries.add(entry);
     bytes += entry.bytes;
     _evict();
   }

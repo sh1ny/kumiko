@@ -241,6 +241,7 @@ RuntimeProfile? detectCodex(AdapterDetectionConfig config) {
         executable: resolver.resolve(file),
         args: const ['app-server'],
         env: env,
+        reasoningEffort: ReasoningEffort.medium,
       );
     } on RpcException {
       return null;

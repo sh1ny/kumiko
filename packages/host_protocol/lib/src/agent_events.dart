@@ -25,6 +25,7 @@ enum AgentEventKind {
   replay,
   turn,
   child,
+  settings,
 }
 
 enum AgentReplayPhase { start, end }
@@ -38,7 +39,7 @@ enum AgentReplayPhase { start, end }
 /// Use [encodeAgentEvent], not [toJson], when writing to a channel: it applies
 /// the host's size policy. [fromJson] validates a received wire event.
 class AgentEvent {
-  const AgentEvent._(this.kind, this._fields);
+  const AgentEvent._(this.kind, this._fields, [this.settings]);
 
   factory AgentEvent.text(AgentEventKind kind, String text) {
     if (!_textKind(kind)) throw ArgumentError.value(kind, 'kind');
@@ -68,6 +69,8 @@ class AgentEvent {
       AgentEvent._(AgentEventKind.replay, {'phase': phase.name});
   factory AgentEvent.turn(String stopReason) =>
       AgentEvent._(AgentEventKind.turn, {'stopReason': stopReason});
+  factory AgentEvent.runSettings(AgentRunSettings settings) =>
+      AgentEvent._(AgentEventKind.settings, settings.toJson(), settings);
 
   factory AgentEvent.fromJson(Json json, {bool allowOmpChildEvents = false}) {
     final name = json['kind'];
@@ -154,6 +157,16 @@ class AgentEvent {
         (json['omittedItems'] is! int || (json['omittedItems']! as int) < 0)) {
       throw const FormatException('invalid omittedItems');
     }
+    if (kind == AgentEventKind.settings) {
+      if (identities.any(json.containsKey)) {
+        throw const FormatException('settings event cannot identify a child');
+      }
+      try {
+        return AgentEvent.runSettings(AgentRunSettings.fromJson(json));
+      } on RpcException catch (error) {
+        throw FormatException(error.message);
+      }
+    }
     final fields = Map<String, Object?>.of(json)..remove('kind');
     return AgentEvent._(kind, fields);
   }
@@ -185,6 +198,7 @@ class AgentEvent {
 
   final AgentEventKind kind;
   final Json _fields;
+  final AgentRunSettings? settings;
   String? get text => _fields['text'] as String?;
   String? get rootThreadId => _fields['rootThreadId'] as String?;
   String? get threadId => _fields['threadId'] as String?;

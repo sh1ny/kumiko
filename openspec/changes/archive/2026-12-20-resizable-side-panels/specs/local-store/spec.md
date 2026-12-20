@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Panel widths are stored with the workbench revision
-The host SHALL store the widths sent with a workbench save as two `setting` rows, in the same transaction and revision as the snapshot, and return them from the revision-matched preference read. Widths in a save SHALL replace both rows, deleting a side without a width; a save without widths SHALL leave them. They MUST NOT count against the snapshot bound. The store version MUST NOT change. Stale or refused saves MUST NOT change them. Source: ADR 0022, ADR 0023.
+The host SHALL store the widths sent with a workbench save as two `setting` rows, in the same transaction and revision as the snapshot, and return them from the revision-matched preference read. Widths in a save SHALL replace both rows, deleting a side without a width; a save without widths SHALL leave them. They MUST NOT count against the snapshot bound. The store version MUST NOT change. Stale or refused saves MUST NOT change them. Source: ADR 0022, ADR 0024.
 
 #### Scenario: Widths saved and loaded
 - **WHEN** the desktop saves revision 12 with Projects 360 and Sessions 420 and the host restarts
@@ -31,4 +31,4 @@ The host SHALL store the widths sent with a workbench save as two `setting` rows
 
 #### Scenario: Store keeps its version
 - **WHEN** a store holding widths is reopened
-- **THEN** the store stays at the version main has without this change, version 10 since per-agent-default-profiles, and the migrations up to that version open it
+- **THEN** the store stays at the version main has without this change, version 11 since profile-settings, and the migrations up to that version open it

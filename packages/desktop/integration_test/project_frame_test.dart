@@ -619,7 +619,7 @@ class _Projects extends AgentHarness implements FolderPicker {
         'KUMIKO_TEST_RUNTIME_PATH': '',
         'KUMIKO_TEST_SHELL_PATH': '',
         'KUMIKO_TEST_QUALIFIED_ADAPTERS':
-            '[["scripted-acp","test-only",["load","resume"]]]',
+            '[["scripted-acp","test-only",["load","resume","settings"]]]',
       },
     );
     await tester.pumpWidget(

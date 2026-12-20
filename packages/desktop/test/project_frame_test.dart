@@ -17,7 +17,7 @@ import 'support/workbench_support.dart';
 
 const _wide = Size(1440, 900);
 
-/// The owner's small window: Sessions fits beside the centre (ADR 0023).
+/// The owner's small window: Sessions fits beside the centre (ADR 0024).
 const _small = Size(1270, 710);
 const _branch = 'feat/inspect-workspaces';
 const _folder = 'packages/host';
@@ -140,7 +140,7 @@ void _count(String id, int value) {
   }
 }
 
-// Side panels (ADR 0023).
+// Side panels (ADR 0024).
 
 /// The tester of the running side panel test, set by [_panels].
 late WidgetTester _panelTester;

@@ -13,7 +13,7 @@ import 'support/workbench_support.dart';
 Future<void> editor(WidgetTester tester) async {
   await tester.tap(key('add-tab'));
   await tester.pumpAndSettle();
-  await tester.tap(key('runtime-profiles'));
+  await tester.tap(key('agent-settings'));
   await flush(tester);
 }
 
@@ -171,11 +171,15 @@ class _ProfileFlowHost extends FakeHostLink {
   }
 
   @override
-  Future<void> setDefaultRuntimeProfile(String id, String runtimeKind) async {
+  Future<RuntimeListResult> setDefaultRuntimeProfile(
+    String id,
+    String runtimeKind,
+  ) async {
     if (setError case final error?) throw error;
-    await super.setDefaultRuntimeProfile(id, runtimeKind);
-    if (removeAfterSet) await removeRuntimeProfile(id);
+    final result = await super.setDefaultRuntimeProfile(id, runtimeKind);
     if (failListAfterSet) failList = true;
+    if (removeAfterSet) await removeRuntimeProfile(id);
+    return result;
   }
 
   @override
@@ -523,10 +527,8 @@ void _pickerCases() {
         );
       }
       if (failList) {
-        expect(rig.controller.runtimes, isNull);
-        host.failList = false;
-        await rig.controller.refreshRuntimes();
         expect(rig.controller.runtimeDefaultLabel('codex'), 'Codex other');
+        expect(host.failList, isTrue);
       }
     });
   }
@@ -557,6 +559,81 @@ void _pickerCases() {
     expect(host.agentStarts.single.runtimeProfileId, 'codex-other');
     expect(host.runtimes.defaultFor('codex')?.profileId, 'codex-other');
   });
+}
+
+void _snapshotCases() {
+  uiTest(
+    'profile generations: an older answer never replaces a mutation snapshot',
+    (tester) async {
+      final host = _ProfileFlowHost();
+      final rig = await pumpRig(tester, host);
+      final pending = Completer<void>();
+      host.runtimeListGate = pending;
+      final old = rig.controller.refreshRuntimes();
+      final before = rig.controller.runtimes!.generation;
+      await rig.controller.setDefaultRuntimeProfile('codex-other', 'codex');
+      expect(rig.controller.runtimes!.generation, greaterThan(before));
+      pending.complete();
+      await old;
+      expect(rig.controller.runtimeDefaultLabel('codex'), 'Codex other');
+    },
+  );
+
+  uiTest(
+    'profile generations: a later list failure retains the name but blocks a failed launch',
+    (tester) async {
+      final host = _ProfileFlowHost();
+      final rig = await pumpRig(tester, host);
+      host.failList = true;
+      expect(await rig.controller.refreshRuntimes(), isNull);
+      expect(rig.controller.runtimeDefaultLabel('codex'), 'Codex work');
+      await tester.tap(key('new-agent-codex'));
+      await flush(tester);
+      expect(host.agentStarts, isEmpty);
+      expect(
+        find.textContaining('Could not list runtime profiles'),
+        findsWidgets,
+      );
+    },
+  );
+
+  uiTest(
+    'profile generations: first list failure leaves no name and a launch requests a fresh list',
+    (tester) async {
+      final host = _ProfileFlowHost()..failList = true;
+      final rig = await pumpRig(tester, host);
+      expect(rig.controller.runtimeDefaultLabel('codex'), isNull);
+      await tester.tap(key('new-agent-codex'));
+      await flush(tester);
+      expect(host.agentStarts, isEmpty);
+      expect(
+        find.textContaining('Could not list runtime profiles'),
+        findsWidgets,
+      );
+      host.failList = false;
+      await tester.tap(key('new-agent-codex'));
+      await flush(tester);
+      expect(host.agentStarts.single.runtimeProfileId, 'codex-work');
+    },
+  );
+
+  uiTest(
+    'profile generations: host replacement does not show names from the old host',
+    (tester) async {
+      final first = _ProfileFlowHost();
+      final rig = await pumpRig(tester, first);
+      expect(rig.controller.runtimeDefaultLabel('codex'), 'Codex work');
+      final pending = Completer<void>();
+      final second = _ProfileFlowHost()..runtimeListGate = pending;
+      first.lose();
+      rig.controller.detach();
+      await rig.controller.attach(second);
+      expect(rig.controller.runtimeDefaultLabel('codex'), isNull);
+      pending.complete();
+      await flush(tester);
+      expect(rig.controller.runtimeDefaultLabel('codex'), 'Codex work');
+    },
+  );
 }
 
 void _sectionCases() {
@@ -640,12 +717,47 @@ void _sectionCases() {
     );
     await pumpRig(tester, host);
     await editor(tester);
-    expect(find.text('This version cannot run agy.'), findsOneWidget);
+    expect(find.textContaining('This version cannot run agy.'), findsOneWidget);
     expect(key('runtime-start-old'), findsNothing);
     expect(key('runtime-edit-old'), findsNothing);
     expect(key('runtime-set-default-old'), findsNothing);
-    expect(key('runtime-copy-old'), findsOneWidget);
-    expect(key('runtime-remove-old'), findsOneWidget);
+    final copy = key('runtime-copy-old');
+    final remove = key('runtime-remove-old');
+    expect(copy, findsOneWidget);
+    expect(remove, findsOneWidget);
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await flush(tester);
+    final kind = tester.widget<DropdownButtonFormField<String>>(
+      key('runtime-kind'),
+    );
+    expect(kind.initialValue, 'claude-code');
+    kind.onChanged!('omp');
+    await flush(tester);
+    await tester.ensureVisible(key('runtime-profile-save'));
+    await tester.tap(key('runtime-profile-save'));
+    await flush(tester);
+    final copied = host.runtimes.profiles.singleWhere(
+      (p) => p.name == 'Old copy',
+    );
+    expect(copied.id, isNot('old'));
+    expect((copied.runtimeKind, copied.executable), ('omp', '/agy'));
+    expect(
+      host.runtimes.profiles.singleWhere((p) => p.id == 'old').runtimeKind,
+      'agy',
+    );
+
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await flush(tester);
+    expect(
+      host.runtimes.profiles.map((profile) => profile.id),
+      isNot(contains('old')),
+    );
+    expect(
+      host.runtimes.profiles.map((profile) => profile.id),
+      contains(copied.id),
+    );
   });
 
   uiTest('profile kind: Copy to change the kind', (tester) async {
@@ -686,6 +798,7 @@ void main() {
   _launcherCases();
   _pickerCases();
   _sectionCases();
+  _snapshotCases();
   uiTest(
     'fresh recovery replaces deleted runtime with current default in the same workspace',
     (tester) async {
@@ -866,7 +979,7 @@ void main() {
         find.widgetWithText(FilledButton, 'Add Claude Code profile'),
       );
       await flush(tester);
-      expect(key('runtime-profiles-dialog'), findsOneWidget);
+      expect(key('settings-page'), findsOneWidget);
       expect(key('runtime-profile-executable'), findsOneWidget);
       expect(host.agentStarts, hasLength(1));
       expect(host.savedLaunches[old], same(saved));
@@ -989,50 +1102,49 @@ void main() {
     },
   );
 
-  uiTest(
-    'built-ins are read only; copy preserves unrepresentable exact argv and env',
-    (tester) async {
-      final host = agentHost();
-      host.runtimes = const RuntimeListResult(
-        profiles: [
-          RuntimeProfile(
-            id: 'builtin:claude',
-            name: 'Claude Code',
-            runtimeKind: 'claude-code',
-            executable: '/node',
-            args: ['', 'line\nbreak'],
-            env: {'VALUE': 'one\ntwo'},
-          ),
-        ],
-        defaults: [
-          RuntimeDefault(
-            runtimeKind: 'claude-code',
-            available: true,
-            profileId: 'builtin:claude',
-          ),
-        ],
-      );
-      await pumpRig(tester, host);
-      await editor(tester);
-      expect(key('runtime-edit-builtin:claude'), findsNothing);
-      expect(key('runtime-remove-builtin:claude'), findsNothing);
-      await tester.tap(key('runtime-copy-builtin:claude'));
-      await tester.pump();
-      expect(
-        tester.widget<TextField>(key('runtime-profile-args')).readOnly,
-        isTrue,
-      );
-      expect(
-        tester.widget<TextField>(key('runtime-profile-env')).readOnly,
-        isTrue,
-      );
-      await tester.tap(key('runtime-profile-save'));
-      await flush(tester);
-      final copy = host.runtimes.profiles.last;
-      expect(copy.isBuiltin, isFalse);
-      expect(copy.args, ['', 'line\nbreak']);
-      expect(copy.env, {'VALUE': 'one\ntwo'});
-      expect(copy.name, 'Claude Code copy');
-    },
-  );
+  uiTest('built-in copy preserves unrepresentable exact argv and env', (
+    tester,
+  ) async {
+    final host = agentHost();
+    host.runtimes = const RuntimeListResult(
+      profiles: [
+        RuntimeProfile(
+          id: 'builtin:claude',
+          name: 'Claude Code',
+          runtimeKind: 'claude-code',
+          executable: '/node',
+          args: ['', 'line\nbreak'],
+          env: {'VALUE': 'one\ntwo'},
+        ),
+      ],
+      defaults: [
+        RuntimeDefault(
+          runtimeKind: 'claude-code',
+          available: true,
+          profileId: 'builtin:claude',
+        ),
+      ],
+    );
+    await pumpRig(tester, host);
+    await editor(tester);
+    expect(key('runtime-edit-builtin:claude'), findsOneWidget);
+    expect(key('runtime-remove-builtin:claude'), findsNothing);
+    await tester.tap(key('runtime-copy-builtin:claude'));
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(key('runtime-profile-args')).readOnly,
+      isTrue,
+    );
+    expect(
+      tester.widget<TextField>(key('runtime-profile-env')).readOnly,
+      isTrue,
+    );
+    await tester.tap(key('runtime-profile-save'));
+    await flush(tester);
+    final copy = host.runtimes.profiles.last;
+    expect(copy.isBuiltin, isFalse);
+    expect(copy.args, ['', 'line\nbreak']);
+    expect(copy.env, {'VALUE': 'one\ntwo'});
+    expect(copy.name, 'Claude Code copy');
+  });
 }

@@ -1,4 +1,4 @@
-# ADR 0023: Panel widths and the small-window rule
+# ADR 0024: Panel widths and the small-window rule
 
 - Status: Accepted
 - Date: 2026-12-19

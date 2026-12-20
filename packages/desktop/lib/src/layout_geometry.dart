@@ -33,7 +33,12 @@ abstract final class LayoutGeometry {
   static const double shellPickerWidth = 360;
   static const double shellProfilesWidth = 560;
   static const double runtimePickerWidth = 420;
-  static const double runtimeProfilesWidth = 680;
+  static const double statusBarWide = 360;
+  static const double settingsWide = 720;
+  static const double settingsSectionWidth = 176;
+  static const double settingsFormWidth = 780;
+  static const double settingsPermissionMinWidth = 260;
+  static const double settingsPermissionMaxWidth = 360;
   static const double terminalBannerLimit = 200;
   static const double agentChildrenHeight = 80;
   static const double agentQuestionHeight = 260;
@@ -45,7 +50,7 @@ abstract final class LayoutGeometry {
   static const double noticeHeightShare = 0.25;
 }
 
-/// The side panel limits (ADR 0023). They are presentation: a stored width
+/// The side panel limits (ADR 0024). They are presentation: a stored width
 /// outside them is shown at the nearest limit and kept until its edge moves.
 abstract final class PanelLimits {
   static const double sidebarMin = 200;
@@ -144,7 +149,7 @@ class PanelLayout {
       side == PanelSide.sidebar ? sidebarFloatWidth : sessionsFloatWidth;
 }
 
-/// The one layout rule for both side panels (ADR 0023).
+/// The one layout rule for both side panels (ADR 0024).
 ///
 /// The centre keeps [PanelLimits.centreMin]. As room runs out, Sessions
 /// narrows to its minimum, then Projects, then Sessions becomes its rail, then

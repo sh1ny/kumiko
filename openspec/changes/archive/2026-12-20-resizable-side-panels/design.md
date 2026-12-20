@@ -121,8 +121,8 @@ None.
 
 - **C1:** The centre's ancestor chain never changes when a panel moves between beside, rail and floating; only siblings and later stack children change. Kind: invariant. Destination: doc comment: packages/desktop/lib/src/workbench_page.dart the body `Stack` built in `WorkbenchPage.build`
 - **C2:** Stored panel widths are checked only as finite positive numbers; the limits are presentation and may change without a store or protocol change. Kind: invariant. Destination: doc comment: packages/host_protocol/lib/src/messages.dart `WorkbenchSaveParams.panelWidths`
-- **C3:** The Sessions rail follows fit, not a fixed window width. The change that adds a second right-panel tab decides where its tab row goes. Kind: deliberate gap. Destination: ADR 0023
-- **C4:** Widths travel beside the snapshot and are stored as `setting` rows at its revision, not as snapshot keys or store columns, so they never count against the snapshot bound and older hosts keep opening the store. Kind: rejected alternative. Destination: ADR 0023
+- **C3:** The Sessions rail follows fit, not a fixed window width. The change that adds a second right-panel tab decides where its tab row goes. Kind: deliberate gap. Destination: ADR 0024
+- **C4:** Widths travel beside the snapshot and are stored as `setting` rows at its revision, not as snapshot keys or store columns, so they never count against the snapshot bound and older hosts keep opening the store. Kind: rejected alternative. Destination: ADR 0024
 - **C5:** A window resize never writes a width, visibility or collapsed state. Kind: invariant. Destination: spec: specs/workbench-layout/spec.md → Requirement: Side panels give way in a small window
 - **C6:** Drag updates and cancelled drags never write a width or start a save; only a drag end, a key step or a reset does. Kind: invariant. Destination: spec: specs/workbench-layout/spec.md → Requirement: Panel widths are saved with the workbench
 - **C7:** At most one panel floats, and whether it floats is never saved. Kind: invariant. Destination: spec: specs/workbench-layout/spec.md → Requirement: A panel opened from its rail floats over the centre
@@ -259,10 +259,10 @@ sequenceDiagram
 
 - [A floating Sessions panel can cover most of the centre; at 1024 px with Projects at 380 a 560 px float leaves 40 px of a 600 px centre in view] → It is temporary, it closes on a click in the centre or Escape, and its width follows the user's own setting.
 - [Taking focus at drag start moves keyboard focus away from a terminal] → Focus goes back to the node that had it before the drag (D8).
-- [`panelWidths` and two `setting` keys are a format future changes must keep] → ADR 0023 names them, and C4 records why they are not snapshot keys or columns.
+- [`panelWidths` and two `setting` keys are a format future changes must keep] → ADR 0024 names them, and C4 records why they are not snapshot keys or columns.
 - [The 600 px centre minimum is fixed for all views, including terminals] → One constant (S2); the walk checks it with a chat, the narrowest common view.
 
 ## ADRs
 
 - **In force, constraining this change:** ADR 0017 (tests never gate on elapsed time: drag, debounce and focus tests use fake clocks and events), ADR 0020 (semantic theme: the edge's colours and sizes come from tokens), ADR 0021 (one surface per workspace: widths are not per surface), ADR 0022 (frame preferences saved at the snapshot's revision, read separately, never displacing layouts; its 1440 px consequence is amended).
-- **To record during apply:** ADR 0023, "Panel widths and the small-window rule". It records D1's fit rule replacing the fixed 1440 px switch (amending D59's right-panel line and ADR 0022's consequence for the one panel built), D5's `panelWidths` field and its two `setting` rows at the save's revision with no store or protocol version change, and C3 and C4. The same task updates `openspec/architecture.md`'s ADR index and adds `panelWidths` to its project-frame resource row as an addition to the 16 KiB preference budget.
+- **To record during apply:** ADR 0024, "Panel widths and the small-window rule". It records D1's fit rule replacing the fixed 1440 px switch (amending D59's right-panel line and ADR 0022's consequence for the one panel built), D5's `panelWidths` field and its two `setting` rows at the save's revision with no store or protocol version change, and C3 and C4. The same task updates `openspec/architecture.md`'s ADR index and adds `panelWidths` to its project-frame resource row as an addition to the 16 KiB preference budget.

@@ -410,7 +410,8 @@ void main() {
         );
         if (native) {
           expect(result.defaultFor('codex')?.profileId, 'builtin:codex');
-          expect(result.profiles.single.args, ['app-server']);
+          expect(result.profiles.single.baseArgs, ['app-server']);
+          expect(result.profiles.single.args, isEmpty);
         }
         expect(LedgerView(profile).units(), isEmpty);
       },

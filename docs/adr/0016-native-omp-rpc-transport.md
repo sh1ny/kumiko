@@ -7,6 +7,10 @@ Supersedes: OMP-only clauses of ADR 0004 decision 2, ADR 0012 decisions 5–7, a
 ADR 0019 amends decisions 1, 2 and 4 for exact OMP Continue, child activity
 and shutdown. ADR 0018 amends decision 5 for approval handling and tool delivery.
 
+Amended by [ADR 0023](0023-kumiko-managed-agent-settings.md): decision 3 adds
+the settings minimum from separate live settings probes. Full OMP qualification
+still does not gate admission.
+
 ## Context
 
 M2 needs OMP sessions in the workbench. ADR 0004 assigns OMP its own native

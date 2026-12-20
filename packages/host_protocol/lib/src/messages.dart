@@ -1,12 +1,28 @@
 import 'dart:convert';
 
 import 'package:domain/domain.dart'
-    show maxProfileArgBytes, maxProfileArgs, maxProfileBytes, maxProfileEnv;
+    show
+        ManagedArgumentConflict,
+        ManagedProfileField,
+        PermissionLevel,
+        ReasoningEffort,
+        isValidRuntimeModel,
+        maxProfileArgBytes,
+        maxProfileArgs,
+        maxProfileBytes,
+        maxProfileEnv;
 
 /// The profile bounds are owned by `domain` (design D6); the wire parse and
 /// the host's validation use the same constants.
 export 'package:domain/domain.dart'
-    show maxProfileArgBytes, maxProfileArgs, maxProfileBytes, maxProfileEnv;
+    show
+        ManagedProfileField,
+        PermissionLevel,
+        ReasoningEffort,
+        maxProfileArgBytes,
+        maxProfileArgs,
+        maxProfileBytes,
+        maxProfileEnv;
 
 part 'codex_messages.dart';
 part 'project_messages.dart';
@@ -59,6 +75,8 @@ abstract final class Method {
   static const String runtimeSave = 'runtime/save';
   static const String runtimeRemove = 'runtime/remove';
   static const String runtimeSetDefault = 'runtime/setDefault';
+  static const String runtimeReset = 'runtime/reset';
+  static const String runtimeSetLevel = 'runtime/setLevel';
   static const String agentStart = 'agent/start';
   static const String agentContinue = 'agent/continue';
   static const String agentChildHistory = 'agent/childHistory';
@@ -69,6 +87,10 @@ abstract final class Method {
   static const String agentQuestionRequested = 'agent/questionRequested';
   static const String agentQuestionResolved = 'agent/questionResolved';
   static const String agentStop = 'agent/stop';
+  static const String testAgentSettingsDeadlineFire =
+      'test/agent.settingsDeadline.fire';
+  static const String testAgentSettingsDeadlineState =
+      'test/agent.settingsDeadline.state';
   static const String agentPermissionReply = 'agent/permissionReply';
   static const String agentClose = 'agent/close';
   static const String agentRelease = 'agent/release';
@@ -129,6 +151,8 @@ const Map<String, String> methodCapability = {
   Method.testChannelOpen: Capability.testChannels,
   Method.testChannelStats: Capability.testChannels,
   Method.testFaultSet: Capability.testFaults,
+  Method.testAgentSettingsDeadlineFire: Capability.testFaults,
+  Method.testAgentSettingsDeadlineState: Capability.testFaults,
   Method.testResolveFault: Capability.testFaults,
   Method.testResolveRelease: Capability.testFaults,
   Method.profileList: Capability.terminal,
@@ -145,6 +169,8 @@ const Map<String, String> methodCapability = {
   Method.runtimeSave: Capability.agent,
   Method.runtimeRemove: Capability.agent,
   Method.runtimeSetDefault: Capability.agent,
+  Method.runtimeReset: Capability.agent,
+  Method.runtimeSetLevel: Capability.agent,
   Method.agentStart: Capability.agent,
   Method.agentContinue: Capability.agent,
   Method.agentChildHistory: Capability.ompHistory,
@@ -208,6 +234,13 @@ abstract final class ErrorCode {
   static const String noRuntimeProfile = 'no-runtime-profile';
   static const String readOnlyProfile = 'read-only-profile';
   static const String invalidProfile = 'invalid-profile';
+  static const String runtimeArgumentConflict = ManagedArgumentConflict.code;
+  static const String builtinBaseReadOnly = 'builtin-base-readonly';
+  static const String listTooLarge = 'list-too-large';
+  static const String settingsUnqualified = 'settings-unqualified';
+  static const String settingsVersionUnsupported =
+      'settings-version-unsupported';
+  static const String settingsNotApplied = 'settings-not-applied';
   static const String adapterStartFailed = 'adapter-start-failed';
   static const String adapterProtocol = 'adapter-protocol';
   static const String authRequired = 'auth-required';
@@ -305,8 +338,8 @@ T _enum<T extends Enum>(List<T> values, Json json, String key) {
 
 // --- hello ---------------------------------------------------------------
 
-/// Both bundled peers require the per-kind runtime defaults wire format.
-const VersionRange protocolVersions = VersionRange(4, 4);
+/// Both bundled peers require the managed runtime settings wire format.
+const VersionRange protocolVersions = VersionRange(5, 5);
 
 class VersionRange {
   const VersionRange(this.min, this.max);
@@ -1653,6 +1686,9 @@ enum TestFault {
   pendingWriteFails,
   profileWriteFails,
 
+  /// When a runtime mutation sizes its answer, refuse it before commit.
+  runtimeListTooLarge,
+
   /// A terminal's output never reaches end of file after its shell exits.
   ptyNoEof,
 
@@ -1879,12 +1915,27 @@ class RuntimeProfile {
     required this.executable,
     this.args = const [],
     this.env = const {},
+    this.baseArgs,
+    this.program,
+    this.model,
+    this.reasoningEffort,
+    this.permissions,
   });
 
   factory RuntimeProfile.fromJson(Json json) {
     final kind = _req<String>(json, 'runtimeKind');
     // Share the established shell wire bounds and type checks.
     final shell = ShellProfile.fromJson(json);
+    final baseArgs = json['baseArgs'] == null
+        ? null
+        : _list<String>(json, 'baseArgs');
+    if (baseArgs != null &&
+        (baseArgs.length > maxProfileArgs ||
+            baseArgs.any(
+              (arg) => utf8.encode(arg).length > maxProfileArgBytes,
+            ))) {
+      throw RpcException(ErrorCode.invalidParams, 'invalid "baseArgs"');
+    }
     final profile = RuntimeProfile(
       id: shell.id,
       name: shell.name,
@@ -1892,6 +1943,15 @@ class RuntimeProfile {
       executable: shell.executable,
       args: shell.args,
       env: shell.env,
+      baseArgs: baseArgs,
+      program: _opt<String>(json, 'program'),
+      model: _runtimeModel(json),
+      reasoningEffort: _optEnum(
+        ReasoningEffort.values,
+        json,
+        'reasoningEffort',
+      ),
+      permissions: _optEnum(PermissionLevel.values, json, 'permissions'),
     );
     if (utf8.encode(jsonEncode(profile.toJson())).length > maxProfileBytes) {
       throw RpcException(
@@ -1908,6 +1968,11 @@ class RuntimeProfile {
   final String executable;
   final List<String> args;
   final Map<String, String> env;
+  final List<String>? baseArgs;
+  final String? program;
+  final String? model;
+  final ReasoningEffort? reasoningEffort;
+  final PermissionLevel? permissions;
   bool get isBuiltin => id.startsWith('builtin:');
 
   Json toJson() => {
@@ -1917,7 +1982,274 @@ class RuntimeProfile {
     'executable': executable,
     'args': args,
     'env': env,
+    'baseArgs': ?baseArgs,
+    'program': ?program,
+    'model': ?model,
+    'reasoningEffort': ?reasoningEffort?.name,
+    'permissions': ?permissions?.name,
   };
+}
+
+/// Composes the detected base and editable argv for launching or copying.
+List<String> launchArgs(RuntimeProfile profile) {
+  final base = profile.baseArgs;
+  if (base == null || base.isEmpty) return profile.args;
+  if (profile.args.isEmpty) return base;
+  return [...base, ...profile.args];
+}
+
+/// The adapter-owned override for a built-in Claude Code command.
+const claudeProgramEnvKey = 'CLAUDE_CODE_EXECUTABLE';
+
+/// Stored overrides only; never the inherited environment or constructed PATH.
+Map<String, String> launchEnv(RuntimeProfile profile) => profile.program == null
+    ? profile.env
+    : {...profile.env, claudeProgramEnvKey: profile.program!};
+
+T? _optEnum<T extends Enum>(List<T> values, Json json, String key) =>
+    json[key] == null ? null : _enum(values, json, key);
+
+String? _runtimeModel(Json json) {
+  final model = _opt<String>(json, 'model');
+  if (model != null && !isValidRuntimeModel(model)) {
+    throw RpcException(ErrorCode.invalidParams, 'invalid "model"');
+  }
+  return model;
+}
+
+final _fingerprintPattern = RegExp(r'^[0-9a-f]{64}$');
+
+String _readFingerprint(Json json) {
+  final fingerprint = _req<String>(json, 'fingerprint');
+  if (fingerprint.length != 64 || !_fingerprintPattern.hasMatch(fingerprint)) {
+    throw RpcException(ErrorCode.invalidParams, 'invalid "fingerprint"');
+  }
+  return fingerprint;
+}
+
+/// The native path by which Kumiko applies settings for a runtime.
+enum RuntimeSettingsApplication { confirmed, commandLine }
+
+sealed class RuntimeSettings {
+  const RuntimeSettings();
+
+  factory RuntimeSettings.fromJson(Json json) {
+    if (_req<bool>(json, 'applied')) {
+      if (json.containsKey('reason') || json.containsKey('adapterVersion')) {
+        throw RpcException(ErrorCode.invalidParams, 'invalid applied settings');
+      }
+      return RuntimeSettingsApplied(
+        level: _enum(PermissionLevel.values, json, 'level'),
+        inPlaceOf: _optEnum(PermissionLevel.values, json, 'inPlaceOf'),
+        nativeMode: _opt<String>(json, 'nativeMode'),
+        appliedBy: _enum(RuntimeSettingsApplication.values, json, 'appliedBy'),
+      );
+    }
+    if (const [
+      'level',
+      'inPlaceOf',
+      'appliedBy',
+      'nativeMode',
+      'model',
+      'effort',
+    ].any(json.containsKey)) {
+      throw RpcException(
+        ErrorCode.invalidParams,
+        'invalid not-applied settings',
+      );
+    }
+    return RuntimeSettingsNotApplied(
+      reason: _req<String>(json, 'reason'),
+      adapterVersion: _opt<String>(json, 'adapterVersion'),
+    );
+  }
+
+  Json toJson();
+}
+
+final class RuntimeSettingsApplied extends RuntimeSettings {
+  const RuntimeSettingsApplied({
+    required this.level,
+    this.inPlaceOf,
+    this.nativeMode,
+    required this.appliedBy,
+  });
+
+  final PermissionLevel level;
+  final PermissionLevel? inPlaceOf;
+  final String? nativeMode;
+  final RuntimeSettingsApplication appliedBy;
+
+  @override
+  Json toJson() => {
+    'applied': true,
+    'level': level.name,
+    'inPlaceOf': ?inPlaceOf?.name,
+    'nativeMode': ?nativeMode,
+    'appliedBy': appliedBy.name,
+  };
+}
+
+final class RuntimeSettingsNotApplied extends RuntimeSettings {
+  const RuntimeSettingsNotApplied({required this.reason, this.adapterVersion});
+
+  final String reason;
+  final String? adapterVersion;
+
+  @override
+  Json toJson() => {
+    'applied': false,
+    'reason': reason,
+    'adapterVersion': ?adapterVersion,
+  };
+}
+
+/// Reports a managed flag once without repeating argument values.
+class RuntimeManagedArgument {
+  const RuntimeManagedArgument(
+    this.flag,
+    this.field,
+    this.count,
+    this.convertible,
+  );
+
+  factory RuntimeManagedArgument.fromJson(Json json) {
+    final count = _req<int>(json, 'count');
+    if (count < 1 || count > maxProfileArgs) {
+      throw RpcException(
+        ErrorCode.invalidParams,
+        'invalid managed argument count',
+      );
+    }
+    return RuntimeManagedArgument(
+      _req<String>(json, 'flag'),
+      _enum(ManagedProfileField.values, json, 'field'),
+      count,
+      _req<bool>(json, 'convertible'),
+    );
+  }
+
+  final String flag;
+  final ManagedProfileField field;
+  final int count;
+  final bool convertible;
+
+  Json toJson() => {
+    'flag': flag,
+    'field': field.name,
+    'count': count,
+    'convertible': convertible,
+  };
+}
+
+class RuntimeProfileStatus {
+  const RuntimeProfileStatus({
+    required this.settings,
+    required this.edited,
+    required this.fingerprint,
+    this.managedArguments = const [],
+  });
+
+  factory RuntimeProfileStatus.fromJson(Json json) => RuntimeProfileStatus(
+    settings: RuntimeSettings.fromJson(_req<Json>(json, 'settings')),
+    edited: _req<bool>(json, 'edited'),
+    fingerprint: _readFingerprint(json),
+    managedArguments: _list<Json>(
+      json,
+      'managedArguments',
+    ).map(RuntimeManagedArgument.fromJson).toList(),
+  );
+
+  final RuntimeSettings settings;
+  final bool edited;
+  final String fingerprint;
+  final List<RuntimeManagedArgument> managedArguments;
+
+  Json toJson() => {
+    'settings': settings.toJson(),
+    'edited': edited,
+    'fingerprint': fingerprint,
+    'managedArguments': [for (final entry in managedArguments) entry.toJson()],
+  };
+}
+
+enum RuntimeRetainedEditReason {
+  notDetected('not-detected'),
+  overLimit('over-limit');
+
+  const RuntimeRetainedEditReason(this.wire);
+
+  final String wire;
+}
+
+class RuntimeRetainedEdit {
+  const RuntimeRetainedEdit({
+    required this.id,
+    required this.name,
+    required this.runtimeKind,
+    required this.reason,
+  });
+
+  factory RuntimeRetainedEdit.fromJson(Json json) {
+    final wire = _req<String>(json, 'reason');
+    final reason = RuntimeRetainedEditReason.values
+        .where((value) => value.wire == wire)
+        .firstOrNull;
+    if (reason == null) {
+      throw RpcException(
+        ErrorCode.invalidParams,
+        'invalid retained edit reason',
+      );
+    }
+    return RuntimeRetainedEdit(
+      id: _req<String>(json, 'id'),
+      name: _req<String>(json, 'name'),
+      runtimeKind: _req<String>(json, 'runtimeKind'),
+      reason: reason,
+    );
+  }
+
+  final String id;
+  final String name;
+  final String runtimeKind;
+  final RuntimeRetainedEditReason reason;
+
+  Json toJson() => {
+    'id': id,
+    'name': name,
+    'runtimeKind': runtimeKind,
+    'reason': reason.wire,
+  };
+}
+
+/// The resolved settings reported by one run on its event channel.
+class AgentRunSettings {
+  const AgentRunSettings({
+    required this.settings,
+    required this.fingerprint,
+    this.model,
+    this.effort,
+  });
+
+  factory AgentRunSettings.fromJson(Json json) => AgentRunSettings(
+    settings: RuntimeSettings.fromJson(json),
+    fingerprint: _readFingerprint(json),
+    model: _runtimeModel(json),
+    effort: _optEnum(ReasoningEffort.values, json, 'effort'),
+  );
+
+  final RuntimeSettings settings;
+  final String fingerprint;
+  final String? model;
+  final ReasoningEffort? effort;
+
+  Json toJson() => settings.toJson()
+    ..remove('nativeMode')
+    ..addAll({
+      'fingerprint': fingerprint,
+      'model': ?model,
+      'effort': ?effort?.name,
+    });
 }
 
 class RuntimeDefault {
@@ -1953,19 +2285,58 @@ class RuntimeDefault {
 }
 
 class RuntimeListResult {
-  const RuntimeListResult({required this.profiles, required this.defaults});
+  const RuntimeListResult({
+    required this.profiles,
+    required this.defaults,
+    this.generation = 1,
+    this.level = PermissionLevel.fullAccess,
+    this.statuses = const {},
+    this.retainedEdits = const [],
+    this.models = const {},
+  });
 
-  factory RuntimeListResult.fromJson(Json json) => RuntimeListResult(
-    profiles: [
-      for (final p in _list<Json>(json, 'profiles')) RuntimeProfile.fromJson(p),
-    ],
-    defaults: [
-      for (final d in _list<Json>(json, 'defaults')) RuntimeDefault.fromJson(d),
-    ],
-  );
+  factory RuntimeListResult.fromJson(Json json) {
+    final generation = _req<int>(json, 'generation');
+    if (generation < 1) {
+      throw RpcException(
+        ErrorCode.invalidParams,
+        'invalid runtime list generation',
+      );
+    }
+    final statuses = _req<Json>(json, 'statuses');
+    final models = _req<Json>(json, 'models');
+    return RuntimeListResult(
+      generation: generation,
+      level: _enum(PermissionLevel.values, json, 'level'),
+      profiles: [
+        for (final p in _list<Json>(json, 'profiles'))
+          RuntimeProfile.fromJson(p),
+      ],
+      defaults: [
+        for (final d in _list<Json>(json, 'defaults'))
+          RuntimeDefault.fromJson(d),
+      ],
+      statuses: {
+        for (final id in statuses.keys)
+          id: RuntimeProfileStatus.fromJson(_req<Json>(statuses, id)),
+      },
+      retainedEdits: [
+        for (final e in _list<Json>(json, 'retainedEdits'))
+          RuntimeRetainedEdit.fromJson(e),
+      ],
+      models: {
+        for (final kind in models.keys) kind: _list<String>(models, kind),
+      },
+    );
+  }
 
+  final int generation;
+  final PermissionLevel level;
   final List<RuntimeProfile> profiles;
   final List<RuntimeDefault> defaults;
+  final Map<String, RuntimeProfileStatus> statuses;
+  final List<RuntimeRetainedEdit> retainedEdits;
+  final Map<String, List<String>> models;
 
   RuntimeDefault? defaultFor(String runtimeKind) {
     for (final entry in defaults) {
@@ -1975,17 +2346,47 @@ class RuntimeListResult {
   }
 
   Json toJson() => {
+    'generation': generation,
+    'level': level.name,
     'profiles': [for (final p in profiles) p.toJson()],
     'defaults': [for (final d in defaults) d.toJson()],
+    'statuses': {for (final e in statuses.entries) e.key: e.value.toJson()},
+    'retainedEdits': [for (final e in retainedEdits) e.toJson()],
+    'models': models,
   };
 }
 
 class RuntimeSaveParams {
-  const RuntimeSaveParams(this.profile);
-  factory RuntimeSaveParams.fromJson(Json json) =>
-      RuntimeSaveParams(RuntimeProfile.fromJson(_req<Json>(json, 'profile')));
+  const RuntimeSaveParams(this.profile, {this.makeDefault = false});
+
+  factory RuntimeSaveParams.fromJson(Json json) => RuntimeSaveParams(
+    RuntimeProfile.fromJson(_req<Json>(json, 'profile')),
+    makeDefault: _opt<bool>(json, 'makeDefault') ?? false,
+  );
+
   final RuntimeProfile profile;
-  Json toJson() => {'profile': profile.toJson()};
+  final bool makeDefault;
+
+  Json toJson() => {
+    'profile': profile.toJson(),
+    if (makeDefault) 'makeDefault': true,
+  };
+}
+
+class RuntimeResetParams {
+  const RuntimeResetParams(this.id);
+  factory RuntimeResetParams.fromJson(Json json) =>
+      RuntimeResetParams(_req<String>(json, 'id'));
+  final String id;
+  Json toJson() => {'id': id};
+}
+
+class RuntimeSetLevelParams {
+  const RuntimeSetLevelParams(this.level);
+  factory RuntimeSetLevelParams.fromJson(Json json) =>
+      RuntimeSetLevelParams(_enum(PermissionLevel.values, json, 'level'));
+  final PermissionLevel level;
+  Json toJson() => {'level': level.name};
 }
 
 class RuntimeRemoveParams {
@@ -2013,19 +2414,26 @@ class AgentStartParams {
     required this.workspaceId,
     this.runtimeProfileId,
     this.runtimeKind,
+    this.startAnyway = false,
   });
+
   factory AgentStartParams.fromJson(Json json) => AgentStartParams(
     workspaceId: _req<String>(json, 'workspaceId'),
     runtimeProfileId: _opt<String>(json, 'runtimeProfileId'),
     runtimeKind: _opt<String>(json, 'runtimeKind'),
+    startAnyway: _opt<bool>(json, 'startAnyway') ?? false,
   );
+
   final String? runtimeKind;
   final String workspaceId;
   final String? runtimeProfileId;
+  final bool startAnyway;
+
   Json toJson() => {
     'workspaceId': workspaceId,
     'runtimeKind': ?runtimeKind,
     'runtimeProfileId': ?runtimeProfileId,
+    if (startAnyway) 'startAnyway': true,
   };
 }
 
@@ -2502,6 +2910,7 @@ class AgentStateParams {
     this.runId,
     this.turnId,
     this.delegated,
+    this.applyingSettings = false,
   });
   factory AgentStateParams.fromJson(Json json) {
     final runId = _codexOptionalId(json, 'runId');
@@ -2516,6 +2925,7 @@ class AgentStateParams {
       tools: AgentTools.fromJsonField(json),
       runId: runId,
       turnId: turnId,
+      applyingSettings: _opt<bool>(json, 'applyingSettings') ?? false,
       delegated: json['delegated'] == null
           ? null
           : AgentDelegated.fromJson(_req<Json>(json, 'delegated')),
@@ -2528,6 +2938,7 @@ class AgentStateParams {
   final String? runId;
   final String? turnId;
   final AgentDelegated? delegated;
+  final bool applyingSettings;
   Json toJson() {
     final json = <String, Object?>{
       'sessionId': sessionId,
@@ -2537,6 +2948,7 @@ class AgentStateParams {
       'runId': ?runId,
       'turnId': ?turnId,
       'delegated': ?delegated?.toJson(),
+      if (applyingSettings) 'applyingSettings': true,
     };
     _codexOptionalId(json, 'runId');
     _codexOptionalId(json, 'turnId');

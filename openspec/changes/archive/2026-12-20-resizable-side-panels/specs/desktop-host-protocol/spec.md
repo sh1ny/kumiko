@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Panel widths travel beside the workbench save
-`workbench/save` SHALL accept an optional `panelWidths` object with optional `sidebar` and `sessions` numbers, and `project/preferences` SHALL return them. Each number MUST be finite and above 0, with no other keys; else the save is refused as invalid parameters. The field SHALL count against neither the workbench snapshot bound nor the 16 KiB hidden-panel allowance. The protocol stays at 3; a peer without `panelWidths` keeps working, without saved widths. Source: ADR 0022, ADR 0023.
+`workbench/save` SHALL accept an optional `panelWidths` object with optional `sidebar` and `sessions` numbers, and `project/preferences` SHALL return them. Each number MUST be finite and above 0, with no other keys; else the save is refused as invalid parameters. The field SHALL count against neither the workbench snapshot bound nor the 16 KiB hidden-panel allowance. The protocol stays at 3; a peer without `panelWidths` keeps working, without saved widths. Source: ADR 0022, ADR 0024.
 
 #### Scenario: Widths round trip
 - **WHEN** the desktop saves with `panelWidths` `{"sidebar": 360, "sessions": 420}` and then reads preferences for the new revision

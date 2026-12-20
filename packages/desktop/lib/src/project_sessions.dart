@@ -12,7 +12,7 @@ import 'workbench_controller.dart';
 /// The centre always occupies the same slot. Only the siblings on its right
 /// change when the folder, panel preference or window width changes.
 ///
-/// The page decides how Sessions shows (ADR 0023): beside the centre, as
+/// The page decides how Sessions shows (ADR 0024): beside the centre, as
 /// its rail, or not at all. A Sessions panel floating over the centre is
 /// the page's, drawn above this row.
 class ProjectSessions extends StatelessWidget {

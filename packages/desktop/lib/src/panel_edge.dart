@@ -8,7 +8,7 @@ import 'layout_geometry.dart';
 import 'theme/kumiko_theme.dart';
 
 /// The resize edge of a side panel: a 6 px target inside the panel, next to
-/// the centre (ADR 0023).
+/// the centre (ADR 0024).
 ///
 /// The edge owns no width. A drag reports the width the pointer asks for,
 /// and keys report the width they step to; the page clamps both and decides

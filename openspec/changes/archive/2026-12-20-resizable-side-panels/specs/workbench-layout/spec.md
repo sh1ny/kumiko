@@ -233,7 +233,7 @@ One Projects width and one Sessions width SHALL apply to every folder and be sav
 ## MODIFIED Requirements
 
 ### Requirement: Each folder remembers its Sessions panel
-The Sessions panel SHALL list only open chat panes of the selected surface with runtime, title and status. Selection SHALL focus the existing pane. Restore panel visibility per opened folder, even without tabs, and sidebar collapse across restarts. When Sessions does not fit beside the centre, use an icon rail to open it over the centre; when it fits, show no rail. Do not list saved history or offer unbuilt panels. Source: D57, D59 as amended by ADR 0023, M2 change 10 and M2-F6.
+The Sessions panel SHALL list only open chat panes of the selected surface with runtime, title and status. Selection SHALL focus the existing pane. Restore panel visibility per opened folder, even without tabs, and sidebar collapse across restarts. When Sessions does not fit beside the centre, use an icon rail to open it over the centre; when it fits, show no rail. Do not list saved history or offer unbuilt panels. Source: D57, D59 as amended by ADR 0024, M2 change 10 and M2-F6.
 
 #### Scenario: Focus a split chat
 - **WHEN** the user chooses one of two same-title chats in different panes

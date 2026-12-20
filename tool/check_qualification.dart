@@ -36,7 +36,13 @@ const _baselineItems = [
   toolCallItem,
 ];
 const _finderItem = 'launch from Finder or the Dock';
-const _knownItems = {..._baselineItems, 'load', 'resume', _finderItem};
+const _knownItems = {
+  ..._baselineItems,
+  'load',
+  'resume',
+  'settings',
+  _finderItem,
+};
 
 typedef _Adapter = (String, String);
 
@@ -177,7 +183,7 @@ class _QualifiedSourceParser {
         if (!_consume(']')) {
           while (true) {
             final capability = _readString();
-            if (!const ['load', 'resume'].contains(capability) ||
+            if (!const ['load', 'resume', 'settings'].contains(capability) ||
                 capabilities.contains(capability)) {
               throw FormatException(
                 'unknown or duplicate capability $capability',
@@ -964,6 +970,21 @@ QualificationReport checkQualification(
   }
 
   for (final entry in claims.entries) {
+    final extras = entry.value;
+    if ((extras.contains('load') || extras.contains('resume')) &&
+        !extras.contains('settings')) {
+      failures.add(
+        '${entry.key.$1} ${entry.key.$2}: load and resume require settings evidence',
+      );
+    }
+    if (extras.contains('settings') &&
+        !const ['linux', 'macos'].any(
+          (os) => evidence[entry.key]?[os]?['settings']?.result == 'pass',
+        )) {
+      failures.add(
+        '${entry.key.$1} ${entry.key.$2}: settings require a pass on Linux or macOS in addition to Windows',
+      );
+    }
     for (final os in _oses) {
       for (final item in [
         ..._baselineItems,

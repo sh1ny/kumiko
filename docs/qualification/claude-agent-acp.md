@@ -9,6 +9,50 @@ real run of the driver's `tool` step (pass; status connected).
 Do not copy the fenced template into an evidence section before making those
 observations. Capability claims must match the recorded results below.
 
+## Windows settings probe
+
+On 2026-12-19, the installed adapter `0.99.1` ran with Node `24.15.0` and
+Claude Code `2.1.353`. It advertised both load and resume. An initial
+settings-only `session/new` in a disposable workspace and config directory
+confirmed `bypassPermissions`, `opus` and `high` together, but left no
+transcript after shutdown.
+
+A second run used a disposable workspace and one approved tool-free seed turn
+on `haiku` at `low` effort. The seed completed without tool calls. The load
+and resume checks each started a fresh adapter using the same saved session.
+
+| ACP operation | Observed result |
+|---|---|
+| `session/new` | Set mode, model and effort in order. The last reply confirmed `bypassPermissions`, `haiku` and `low` together before the seed turn. |
+| `session/load` | Replayed the saved user and assistant messages. After replay, the last settings reply confirmed all three values together for the original session. |
+| `session/resume` | Restored the original session. The last settings reply confirmed all three values together. |
+
+For each operation, Windows process metadata confirmed that the native child
+was the executable named by `CLAUDE_CODE_EXECUTABLE`. Each adapter and native
+child exited. The probe deleted its own saved session. The Windows half of
+task 1.2 passed.
+
+## Linux settings probe
+
+On 2026-12-19, the Linux probe ran in Ubuntu on WSL as non-root UID 1000.
+It used native Linux Node `24.22.2`, npm `11.19.1`, Claude Code `2.1.352` and
+the adapter `0.99.1`. npm installed the adapter in a disposable prefix using
+`--before 2026-12-12T18:51:35Z`. The audit lock covered all 105 installed
+package-name and version pairs. Native `npm audit` exited 0 with no
+vulnerabilities reported.
+
+| ACP operation | Observed result |
+|---|---|
+| `session/new` | Set mode, model and effort in order. The last reply confirmed `bypassPermissions`, `haiku` and `low` together. One approved seed turn completed without tool calls. |
+| `session/load` | A fresh adapter replayed the saved user and assistant messages. Its last settings reply confirmed all three values together for the original session. |
+| `session/resume` | A fresh adapter restored the original session. Its last settings reply confirmed all three values together. |
+
+For each operation, Linux process metadata confirmed that the native child
+was the executable named by `CLAUDE_CODE_EXECUTABLE`. The probe used the
+existing native sign-in, closed its processes and deleted its own saved session.
+The Linux half of task 1.2 passed. These settings observations do not change the
+Linux or macOS records for the other capabilities below.
+
 ## Running qualification
 
 Run from the repository root with the pinned toolchains and `FLUTTER_ROOT` set
@@ -226,6 +270,7 @@ fenced block must remain a template, not an observed adapter version section.
 | close with confirmation | user | | | | |
 | load | user | | | | |
 | resume | user | | | | |
+| settings | user | | | | |
 | auth-required observed | user | | | | |
 | kumiko tool call | user | | | | |
 
@@ -241,6 +286,7 @@ fenced block must remain a template, not an observed adapter version section.
 | close with confirmation | user | | | | |
 | load | user | | | | |
 | resume | user | | | | |
+| settings | user | | | | |
 | auth-required observed | user | | | | |
 | kumiko tool call | user | | | | |
 
@@ -256,6 +302,7 @@ fenced block must remain a template, not an observed adapter version section.
 | close with confirmation | user | | | | |
 | load | user | | | | |
 | resume | user | | | | |
+| settings | user | | | | |
 | auth-required observed | user | | | | |
 | kumiko tool call | user | | | | |
 | launch from Finder or the Dock | user | | | | |
@@ -275,6 +322,7 @@ fenced block must remain a template, not an observed adapter version section.
 | close with confirmation | user | pass | Real local adapter through test host; OS=windows; 2026-11-02; user confirmed pass. |  |  |
 | load | user | pass | Real local adapter through test host; OS=windows; 2026-11-02; user confirmed pass. |  |  |
 | resume | user | pass | Real local adapter through test host; OS=windows; 2026-11-02; user confirmed pass. |  |  |
+| settings | user | pass | Windows settings probe above; 2026-12-19; new, load and resume confirmed mode, model and effort together. |  |  |
 | auth-required observed | user | pass | Real local adapter through test host; OS=windows; 2026-11-02; user confirmed pass. | -32000 | Authentication required |
 | kumiko tool call | user | pass | Real local adapter through test host; OS=windows; 2026-11-02; user confirmed pass. Native Claude history (~/.claude/projects) contains the secret: no (no KUMIKO_TOOL_SECRET, KUMIKO_TOOL_ENDPOINT, mcp-bridge or mcpServers in the run's session files). |  |  |
 
@@ -290,6 +338,7 @@ fenced block must remain a template, not an observed adapter version section.
 | close with confirmation | user | unproven | Not verified by a user on this OS. |  |  |
 | load | user | unproven | Not verified by a user on this OS. |  |  |
 | resume | user | unproven | Not verified by a user on this OS. |  |  |
+| settings | user | pass | Linux settings probe above; 2026-12-19; new, load and resume confirmed mode, model and effort together. |  |  |
 | auth-required observed | user | unproven | Not verified by a user on this OS. |  |  |
 | kumiko tool call | user | unproven | Not verified by a user on this OS. |  |  |
 
@@ -305,6 +354,7 @@ fenced block must remain a template, not an observed adapter version section.
 | close with confirmation | user | unproven | Not verified by a user on this OS. |  |  |
 | load | user | unproven | Not verified by a user on this OS. |  |  |
 | resume | user | unproven | Not verified by a user on this OS. |  |  |
+| settings | user | unproven | No macOS settings probe was run. |  |  |
 | auth-required observed | user | unproven | Not verified by a user on this OS. |  |  |
 | kumiko tool call | user | unproven | Not verified by a user on this OS. |  |  |
 | launch from Finder or the Dock | user | unproven | Not verified by a user on this OS. |  |  |

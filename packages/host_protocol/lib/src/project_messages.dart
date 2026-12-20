@@ -86,7 +86,7 @@ class ProjectPreferencesResult {
 }
 
 /// The Projects sidebar and Sessions panel widths in logical pixels, sent
-/// beside the workbench snapshot (ADR 0023). A null side has no stored width.
+/// beside the workbench snapshot (ADR 0024). A null side has no stored width.
 /// Values are only finite and positive here; the desktop owns the limits.
 class PanelWidths {
   const PanelWidths({this.sidebar, this.sessions});

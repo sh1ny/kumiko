@@ -464,6 +464,14 @@ class Host {
         return (await _runtimeProfiles!.setDefault(
           RuntimeSetDefaultParams.fromJson(params),
         )).toJson();
+      case Method.runtimeReset:
+        return (await _runtimeProfiles!.reset(
+          RuntimeResetParams.fromJson(params),
+        )).toJson();
+      case Method.runtimeSetLevel:
+        return (await _runtimeProfiles!.setLevel(
+          RuntimeSetLevelParams.fromJson(params),
+        )).toJson();
     }
     switch (method) {
       case Method.terminalOpen:
