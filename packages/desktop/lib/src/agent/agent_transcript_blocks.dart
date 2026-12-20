@@ -465,7 +465,7 @@ class AgentToolBlock extends StatelessWidget {
               )
             : SelectableText(text);
       case 'terminal':
-        yield Text('Terminal · ${item['terminalId'] ?? ''}');
+        yield SelectableText('Terminal · ${item['terminalId'] ?? ''}');
       case 'note':
         if (item['text'] case final String note) {
           yield Text(note, style: TextStyle(color: theme.text.muted));

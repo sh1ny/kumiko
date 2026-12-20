@@ -2323,6 +2323,13 @@ void main() {
         expect(find.textContaining('final answer = 42;'), findsOneWidget);
         expect(find.textContaining('after'), findsWidgets);
         expect(find.textContaining('terminal-1'), findsWidgets);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is SelectableText && (w.data ?? '').contains('terminal-1'),
+          ),
+          findsOneWidget,
+          reason: 'the terminal id can be selected for copying',
+        );
         expect(find.textContaining('Output was cut'), findsWidgets);
         expect(find.textContaining('Review changes'), findsWidgets);
         expect(find.byType(SelectableText), findsWidgets);
