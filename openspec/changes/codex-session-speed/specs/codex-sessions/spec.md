@@ -16,7 +16,7 @@ Every requirement of this change that sends Codex settings, creates a private te
 
 - **WHEN** a desktop that advertises the capability starts or continues a Codex chat on a host that does not
 
-- **THEN** the chat starts and continues as before this change, even when the profile sets Permissions, model or effort: those are not sent, the user's Codex config decides them, and the desktop shows no permissions, hook or preparation line
+- **THEN** the chat starts and continues as before: profile settings are not sent, the existing Codex-owned settings line opens Send as before, and there are no verified Codex details, hook lines or preparation line
 
 #### Scenario: Both peers support it
 
@@ -26,19 +26,19 @@ Every requirement of this change that sends Codex settings, creates a private te
 
 ### Requirement: Codex permissions come from the profile
 
-Codex thread start and Continue SHALL pass the sandbox mode, approval policy and approvals reviewer mapped from the profile's Permissions value (ask, accept edits, approve for me, full access) as the scenarios state, never inherit them from the user's Codex config, and never change that config. Full access SHALL be the default. Source: owner, item 539.
+Negotiated Codex Start and Continue SHALL use the current profile Permissions override or inherit the current all-agents level. Full access is the initial all-agents level, not a separate Codex fallback. The host SHALL send the mapped sandbox, approval policy and reviewer without reading them from or writing them to Codex config. Source: owner amendment, 2026-12-20, item 583.
 
 #### Scenario: Settings shown before Send opens
 
 - **WHEN** a negotiated Codex start succeeds
 
-- **THEN** the start result carries the run's permissions, folder, model and effort, and the chat shows them before Send opens
+- **THEN** a verified `runSettings` event carries the run's permissions, folder, model and effort, and the chat shows them before Send opens, even if a ready state arrives first
 
 #### Scenario: Continue shows settings after restoration
 
 - **WHEN** a negotiated Continue restores history, including history delivered slowly under flow control
 
-- **THEN** Send stays disabled until the first ready state of the restored run arrives with its permissions, folder, model and effort, and the chat shows them before Send opens
+- **THEN** no settings event is sent before the resume answer is verified and history restoration succeeds; Send stays disabled until the restored run is ready and the chat shows its permissions, folder, model and effort from `runSettings`
 
 #### Scenario: Restoration fails after valid settings
 
@@ -50,7 +50,7 @@ Codex thread start and Continue SHALL pass the sandbox mode, approval policy and
 
 - **WHEN** a chat whose last run showed "Ask" is continued with a profile now set to full access
 
-- **THEN** the "Ask" line is replaced by "Full access" from the restored run's first ready state before Send opens
+- **THEN** the "Ask" line is replaced by "Full access" from the restored run's `runSettings` event before Send opens
 
 #### Scenario: Ask
 
@@ -60,9 +60,21 @@ Codex thread start and Continue SHALL pass the sandbox mode, approval policy and
 
 #### Scenario: Default profile starts with full access
 
-- **WHEN** the user starts a Codex chat with a profile that sets no Permissions value
+- **WHEN** the user starts a Codex chat with a profile that sets no Permissions value and the all-agents level is still at its initial Full access value
 
 - **THEN** the thread start names sandbox `danger-full-access`, approval `never` and approvals reviewer `user`, and the chat shows "Full access"
+
+#### Scenario: Unset profile follows the current all-agents level
+
+- **WHEN** a Codex profile sets no Permissions value, the all-agents level is Ask at Start, and the user changes it to Accept edits before Continue
+
+- **THEN** Start sends `read-only` and Continue sends `workspace-write`, both with `on-request` and reviewer `user`
+
+#### Scenario: Profile overrides the all-agents level
+
+- **WHEN** a Codex profile explicitly sets Ask while the all-agents level is Full access
+
+- **THEN** Start and Continue use Ask
 
 #### Scenario: Accept edits
 
@@ -134,7 +146,23 @@ Codex thread start and Continue SHALL pass the sandbox mode, approval policy and
 
 - **WHEN** Codex rejects the thread start or Continue because of the sandbox, approval or reviewer value, for example an older Codex that does not know `auto_review`
 
-- **THEN** it fails visibly with Codex's reason and the profile's Permissions value named, and nothing is retried with another value
+- **THEN** it fails visibly with Codex's reason and the effective Permissions level named, and nothing is retried with another value
+
+### Requirement: Codex Settings reports how Permissions will be applied
+
+For a negotiated peer, `runtime/list` and Settings SHALL report the effective Codex Permissions level resolved by the same rule as Start and Continue, including whether the profile overrides the all-agents level. They SHALL describe the current profile settings, not retroactively change the settings of an open chat. Without negotiation, `runtime/list` and Settings SHALL report Codex-owned settings as not applied and show no effective Kumiko level. Source: owner amendment, 2026-12-20, item 583.
+
+#### Scenario: Settings reports inherited or overridden permissions
+
+- **WHEN** both peers advertise the capability, the all-agents level is Ask, one Codex profile has no Permissions override, and another sets Accept edits
+
+- **THEN** `runtime/list` and Settings report inherited Ask for the first profile and overridden Accept edits for the second
+
+#### Scenario: Settings with an older peer
+
+- **WHEN** either peer lacks the capability, even if a Codex profile has a Permissions override
+
+- **THEN** `runtime/list` and Settings retain the Codex-owned, not-applied report with no effective Kumiko level
 
 ### Requirement: Codex model and effort come from the profile
 
@@ -169,6 +197,12 @@ A session SHALL take the profile's model and effort when it starts or continues 
 - **WHEN** a Codex profile sets no effort and Codex reports thread effort `xhigh`
 
 - **THEN** no turn names an effort, and the chat shows `xhigh` marked as Codex's default
+
+#### Scenario: Codex reports an effort outside Kumiko's profile choices
+
+- **WHEN** a profile sets no effort and Codex reports `minimal` as its default
+
+- **THEN** the run can become ready and open Send; the chat shows `minimal` as Codex default, carried as display text bounded to 32 characters, not a profile effort or a turn override
 
 #### Scenario: Profile saved before effort existed
 

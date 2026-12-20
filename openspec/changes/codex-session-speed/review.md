@@ -23,13 +23,13 @@ None.
 
 ## Verdict
 
-VERDICT: APPROVE
+Original design verdict: APPROVE (round 6; before `profile-settings` merged).
 
 ## Required Changes
 
 None.
 
-CHANGES_APPLIED: n/a
+Original design changes applied: n/a
 
 ## Rebuttals
 
@@ -44,3 +44,17 @@ CHANGES_APPLIED: n/a
 The revision introduces no new concrete defect within the requested scope. The external measurements and schema facts were treated as stated inputs. Earlier settled decisions were not reopened.
 
 This was a static planning review, not runtime qualification. The local Git-status reader refused access, so tracking status could not be independently verified.
+
+## Owner-approved amendment review
+
+Owner approval: 2026-12-20, item 583. Route: Specwright Claude CLI (`claude-opus-5-5`, Claude Code 2.1.353); read-only tools Read, Grep and Glob; Windows Job containment. Actual thinking level was not reported.
+
+| Amendment round | Verdict | Disposition |
+|---|---|---|
+| 1 | REVISE | Reused `runSettings` rather than adding a second channel; gated capture, reporting and managed arguments per connection; added cross-spec deltas and upgrade-order tests to the plan. |
+| 2 | APPROVE_WITH_CHANGES | Specified bounded display text for reported effort, updated managed-argument matching requirements and aligned the test map. |
+| 3 | APPROVE_WITH_CHANGES | No critical findings. Added the `agent-sessions` delta and corrected the older-host test to keep the legacy Codex-owned settings entry. |
+
+VERDICT: APPROVE_WITH_CHANGES
+
+CHANGES_APPLIED: yes

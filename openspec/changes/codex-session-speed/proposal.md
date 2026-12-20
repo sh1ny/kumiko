@@ -24,7 +24,7 @@ Orca was studied only from the outside: its process list and arguments, and Code
 - **Model and effort per chat from the profile.** The profile's Model and Reasoning effort (fields owned by `profile-settings`) reach Codex: the thread start sends the model and each turn sends the effort. The chat shows the model Codex reports, and the profile's effort marked as requested, or Codex's own default effort when the profile sets none. The built-in profile starts with effort `medium` and takes the model from Codex's config (S3); once the owner edits it, its edited values apply. A custom profile saved before effort existed sends none.
 - **Hook timings shown, hooks left on.** The chat shows each hook Codex runs, its event and how long it took, from Codex's `hook/started` and `hook/completed` notifications. Kumiko never turns off a hook the user enabled: no `hooks.state` or `features.hooks` override and no thread config that disables hooks (S2). The owner's Hindsight hooks cost about 11 to 15 s per prompt; that is a Hindsight issue outside this change, and the shown timings make it visible.
 - **No app-server started before the first prompt in this change.** A prepared spare Codex process per checkout (report technique 6) moves to its own follow-up change, built only if the acceptance run shows the start time is still too long (S4).
-- **Codex applies the profile's settings.** `profile-settings` (planned, split from `per-agent-default-profiles` by the owner) owns the settings form, editable built-in profiles and the Permissions level for all agents, and so where the full-access default and the built-in effort live. This change depends on it and owns how Codex applies the settings. How a profile saved before it reads its fields is `profile-settings`' to define; this change sends nothing for an unset model or effort, and full access for unset Permissions.
+- **Codex applies the profile's settings.** `profile-settings` owns the Settings window, editable built-in profiles and the all-agents Permissions level. Negotiated Codex Start and Continue use the profile's Permissions override when set, otherwise the current all-agents level. `runtime/list` and Settings show the effective level and whether it is inherited or overridden. Without negotiation, the listing and Settings continue to say that Codex decides. An unset model or effort is not sent.
 - **Older peers.** Everything above applies only when the desktop and host both advertise one new capability. With an older desktop or host, Codex chats behave exactly as before this change, so no session runs with full access without the chat saying so.
 - **Roadmap.** M2 gains this change as tracked follow-up M2-F4, with the prepared spare listed under it as a conditional follow-up change. A Later entry records the separate decision about launching `claude.exe` directly with stream-json instead of through the Node ACP adapter (report technique 8).
 
@@ -37,14 +37,17 @@ None.
 ### Modified Capabilities
 
 - `codex-sessions`: new requirements for permissions, model and effort from the profile, the private `TEMP`, sandbox preparation, and hook runs with durations.
+- `agent-runtimes`: negotiated Codex effective-level reporting, explicit provider refusals and managed-argument conflicts.
+- `agent-sessions`: the verified Codex settings entry and effort labels, using the existing per-run event.
+- `settings-window`: negotiated Codex profile fields and effective Permissions in the existing form, rows and picker.
 The generic Model, Reasoning effort and Permissions profile fields belong to `profile-settings`; this change adds no profile field.
 
 ## Impact
 
 - **Host:** `CodexRuntimeDriver` thread, resume and turn start in `packages/host/lib/src/agent/runtime_driver.dart`; `AgentService._open` and the start path in `packages/host/lib/src/agent/agent_service.dart`; `UnitManager.launch` and reconciliation in `packages/host/lib/src/unit_manager.dart` for the private `TEMP` folders. No store step.
-- **Protocol:** new agent events (hook runs, sandbox preparation, session settings) in `packages/host_protocol`, behind one capability, which also gates every new Codex setting. No new request and no protocol version bump.
+- **Protocol:** new hook and preparation events and Codex details in the existing `runSettings` event, behind one capability that also gates settings application and reporting. No new request or protocol version bump.
 - **Domain:** none beyond the fields `profile-settings` adds.
-- **Desktop:** the chat pane's session lines for permissions, model, effort, hooks and sandbox preparation.
+- **Desktop:** the chat pane's session lines for permissions, model, effort, hooks and sandbox preparation; the Settings window's Codex profile controls and effective-level display.
 - **Codex:** relies on Codex app-server methods present in 0.179.0: `thread/start` and `thread/resume` (`model`, `sandbox`, `approvalPolicy`, `approvalsReviewer`), `turn/start` (`effort`), `command/exec` with a sandbox policy, and `hook/started` / `hook/completed`. Codex's minimum supported version stays 0.166.0; a missing method or field is reported, never worked around (design D8).
 - **Other changes in flight.**
   - `profile-settings` owns the settings form, editable built-in profiles and the generic per-agent fields (Model, Reasoning effort, Permissions); `per-agent-default-profiles` keeps default selection per agent kind. This change owns how Codex applies Model, Reasoning effort and Permissions, and the private `TEMP`. It builds after `project-frame`, `per-agent-default-profiles` and `profile-settings`.
@@ -56,9 +59,13 @@ The generic Model, Reasoning effort and Permissions profile fields belong to `pr
 DECISION_MAKING: important
 - **Source:** user ("Decisions the owner must make go to me as questions before the plan is finished. At least: the default sandbox and approval mode for Codex chats ... and whether hooks stay on by default.")
 
+## Amendment after profile-settings
+
+The owner approved reusing the existing `runSettings` event, deferring its publication until Codex verification and successful history restoration on Continue, and making profile reporting and argument checks negotiation-aware (2026-12-20, item 583). The Codex fields reuse the existing Settings form and styling.
+
 ### S1: Default Permissions for Codex chats, and how Codex applies each value
 
-- **Choice:** Full access is the default for Codex chats, as in Orca: sandbox `danger-full-access`, approval `never`. The other values stay available per profile, mapped as follows:
+- **Choice:** Full access is the initial all-agents level: sandbox `danger-full-access`, approval `never`. A Codex profile can override it; otherwise Codex follows the current all-agents level. The owner approved this amendment after `profile-settings` merged (2026-12-20, item 583). The four levels map as follows:
   - ask: sandbox `read-only`, approval `on-request`, reviewer `user`. Every write and every command outside the read sandbox asks.
   - accept edits: sandbox `workspace-write`, approval `on-request`, reviewer `user`, with the private `TEMP` and sandbox preparation. Edits inside the checkout go through; escalations ask. Measured: first command in a new folder 1.1 s with a small `TEMP`.
   - approve for me: as accept edits, with reviewer `auto_review`, so Codex's own reviewer answers escalations. Kumiko does not show those decisions in this change: Codex reports them through `item/autoApprovalReview/*` notifications, which the 0.179.0 schema marks unstable.
