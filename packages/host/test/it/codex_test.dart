@@ -1567,6 +1567,7 @@ void nativeCases(Directory Function() profile, Directory Function() work) {
         params['config'],
         containsPair('sandbox_workspace_write.network_access', false),
       );
+      expect(f.requests.where((r) => r['method'] == 'command/exec'), isEmpty);
     });
   }
 
@@ -1761,6 +1762,10 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
         );
       }
       await peer.close();
+      if (permission == PermissionLevel.fullAccess) {
+        expect(f.requests.where((r) => r['method'] == 'command/exec'), isEmpty);
+        expect(peer.events.where((e) => e['kind'] == 'preparation'), isEmpty);
+      }
     });
   }
 
@@ -1958,6 +1963,61 @@ else { $acl.RemoveAccessRuleSpecific($rule) }
       expect(folder.existsSync(), isFalse);
     }, skip: Platform.isWindows ? false : 'Windows private TEMP only');
   }
+
+  test(
+    'negotiated preparation is POSIX Start only and does not issue a turn',
+    () async {
+      final f = NativeFixture(
+        profile(),
+        work(),
+        script: {
+          'startSettings': {
+            'approvalPolicy': 'on-request',
+            'sandbox': {'type': 'readOnly'},
+          },
+          'preparationResult': {'exitCode': 0, 'stdout': '', 'stderr': ''},
+          'turns': [
+            {
+              'afterResponse': [terminalEvent('completed')],
+            },
+          ],
+        },
+      );
+      await f.open(caps: verifiedCaps, permissions: PermissionLevel.ask);
+      final ready = Completer<void>();
+      final prepared = Completer<void>();
+      final peer = AgentPeer(f.desktop);
+      await peer.start(f.workspace, runtime: 'native');
+      await peer.attach(
+        onEvent: (event) {
+          if (event['kind'] == 'settings' && !ready.isCompleted) {
+            ready.complete();
+          }
+          if (event['kind'] == 'preparation' &&
+              event['state'] == 'done' &&
+              !prepared.isCompleted) {
+            prepared.complete();
+          }
+        },
+      );
+      await ready.future;
+      final prepareHere = Platform.isLinux || Platform.isMacOS;
+      if (prepareHere) await prepared.future;
+      expect(f.requests.where((r) => r['method'] == 'turn/start'), isEmpty);
+      await _promptAndObserve(peer, Method.agentTurnEnded, 'first user prompt');
+      await peer.close();
+      expect(
+        f.requests.where((r) => r['method'] == 'command/exec'),
+        hasLength(prepareHere ? 1 : 0),
+      );
+      expect(
+        peer.events
+            .where((e) => e['kind'] == 'preparation')
+            .map((e) => e['state']),
+        prepareHere ? ['running', 'done'] : <String>[],
+      );
+    },
+  );
 
   test(
     'negotiated Codex Ask profile overrides Full access on Start and Continue',

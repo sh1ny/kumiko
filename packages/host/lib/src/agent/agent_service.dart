@@ -2013,7 +2013,18 @@ class AgentService {
       // history before publishing settings. Start already checked the thread.
       final codex = a.io.client;
       if (codex is CodexRuntimeDriver && codex.permissions != null) {
-        if (a.mode == null) await _reportCodexSettings(a, codex);
+        if (a.mode == null) {
+          await _reportCodexSettings(a, codex);
+          if (_current(a) && !a.ending && !a.exited) {
+            unawaited(
+              codex.prepareSandbox((state, reason) {
+                if (_current(a) && !a.ending && !a.exited) {
+                  a.session.reportCodexPreparation(state, reason);
+                }
+              }),
+            );
+          }
+        }
       } else if (!a.needsSettings) {
         await a.session.reportSettings(a.runSettings);
       }

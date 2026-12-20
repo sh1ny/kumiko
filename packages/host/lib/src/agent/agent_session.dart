@@ -294,6 +294,18 @@ class AgentSession {
   Future<void> reportSettings(AgentRunSettings settings) =>
       _enqueue(_project(AgentEvent.runSettings(settings)));
 
+  void reportCodexPreparation(CodexPreparationState state, String? reason) {
+    if (_disposed) return;
+    _enqueue(
+      _project(
+        AgentEvent.codexPreparation(
+          state,
+          reason: reason == null ? null : _redact(reason),
+        ),
+      ),
+    ).ignore();
+  }
+
   void ready({required String nativeSessionId}) {
     if (_state != AgentState.starting) {
       throw StateError('session is not starting');

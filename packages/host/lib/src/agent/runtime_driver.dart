@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:host_protocol/host_protocol.dart';
 
 import 'acp/acp_client.dart';
 import 'codex/codex_auth_signal.dart';
 import 'codex/codex_client.dart';
+import 'codex/codex_preparation.dart';
 import 'qualification.dart';
 import 'qualified_adapters.dart';
 import 'runtime_transport.dart';
@@ -333,6 +335,8 @@ class CodexRuntimeDriver extends RuntimeDriver {
   final ReasoningEffort? effort;
   CodexRunDetails? _verifiedSettings;
   CodexRunDetails? get verifiedSettings => _verifiedSettings;
+  Json? _preparationSandbox;
+  bool _preparationPending = false;
   Json? _privateToolConfig;
 
   (String, String, String, String)? get _policy => switch (permissions) {
@@ -378,7 +382,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
 
   /// Verify the thread contract before publishing the root or accepting
   /// history. Continue publishes the settings only after restoration succeeds.
-  void _checkSettings(String cwd, Json answer) {
+  void _checkSettings(String cwd, Json answer, {bool start = false}) {
     final policy = _policy;
     if (policy == null) return;
     final (_, kind, approval, reviewer) = policy;
@@ -429,6 +433,14 @@ class CodexRuntimeDriver extends RuntimeDriver {
         mismatch('sandbox.excludeTmpdirEnvVar', false, exclusion);
       }
     }
+    if (start &&
+        (Platform.isLinux || Platform.isMacOS) &&
+        kind != 'dangerFullAccess') {
+      _preparationPending = true;
+      if (utf8.encode(jsonEncode(sandbox)).length <= 4096) {
+        _preparationSandbox = sandbox;
+      }
+    }
     final reportedEffort = answer['reasoningEffort'];
     _verifiedSettings = CodexRunDetails(
       cwd: cwd,
@@ -436,6 +448,28 @@ class CodexRuntimeDriver extends RuntimeDriver {
       defaultEffort: effort == null && reportedEffort is String
           ? reportedEffort
           : null,
+    );
+  }
+
+  Future<void> prepareSandbox(
+    void Function(CodexPreparationState, String?) report,
+  ) async {
+    if (!_preparationPending || client.isClosed) return;
+    _preparationPending = false;
+    final sandbox = _preparationSandbox;
+    _preparationSandbox = null;
+    if (sandbox == null) {
+      report(
+        CodexPreparationState.skipped,
+        'Verified sandbox policy is too large.',
+      );
+      return;
+    }
+    await prepareCodexSandbox(
+      client,
+      cwd: _verifiedSettings!.cwd,
+      sandbox: sandbox,
+      report: report,
     );
   }
 
@@ -1043,7 +1077,7 @@ class CodexRuntimeDriver extends RuntimeDriver {
           if (result['sandbox'] is! Json) {
             throw CodexProtocolException('invalid thread/start sandbox');
           }
-          _checkSettings(cwd, result);
+          _checkSettings(cwd, result, start: true);
           root = id;
           if (_startupThreads.any((thread) => thread != id)) {
             _childrenIncomplete = true;

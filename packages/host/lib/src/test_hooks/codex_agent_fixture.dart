@@ -488,6 +488,8 @@ Future<int> runCodexFixture(List<String> args) async {
           else
             'error': {'code': -32601, 'message': 'fixture unsupported'},
         });
+      case 'command/exec' when script['preparationResult'] is Json:
+        await send({'id': id, 'result': script['preparationResult']});
       case 'turn/start':
         await runTools('prompt');
         final turn = 'turn-${++turns}';
