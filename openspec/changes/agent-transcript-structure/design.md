@@ -201,12 +201,65 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 - **Important:** yes. It is a security boundary.
 - **Chosen by:** agent
 
+### D12: The transcript is a reading column with distinct text roles (amended 2026-12-20)
+
+- **Choice:**
+  - The transcript list and the composer share one column, at most 760 logical pixels wide and centred in the pane. A wider pane adds margin, not line length.
+  - Each role has its own style, all from Lattice roles in `kumiko_theme.dart` (ADR 0020), not raw values:
+    - agent prose: the body font at 14/1.65 in the primary text role, at most 68 characters a line;
+    - the user's message: the body font at 14/1.55 on the selected surface, right-aligned, at most 82% of the column;
+    - the agent's name above its blocks: body font 12.5, weight 600, secondary role, with the runtime's mark;
+    - a tool line: a row of at least 36 px; verb in the body font 13/600 primary; subject in the mono font 12.5 secondary; summary in the body font 12 muted with tabular figures; the chevron at the right end;
+    - consecutive tool and thinking items share one raised surface with a one-pixel border, radius 10 and a hairline between items;
+    - tool output: the mono font 12/1.6 on the terminal surface, radius 6, inset to line up under the verb;
+    - thinking: the body font 13/1.65 italic in the muted role.
+  - Spacing: 32 px between turns, 14 px between blocks of a turn, 20 px around the transcript.
+  - The mono font is used only for code, paths, commands, tool output and input values.
+- **Rejected:**
+  - One small size and one grey for every role, as built. The owner's walk found it dense and hard to scan.
+  - Full pane width. Lines of 2,700 px in a 3440 px window are unreadable.
+- **Reversal cost:** low. Styles only; no data or protocol change.
+- **Important:** yes. It changes what users see.
+- **Chosen by:** user. The owner asked for distinct weights and spacing on 2026-12-20; the values are the agent's, shown in the drawing.
+
+### D13: An open item's input shows only what the line does not (amended 2026-12-20)
+
+- **Choice:**
+  - When an item opens, the desktop leaves out every input entry whose value equals the item's subject, and every entry whose value is empty.
+  - A value without a line break shows as a label (body font 12, muted) and the value (mono 12, secondary) in a two-column list under a hairline.
+  - A value with a line break shows as its label over its own output block, the way output is shown.
+  - When no entry is left and the input was not clipped, the item has no input part. A *clipped* note still shows when `inputClipped` is set.
+  - The comparison is on the received strings only, so the host, the protocol and the input bounds do not change.
+- **Rejected:**
+  - Showing every entry under an "Input" heading, as built. The OMP Write showed `path:` with the same path as its line.
+  - Dropping input from the open item. A command's `cwd`, a description or a Write's content add information the line does not have.
+- **Reversal cost:** low
+- **Important:** yes. It changes what users see.
+- **Chosen by:** user. The owner asked for it on 2026-12-20.
+
+### D14: Session details sit in one quiet header row (amended 2026-12-20)
+
+- **Choice:**
+  - The pane header is one row: the runtime mark, the session title, a state chip, then a details line on the right in the muted role, then a details button.
+  - The details line keeps what the specs require the pane to show, shortened: the adapter and version, the Kumiko tools status (*Tools connected*, *Tools not yet used*, *Tools not started by the adapter*), and, when load or resume is unavailable, *No load or resume in <version>*.
+  - The details button opens the full text on hover, focus or click: the runtime, the full Kumiko tools status, the delegated activity counts, the Continue capability line and, for OMP, the sentence that OMP settings decide when tools ask and that Kumiko does not sandbox OMP.
+  - A state that needs action is never only in the details: Kumiko tools *unavailable*, delegated activity *incomplete* or *unavailable*, and a resume that fails show in the details line in the warning colour, and one with a reason gets a notice under the header that keeps the full text.
+  - In a pane narrower than 700 px the details line wraps under the title instead of being cut.
+  - The Load/Resume line above the composer is removed; its content is in the header.
+- **Rejected:**
+  - Keeping four lines of status around the chat. The owner's walk found them noise.
+  - Hiding all of it behind a menu. The `agent-tool-access` and `agent-runtimes` specs require the pane to show the Kumiko tools status and the load and resume capability.
+- **Reading of an existing requirement:** `omp-sessions` asks that "the chat explains that OMP settings decide when it asks". The explanation stays in the pane, behind the details button, with the same words. The owner decides this reading together with the drawing.
+- **Reversal cost:** low
+- **Important:** yes. It changes what users see.
+- **Chosen by:** user. The owner asked for it on 2026-12-20.
+
 ### Decision summary
 
 | # | Decision | Choice | Rejected | Reversal cost | Important | Chosen by |
 |---|---|---|---|---|---|---|
 | S1 | Where normalization happens | Host maps, desktop renders once | Desktop heuristics; per-runtime event kinds | medium | yes | agent |
-| S2 | Pane header lines | Out of scope | Rework them here | low | no | agent |
+| S2 | Pane header lines | One quiet header row (D14), amended 2026-12-20 | Leave them as they are | low | yes | user |
 | S3 | Fold state storage | Memory only | Stored per layout or session | low | no | agent |
 | S4 | Transcript top edge | Fixed here | Leave to project-frame | low | yes | user |
 | S5 | Roadmap placement | M2-F3 follow-up | Numbered M2 entry | low | no | agent |
@@ -222,6 +275,9 @@ Scope decisions S1-S6 are in proposal.md and summarized in the table below.
 | D9 | OMP normal end | Report `end_turn` for root and admission, every desktop | Shared ending field; desktop special case; capability gate | low | no | user |
 | D10 | Redaction | Every mapped string redacted after mapping, on every route, before bounds; runtime ids that hold a run secret mapped to stand-ins at one choke point | Redact `content` only; rely on pre-mapping JSON redaction | low | yes | agent |
 | D11 | Codex dynamic calls | Text items as output, images noted, not shown | Show the image URL | low | no | agent |
+| D12 | Transcript look | Reading column at most 760 px; separate type, weight and surface per role; mono only for code and output | Keep one size for everything; full pane width | low | yes | user |
+| D13 | Open input | Show only entries that add something; multi-line values as blocks | Show every entry; drop input entirely | low | yes | user |
+| D14 | Pane header | One row: title, state chip, short details, details button; action-needed states stay visible in the warning colour | Keep four lines; hide everything in a menu | low | yes | user |
 
 ## Assumptions
 

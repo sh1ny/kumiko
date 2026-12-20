@@ -136,11 +136,11 @@ The desktop SHALL colour a unified diff's lines by their first character only in
 - **THEN** the item shows and no line after it is treated as inside a hunk
 
 ### Requirement: Items open and fold one at a time
-Clicking an item's header, or pressing Enter or Space while the header has focus, SHALL open a folded item or fold an open one. An open tool item SHALL show all of its received output and its input as a list of names and values. Opening or folding SHALL keep the toggled header at the same screen position when the scroll range allows; a chat following the latest output SHALL keep following it.
+Clicking an item's header, or pressing Enter or Space while the header has focus, SHALL open a folded item or fold an open one. An open tool item SHALL show all of its received output and the input entries that add to its line, as the next requirement sets out. Opening or folding SHALL keep the toggled header at the same screen position when the scroll range allows; a chat following the latest output SHALL keep following it.
 
 #### Scenario: Open one item
 - **WHEN** the user clicks the header of a folded Run in the middle of the view
-- **THEN** that item shows all its output lines and its input, other items keep their state, and the header stays at the same screen position
+- **THEN** that item shows all its output lines and its `cwd` input, other items keep their state, and the header stays at the same screen position
 
 #### Scenario: Keyboard toggle
 - **WHEN** a tool header has focus and the user presses Enter
@@ -153,6 +153,54 @@ Clicking an item's header, or pressing Enter or Space while the header has focus
 #### Scenario: Item removed while open
 - **WHEN** an open item is evicted from the transcript by the entry bound
 - **THEN** its state is dropped with it and no other item opens or folds
+
+### Requirement: An open item shows only the input its line does not
+An open tool item SHALL leave out each input entry whose value equals the item's subject and each entry whose value is empty. It SHALL show an entry without a line break as its name and value on one row, and an entry with a line break as its name above the value in its own block. With no entry left it SHALL show no input part, except the *clipped* note when the input was clipped.
+
+#### Scenario: Write with path and content
+- **WHEN** the user opens a completed OMP Write whose subject is `omp-readme.txt` and whose input holds `path` `omp-readme.txt` and a six-line `content`
+- **THEN** the item shows its result, then `content` above the six lines in their own block, and no `path` row and no text that repeats the tool line
+
+#### Scenario: Read with only its path
+- **WHEN** the user opens a Read whose only input entry is its subject path
+- **THEN** the item shows its output and no input part
+
+#### Scenario: Run with a working folder
+- **WHEN** the user opens a Codex Run whose input holds `command`, equal to its subject, and `cwd` `/repo`
+- **THEN** the item shows `cwd` and `/repo` on one row and no `command` row
+
+#### Scenario: Clipped input with nothing else left
+- **WHEN** the user opens an item whose input holds only its subject and is marked clipped
+- **THEN** the item shows the *clipped* note and no input rows
+
+### Requirement: The transcript reads as a column with distinct text roles
+The transcript and the composer SHALL share one column at most 760 logical pixels wide, centred in the pane. The user's message, agent prose, tool lines, tool output and thinking SHALL each use their own theme text style, and the monospace font SHALL be used only for code, paths, commands, tool output and input values.
+
+#### Scenario: Wide window
+- **WHEN** a chat pane is 2,700 logical pixels wide
+- **THEN** the transcript column and the composer are 760 logical pixels wide and centred, and no line of agent prose is wider than the column
+
+#### Scenario: Prose and output
+- **WHEN** a turn holds agent prose and an open Run
+- **THEN** the prose uses the theme's body style and the Run's output uses the theme's monospace style on the terminal surface
+
+### Requirement: Session details sit in one header row
+The pane header SHALL be one row holding the session title, its state, a short details line and a details button. The details line SHALL keep the adapter version, the Kumiko tools status and, when load or resume is unavailable, that fact with the version named. The details button SHALL show the full session status, as its scenario lists. No capability line SHALL sit above the composer.
+
+#### Scenario: Quiet OMP session
+- **WHEN** an OMP 19.8.6 session is idle, has not used Kumiko tools and has no delegated activity
+- **THEN** the header row shows the title, Idle, `omp-rpc 19.8.6`, *Tools not yet used* and *No load or resume in 19.8.6*, no other status line shows above the transcript, and none shows above the composer
+
+#### Scenario: Details on demand
+- **WHEN** the user focuses or hovers the details button of that session
+- **THEN** it shows the full Kumiko tools status, the delegated activity counts, the Load and Resume line, and the explanation that OMP settings decide when tools ask and that Kumiko does not sandbox OMP
+
+### Requirement: Session states that need action stay visible
+A Kumiko tools *unavailable* status and incomplete or unavailable delegated activity SHALL show in the header's details line in the warning colour, with a notice under the header that holds the reason.
+
+#### Scenario: Delegated activity incomplete
+- **WHEN** a Codex session's delegated activity becomes incomplete with a reason
+- **THEN** the details line shows *Delegated activity incomplete* in the warning colour and a notice under the header shows the reason
 
 ### Requirement: Ctrl+O opens or folds the whole chat
 Pressing Ctrl+O (Cmd+O on macOS) while focus is in a chat, including its composer, SHALL open every retained tool and thinking item in that chat, offscreen ones included, when any is folded, and fold every one otherwise. Items that arrive later SHALL take the chat's last Ctrl+O state. Ctrl+O SHALL not change other chats or an OMP child view's own state, and SHALL not insert text into the composer.
@@ -204,12 +252,12 @@ Each chat SHALL open with every item folded. Fold state SHALL not be stored in t
 - **THEN** the loaded items start folded
 
 ### Requirement: The transcript clips at its own top edge
-The transcript SHALL start below the pane's header lines, separated by a fixed gap and a visible edge. A row scrolled partly out of view SHALL be cut at that edge and never drawn over or against the header lines, at any window size.
+The transcript SHALL start below the pane's header row and any notice under it, separated by a fixed gap and a visible edge. A row scrolled partly out of view SHALL be cut at that edge and never drawn over or against the header, at any window size.
 
 #### Scenario: Scrolled transcript in a small window
 - **WHEN** the window is 1266 by 713 logical pixels and the transcript is scrolled so a reply line is half out of view at the top
-- **THEN** no part of the cut line is drawn above the transcript's top edge, and the gap and edge between the header lines and the transcript stay visible
+- **THEN** no part of the cut line is drawn above the transcript's top edge, and the gap and edge between the header and the transcript stay visible
 
-#### Scenario: Header lines change height
-- **WHEN** the *Delegated activity* line appears or disappears while the transcript is scrolled
-- **THEN** the transcript's top edge moves with the header lines and no row is drawn above it
+#### Scenario: Header changes height
+- **WHEN** the delegated activity notice appears or disappears under the header while the transcript is scrolled
+- **THEN** the transcript's top edge moves with the header and no row is drawn above it

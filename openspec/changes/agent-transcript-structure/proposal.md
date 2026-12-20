@@ -83,13 +83,13 @@ DECISION_MAKING: autonomous
 - **Important:** yes. It binds future changes (a protocol contract).
 - **Chosen by:** agent
 
-### S2: The pane header lines stay out of scope
+### S2: The pane header lines become one quiet row (amended 2026-12-20)
 
-- **Choice:** This change covers the transcript list only. The lines above it ("Delegated activity", "Kumiko tools", the OMP settings note) and the Load/Resume line below it stay as they are.
-- **Rejected:** Reworking them here. The `project-frame` change is reworking the shell around chats, and two changes editing the same lines at once would conflict.
+- **Choice:** The lines above the transcript ("Delegated activity", "Kumiko tools", the OMP settings note) and the Load/Resume line above the composer become one header row with a details button (design D14). What they say does not change; where and how loudly it is shown does.
+- **Rejected:** Leaving them as they are. The owner's walk of the build on 2026-12-20 found them to be noise during a chat. The first version of this decision kept them out of scope because `project-frame` was editing the shell; that change has merged.
 - **Reversal cost:** low
-- **Important:** no
-- **Chosen by:** agent
+- **Important:** yes. It changes what users see.
+- **Chosen by:** user. The owner asked for it on 2026-12-20.
 
 ### S3: Fold state is not stored
 
