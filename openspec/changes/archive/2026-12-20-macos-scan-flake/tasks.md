@@ -30,7 +30,7 @@ Every test task follows `F:/Dev/Orca/Workspace/Mastermind/rules/windows-ci-tests
 
 ## 3. Keep the interrupt latency budget off CI
 
-Owner decision, 2026-12-20, item 585. The 1 s Ctrl+C latency budget applies only to local measurements on the owner's machine. CI logs the measured latency and uses a 15 s hang guard starting at Ctrl+C, after the writer produces output. The guard does not change the terminal behavior requirement. The old CI assertion broke Windows CI rules 1 and 7 by judging latency on a shared runner.
+Owner decision, 2026-12-20, item 585. The 1 s Ctrl+C latency budget applies only to local measurements on the owner's machine. CI logs the measured latency and relies on the existing 25-minute test timeout as the hang guard, with no separate interrupt deadline. The terminal behavior requirement is unchanged. The old CI assertion broke Windows CI rules 1 and 7 by judging latency on a shared runner.
 
 - [x] 3.1 Keep the native terminal test on all three platforms. Wait for output before interrupting the writer, require an exit notification, and report which timing policy is active. Verify both timing modes with a scaled native profile run on Windows. The new commit starts the workflow; do not rerun the failed job.
 

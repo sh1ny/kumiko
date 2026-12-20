@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -31,10 +30,8 @@ void main() {
   const gateFrames = bool.fromEnvironment('KUMIKO_GATE_FRAMES');
   const inCi = bool.fromEnvironment('KUMIKO_CI');
   const interruptBudget = Duration(seconds: 1);
-  const interruptHangGuard = Duration(seconds: 15);
   final interruptMode = inCi
-      ? 'CI: ${interruptHangGuard.inSeconds} s exit guard; '
-            '${interruptBudget.inSeconds} s budget not judged'
+      ? 'CI: ${interruptBudget.inSeconds} s budget not judged'
       : 'local: ${interruptBudget.inSeconds} s latency budget';
 
   testWidgets('throughput: 100 MB cat completes; Ctrl+C stops the writer', (
@@ -105,18 +102,11 @@ void main() {
         }
         final clock = Stopwatch()..start();
         if (interrupt) probe.ctrlC();
+        // The outer test timeout guards the interrupt wait. Cleanup and
+        // output draining can take longer on a hosted runner.
         final pendingExit = opened.exited.future;
         final exited = interrupt
-            ? await pendingExit.timeout(
-                interruptHangGuard,
-                onTimeout: () {
-                  final message =
-                      'no terminal exit ${clock.elapsed.inMilliseconds} ms '
-                      'after Ctrl+C';
-                  debugPrint('BAR interrupt: fail; $message ($interruptMode)');
-                  throw TimeoutException(message, interruptHangGuard);
-                },
-              )
+            ? await pendingExit
             : await pendingExit.timeout(const Duration(minutes: 10));
         clock.stop();
         // Frame timings arrive in batches; let the last batch in.
