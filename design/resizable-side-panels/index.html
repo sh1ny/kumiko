@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kumiko · Resizable side panels</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Shippori+Mincho:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Lattice theme tokens, as in design/ux-pass-2026-11 and packages/desktop/lib/src/theme. */
+:root{
+  color-scheme:dark;
+  --surface-base:#16130F;--surface-sunken:#13100C;--surface-raised:#1D1914;--surface-selected:#2A231B;--surface-attention:#221B12;
+  --border-subtle:#2E2820;--border-strong:#7D705F;
+  --text-primary:#EDE6DA;--text-secondary:#CFC6B8;--text-muted:#A89F90;
+  --accent:#E2B26C;--accent-on:#1A140C;--status-ok:#7FCB8A;--status-error:#E8907A;
+  --accent-soft:color-mix(in srgb,var(--accent) 14%,transparent);
+  --ok-soft:color-mix(in srgb,var(--status-ok) 14%,transparent);
+  --hover:color-mix(in srgb,var(--surface-selected) 60%,transparent);
+  --font-display:"Shippori Mincho",serif;--font-body:"Inter",system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,monospace;
+  --radius-sm:6px;--radius-md:10px;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--surface-sunken);color:var(--text-primary);font:14px/1.5 var(--font-body);-webkit-font-smoothing:antialiased}
+::selection{background:var(--accent);color:var(--accent-on)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--radius-sm)}
+a{color:var(--accent);text-underline-offset:3px}
+code,.mono{font-family:var(--font-mono);font-size:12.5px}
+kbd{font:11.5px var(--font-mono);color:var(--text-secondary);border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:4px;padding:0 5px}
+svg.i{width:14px;height:14px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* ===== page ===== */
+.page{max-width:1480px;margin:0 auto;padding:40px 40px 80px}
+h1{font-family:var(--font-display);font-weight:700;font-size:30px;letter-spacing:.01em;margin:0 0 10px}
+h2{font-family:var(--font-display);font-weight:700;font-size:21px;margin:56px 0 8px}
+h3{font-size:15px;font-weight:600;margin:0 0 4px}
+.lead{max-width:78ch;color:var(--text-secondary);margin:0 0 6px}
+.note{max-width:78ch;color:var(--text-muted);font-size:13px;margin:4px 0 0}
+.toc{display:flex;flex-wrap:wrap;gap:6px 18px;margin:18px 0 0;font-size:13px}
+
+/* playground controls */
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:16px 0 12px;padding:12px 14px;background:var(--surface-base);border:1px solid var(--border-subtle);border-radius:var(--radius-md)}
+.controls label{display:flex;align-items:center;gap:8px;color:var(--text-secondary);font-size:13px}
+.controls input[type=range]{width:240px;accent-color:var(--accent)}
+.preset{height:26px;padding:0 10px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);background:var(--surface-raised);color:var(--text-primary);font:12.5px var(--font-body);cursor:pointer}
+.preset:hover{background:var(--surface-selected)}
+.preset.on{background:var(--accent);color:var(--accent-on);border-color:var(--accent)}
+.readout{font-family:var(--font-mono);font-size:12.5px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.readout b{color:var(--text-primary);font-weight:600}
+.ctl-link{background:none;border:0;color:var(--accent);cursor:pointer;font:inherit;text-decoration:underline;text-underline-offset:3px;padding:0}
+
+/* frames */
+.frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(640px,1fr));gap:36px 32px;margin-top:18px}
+.frame figcaption{margin-top:10px}
+.frame figcaption p{margin:2px 0 0;color:var(--text-secondary);font-size:13.5px;max-width:72ch}
+.frame figure{margin:0}
+figure{margin:0}
+.stage{position:relative;overflow:hidden;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.45);background:#000}
+.stage>.win{transform-origin:0 0;position:absolute;left:0;top:0}
+.ruler{display:flex;height:20px;margin-top:6px;font:11px var(--font-mono);color:var(--text-muted);font-variant-numeric:tabular-nums}
+.ruler span{min-width:36px;display:flex;align-items:center;justify-content:center;border-left:1px solid var(--border-strong);border-right:1px solid var(--border-strong);position:relative;white-space:nowrap;overflow:hidden}
+.ruler span::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--border-subtle);z-index:0}
+.ruler span i{font-style:normal;background:var(--surface-sunken);padding:0 4px;position:relative;z-index:1}
+.ruler span.c{color:var(--accent)}
+
+/* rules table */
+table{border-collapse:collapse;width:100%;max-width:1100px;margin-top:12px;font-size:13.5px}
+th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--border-subtle)}
+th{color:var(--text-muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+td.num{font-family:var(--font-mono);font-size:12.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+ol.steps{max-width:80ch;color:var(--text-secondary);padding-left:20px}
+ol.steps li{margin:4px 0}
+
+/* ===== the mocked Kumiko window, at logical pixels ===== */
+.win{display:flex;flex-direction:column;background:var(--surface-base);font:13px/1.45 var(--font-body);color:var(--text-primary);overflow:hidden;user-select:none}
+.cap{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle);font-size:12px;color:var(--text-secondary)}
+.cap .logo{width:14px;height:14px;border-radius:3px;background:linear-gradient(135deg,#55c5f8,#0b62c9)}
+.cap .wc{margin-left:auto;display:flex}.cap .wc span{width:44px;height:30px;display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
+.body{flex:1;display:flex;min-height:0;position:relative}
+.status{height:24px;flex:none;display:flex;align-items:center;gap:14px;padding:0 10px;border-top:1px solid var(--border-subtle);background:var(--surface-sunken);font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden}
+.status .ok{width:7px;height:7px;border-radius:50%;background:var(--status-ok);display:inline-block;margin-right:5px}
+
+/* left sidebar */
+.sb{flex:none;position:relative;background:var(--surface-base);border-right:1px solid var(--border-subtle);display:flex;flex-direction:column;overflow:hidden}
+.sb-head{display:flex;align-items:center;gap:6px;height:34px;padding:0 8px 0 12px;color:var(--text-muted);font-size:12px;flex:none}
+.sb-head .t{flex:1}
+.ib{width:24px;height:24px;border-radius:var(--radius-sm);display:inline-flex;align-items:center;justify-content:center;color:var(--text-muted);flex:none}
+.row{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px 0 10px;white-space:nowrap;color:var(--text-secondary)}
+.row .n{flex:1;overflow:hidden;text-overflow:ellipsis}
+.row.proj{color:var(--text-primary);font-weight:500}
+.row.wt{padding-left:30px;font-family:var(--font-mono);font-size:12px}
+.row.sel{background:var(--surface-selected);color:var(--text-primary);box-shadow:inset 2px 0 0 var(--accent)}
+.row.add{padding-left:30px;color:var(--text-muted)}
+.sect{padding:12px 12px 4px;color:var(--text-muted);font-size:11px}
+.rail{flex:none;width:44px;background:var(--surface-sunken);display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:8px}
+.rail.l{border-right:1px solid var(--border-subtle)}.rail.r{border-left:1px solid var(--border-subtle)}
+.rail .ib{width:32px;height:32px}
+.rail .ib.on{background:var(--surface-selected);color:var(--text-primary)}
+.rail .badge{min-width:16px;height:16px;border-radius:999px;background:var(--accent);color:var(--accent-on);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
+
+/* centre */
+.centre{flex:1;display:flex;flex-direction:column;min-width:0;position:relative;background:var(--surface-base)}
+.hdr{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--border-subtle);white-space:nowrap;overflow:hidden}
+.hdr .crumb{font-family:var(--font-display);font-weight:700;font-size:15px}
+.hdr .br{font-family:var(--font-mono);font-size:12px;color:var(--text-secondary)}
+.hdr .m{color:var(--text-muted);font-size:12px}
+.hdr .panelbtn{margin-left:auto;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);font-size:12px;color:var(--text-secondary)}
+.tabs{height:36px;flex:none;display:flex;background:var(--surface-sunken);border-bottom:1px solid var(--border-subtle);overflow:hidden}
+.tab{display:flex;align-items:center;gap:7px;padding:0 10px 0 12px;width:220px;flex:none;color:var(--text-muted);border-right:1px solid var(--border-subtle);white-space:nowrap;font-size:12.5px;position:relative}
+.tab .t{overflow:hidden;text-overflow:ellipsis;flex:1}
+.tab.on{background:var(--surface-base);color:var(--text-primary)}
+.tab.on::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--accent)}
+.st{font-size:10.5px;padding:0 6px;height:17px;border-radius:999px;display:inline-flex;align-items:center;background:var(--ok-soft);color:var(--status-ok);flex:none}
+.pane{flex:1;display:flex;flex-direction:column;min-height:0;padding:0 14px}
+.pane-h{height:26px;flex:none;display:flex;align-items:center;font-size:12px;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-subtle);margin:0 -14px;padding:0 14px}
+.tx{flex:1;overflow:hidden;padding-top:10px;color:var(--text-secondary);font-size:13px}
+.tx p{margin:0 0 8px}
+.tx ul{margin:0 0 8px;padding-left:18px}
+.composer{flex:none;display:flex;gap:8px;align-items:center;padding:10px 0 12px}
+.composer .field{flex:1;height:44px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);display:flex;align-items:center;padding:0 12px;color:var(--text-muted);min-width:120px}
+.btn{height:30px;padding:0 14px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);display:inline-flex;align-items:center;font-size:12.5px;flex:none}
+.btn.pri{background:var(--accent);color:var(--accent-on);border-color:var(--accent);font-weight:600}
+
+/* Sessions panel */
+.se{flex:none;position:relative;background:var(--surface-base);border-left:1px solid var(--border-subtle);display:flex;flex-direction:column;overflow:hidden}
+.se-head{height:34px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px 0 12px;font-size:12px;color:var(--text-secondary)}
+.se-head .t{flex:1;display:flex;align-items:center;gap:6px}
+.sess{display:flex;align-items:flex-start;gap:8px;padding:7px 10px 7px 12px;margin:0 6px;border-radius:var(--radius-sm)}
+.sess .tt{flex:1;overflow:hidden}
+.sess .tt div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sess .sub{font-size:11.5px;color:var(--text-muted)}
+.sess.on{background:var(--surface-selected);box-shadow:inset 2px 0 0 var(--accent)}
+.sess .idle{font-size:10.5px;height:18px;padding:0 6px;border-radius:5px;background:var(--surface-raised);color:var(--text-secondary);display:flex;align-items:center;flex:none}
+.se-foot{margin-top:auto;padding:8px 12px;font-size:11.5px;color:var(--text-muted);border-top:1px solid var(--border-subtle);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* overlays: the panel floats over the centre, the centre keeps its width */
+.ov{position:absolute;top:0;bottom:0;z-index:5;box-shadow:0 0 0 1px var(--border-subtle),0 12px 40px rgba(0,0,0,.55)}
+.ov.right{box-shadow:-14px 0 36px rgba(0,0,0,.5),0 0 0 1px var(--border-subtle)}
+.ov.left{box-shadow:14px 0 36px rgba(0,0,0,.5),0 0 0 1px var(--border-subtle)}
+
+/* the resize handle: 6 px inside the panel's inner edge */
+.hdl{position:absolute;top:0;bottom:0;width:6px;z-index:6;cursor:col-resize;outline:none}
+.sb>.hdl{right:0}.se>.hdl{left:0}
+.hdl::after{content:"";position:absolute;top:0;bottom:0;width:2px;background:var(--accent);opacity:0;transition:opacity 120ms ease-out}
+.sb>.hdl::after{right:0}.se>.hdl::after{left:0}
+.hdl:hover::after,.hdl.hot::after,.hdl.drag::after,.hdl:focus-visible::after,.hdl.focus::after{opacity:1}
+.hdl.focus,.hdl:focus-visible{box-shadow:inset 0 0 0 2px var(--accent);border-radius:2px}
+.hdl .grip{position:absolute;top:50%;width:6px;height:28px;margin-top:-14px;border-radius:3px;background:var(--accent);opacity:0}
+.hdl.hot .grip,.hdl.drag .grip,.hdl:hover .grip,.hdl.focus .grip,.hdl:focus-visible .grip{opacity:1}
+.hdl.snap::after,.hdl.snap .grip{background:var(--status-error)}
+.tip{position:absolute;z-index:8;padding:4px 8px;border-radius:var(--radius-sm);background:var(--surface-raised);border:1px solid var(--border-strong);font:12px var(--font-mono);color:var(--text-primary);white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);pointer-events:none;font-variant-numeric:tabular-nums}
+.tip .k{color:var(--text-muted);font-family:var(--font-body)}
+.tip.snap{border-color:var(--status-error);color:var(--status-error)}
+.cursor{position:absolute;z-index:9;width:26px;height:18px;pointer-events:none}
+.cmin{position:absolute;top:0;bottom:0;z-index:4;border:1px dashed color-mix(in srgb,var(--accent) 70%,transparent);background:color-mix(in srgb,var(--accent) 6%,transparent);pointer-events:none;display:flex;align-items:flex-end;justify-content:center;padding-bottom:70px;font:12px var(--font-mono);color:var(--accent)}
+.ghost{opacity:.45}
+
+@media (prefers-reduced-motion:reduce){.hdl::after{transition:none}}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Resizable side panels</h1>
+  <p class="lead">The Projects sidebar and the Sessions panel get a draggable inner edge, a resize cursor on hover, keyboard resizing and saved widths. When the window is too small for both panels and a usable chat, Sessions turns into an icon rail first, then the sidebar does. A panel opened from a rail floats over the chat and leaves the chat's width alone.</p>
+  <p class="note">Ormy item 542, M2-F6. Owner screenshots 7 and 11 (2026-12-18) show what this fixes: the Sessions panel opened beside its own icon strip at 1266 px, and no resize cursor on the sidebar edge. The cut-off first transcript line is fixed by <code>agent-transcript-structure</code>, not here. All sizes are logical pixels.</p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#try">Try it</a><a href="#states">States</a><a href="#rules">Widths and rules</a><a href="#keys">Keyboard and screen readers</a><a href="#save">What is saved</a>
+  </nav>
+
+  <h2 id="try">Try it</h2>
+  <p class="lead">Drag either inner edge. Double-click an edge to reset it. Tab to an edge and use the arrow keys, Home, End and Enter. Change the window width to watch the panels give way.</p>
+  <div class="controls" role="group" aria-label="Window">
+    <label>Window width <input id="w" type="range" min="640" max="2560" step="1" value="1270"><span class="readout" id="wv"></span></label>
+    <span id="presets"></span>
+    <button class="ctl-link" id="reset">Forget saved widths</button>
+  </div>
+  <div class="readout" id="calc" aria-live="polite"></div>
+  <figure style="margin-top:10px"><div class="stage" id="play"></div><div class="ruler" id="playRuler"></div></figure>
+
+  <h2 id="states">States</h2>
+  <p class="lead">Each frame is the same layout rule at a fixed window size and state. The bar under a frame gives the widths the rule produced.</p>
+  <div class="frames" id="frames"></div>
+
+  <h2 id="rules">Widths and rules</h2>
+  <table>
+    <thead><tr><th>Part</th><th>Default</th><th>Minimum</th><th>Maximum</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Projects sidebar</td><td class="num">240 / 272 / 300</td><td class="num">200</td><td class="num">480</td><td>The default keeps today's tiers: 240 up to a 1366 px window, 300 from 2200 px, 272 between. Collapsed, it is the existing 44 px rail.</td></tr>
+      <tr><td>Sessions panel</td><td class="num">292 / 340 / 400</td><td class="num">240</td><td class="num">560</td><td>Same tiers as today. Hidden per folder, as today.</td></tr>
+      <tr><td>Chat and terminals (centre)</td><td class="num">rest</td><td class="num">600</td><td class="num">rest</td><td>Room for a 360 px message field with Send, Steer and Stop beside it. A drag can never push the centre below this.</td></tr>
+      <tr><td>Icon rail</td><td class="num">44</td><td class="num">44</td><td class="num">44</td><td>Both sides use the same rail width.</td></tr>
+      <tr><td>Drag target</td><td class="num">6</td><td></td><td></td><td>Inside the panel, on its edge next to the centre. At rest only the existing 1 px border shows. On hover, drag or keyboard focus: a 2 px accent line, a grip and the resize cursor.</td></tr>
+      <tr><td>Release to hide</td><td class="num">min − 64</td><td></td><td></td><td>Let go more than 64 px below the minimum and the panel collapses: the sidebar to its rail, Sessions hidden for this folder. The saved width stays as it was.</td></tr>
+    </tbody>
+  </table>
+  <h3 style="margin-top:22px">When the window gets smaller</h3>
+  <ol class="steps">
+    <li>Sessions shows narrower, down to 240. Then the sidebar shows narrower, down to 200. Saved widths do not change.</li>
+    <li>If the centre still has less than 600, Sessions becomes its 44 px rail. With default widths that happens below <b>1040</b> px. The icon on the rail opens Sessions over the chat.</li>
+    <li>If the centre still has less than 600, the sidebar becomes its rail too, for as long as the window stays that small. With default widths: below <b>844</b> px. Its expand button opens Projects over the chat.</li>
+    <li>When the window grows again, the steps undo in reverse order. A resize never writes anything, so the panels come back at the widths they had.</li>
+  </ol>
+  <p class="note">The rail appears only when Sessions does not fit beside the chat. Today it appears below 1440 px even when the panel is open next to it (screenshot 7). The 600 px centre minimum is the one number that sets these breakpoints. At 1270 × 710 both panels stay beside the chat with 738 px for it. A centre minimum of 760 would put Sessions on its rail at that size instead.</p>
+  <h3 style="margin-top:22px">Panels opened from a rail</h3>
+  <ol class="steps">
+    <li>The panel slides over the centre from the rail's side. The chat keeps its width and its scroll position.</li>
+    <li>It closes on Escape, on a click in the centre, on its rail icon again, or after choosing a chat or folder in it. Focus returns to the control that opened it.</li>
+    <li>It has the same edge and saves the same width as the panel beside the chat. Over the chat it can be at most the window minus both rails and 160 px, so some of the chat stays visible and clickable.</li>
+    <li>Whether it is open is not saved, as today below 1440 px.</li>
+  </ol>
+
+  <h2 id="keys">Keyboard and screen readers</h2>
+  <table>
+    <thead><tr><th>Key on a focused edge</th><th>Does</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>Tab</kbd></td><td>Reaches the edge after the last control in its panel. The edge is in the tab order only while the panel is beside or over the chat.</td></tr>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Moves the edge 16 px in that direction, within the minimum and the current maximum. On the sidebar, right is wider. On Sessions, left is wider.</td></tr>
+      <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>Minimum width, current maximum width.</td></tr>
+      <tr><td><kbd>Enter</kbd> or double-click</td><td>Back to the default width for this window size. The saved width is cleared, so the default tier applies again.</td></tr>
+      <tr><td><kbd>Escape</kbd></td><td>During a drag: cancels it and restores the width it started at. On a panel over the chat: closes the panel.</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Screen readers get each edge as a slider named "Resize Projects" or "Resize Sessions", with its value in pixels and increase and decrease actions. No new global shortcut: Ctrl+B and similar chords belong to the shells and agents in the terminal.</p>
+
+  <h2 id="save">What is saved</h2>
+  <ol class="steps">
+    <li>One width per side, for every folder, so switching folders never moves the chat. Today's per-folder Sessions visibility and the sidebar's collapsed state stay as they are.</li>
+    <li>The widths go into the saved workbench next to <code>sidebarCollapsed</code>, as <code>sidebarWidth</code> and <code>sessionsWidth</code>. A missing value means "the default for this window size", so a layout saved before this change opens exactly as it does now.</li>
+    <li>A width is saved when a drag ends or a key moves the edge, never during a drag and never because the window changed size.</li>
+    <li>The saved value is the width you chose. A smaller window shows it narrower without changing it, and a larger window shows it again.</li>
+  </ol>
+</div>
+
+<script>
+// One layout rule drives the live window and every frame.
+const G = { rail: 44, sbMin: 200, sbMax: 480, seMin: 240, seMax: 560, centreMin: 600, step: 16, snap: 64, ovKeep: 160 };
+const tier = (W, a, b, c) => W <= 1366 ? a : W >= 2200 ? c : b;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const sbDefault = W => tier(W, 240, 272, 300);
+const seDefault = W => tier(W, 292, 340, 400);
+
+function resolve(s) {
+  const W = s.W;
+  const sbWant = clamp(s.sbUser ?? sbDefault(W), G.sbMin, G.sbMax);
+  const seWant = clamp(s.seUser ?? seDefault(W), G.seMin, G.seMax);
+  const room = W - G.centreMin;
+  let sbMode = s.sbCollapsed ? 'rail' : 'inline';
+  const sbFloor = sbMode === 'inline' ? G.sbMin : G.rail;
+  let seMode = sbFloor + G.seMin <= room ? 'inline' : 'rail';
+  if (sbMode === 'inline' && G.sbMin + (seMode === 'rail' ? G.rail : 0) > room) sbMode = 'auto';
+  let sbW = sbMode === 'inline' ? sbWant : G.rail;
+  let seW = seMode === 'rail' ? G.rail : (s.seHidden ? 0 : seWant);
+  let over = sbW + seW - room;
+  if (over > 0 && seMode === 'inline' && !s.seHidden) { const d = Math.min(over, seW - G.seMin); seW -= d; over -= d; }
+  if (over > 0 && sbMode === 'inline') { const d = Math.min(over, sbW - G.sbMin); sbW -= d; over -= d; }
+  const centre = W - sbW - seW;
+  const sbMax = sbMode === 'inline' ? Math.min(G.sbMax, W - seW - G.centreMin) : Math.min(G.sbMax, W - G.rail * 2 - G.ovKeep);
+  const seMax = seMode === 'inline' ? Math.min(G.seMax, W - sbW - G.centreMin) : Math.min(G.seMax, W - G.rail * 2 - G.ovKeep);
+  const sbOvW = clamp(sbWant, G.sbMin, Math.max(G.sbMin, sbMax));
+  const seOvW = clamp(seWant, G.seMin, Math.max(G.seMin, seMax));
+  return { W, sbMode, seMode, sbW, seW, centre, sbMax, seMax, sbOvW, seOvW, sbWant, seWant };
+}
+
+const ic = {
+  chev: '<svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>',
+  wt: '<svg class="i" viewBox="0 0 16 16"><circle cx="4" cy="4" r="1.6"/><circle cx="4" cy="12" r="1.6"/><circle cx="12" cy="8" r="1.6"/><path d="M4 5.6v4.8M5.4 4.6c4 0 5 1.4 5.4 2.2"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
+  side: '<svg class="i" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/></svg>',
+  sideR: '<svg class="i" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M10 3v10"/></svg>',
+  hist: '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2.5v2.6h2.6M8 5v3l2 1.5"/></svg>',
+  chat: '<svg class="i" viewBox="0 0 16 16"><path d="M3 3h10v7H7l-3 3v-3H3z"/></svg>',
+  dots: '<svg class="i" viewBox="0 0 16 16"><circle cx="4" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12" cy="8" r=".8"/></svg>',
+  folder: '<svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg>',
+  ok: '<svg class="i" viewBox="0 0 16 16" style="width:11px;height:11px"><circle cx="8" cy="8" r="6"/><path d="M5.5 8l1.8 1.8L10.5 6.5"/></svg>',
+  x: '<svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+};
+const CURSOR = '<svg class="cursor" viewBox="0 0 26 18"><path d="M1 9l6-6v4h12V3l6 6-6 6v-4H7v4z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+
+function sidebarInner() {
+  return `<div class="sb-head"><span class="t">Projects</span><span class="ib">${ic.plus}</span><span class="ib">${ic.side}</span></div>
+  <div class="row proj">${ic.chev}<span class="n">kumiko</span>${ic.dots}</div>
+  <div class="row wt sel">${ic.wt}<span class="n">resizable-side-panels</span>${ic.dots}</div>
+  <div class="row wt">${ic.wt}<span class="n">deps-kumiko-2026-12-07</span>${ic.dots}</div>
+  <div class="row add">${ic.plus}<span class="n">New worktree</span></div>
+  <div class="row proj">${ic.chev}<span class="n">blackgrid</span>${ic.dots}</div>
+  <div class="row wt">${ic.wt}<span class="n">auto-blackgrid-arch-run-8</span>${ic.dots}</div>
+  <div class="row wt">${ic.wt}<span class="n">auto-blackgrid-deps-run-9</span>${ic.dots}</div>
+  <div class="row add">${ic.plus}<span class="n">New worktree</span></div>
+  <div class="sect">Outside projects</div>
+  <div class="row">${ic.folder}<span class="n">Scratch</span></div>`;
+}
+function sessionsInner() {
+  const it = (t, s, on) => `<div class="sess${on ? ' on' : ''}">${ic.chat}<div class="tt"><div>${t}</div><div class="sub">${s}</div></div><span class="idle">Idle</span></div>`;
+  return `<div class="se-head"><span class="t">${ic.hist}Sessions</span><span class="ib">${ic.sideR}</span></div>
+  ${it('Claude Code · resizable-side-panels', 'Claude Code · Tab 1')}${it('OMP · resizable-side-panels', 'OMP · Tab 2')}${it('Codex · resizable-side-panels', 'Codex · Tab 3', true)}
+  <div class="se-foot">3 open chats in resizable-side-panels</div>`;
+}
+function centreInner(showPanelBtn) {
+  const tab = (t, on) => `<div class="tab${on ? ' on' : ''}"><span class="t">${t}</span><span class="st">${ic.ok}&nbsp;Idle</span></div>`;
+  return `<div class="hdr"><span class="crumb">kumiko</span><span class="m">›</span><span class="br">resizable-side-panels</span><span class="m">${ic.wt}</span><span class="br">feat/resizable-side-panels</span><span class="m">No agents working</span>${showPanelBtn ? `<span class="panelbtn">${ic.sideR}Panel</span>` : ''}</div>
+  <div class="tabs">${tab('Claude Code · resizable-side-panels')}${tab('OMP · resizable-side-panels')}${tab('Codex · resizable-side-panels', true)}</div>
+  <div class="pane"><div class="pane-h">Codex · resizable-side-panels</div>
+  <div class="tx"><p>The project frame is complete:</p><ul>
+  <li>Projects now group main checkouts, linked worktrees and saved subfolders. Scratch appears under “Outside projects.”</li>
+  <li>Git discovery checks folder availability and lists worktrees. Only folders you open count toward the 64-folder limit.</li>
+  <li>You can create a worktree from a local branch, preview its destination, and recover from creation failures.</li>
+  <li>The header shows the selected branch and chat activity. Waiting counts include folded children.</li></ul>
+  <p>[20:08:14 UTC] Recorded validation passed with 628 desktop tests, 1,424 host tests and 31 skips. The Windows owner walkthrough also passed.</p>
+  <p>[20:08:14 UTC] The slow read took 100.3 seconds end to end, while the shell reported 1.8 seconds.</p></div>
+  <div class="composer"><div class="field">Message Codex</div><span class="btn pri">Send</span><span class="btn">Steer</span><span class="btn">Stop</span></div></div>`;
+}
+
+// Draws one window. opts: state + presentation (hover, drag, focus, overlays).
+function windowHTML(s, o = {}) {
+  const r = resolve(s);
+  const H = s.H;
+  const hdl = (side) => {
+    const cls = ['hdl'];
+    if (o.hot === side) cls.push('hot');
+    if (o.drag === side) cls.push('drag');
+    if (o.focus === side) cls.push('focus');
+    if (o.snap === side) cls.push('snap');
+    const now = side === 'sb' ? (r.sbMode === 'inline' ? r.sbW : r.sbOvW) : (r.seMode === 'inline' ? r.seW : r.seOvW);
+    const max = side === 'sb' ? r.sbMax : r.seMax, min = side === 'sb' ? G.sbMin : G.seMin;
+    const name = side === 'sb' ? 'Resize Projects' : 'Resize Sessions';
+    return `<div class="${cls.join(' ')}" data-side="${side}" tabindex="${o.live ? 0 : -1}" role="slider" aria-label="${name}" aria-valuemin="${min}" aria-valuemax="${Math.round(max)}" aria-valuenow="${Math.round(now)}" aria-valuetext="${Math.round(now)} px"><span class="grip"></span></div>`;
+  };
+  let left, right = '', overlays = '';
+  if (r.sbMode === 'inline') left = `<aside class="sb" style="width:${r.sbW}px">${sidebarInner()}${hdl('sb')}</aside>`;
+  else left = `<div class="rail l"><span class="ib${o.sbOv ? ' on' : ''}" data-act="sbov">${ic.side}</span><span class="ib">${ic.plus}</span>${r.sbMode === 'auto' ? '' : ''}</div>`;
+  if (r.seMode === 'inline' && !s.seHidden) right = `<aside class="se" style="width:${r.seW}px">${sessionsInner()}${hdl('se')}</aside>`;
+  if (r.seMode === 'rail') right = `<div class="rail r"><span class="ib${o.seOv ? ' on' : ''}" data-act="seov">${ic.hist}</span></div>`;
+  if (o.sbOv && r.sbMode !== 'inline') overlays += `<aside class="sb ov left" style="left:${G.rail}px;width:${r.sbOvW}px">${sidebarInner()}${hdl('sb')}</aside>`;
+  if (o.seOv && r.seMode === 'rail') overlays += `<aside class="se ov right" style="right:${G.rail}px;width:${r.seOvW}px">${sessionsInner()}${hdl('se')}</aside>`;
+  let extra = '';
+  if (o.cmin) {
+    const x = r.sbW; extra += `<div class="cmin" style="left:${x}px;width:${G.centreMin}px">centre minimum 600</div>`;
+  }
+  const panelBtn = r.seMode === 'inline' && s.seHidden;
+  const html = `<div class="win" style="width:${r.W}px;height:${H}px">
+    <div class="cap"><span class="logo"></span>Kumiko<span class="wc"><span>–</span><span>□</span><span>✕</span></span></div>
+    <div class="body">${left}<main class="centre">${centreInner(panelBtn)}</main>${right}${overlays}${extra}${o.tipHTML ? o.tipHTML(r) : ''}</div>
+    <div class="status"><span><span class="ok"></span>Host connected</span><span>F:\\Dev\\Orca\\Workspace\\kumiko\\resizable-side-panels</span><span style="margin-left:auto">Protocol version 3, host 0.1.0</span></div></div>`;
+  return { html, r };
+}
+
+function rulerHTML(r, s, o = {}) {
+  const parts = [];
+  const sbShown = r.sbMode === 'inline' ? r.sbW : G.rail;
+  const seShown = r.seMode === 'inline' ? (s.seHidden ? 0 : r.seW) : G.rail;
+  const lab = (w, t, c) => w > 0 ? `<span${c ? ' class="c"' : ''} style="flex:${w}"><i>${t}</i></span>` : '';
+  parts.push(lab(sbShown, r.sbMode === 'inline' ? `Projects ${Math.round(sbShown)}` : `rail 44${r.sbMode === 'auto' ? ' (too narrow)' : ''}`));
+  parts.push(lab(r.centre, `centre ${Math.round(r.centre)}`, true));
+  parts.push(lab(seShown, r.seMode === 'inline' ? `Sessions ${Math.round(seShown)}` : 'rail 44'));
+  return parts.join('');
+}
+
+function mount(stage, rulerEl, s, o, targetWidth) {
+  const { html, r } = windowHTML(s, o);
+  const scale = targetWidth / s.W;
+  stage.style.width = targetWidth + 'px';
+  stage.style.height = Math.round(s.H * scale) + 'px';
+  stage.innerHTML = html;
+  stage.firstElementChild.style.transform = `scale(${scale})`;
+  if (rulerEl) { rulerEl.style.width = targetWidth + 'px'; rulerEl.innerHTML = rulerHTML(r, s, o); }
+  return { r, scale };
+}
+
+// ===== static frames =====
+const tipAt = (x, y, txt, snap) => `<div class="tip${snap ? ' snap' : ''}" style="left:${x}px;top:${y}px">${txt}</div>`;
+const FRAMES = [
+  { t: 'Wide window, both panels beside the chat', d: '1920 × 1080, nothing dragged yet. Defaults follow today\'s tiers: Projects 272, Sessions 340. The edges look as they do now until the pointer reaches them.',
+    s: { W: 1920, H: 1080 }, o: {} },
+  { t: 'Pointer on the Projects edge', d: 'The fix for screenshot 11. Within 6 px of the edge, inside the sidebar, the cursor becomes the column-resize cursor and a 2 px accent line with a grip shows.',
+    s: { W: 1920, H: 1080 }, o: { hot: 'sb', tipHTML: r => `<div style="position:absolute;left:${r.sbW - 6}px;top:330px">${CURSOR}</div>` } },
+  { t: 'Dragging Sessions wider, stopped by the centre minimum', d: '1440 × 900. The live width shows next to the pointer. The edge stops where the chat would drop below 600 px (dashed), even though 560 is the panel maximum.',
+    s: { W: 1440, H: 900, seUser: 9999 }, o: { drag: 'se', cmin: true, tipHTML: r => tipAt(r.W - r.seW - 110, 300, `${Math.round(r.seW)} px <span class="k">max for this window</span>`) } },
+  { t: 'Release to hide', d: 'Dragged more than 64 px below the 200 px minimum. The edge turns red and says what letting go does. The sidebar then collapses to its rail and keeps 272 as its saved width. Escape cancels instead.',
+    s: { W: 1440, H: 900, sbUser: 200 }, o: { drag: 'sb', snap: 'sb', tipHTML: r => tipAt(146, 300, 'Release to collapse Projects', true) } },
+  { t: 'The owner\'s small window, 1270 × 710', d: 'Screenshot 7 had Sessions open beside its own icon strip. Here the strip is gone because Sessions fits: 240 + 292 leaves the chat 738 px. Dragging either edge narrower gives the chat more room.',
+    s: { W: 1270, H: 710 }, o: {} },
+  { t: 'Sessions hidden for this folder', d: '1270 × 710. Hidden as today, with the Panel button in the header to bring it back. The chat takes the space.',
+    s: { W: 1270, H: 710, seHidden: true }, o: {} },
+  { t: 'Below 1040 px: Sessions on its rail, opened over the chat', d: '1024 × 640. Projects shows at 240 and the chat keeps 740 px. The rail icon opens Sessions over the chat. Escape, a click in the chat, or choosing a chat closes it.',
+    s: { W: 1024, H: 640 }, o: { seOv: true } },
+  { t: 'Below 844 px: both on rails', d: '800 × 600. The sidebar gives way too, only while the window is this small. Its expand button opens Projects over the chat, and choosing a folder closes it.',
+    s: { W: 800, H: 600 }, o: { sbOv: true } },
+  { t: 'Keyboard on an edge', d: 'Tab reaches the edge after the panel\'s last control. Arrows move it 16 px, Home and End go to the minimum and maximum, Enter resets. A screen reader hears "Resize Projects, slider, 288 px".',
+    s: { W: 1440, H: 900, sbUser: 288 }, o: { focus: 'sb', tipHTML: r => tipAt(r.sbW + 10, 300, `288 px <span class="k">← → 16 px · Home End · Enter resets</span>`) } },
+];
+const framesEl = document.getElementById('frames');
+FRAMES.forEach((f, i) => {
+  const fig = document.createElement('figure');
+  fig.className = 'frame';
+  fig.id = 'f' + (i + 1);
+  fig.innerHTML = `<div class="stage"></div><div class="ruler"></div><figcaption><h3>${f.t}</h3><p>${f.d}</p></figcaption>`;
+  framesEl.appendChild(fig);
+});
+function drawFrames() {
+  FRAMES.forEach((f, i) => {
+    const fig = document.getElementById('f' + (i + 1));
+    const w = fig.clientWidth;
+    mount(fig.querySelector('.stage'), fig.querySelector('.ruler'), f.s, f.o, w);
+  });
+}
+
+// ===== live window =====
+const PRESETS = [[1920, 1080], [1440, 900], [1270, 710], [1024, 640], [800, 600]];
+const st = { W: 1270, H: 710, sbUser: null, seUser: null, sbCollapsed: false, seHidden: false };
+const ui = { sbOv: false, seOv: false, drag: null, snap: null, focus: null };
+const play = document.getElementById('play'), playRuler = document.getElementById('playRuler');
+const wIn = document.getElementById('w'), wv = document.getElementById('wv'), calc = document.getElementById('calc');
+const presetsEl = document.getElementById('presets');
+PRESETS.forEach(([w, h]) => {
+  const b = document.createElement('button'); b.className = 'preset'; b.textContent = `${w} × ${h}`;
+  b.onclick = () => { st.W = w; st.H = h; wIn.value = w; ui.sbOv = ui.seOv = false; render(); };
+  presetsEl.appendChild(b);
+});
+document.getElementById('reset').onclick = () => { st.sbUser = st.seUser = null; st.sbCollapsed = st.seHidden = false; render(); };
+wIn.oninput = () => { st.W = +wIn.value; st.H = Math.round(Math.min(1080, Math.max(600, st.W * 0.56))); render(); };
+
+let scale = 1, cur = null, drag = null;
+function render(keepFocus) {
+  const target = play.parentElement.clientWidth;
+  const res = mount(play, playRuler, st, { ...ui, live: true }, Math.min(target, st.W * 1.0 > target ? target : st.W));
+  scale = res.scale; cur = res.r;
+  wv.textContent = `${st.W} × ${st.H}`;
+  [...presetsEl.children].forEach((b, i) => b.classList.toggle('on', PRESETS[i][0] === st.W));
+  const r = cur;
+  calc.innerHTML = `Projects <b>${r.sbMode === 'inline' ? Math.round(r.sbW) : r.sbMode === 'auto' ? 'rail (window too narrow)' : 'rail (collapsed)'}</b> · centre <b>${Math.round(r.centre)}</b> · Sessions <b>${r.seMode === 'rail' ? 'rail' : st.seHidden ? 'hidden' : Math.round(r.seW)}</b> · saved widths: Projects <b>${st.sbUser ?? 'default'}</b>, Sessions <b>${st.seUser ?? 'default'}</b>`;
+  if (keepFocus) play.querySelector(`.hdl[data-side="${keepFocus}"]`)?.focus();
+}
+
+function widthOf(side) { return side === 'sb' ? (cur.sbMode === 'inline' ? cur.sbW : cur.sbOvW) : (cur.seMode === 'inline' ? cur.seW : cur.seOvW); }
+function setWidth(side, w) {
+  const min = side === 'sb' ? G.sbMin : G.seMin, max = side === 'sb' ? cur.sbMax : cur.seMax;
+  const v = Math.round(clamp(w, min, Math.max(min, max)));
+  if (side === 'sb') st.sbUser = v; else st.seUser = v;
+}
+play.addEventListener('pointerdown', e => {
+  const h = e.target.closest('.hdl');
+  if (!h) return;
+  e.preventDefault();
+  const side = h.dataset.side;
+  drag = { side, x: e.clientX, start: widthOf(side), saved: side === 'sb' ? st.sbUser : st.seUser, id: e.pointerId };
+  ui.drag = side; play.setPointerCapture(e.pointerId); render();
+});
+play.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = (e.clientX - drag.x) / scale * (drag.side === 'sb' ? 1 : -1);
+  const raw = drag.start + dx;
+  const min = drag.side === 'sb' ? G.sbMin : G.seMin;
+  drag.raw = raw;
+  ui.snap = raw < min - G.snap ? drag.side : null;
+  setWidth(drag.side, raw);
+  render();
+});
+function endDrag(cancel) {
+  if (!drag) return;
+  const { side } = drag;
+  if (cancel) { if (side === 'sb') st.sbUser = drag.saved; else st.seUser = drag.saved; }
+  else if (ui.snap) {
+    if (side === 'sb') { st.sbUser = drag.saved; st.sbCollapsed = true; ui.sbOv = false; }
+    else { st.seUser = drag.saved; if (cur.seMode === 'inline') st.seHidden = true; ui.seOv = false; }
+  }
+  drag = null; ui.drag = ui.snap = null; render();
+}
+play.addEventListener('pointerup', () => endDrag(false));
+play.addEventListener('pointercancel', () => endDrag(true));
+play.addEventListener('dblclick', e => {
+  const h = e.target.closest('.hdl'); if (!h) return;
+  if (h.dataset.side === 'sb') st.sbUser = null; else st.seUser = null; render();
+});
+play.addEventListener('keydown', e => {
+  const h = e.target.closest('.hdl');
+  if (e.key === 'Escape') {
+    if (drag) { endDrag(true); return; }
+    if (ui.sbOv || ui.seOv) { ui.sbOv = ui.seOv = false; render(); return; }
+  }
+  if (!h) return;
+  const side = h.dataset.side, w = widthOf(side);
+  const wider = side === 'sb' ? 'ArrowRight' : 'ArrowLeft', narrower = side === 'sb' ? 'ArrowLeft' : 'ArrowRight';
+  let handled = true;
+  if (e.key === wider) setWidth(side, w + G.step);
+  else if (e.key === narrower) setWidth(side, w - G.step);
+  else if (e.key === 'Home') setWidth(side, 0);
+  else if (e.key === 'End') setWidth(side, 99999);
+  else if (e.key === 'Enter') { if (side === 'sb') st.sbUser = null; else st.seUser = null; }
+  else handled = false;
+  if (handled) { e.preventDefault(); render(side); }
+});
+play.addEventListener('click', e => {
+  const a = e.target.closest('[data-act]');
+  if (a) {
+    if (a.dataset.act === 'sbov') { if (st.sbCollapsed && cur.W - G.centreMin >= G.sbMin + (cur.seMode === 'rail' ? G.rail : 0)) { st.sbCollapsed = false; } else ui.sbOv = !ui.sbOv; ui.seOv = false; }
+    if (a.dataset.act === 'seov') { ui.seOv = !ui.seOv; ui.sbOv = false; }
+    render(); return;
+  }
+  if (e.target.closest('.panelbtn')) { st.seHidden = false; render(); return; }
+  if (e.target.closest('.se-head .ib')) { if (cur.seMode === 'inline') st.seHidden = true; else ui.seOv = false; render(); return; }
+  if (e.target.closest('.sb-head .ib:last-child')) { st.sbCollapsed = true; ui.sbOv = false; render(); return; }
+  if (e.target.closest('.sess,.row.wt')) { if (ui.sbOv || ui.seOv) { ui.sbOv = ui.seOv = false; render(); } return; }
+  if (e.target.closest('.centre') && (ui.sbOv || ui.seOv)) { ui.sbOv = ui.seOv = false; render(); }
+});
+
+function all() { drawFrames(); render(); }
+addEventListener('resize', all);
+document.fonts?.ready.then(all);
+all();
+</script>
+</body>
+</html>

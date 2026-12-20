@@ -36,7 +36,7 @@ class WorkbenchService {
   );
 
   ProjectPreferencesResult preferences(int revision) =>
-      ProjectPreferencesResult(_surfaces.hiddenPanels(revision));
+      _surfaces.preferences(revision);
 
   /// Validates [params] and stores the whole snapshot under its revision, in
   /// one transaction, when that revision is above the stored one.
@@ -63,6 +63,7 @@ class WorkbenchService {
         params.revision,
         dismissNotice: params.dismissNotice,
         hiddenPanels: params.hiddenPanels,
+        panelWidths: params.panelWidths,
       );
     });
     return WorkbenchSaveResult(params.revision);

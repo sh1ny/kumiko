@@ -103,6 +103,9 @@ class FakeHostLink implements HostLink {
   Json? storedLayout;
   List<String> hiddenPanels = const [];
 
+  /// The stored side panel widths; null as an older host answers.
+  PanelWidths? panelWidths;
+
   /// Surfaces the host could not read, as `workbench/load` answers them. A
   /// save that holds a tab of one replaces it, as the host does (design D3).
   List<UnreadableSurface> unreadable = [];
@@ -116,7 +119,10 @@ class FakeHostLink implements HostLink {
   final List<WorkspaceRecord> records = [];
 
   /// Each save's workbench, revision and notice flag, in call order.
-  final List<({Json layout, int revision, bool dismissNotice})> saves = [];
+  final List<
+    ({Json layout, int revision, bool dismissNotice, PanelWidths? panelWidths})
+  >
+  saves = [];
 
   /// Per-call answers, consumed first-in first-out before the defaults: an
   /// `Exception` or `Error` is thrown, anything else is the result.
@@ -197,7 +203,7 @@ class FakeHostLink implements HostLink {
   Future<ProjectPreferencesResult> projectPreferences(int revision) async {
     calls.add('project/preferences $revision');
     if (revision != layoutRevision) throw staleRevision(layoutRevision);
-    return ProjectPreferencesResult(hiddenPanels);
+    return ProjectPreferencesResult(hiddenPanels, panelWidths: panelWidths);
   }
 
   @override
@@ -206,18 +212,21 @@ class FakeHostLink implements HostLink {
     int revision, {
     List<String> hiddenPanels = const [],
     bool dismissNotice = false,
+    PanelWidths? panelWidths,
   }) {
     calls.add('workbench/save $revision');
     saves.add((
       layout: layout,
       revision: revision,
       dismissNotice: dismissNotice,
+      panelWidths: panelWidths,
     ));
     return _answer(saveAnswers, saveGate, () {
       // The host stores a save only above its stored revision (design D6).
       if (revision <= layoutRevision) throw staleRevision(layoutRevision);
       storedLayout = layout;
       this.hiddenPanels = hiddenPanels;
+      if (panelWidths != null) this.panelWidths = panelWidths;
       layoutRevision = revision;
       if (dismissNotice) upgradeNotice = null;
       final saved = {

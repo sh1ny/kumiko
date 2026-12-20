@@ -53,18 +53,46 @@ class WorkbenchStore {
 
   /// Reads panel preferences separately from the load answer. A caller that
   /// lost the race with a save must reload the snapshot too.
-  List<String> hiddenPanels(int revision) => _guard(() {
+  List<String> hiddenPanels(int revision) => preferences(revision).hiddenPanels;
+
+  /// The hidden panels and the panel widths stored at [revision], read
+  /// together so neither can come from another save.
+  ProjectPreferencesResult preferences(int revision) => _guard(() {
     final stored = _state().revision;
     if (revision != stored) {
       throw staleRevision(stored, 'revision $revision does not match $stored');
     }
-    return [
+    final hidden = [
       for (final row in _store.select(
         'SELECT workspace_id FROM frame_preference ORDER BY workspace_id',
       ))
         row['workspace_id'] as String,
     ];
+    final widths = {
+      for (final row in _store.select(
+        'SELECT key, value FROM setting WHERE key IN (?, ?)',
+        [sidebarWidthKey, sessionsWidthKey],
+      ))
+        row['key'] as String: _width(row['value']),
+    };
+    return ProjectPreferencesResult(
+      hidden,
+      panelWidths: PanelWidths(
+        sidebar: widths[sidebarWidthKey],
+        sessions: widths[sessionsWidthKey],
+      ),
+    );
   });
+
+  /// The `setting` keys of the side panel widths (ADR 0024).
+  static const sidebarWidthKey = 'workbench.sidebarWidth';
+  static const sessionsWidthKey = 'workbench.sessionsWidth';
+
+  /// A row that does not hold a finite positive number reads as no width.
+  static double? _width(Object? value) {
+    final width = value is String ? double.tryParse(value) : null;
+    return width != null && width.isFinite && width > 0 ? width : null;
+  }
 
   void _mark(String? workspace, String reason) => _guard(
     () => _store.execute('UPDATE surface SET unreadable = ? WHERE id = ?', [
@@ -238,12 +266,15 @@ class WorkbenchStore {
   /// Every surface of the snapshot replaces its row and clears its mark. A
   /// row the snapshot omits is deleted unless it is marked unreadable.
   /// Supplying [hiddenPanels] replaces the whole set, even when empty;
-  /// omitting it leaves preferences unchanged.
+  /// omitting it leaves preferences unchanged. Supplying [panelWidths]
+  /// replaces both stored widths, clearing a side it leaves out; omitting it
+  /// leaves them unchanged.
   void write(
     WorkbenchDocument document,
     int revision, {
     required bool dismissNotice,
     List<String>? hiddenPanels,
+    PanelWidths? panelWidths,
   }) => _guard(() {
     final stored = _state().revision;
     if (revision <= stored) {
@@ -270,6 +301,22 @@ class WorkbenchStore {
         [panels],
       );
     }
+    if (panelWidths != null) {
+      _store.execute('DELETE FROM setting WHERE key IN (?, ?)', [
+        sidebarWidthKey,
+        sessionsWidthKey,
+      ]);
+      for (final (key, width) in [
+        (sidebarWidthKey, panelWidths.sidebar),
+        (sessionsWidthKey, panelWidths.sessions),
+      ]) {
+        if (width == null) continue;
+        _store.execute('INSERT INTO setting(key, value) VALUES (?, ?)', [
+          key,
+          width.toString(),
+        ]);
+      }
+    }
     _store.execute(
       'UPDATE workbench_state SET selected = ?, sidebar_collapsed = ?, '
       'revision = ?, updated_at = $_now'
@@ -291,6 +338,7 @@ class WorkbenchStore {
         params.revision,
         dismissNotice: params.dismissNotice,
         hiddenPanels: hiddenPanels,
+        panelWidths: params.panelWidths,
       ),
     );
     return params.revision;

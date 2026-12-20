@@ -513,8 +513,13 @@ void main() {
       final rig = await pumpRig(tester, host);
       await launch(tester, entry: 'launch-codex');
       final pane = chat(rig).id;
+      // The Sessions row beside the centre shows the same error; this checks
+      // the pane's own notice.
       expect(
-        find.textContaining(r'C:\tools\codex-old\codex.exe'),
+        find.descendant(
+          of: key('pane-$pane'),
+          matching: find.textContaining(r'C:\tools\codex-old\codex.exe'),
+        ),
         findsOneWidget,
       );
       expect(key('agent-another-profile-$pane'), findsOneWidget);

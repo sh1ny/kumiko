@@ -341,6 +341,7 @@ class Desktop {
     int revision, {
     bool dismissNotice = false,
     List<String> hiddenPanels = const [],
+    PanelWidths? panelWidths,
   }) async => WorkbenchSaveResult.fromJson(
     await _call(
       Method.workbenchSave,
@@ -349,6 +350,7 @@ class Desktop {
         revision: revision,
         dismissNotice: dismissNotice,
         hiddenPanels: hiddenPanels,
+        panelWidths: panelWidths,
       ).toJson(),
     ),
   );

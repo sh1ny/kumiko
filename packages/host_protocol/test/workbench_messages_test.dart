@@ -325,6 +325,70 @@ void main() {
     );
   });
 
+  test('PW2 widths decode beside a 16 KiB hidden-panel list', () {
+    // Array, quotes and 8190 escaped backslashes: exactly 16 KiB.
+    final full = ['\\' * 8190];
+    final saved = WorkbenchSaveParams.fromJson({
+      'workbench': workbench(),
+      'revision': 2,
+      'hiddenPanels': full,
+      'panelWidths': {
+        'sidebar': double.maxFinite,
+        'sessions': double.maxFinite,
+      },
+    });
+    expect(saved.hiddenPanels, full);
+    expect(saved.panelWidths?.sidebar, double.maxFinite);
+    expect(saved.panelWidths?.sessions, double.maxFinite);
+    final round = WorkbenchSaveParams.fromJson(saved.toJson());
+    expect(round.hiddenPanels, full);
+    expect(round.panelWidths, saved.panelWidths);
+  });
+
+  test('PW3 malformed widths are invalid parameters', () {
+    final json = {'workbench': workbench(), 'revision': 2};
+    for (final bad in <Object?>[
+      'wide',
+      [360],
+      {'sidebar': '360'},
+      {'sidebar': -1},
+      {'sidebar': 0},
+      {'sessions': double.nan},
+      {'sessions': double.infinity},
+      {'sidebar': 360, 'centre': 600},
+    ]) {
+      expectInvalid(
+        () => WorkbenchSaveParams.fromJson({...json, 'panelWidths': bad}),
+      );
+      expectInvalid(
+        () => ProjectPreferencesResult.fromJson({
+          'hiddenPanels': <String>[],
+          'panelWidths': bad,
+        }),
+      );
+    }
+  });
+
+  test('PW4 a save or an answer without panelWidths keeps working', () {
+    final saved = WorkbenchSaveParams.fromJson({
+      'workbench': workbench(),
+      'revision': 2,
+    });
+    expect(saved.panelWidths, isNull);
+    expect(saved.toJson().containsKey('panelWidths'), isFalse);
+    final answer = ProjectPreferencesResult.fromJson({'hiddenPanels': []});
+    expect(answer.panelWidths, isNull);
+    expect(answer.toJson().containsKey('panelWidths'), isFalse);
+    // One side only: the other is cleared, not left as it was.
+    final one = WorkbenchSaveParams.fromJson({
+      'workbench': workbench(),
+      'revision': 2,
+      'panelWidths': {'sessions': 420},
+    });
+    expect(one.panelWidths, const PanelWidths(sessions: 420));
+    expect(one.toJson()['panelWidths'], {'sessions': 420.0});
+  });
+
   test('WorkspaceOpenParams is bounded by maxPathBytes', () {
     expect(WorkspaceOpenParams.fromJson({'path': '/a'}).path, '/a');
     expect(const WorkspaceOpenParams('/a').toJson(), {'path': '/a'});

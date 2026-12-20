@@ -58,6 +58,7 @@ abstract interface class HostLink {
     int revision, {
     List<String> hiddenPanels = const [],
     bool dismissNotice = false,
+    PanelWidths? panelWidths,
   });
 
   /// `workspace/open`: registers the folder at [path] (or finds it).
