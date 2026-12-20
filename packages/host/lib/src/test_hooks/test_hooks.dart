@@ -348,6 +348,7 @@ class TestHostExtension implements HostExtension {
               ? ResolveFault(
                   delay: Duration(milliseconds: p.delayMs ?? 0),
                   hang: p.hang,
+                  manualDeadline: p.hang && params['manualDeadline'] == true,
                 )
               : null,
         );

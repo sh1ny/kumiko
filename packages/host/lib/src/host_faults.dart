@@ -207,7 +207,12 @@ class HostFaults {
 /// A fault of the next resolution of one path: a delay, or a hang until
 /// released.
 class ResolveFault {
-  const ResolveFault({this.delay = Duration.zero, this.hang = false});
+  const ResolveFault({
+    this.delay = Duration.zero,
+    this.hang = false,
+    this.manualDeadline = false,
+  });
   final Duration delay;
   final bool hang;
+  final bool manualDeadline;
 }
