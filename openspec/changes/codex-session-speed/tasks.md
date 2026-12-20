@@ -9,7 +9,7 @@ Every row is new behaviour and starts red. Tests count events and check the sett
 | codex-sessions → Codex session settings apply only when both peers support them | Older desktop with a newer host | `packages/host_protocol/test/hello_test.dart`; `packages/host/test/it/codex_test.dart` | a desktop without codex-session-settings gets today's thread params, no private TEMP, no preparation and no settings or hook events, even with Permissions, model and effort set | red |
 | codex-sessions → Codex session settings apply only when both peers support them | Newer desktop with an older host | `packages/host_protocol/test/hello_test.dart`; `packages/desktop/test/codex_agent_test.dart` | existing Codex-owned settings line opens Send; no verified details, hook lines or preparation line | red |
 | agent-sessions → A chat shows the settings it started with | Negotiated Codex chat | `packages/desktop/test/codex_agent_test.dart` | line shows verified level and reported model with requested or Codex-default effort, not command-line wording | red |
-| codex-sessions → Codex session settings apply only when both peers support them | Both peers support it | `packages/host_protocol/test/hello_test.dart` | both peers advertising codex-session-settings negotiate it | red |
+| codex-sessions → Codex session settings apply only when both peers support them | Both peers support it | `packages/host_protocol/test/hello_test.dart` | both peers advertising codex-session-settings negotiate it | green |
 | codex-sessions → Codex permissions come from the profile | Settings shown before Send opens | `packages/desktop/test/codex_agent_test.dart`; `packages/host/test/it/codex_test.dart` | ready before settings: Send stays off until the verified `runSettings` event is shown | red |
 | codex-sessions → Codex permissions come from the profile | Continue shows settings after restoration | `packages/desktop/test/codex_agent_test.dart`; `packages/host/test/it/agent_continue_test.dart` | hold resume and history separately: no `runSettings` before either succeeds; held credit keeps Send off until the restored run's verified settings are shown | red |
 | codex-sessions → Codex permissions come from the profile | Restoration fails after valid settings | `packages/host/test/it/agent_continue_test.dart`; `packages/desktop/test/codex_agent_test.dart` | resume answer passes the check, history then fails: no settings sent, Send never opens | red |
@@ -103,8 +103,8 @@ Every row is new behaviour and starts red. Tests count events and check the sett
 
 ## 3. Capability and messages
 
-- [ ] 3.1 Write failing tests in `hello_test.dart` and `codex_messages_test.dart`: capability negotiation in both upgrade orders; optional Codex details in `AgentRunSettings`, `codexThread` application; `hookLines` and `preparation` events (model label 128 characters, preparation reason 512 bytes, truncated with an ellipsis).
-- [ ] 3.2 Add `Capability.codexSessionSettings`, the negotiated `AgentRunSettings` additions and new hook and preparation events without a version bump. Write C7 as the capability doc comment. Verify 3.1's tests and `mise run test:host_protocol`.
+- [x] 3.1 Write failing tests in `hello_test.dart` and `codex_messages_test.dart`: capability negotiation in both upgrade orders; optional Codex details in `AgentRunSettings`, `codexThread` application; `hookLines` and `preparation` events (model label 128 characters, preparation reason 512 bytes, truncated with an ellipsis).
+- [x] 3.2 Add `Capability.codexSessionSettings`, the negotiated `AgentRunSettings` additions and new hook and preparation events without a version bump. Write C7 as the capability doc comment. Verify 3.1's tests and `mise run test:host_protocol`.
 
 ## 4. Permissions and the settings check
 

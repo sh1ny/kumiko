@@ -10,6 +10,30 @@ Future<RpcException?> _failure(Future<Object?> request) =>
     request.then((_) => null, onError: (Object e) => e as RpcException);
 
 void main() {
+  test('Codex settings require both hello advertisements', () async {
+    const settings = Capability.codexSessionSettings;
+    for (final (desktopSupports, hostSupports) in [
+      (false, true),
+      (true, false),
+      (true, true),
+    ]) {
+      final (desktop, host) = connectedPair(
+        versionsA: const VersionRange(1, 1),
+        versionsB: const VersionRange(1, 1),
+        capabilitiesA: {Capability.codex, if (desktopSupports) settings},
+        capabilitiesB: {Capability.codex, if (hostSupports) settings},
+      );
+      final result = await desktop.hello();
+      final expected = {
+        Capability.codex,
+        if (desktopSupports && hostSupports) settings,
+      };
+      expect(settings, 'codex-session-settings');
+      expect(result.capabilities, expected);
+      expect(host.negotiated?.capabilities, expected);
+    }
+  });
+
   test('highest common version and capability intersection', () async {
     final (desktop, host) = connectedPair(
       versionsA: const VersionRange(1, 3),

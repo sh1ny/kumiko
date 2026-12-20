@@ -20,6 +20,67 @@ class _Pipe implements ByteSink {
 }
 
 void main() {
+  test('verified Codex settings preserve native default effort as text', () {
+    final event = <String, Object?>{
+      'kind': 'settings',
+      'applied': true,
+      'appliedBy': 'codexThread',
+      'level': 'acceptEdits',
+      'fingerprint': 'a' * 64,
+      'codex': {
+        'cwd': r'C:\work',
+        'model': 'm' * 140,
+        'defaultEffort': 'minimal',
+      },
+    };
+    final decoded = AgentEvent.fromJson(event);
+    expect(decoded.toJson(), {
+      ...event,
+      'codex': {
+        'cwd': r'C:\work',
+        'model': '${'m' * 127}…',
+        'defaultEffort': 'minimal',
+      },
+    });
+  });
+
+  test('Codex preparation bounds the JSON message and keeps its state', () {
+    final decoded = AgentEvent.fromJson({
+      'kind': 'preparation',
+      'state': 'failed',
+      'reason': '😀' * 200,
+    }).toJson();
+    expect(decoded['state'], 'failed');
+    final reason = decoded['reason']! as String;
+    expect(utf8.encode(reason).length, lessThanOrEqualTo(512));
+    expect(reason, endsWith('…'));
+  });
+
+  test('Codex hook snapshots reject more than sixteen displayed runs', () {
+    const run = {
+      'runId': 'hook',
+      'event': 'sessionStart',
+      'status': 'completed',
+      'durationMs': 42,
+    };
+    final event = {
+      'kind': 'hookLines',
+      'group': 'session',
+      'runs': [run],
+      'omitted': 0,
+    };
+    expect(AgentEvent.fromJson(event).toJson(), event);
+    expect(
+      () => AgentEvent.fromJson({
+        ...event,
+        'runs': [
+          for (var i = 0; i < 17; i++) {...run, 'runId': '$i'},
+        ],
+      }),
+      throwsFormatException,
+    );
+  });
+
   for (final name in [
     'Child starts',
     'Child starts with no transcript credit',

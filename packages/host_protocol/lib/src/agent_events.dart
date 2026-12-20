@@ -26,6 +26,8 @@ enum AgentEventKind {
   turn,
   child,
   settings,
+  hookLines,
+  preparation,
 }
 
 enum AgentReplayPhase { start, end }
@@ -71,6 +73,44 @@ class AgentEvent {
       AgentEvent._(AgentEventKind.turn, {'stopReason': stopReason});
   factory AgentEvent.runSettings(AgentRunSettings settings) =>
       AgentEvent._(AgentEventKind.settings, settings.toJson(), settings);
+
+  factory AgentEvent.codexPreparation(
+    CodexPreparationState state, {
+    String? reason,
+  }) {
+    final bounded = reason == null
+        ? null
+        : clampUtf8(reason, 512) == reason
+        ? reason
+        : '${clampUtf8(reason, 509)}…';
+    return AgentEvent._(AgentEventKind.preparation, {
+      'state': state.name,
+      'reason': ?bounded,
+    });
+  }
+
+  factory AgentEvent.codexHookLines({
+    required CodexHookGroup group,
+    required List<CodexHookLine> runs,
+    required int omitted,
+    String? turnId,
+    bool saturated = false,
+  }) {
+    if (runs.length > 16 ||
+        omitted < 0 ||
+        omitted > 256 ||
+        (group == CodexHookGroup.session && turnId != null) ||
+        (turnId != null &&
+            (turnId.isEmpty || clampJsonString(turnId, 4096) != turnId))) {
+      throw const FormatException('invalid Codex hook snapshot');
+    }
+    return AgentEvent._(AgentEventKind.hookLines, {
+      'group': group.name,
+      'runs': [for (final run in runs) run.toJson()],
+      'omitted': saturated ? '256+' : omitted,
+      'turnId': ?turnId,
+    });
+  }
 
   factory AgentEvent.fromJson(Json json, {bool allowOmpChildEvents = false}) {
     final name = json['kind'];
@@ -163,6 +203,51 @@ class AgentEvent {
       }
       try {
         return AgentEvent.runSettings(AgentRunSettings.fromJson(json));
+      } on RpcException catch (error) {
+        throw FormatException(error.message);
+      }
+    }
+    if (kind == AgentEventKind.hookLines ||
+        kind == AgentEventKind.preparation) {
+      if (identities.any(json.containsKey)) {
+        throw const FormatException(
+          'Codex session event cannot identify a child',
+        );
+      }
+      if (kind == AgentEventKind.preparation) {
+        final state = CodexPreparationState.values
+            .where((state) => state.name == json['state'])
+            .firstOrNull;
+        string('reason', mandatory: false);
+        if (state == null) {
+          throw const FormatException('invalid Codex preparation state');
+        }
+        return AgentEvent.codexPreparation(
+          state,
+          reason: json['reason'] as String?,
+        );
+      }
+      final group = CodexHookGroup.values
+          .where((group) => group.name == json['group'])
+          .firstOrNull;
+      final omitted = json['omitted'];
+      final runs = json['runs'];
+      string('turnId', mandatory: false);
+      if (group == null ||
+          (omitted is! int && omitted != '256+') ||
+          runs is! List<Object?> ||
+          runs.length > 16 ||
+          runs.any((run) => run is! Json)) {
+        throw const FormatException('invalid Codex hook snapshot');
+      }
+      try {
+        return AgentEvent.codexHookLines(
+          group: group,
+          runs: [for (final run in runs) CodexHookLine.fromJson(run as Json)],
+          omitted: omitted is int ? omitted : 0,
+          saturated: omitted == '256+',
+          turnId: json['turnId'] as String?,
+        );
       } on RpcException catch (error) {
         throw FormatException(error.message);
       }
