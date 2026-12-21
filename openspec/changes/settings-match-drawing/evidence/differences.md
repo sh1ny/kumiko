@@ -1,6 +1,6 @@
 # Windows Settings comparison
 
-These pairs are pending review on Itsaplan 588. No outstanding item below is marked accepted.
+Owner walk on Itsaplan 588: **Passed**. The owner explicitly accepted each of the four remaining visual differences.
 
 | Pair | Reference crop, pixels (left, top, right, bottom) | Native runner outer bounds (x, y, width, height) | Pair size | State |
 |---|---|---|---|---|
@@ -13,12 +13,12 @@ The recapture corrects the caption gear and glyph scale, Agents selection, Close
 
 The previous right-edge fragments and s5 strip were unpainted Windows non-client pixels, not a Flutter scrollbar or hidden content overflow. The restored client now covers the entire HWND; a native regression checks full client coverage and that left, right, bottom and corner resize hits still work. At the reference width, a widget regression checks equal 26 px content insets and that Remove stays inside the hovered row. The new captures have clean opaque edges and regular editor labels with smaller, untracked monospace input.
 
-| Remaining difference | Reason |
-|---|---|
-| Extra Minimize and Maximize/Restore on s5 | The approved Windows caption keeps three working window controls in Settings, including in the short editor. |
-| s2 Codex card and row show effective permissions; s5 shows a blank editable Model, medium effort and inherited Accept edits | Codex was negotiated in the approved comparison state. D4 reports what the connected runtime actually applies; D5 uses a free-text Model without reported choices. The reference predates negotiation. |
-| Permissions is wider than Reasoning effort in s5 | The current inherited label includes both “Follow all agents” and the actual level. It fits on one line without stretching to the Command width. |
-| Environment and the locked default checkbox are visible in s5 | They are live form controls retained by D5, below the six reference fields. The negotiated editor doesn't need the reference's unavailable-Codex explanation. |
+| Difference | Reason | Owner disposition on 588 |
+|---|---|---|
+| Extra Minimize and Maximize/Restore on s5 | The approved Windows caption keeps three working window controls in Settings, including in the short editor. | “Accept” |
+| s2 Codex card and row show effective permissions; s5 shows a blank editable Model, medium effort and inherited Accept edits | Codex was negotiated in the approved comparison state. D4 reports what the connected runtime actually applies; D5 uses a free-text Model without reported choices. The reference predates negotiation. | “Accept” |
+| Permissions is wider than Reasoning effort in s5 | The current inherited label includes both “Follow all agents” and the actual level. It fits on one line without stretching to the Command width. | “Accept” |
+| Environment and the locked default checkbox are visible in s5 | They are live form controls retained by D5, below the six reference fields. The negotiated editor doesn't need the reference's unavailable-Codex explanation. | “Accept” |
 
 ## Windows caption interaction
 
@@ -37,4 +37,4 @@ The interaction images predate the final restored-edge painting correction. Nati
 - [Without negotiated Codex settings](s5-unavailable.png): disabled selectors and the config explanation.
 - [Host recovery](s5-recovery.png): disconnect and Restart host remain visible in the short editor.
 
-Still open: a live move between unequal DPI scales and foreground keyboard-focus imagery. Both monitors available for the pointer walk reported 96 DPI. The six final Settings captures were made in the background without foreground input. `mise run check` passed including 998 desktop tests; all three real Windows close tests passed, including frame transitions and pending-permission close; strict OpenSpec validation passed. These checks do not substitute for the owner walk.
+Still open: a live move between unequal DPI scales and foreground keyboard-focus imagery. Both monitors available for the pointer walk reported 96 DPI. The six final Settings captures were made in the background without foreground input. `mise run check` passed including 998 desktop tests; all three real Windows close tests passed, including frame transitions and pending-permission close; strict OpenSpec validation passed. The owner walk is recorded above.
