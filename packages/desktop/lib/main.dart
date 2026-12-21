@@ -1,6 +1,9 @@
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:host_protocol/host_protocol.dart';
@@ -112,6 +115,7 @@ class _KumikoAppState extends State<KumikoApp> {
     surfaceFactory: widget.surfaceFactory,
   );
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
+  WindowsSettingsCaption? _caption;
   late final ExitCoordinator _exit = ExitCoordinator(
     workbench: _workbench,
     navigatorKey: _navigator,
@@ -129,6 +133,9 @@ class _KumikoAppState extends State<KumikoApp> {
       onExitRequested: _exit.requestExit,
     );
     if (Platform.isWindows) _windowsClose.setMethodCallHandler(_requestClose);
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      _caption = WindowsSettingsCaption();
+    }
     _controller.addListener(_syncWorkbench);
     _controller.start();
   }
@@ -155,6 +162,7 @@ class _KumikoAppState extends State<KumikoApp> {
   @override
   void dispose() {
     if (Platform.isWindows) _windowsClose.setMethodCallHandler(null);
+    _caption?.dispose();
     _lifecycle.dispose();
     _controller.removeListener(_syncWorkbench);
     _exit.dispose();
@@ -168,7 +176,35 @@ class _KumikoAppState extends State<KumikoApp> {
     return MaterialApp(
       navigatorKey: _navigator,
       title: 'Kumiko',
+      debugShowCheckedModeBanner: false,
       theme: latticeMaterialTheme,
+      builder: (context, child) {
+        final caption = _caption;
+        if (caption == null) return child!;
+        return ListenableBuilder(
+          listenable: caption,
+          child: child,
+          builder: (context, navigator) {
+            final metrics = caption.metrics;
+            if (metrics == null) return navigator!;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                navigator!,
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  height: metrics.height,
+                  child: _SettingsWindowButtons(
+                    caption: caption,
+                    metrics: metrics,
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
       home: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
@@ -182,6 +218,7 @@ class _KumikoAppState extends State<KumikoApp> {
           return WorkbenchPage(
             controller: _workbench,
             cleanup: _controller.cleanup,
+            windowsCaption: _caption,
             restartHost: connected || _controller.phase == HostPhase.starting
                 ? null
                 : _controller.start,
@@ -194,6 +231,81 @@ class _KumikoAppState extends State<KumikoApp> {
                   ),
           );
         },
+      ),
+    );
+  }
+}
+
+bool _captionInteraction(WidgetState state) =>
+    state == WidgetState.hovered ||
+    state == WidgetState.focused ||
+    state == WidgetState.pressed;
+
+class _SettingsWindowButtons extends StatelessWidget {
+  const _SettingsWindowButtons({required this.caption, required this.metrics});
+
+  final WindowsSettingsCaption caption;
+  final SettingsFrameMetrics metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    final palette = metrics.systemColors;
+    final foreground = captionColor(
+      palette,
+      'foreground',
+      theme.caption.foreground,
+    );
+    final interaction = captionColor(
+      palette,
+      'highlight',
+      theme.surfaces.selected,
+    );
+    Widget button(String command, String key, String label, IconData icon) =>
+        SizedBox(
+          width: settingsWindowButtonWidth,
+          child: IconButton(
+            key: Key('settings-window-$key'),
+            style: ButtonStyle(
+              foregroundColor: WidgetStateProperty.resolveWith(
+                (states) =>
+                    states.any(_captionInteraction) ||
+                        (key == 'maximize' && metrics.maximizeHovered)
+                    ? captionColor(palette, 'highlightText', foreground)
+                    : foreground,
+              ),
+              backgroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.pressed) ||
+                    (key == 'maximize' && metrics.maximizePressed)) {
+                  return captionColor(
+                    palette,
+                    'highlight',
+                    theme.surfaces.raised,
+                  );
+                }
+                return states.any(_captionInteraction) ||
+                        (key == 'maximize' && metrics.maximizeHovered)
+                    ? interaction
+                    : null;
+              }),
+            ),
+            onPressed: () => caption.command(command),
+            icon: Icon(icon, semanticLabel: label),
+          ),
+        );
+    return Material(
+      color: captionColor(palette, 'background', theme.caption.background),
+      child: Row(
+        children: [
+          button('minimize', 'minimize', 'Minimize', Icons.remove),
+          button(
+            'toggleMaximize',
+            'maximize',
+            metrics.maximized ? 'Restore' : 'Maximize',
+            metrics.maximized ? Icons.filter_none : Icons.crop_square,
+          ),
+          button('close', 'close', 'Close', Icons.close),
+        ],
       ),
     );
   }

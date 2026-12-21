@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io';
 import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
@@ -97,6 +99,128 @@ Map<int, String> ownedTopLevelWindows(int pid) => using((arena) {
 });
 
 bool windowExists(int window) => _isWindow(window) != 0;
+
+final _isZoomed = _user32
+    .lookupFunction<Int32 Function(IntPtr), int Function(int)>('IsZoomed');
+bool windowMaximized(int window) => _isZoomed(window) != 0;
+
+final _isIconic = _user32
+    .lookupFunction<Int32 Function(IntPtr), int Function(int)>('IsIconic');
+bool windowMinimized(int window) => _isIconic(window) != 0;
+
+void postWindowRestore(int window) {
+  const wmSysCommand = 0x0112;
+  const scRestore = 0xf120;
+  if (_postMessage(window, wmSysCommand, scRestore, 0) == 0) {
+    throw StateError('Cannot post native window restore');
+  }
+}
+
+/// Queries actual parent and child hit results at DPI-scaled caption points.
+Future<String> captionHits(int window) => _captionMeasure(window, 'Read');
+Future<String> windowOuterBounds(int window) =>
+    _captionMeasure(window, 'Bounds');
+Future<String> doubleClickCaption(int window) =>
+    _captionMeasure(window, 'DoubleClick');
+Future<String> resizeCaptionWindow(int window, int width, int height) =>
+    _captionMeasure(window, 'Resize', ', $width, $height');
+
+Future<String> _captionMeasure(
+  int window,
+  String operation, [
+  String args = '',
+]) async {
+  final script = _captionHitScript
+      .replaceFirst('@OPERATION@', operation)
+      .replaceFirst('@WINDOW@', '$window$args');
+  final measured = await Process.run('powershell.exe', [
+    '-NoProfile',
+    '-EncodedCommand',
+    base64Encode([
+      for (final unit in script.codeUnits) ...[unit & 255, unit >> 8],
+    ]),
+  ]);
+  if (measured.exitCode != 0) {
+    throw StateError('Cannot measure Windows caption hits: ${measured.stderr}');
+  }
+  return (measured.stdout as String).trim();
+}
+
+const _captionHitScript = r'''
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class CaptionHit {
+  [StructLayout(LayoutKind.Sequential)] public struct Point { public int x,y; }
+  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int l,t,r,b; }
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr w, out Rect r);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out Rect r);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w, IntPtr z, int x, int y, int width, int height, uint flags);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr w, ref Point p);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr w, uint command);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr w);
+  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w, uint m, IntPtr wp, IntPtr lp);
+
+  private static IntPtr DragPoint(IntPtr window) {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    var p = new Point();
+    if (!ClientToScreen(window, ref p)) throw new InvalidOperationException();
+    var dpi = GetDpiForWindow(window);
+    return new IntPtr(((p.y + Scale(17, dpi)) << 16) | ((p.x + Scale(260, dpi)) & 0xffff));
+  }
+  public static string DoubleClick(IntPtr window) {
+    SendMessage(window, 0xa3, new IntPtr(2), DragPoint(window));
+    return Bounds(window);
+  }
+  public static string Read(IntPtr parent) {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    var child = GetWindow(parent, 5);
+    var origin = new Point();
+    Rect area;
+    if (child == IntPtr.Zero || !ClientToScreen(parent, ref origin) ||
+        !GetClientRect(parent, out area)) throw new InvalidOperationException();
+    var dpi = GetDpiForWindow(parent);
+    var points = new[] { Scale(22, dpi), Scale(260, dpi),
+                         area.r - Scale(105, dpi), area.r - Scale(63, dpi),
+                         area.r - Scale(21, dpi) };
+    var y = origin.y + Scale(17, dpi);
+    var hits = new string[points.Length];
+    for (int i = 0; i < points.Length; i++) {
+      var lp = new IntPtr((y << 16) | ((origin.x + points[i]) & 0xffff));
+      hits[i] = SendMessage(parent, 0x84, IntPtr.Zero, lp).ToInt64() + ":" +
+                SendMessage(child, 0x84, IntPtr.Zero, lp).ToInt64();
+    }
+    return String.Join(",", hits);
+  }
+  public static string Bounds(IntPtr window) {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    Rect area;
+    if (!GetWindowRect(window, out area)) throw new InvalidOperationException();
+    return area.l + "," + area.t + "," + (area.r - area.l) + "," + (area.b - area.t);
+  }
+  public static string Resize(IntPtr window, int width, int height) {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    if (!SetWindowPos(window, IntPtr.Zero, 0, 0, width, height, 0x16))
+      throw new InvalidOperationException();
+    return Bounds(window);
+  }
+  private static int Scale(int value, uint dpi) { return (int)((value * dpi + 48) / 96); }
+}
+'@
+[CaptionHit]::@OPERATION@([IntPtr]@WINDOW@)
+''';
+
+String windowTitle(int window) => using((arena) {
+  final buffer = arena<Uint16>(256).cast<Utf16>();
+  final read = _user32
+      .lookupFunction<
+        Int32 Function(IntPtr, Pointer<Utf16>, Int32),
+        int Function(int, Pointer<Utf16>, int)
+      >('GetWindowTextW');
+  return buffer.toDartString(length: read(window, buffer, 256));
+});
 
 void postTitleBarClose(int window) {
   const wmSysCommand = 0x0112;

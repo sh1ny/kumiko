@@ -101,6 +101,218 @@ String _field(WidgetTester tester, Finder finder) =>
     tester.widget<TextField>(finder).controller!.text;
 
 void main() {
+  uiTest('window actions accept keyboard input above a Settings dialog', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const channel = MethodChannel('kumiko/windows_appearance');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final commands = <Object?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final args = call.arguments as Map<Object?, Object?>;
+      if (call.method == 'settingsWindowCommand') {
+        commands.add(args['command']);
+      } else if (args['active'] == true) {
+        return {
+          'active': true,
+          'revision': args['revision'],
+          'serial': 1,
+          'height': 32.0,
+          'maximized': false,
+          'minimized': false,
+        };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final host = _host();
+    await tester.pumpWidget(
+      KumikoApp(
+        connector: () async => host,
+        hostPath: '/scratch/host',
+        onExit: () {},
+        folderPicker: NoPicker(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _settings(tester);
+    await _edit(tester);
+    await tester.enterText(_model, 'dirty');
+    await _shortcut(tester);
+    expect(find.text('Discard changes?'), findsOneWidget);
+    final maximize = key('settings-window-maximize');
+    final semantics = tester.ensureSemantics();
+    try {
+      expect(find.bySemanticsLabel('Maximize'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+    final icon = find.descendant(
+      of: maximize,
+      matching: find.byIcon(Icons.crop_square),
+    );
+    final focus = Focus.of(tester.element(icon));
+    focus.requestFocus();
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(commands, ['toggleMaximize']);
+    await _tap(tester, maximize);
+    expect(commands, ['toggleMaximize', 'toggleMaximize']);
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await _tap(tester, find.text('Keep editing'));
+    expect(_field(tester, _model), 'dirty');
+  });
+
+  uiTest(
+    'caption projects system colors during contrast mode and restores Lattice',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      const channel = MethodChannel('kumiko/windows_appearance');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var activeRevision = 0;
+      Map<String, Object?> metrics(int serial, {Map<String, int>? colors}) => {
+        'active': true,
+        'revision': activeRevision,
+        'serial': serial,
+        'height': 32.0,
+        'maximized': false,
+        'minimized': false,
+        'systemColors': ?colors,
+      };
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final args = call.arguments as Map<Object?, Object?>;
+        if (args['active'] != true) return null;
+        activeRevision = args['revision'] as int;
+        return metrics(1);
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await pumpRig(tester, _host());
+      await _settings(tester);
+      final gear = key('settings-caption-gear');
+      final caption = find
+          .ancestor(of: gear, matching: find.byType(Material))
+          .first;
+      final original = tester.widget<Material>(caption).color;
+      Future<void> update(Map<String, Object?> value) async {
+        await messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(
+            MethodCall('settingsFrameMetrics', value),
+          ),
+          (_) {},
+        );
+        await tester.pump();
+      }
+
+      const systemBackground = Color(0xff0000ff);
+      await update(
+        metrics(2, colors: {'background': systemBackground.toARGB32()}),
+      );
+      expect(tester.widget<Material>(caption).color, systemBackground);
+      await update(metrics(3));
+      expect(tester.widget<Material>(caption).color, original);
+    },
+  );
+
+  for (final platform in [TargetPlatform.linux, TargetPlatform.macOS]) {
+    uiTest('Linux and macOS keep Settings tools in the client ($platform)', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await pumpRig(tester, _host());
+      await _settings(tester);
+      expect(find.text('Kumiko — Settings'), findsOneWidget);
+      expect(key('settings-window-close'), findsNothing);
+      await _tap(tester, key('settings-caption-gear'));
+      expect(_page, findsNothing);
+    });
+  }
+
+  uiTest('late mode and metrics replies cannot revive the old band', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const channel = MethodChannel('kumiko/windows_appearance');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final entry = Completer<Map<String, Object?>>();
+    final transitions = <Map<Object?, Object?>>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'setSettingsFrame') return null;
+      final arguments = call.arguments as Map<Object?, Object?>;
+      transitions.add(arguments);
+      if (arguments['active'] == true) return entry.future;
+      return {'active': false, 'revision': arguments['revision'], 'serial': 0};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await pumpRig(tester, _host());
+    await _shortcut(tester);
+    final first = transitions.where((call) => call['active'] == true);
+    expect(first, hasLength(1), reason: 'Opening Settings requests a caption');
+    final revision = first.single['revision'] as int;
+    await _shortcut(tester);
+    expect(_page, findsNothing);
+    entry.complete({
+      'active': true,
+      'revision': revision,
+      'serial': 1,
+      'height': 32.0,
+      'maximized': false,
+      'minimized': false,
+    });
+    await tester.pumpAndSettle();
+    expect(key('settings-window-close'), findsNothing);
+    expect(transitions.last['active'], false);
+    expect(transitions.last['revision'] as int, greaterThan(revision));
+  });
+
+  uiTest(
+    'failed entry restores native controls and usable in-page navigation',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      const channel = MethodChannel('kumiko/windows_appearance');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var refused = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'setSettingsFrame') return null;
+        final arguments = call.arguments as Map<Object?, Object?>;
+        if (arguments['active'] == true) {
+          refused = true;
+          throw PlatformException(
+            code: 'settings-frame',
+            message: 'Fixture fault',
+          );
+        }
+        return {
+          'active': false,
+          'revision': arguments['revision'],
+          'serial': 0,
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await pumpRig(tester, _host());
+      await _settings(tester);
+      expect(
+        refused,
+        isTrue,
+        reason: 'The runner must receive the entry request',
+      );
+      expect(_page, findsOneWidget);
+      expect(key('settings-window-close'), findsNothing);
+      await _shortcut(tester);
+      expect(_page, findsNothing);
+    },
+  );
   uiTest(
     'shortcut opens above a terminal, never types into it, and restores focus',
     (tester) async {

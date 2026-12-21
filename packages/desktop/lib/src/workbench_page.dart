@@ -22,6 +22,7 @@ import 'terminal/terminal_pane_view.dart';
 import 'theme/focus_outline.dart';
 import 'theme/kumiko_theme.dart';
 import 'theme/theme_ornament.dart';
+import 'theme/windows_caption.dart';
 import 'workbench_controller.dart';
 
 const String _openFolderValue = '#open-folder';
@@ -40,6 +41,7 @@ class WorkbenchPage extends StatefulWidget {
     this.cleanup,
     this.hostStatus,
     this.restartHost,
+    this.windowsCaption,
   });
 
   final WorkbenchController controller;
@@ -52,6 +54,7 @@ class WorkbenchPage extends StatefulWidget {
   /// during disconnect and restart without unmounting Settings.
   final Widget? hostStatus;
   final VoidCallback? restartHost;
+  final WindowsSettingsCaption? windowsCaption;
 
   @override
   State<WorkbenchPage> createState() => _WorkbenchPageState();
@@ -65,6 +68,13 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   SettingsDestination? _settingsDestination;
   Completer<RuntimeProfile?>? _settingsResult;
   FocusNode? _returnFocus;
+  WindowsSettingsCaption? _ownedCaption;
+
+  WindowsSettingsCaption? get _caption {
+    if (defaultTargetPlatform != TargetPlatform.windows) return null;
+    return widget.windowsCaption ??
+        (_ownedCaption ??= WindowsSettingsCaption());
+  }
 
   // Side panels (ADR 0024). The page owns what D1 needs and nothing saves:
   // the floating side, the live drag and a capacity preview's Sessions
@@ -104,6 +114,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     _sessionsRail.dispose();
     _centre.dispose();
     _settingsResult?.complete(null);
+    _ownedCaption?.dispose();
     super.dispose();
   }
 
@@ -265,6 +276,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     _returnFocus = FocusManager.instance.primaryFocus;
     final result = _settingsResult = Completer<RuntimeProfile?>();
     setState(() => _settingsDestination = destination);
+    _caption?.setActive(true);
     return result.future;
   }
 
@@ -274,6 +286,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     _settingsResult = null;
     _returnFocus = null;
     setState(() => _settingsDestination = null);
+    _caption?.setActive(false);
     result?.complete(profile);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
@@ -604,6 +617,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                           key: _settings,
                           controller: controller,
                           destination: settings,
+                          windowsCaption: _caption,
                           onClose: _closeSettings,
                           onStartProfile: (profile, workspace) => unawaited(
                             launchAgentFlow(

@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../layout_geometry.dart';
 import '../theme/kumiko_theme.dart';
+import '../theme/windows_caption.dart';
 import '../workbench_controller.dart';
 import 'agents_settings.dart';
 
@@ -19,6 +21,92 @@ class SettingsDestination {
   final String? profileId;
   final String? newKind;
   final bool makeDefault;
+}
+
+class _SettingsBand extends StatelessWidget {
+  const _SettingsBand({
+    required this.height,
+    required this.palette,
+    required this.onClose,
+    required this.onAgents,
+    required this.showWindowButtons,
+  });
+
+  final double height;
+  final Map<Object?, Object?>? palette;
+  final VoidCallback onClose;
+  final VoidCallback onAgents;
+  final bool showWindowButtons;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    return Material(
+      color: captionColor(palette, 'background', theme.caption.background),
+      child: SizedBox(
+        height: height,
+        child: Row(
+          children: [
+            SizedBox(
+              width: settingsCaptionMenuWidth,
+              child: PopupMenuButton<bool>(
+                tooltip: 'Settings menu',
+                icon: Icon(
+                  Icons.menu,
+                  color: captionColor(
+                    palette,
+                    'foreground',
+                    theme.caption.foreground,
+                  ),
+                ),
+                onSelected: (agents) => agents ? onAgents() : onClose(),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: true, child: Text('Agents')),
+                  PopupMenuItem(value: false, child: Text('Back to workbench')),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Text(
+                'Kumiko — Settings',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: captionColor(
+                    palette,
+                    'foreground',
+                    theme.caption.foreground,
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: settingsCaptionGearWidth,
+              child: IconButton(
+                key: const Key('settings-caption-gear'),
+                tooltip: 'Close Settings',
+                style: IconButton.styleFrom(
+                  backgroundColor: captionColor(
+                    palette,
+                    'highlight',
+                    theme.accent,
+                  ),
+                  foregroundColor: captionColor(
+                    palette,
+                    'highlightText',
+                    theme.text.onAccent,
+                  ),
+                ),
+                onPressed: onClose,
+                icon: const Icon(Icons.settings),
+              ),
+            ),
+            if (showWindowButtons)
+              const SizedBox(width: settingsWindowButtonsWidth),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 typedef SettingsSection = ({
@@ -36,12 +124,14 @@ class SettingsOverlay extends StatefulWidget {
     required this.destination,
     required this.onClose,
     required this.onStartProfile,
+    this.windowsCaption,
   });
 
   final WorkbenchController controller;
   final SettingsDestination destination;
   final ValueChanged<RuntimeProfile?> onClose;
   final void Function(RuntimeProfile, String) onStartProfile;
+  final WindowsSettingsCaption? windowsCaption;
 
   @override
   State<SettingsOverlay> createState() => SettingsOverlayState();
@@ -123,6 +213,30 @@ class SettingsOverlayState extends State<SettingsOverlay> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (widget.windowsCaption case final caption?)
+                    ListenableBuilder(
+                      listenable: caption,
+                      builder: (context, _) {
+                        final metrics = caption.metrics;
+                        return metrics == null
+                            ? const SizedBox.shrink()
+                            : _SettingsBand(
+                                height: metrics.height,
+                                palette: metrics.systemColors,
+                                onClose: requestClose,
+                                onAgents: () => _select('agents'),
+                                showWindowButtons: true,
+                              );
+                      },
+                    )
+                  else if (defaultTargetPlatform != TargetPlatform.windows)
+                    _SettingsBand(
+                      height: settingsCaptionHeight,
+                      palette: null,
+                      onClose: requestClose,
+                      onAgents: () => _select('agents'),
+                      showWindowButtons: false,
+                    ),
                   Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: spacing.lg,
