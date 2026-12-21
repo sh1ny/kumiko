@@ -8,11 +8,11 @@ Paths in the table are relative to `packages/desktop/`. W is `settings-window`, 
 |---|---|---|---|---|
 | W1 Settings covers the workbench without stopping it | Terminal output while Settings is open | test/settings_test.dart | a terminal keeps receiving output under Settings without changing its layout | green |
 | W1 Settings covers the workbench without stopping it | Host lost while Settings is open | test/settings_test.dart | settings suppress New terminal and preserve an edited form through host loss | green |
-| W1 Settings covers the workbench without stopping it | Recovery without the usual footer | test/settings_test.dart | short editor keeps restart and cleanup reachable | red |
-| W2 Settings follows the approved window and navigation drawing | Agents overview at 1100 by 660 | test/settings_test.dart | overview has one heading row and a left host footer | red |
-| W2 Settings follows the approved window and navigation drawing | Compact editor navigation | test/settings_test.dart | compact editor keeps its breadcrumb and menu | red |
-| W2 Settings follows the approved window and navigation drawing | Keep editing after a navigation attempt | test/settings_test.dart | every Settings exit respects Keep editing | red |
-| W2 Settings follows the approved window and navigation drawing | Resize during editing | test/settings_test.dart | dirty editor survives narrowing and text scaling | red |
+| W1 Settings covers the workbench without stopping it | Recovery without the usual footer | test/settings_test.dart | short editor keeps restart and cleanup reachable | green |
+| W2 Settings follows the approved window and navigation drawing | Agents overview at 1100 by 660 | test/settings_test.dart | overview has one heading row and a left host footer | green |
+| W2 Settings follows the approved window and navigation drawing | Compact editor navigation | test/settings_test.dart | compact editor keeps its breadcrumb and menu | green |
+| W2 Settings follows the approved window and navigation drawing | Keep editing after a navigation attempt | test/settings_test.dart | every Settings exit respects Keep editing | green |
+| W2 Settings follows the approved window and navigation drawing | Resize during editing | test/settings_test.dart | dirty editor survives narrowing and text scaling | green |
 | W3 The permissions card explains each agent's result | All three agents accept edits | test/settings_test.dart | card separates the stored level from overrides | red |
 | W3 The permissions card explains each agent's result | The host cannot apply the selected level to every agent | test/settings_test.dart | card reports substitution and own config | red |
 | W4 Runtime profiles show command and settings beside their actions | Drawn overview with negotiated Codex | test/settings_test.dart | four reference rows show short programs and effective settings | red |
@@ -29,7 +29,7 @@ Paths in the table are relative to `packages/desktop/`. W is `settings-window`, 
 | A1 Settings draws one Windows caption and its window controls | Start leaves maximized Settings | integration_test/windows_close_test.dart | Settings draws three accessible controls and restores the normal Windows frame | green |
 | A1 Settings draws one Windows caption and its window controls | A late transition completes | test/settings_test.dart | late mode and metrics replies cannot revive the old band | green |
 | A1 Settings draws one Windows caption and its window controls | Windows cannot enable the Settings caption | test/settings_test.dart | failed entry restores native controls and usable in-page navigation | green |
-| A1 Settings draws one Windows caption and its window controls | Other desktop platforms | test/settings_test.dart | Linux and macOS keep Settings tools in the client | red |
+| A1 Settings draws one Windows caption and its window controls | Other desktop platforms | test/settings_test.dart | Linux and macOS keep Settings tools in the client | green |
 
 Use the pinned toolchain through mise. Before builds or full checks on the owner's machine run `powershell -File F:/Dev/Orca/Workspace/Mastermind/tools/gaming-check.ps1`. On exit 1 hold heavy work and tell the coordinator. Run individual Flutter test files via `mise exec -- flutter test <paths>` in `packages/desktop`. For the real Windows fixture run `mise run build:host-test` then `mise run test:desktop-windows-close` from the root.
 
@@ -47,8 +47,8 @@ Tests use self-contained test fixtures or shipped, executed code only. Never rea
 
 ## 3. Rebuild the Settings shell
 
-- [ ] 3.1 Write the red W1 recovery, W2 and A1 other-platform cases. Assert sidebar, title, breadcrumb, Close, active marker, footer and recovery geometry at the reference sizes. Exercise every navigation path with edits, a dialog above Settings, 719/720 widths, a 640-wide window, increased text scale and return focus. Observe the old header, missing recovery layout and navigation differences.
-- [ ] 3.2 Implement D1 and D3 in the overlay, workbench, layout geometry and theme. Keep one mounted draft, section registry and launch result. Reuse restart and cleanup even without a footer. Verify W1, W2 and the remaining A1 row, including both existing green tests, host restart, links and picker cancellation in `test/settings_test.dart` and `test/agent_profiles_test.dart`. Flip the red rows green. Carry C3 at `specs/settings-window/spec.md` under `Settings follows the approved window and navigation drawing`, checking that the resize scenario still states the invariant.
+- [x] 3.1 Write the red W1 recovery, W2 and A1 other-platform cases. Assert sidebar, title, breadcrumb, Close, active marker, footer and recovery geometry at the reference sizes. Exercise every navigation path with edits, a dialog above Settings, 719/720 widths, a 640-wide window, increased text scale and return focus. Observe the old header, missing recovery layout and navigation differences.
+- [x] 3.2 Implement D1 and D3 in the overlay, workbench, layout geometry and theme. Keep one mounted draft, section registry and launch result. Reuse restart and cleanup even without a footer. Verify W1, W2 and the remaining A1 row, including both existing green tests, host restart, links and picker cancellation in `test/settings_test.dart` and `test/agent_profiles_test.dart`. Flip the red rows green. Carry C3 at `specs/settings-window/spec.md` under `Settings follows the approved window and navigation drawing`, checking that the resize scenario still states the invariant.
 
 ## 4. Rebuild the Agents overview
 

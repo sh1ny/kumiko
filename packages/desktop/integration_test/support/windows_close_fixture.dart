@@ -138,7 +138,7 @@ Future<void> _runFixture(
       } finally {
         await resizeCaptionWindow(window, size[2], size[3]);
       }
-      _find<IconButton>(value: const Key('close-settings'))!.onPressed!();
+      _find<OutlinedButton>(value: const Key('close-settings'))!.onPressed!();
       await _afterFrame(
         () => _element(const Key('settings-page')) == null ? true : null,
       );

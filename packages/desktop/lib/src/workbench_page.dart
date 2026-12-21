@@ -436,208 +436,238 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               );
             }
             final settings = _settingsDestination;
-            return Column(
+            return Stack(
+              fit: StackFit.expand,
               children: [
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ExcludeFocus(
-                        excluding: settings != null,
-                        child: ExcludeSemantics(
-                          excluding: settings != null,
+                ExcludeFocus(
+                  excluding: settings != null,
+                  child: ExcludeSemantics(
+                    excluding: settings != null,
+                    child: Column(
+                      children: [
+                        Expanded(
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              Offstage(
-                                offstage: widget.hostStatus != null,
-                                child: ExcludeFocus(
-                                  excluding: widget.hostStatus != null,
-                                  child: Column(
+                              ExcludeFocus(
+                                excluding: settings != null,
+                                child: ExcludeSemantics(
+                                  excluding: settings != null,
+                                  child: Stack(
+                                    fit: StackFit.expand,
                                     children: [
-                                      ..._notices(context),
-                                      Expanded(
-                                        child: LayoutBuilder(
-                                          builder: (context, bounds) {
-                                            final resting = _resolve(
-                                              document,
-                                              bounds.maxWidth,
-                                            );
-                                            _bodyWidth = bounds.maxWidth;
-                                            final drag = _drag;
-                                            final layout =
-                                                drag != null && !drag.floating
-                                                ? drag.edge.layout(
-                                                    bodyWidth: bounds.maxWidth,
-                                                    sidebarWidth: controller
-                                                        .panelWidth(
-                                                          PanelSide.sidebar,
-                                                        ),
-                                                    sessionsWidth: controller
-                                                        .panelWidth(
-                                                          PanelSide.sessions,
-                                                        ),
-                                                    sidebarCollapsed: document
-                                                        .sidebarCollapsed,
-                                                    sessions: _sessionsState,
-                                                  )
-                                                : resting;
-                                            final floating = _floating;
-                                            // The centre's ancestor chain never changes when a
-                                            // panel moves between beside, rail and floating; only
-                                            // siblings and later stack children change (C1, ADR
-                                            // 0024). Terminals and chats keep their state.
-                                            return Stack(
-                                              fit: StackFit.expand,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    TapRegion(
-                                                      groupId: _floatGroup,
-                                                      child: keepsTextFocus(
-                                                        enabled:
-                                                            layout.sidebar !=
-                                                            PanelPresentation
-                                                                .beside,
-                                                        child: ProjectSidebar(
-                                                          controller:
-                                                              controller,
-                                                          rail:
-                                                              layout.sidebar !=
-                                                              PanelPresentation
-                                                                  .beside,
-                                                          width: layout
-                                                              .sidebarWidth,
-                                                          onRail:
-                                                              _sidebarRailTap,
-                                                          railFocus:
-                                                              _sidebarRail,
-                                                          railSelected:
-                                                              floating ==
-                                                              PanelSide.sidebar,
-                                                          edge:
-                                                              layout.sidebar ==
-                                                                  PanelPresentation
-                                                                      .beside
-                                                              ? _edge(
-                                                                  PanelSide
-                                                                      .sidebar,
-                                                                  layout
-                                                                      .sidebarWidth,
-                                                                  floating:
-                                                                      false,
-                                                                  limits:
-                                                                      layout,
-                                                                )
-                                                              : null,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    Expanded(
-                                                      child: ProjectSessions(
-                                                        controller: controller,
-                                                        presentation:
-                                                            layout.sessions,
-                                                        width: layout
-                                                            .sessionsWidth,
-                                                        onRail:
-                                                            _sessionsRailTap,
-                                                        railFocus:
-                                                            _sessionsRail,
-                                                        railSelected:
-                                                            floating ==
-                                                            PanelSide.sessions,
-                                                        railGroup: _floatGroup,
-                                                        hide: () =>
-                                                            _setSessionsHidden(
-                                                              true,
-                                                            ),
-                                                        restore:
-                                                            resting.sessions ==
+                                      Offstage(
+                                        offstage: widget.hostStatus != null,
+                                        child: ExcludeFocus(
+                                          excluding: widget.hostStatus != null,
+                                          child: Column(
+                                            children: [
+                                              ..._notices(context),
+                                              Expanded(
+                                                child: LayoutBuilder(
+                                                  builder: (context, bounds) {
+                                                    final resting = _resolve(
+                                                      document,
+                                                      bounds.maxWidth,
+                                                    );
+                                                    _bodyWidth =
+                                                        bounds.maxWidth;
+                                                    final drag = _drag;
+                                                    final layout =
+                                                        drag != null &&
+                                                            !drag.floating
+                                                        ? drag.edge.layout(
+                                                            bodyWidth:
+                                                                bounds.maxWidth,
+                                                            sidebarWidth:
+                                                                controller
+                                                                    .panelWidth(
+                                                                      PanelSide
+                                                                          .sidebar,
+                                                                    ),
+                                                            sessionsWidth:
+                                                                controller
+                                                                    .panelWidth(
+                                                                      PanelSide
+                                                                          .sessions,
+                                                                    ),
+                                                            sidebarCollapsed:
+                                                                document
+                                                                    .sidebarCollapsed,
+                                                            sessions:
+                                                                _sessionsState,
+                                                          )
+                                                        : resting;
+                                                    final floating = _floating;
+                                                    // The centre's ancestor chain never changes when a
+                                                    // panel moves between beside, rail and floating; only
+                                                    // siblings and later stack children change (C1, ADR
+                                                    // 0024). Terminals and chats keep their state.
+                                                    return Stack(
+                                                      fit: StackFit.expand,
+                                                      children: [
+                                                        Row(
+                                                          children: [
+                                                            TapRegion(
+                                                              groupId:
+                                                                  _floatGroup,
+                                                              child: keepsTextFocus(
+                                                                enabled:
+                                                                    layout
+                                                                        .sidebar !=
                                                                     PanelPresentation
-                                                                        .absent &&
-                                                                _sessionsState !=
-                                                                    SessionsState
-                                                                        .unavailable
-                                                            ? () =>
-                                                                  _setSessionsHidden(
-                                                                    false,
-                                                                  )
-                                                            : null,
-                                                        edge:
-                                                            layout.sessions ==
-                                                                PanelPresentation
-                                                                    .beside
-                                                            ? _edge(
-                                                                PanelSide
-                                                                    .sessions,
-                                                                layout
-                                                                    .sessionsWidth,
-                                                                floating: false,
-                                                                limits: layout,
-                                                              )
-                                                            : null,
-                                                        // Tab from the centre node goes on to
-                                                        // the centre's own controls.
-                                                        child: FocusTraversalGroup(
-                                                          child: Focus(
-                                                            focusNode: _centre,
-                                                            child: _CentralArea(
-                                                              controller:
-                                                                  controller,
+                                                                        .beside,
+                                                                child: ProjectSidebar(
+                                                                  controller:
+                                                                      controller,
+                                                                  rail:
+                                                                      layout
+                                                                          .sidebar !=
+                                                                      PanelPresentation
+                                                                          .beside,
+                                                                  width: layout
+                                                                      .sidebarWidth,
+                                                                  onRail:
+                                                                      _sidebarRailTap,
+                                                                  railFocus:
+                                                                      _sidebarRail,
+                                                                  railSelected:
+                                                                      floating ==
+                                                                      PanelSide
+                                                                          .sidebar,
+                                                                  edge:
+                                                                      layout.sidebar ==
+                                                                          PanelPresentation
+                                                                              .beside
+                                                                      ? _edge(
+                                                                          PanelSide
+                                                                              .sidebar,
+                                                                          layout
+                                                                              .sidebarWidth,
+                                                                          floating:
+                                                                              false,
+                                                                          limits:
+                                                                              layout,
+                                                                        )
+                                                                      : null,
+                                                                ),
+                                                              ),
                                                             ),
-                                                          ),
+                                                            Expanded(
+                                                              child: ProjectSessions(
+                                                                controller:
+                                                                    controller,
+                                                                presentation:
+                                                                    layout
+                                                                        .sessions,
+                                                                width: layout
+                                                                    .sessionsWidth,
+                                                                onRail:
+                                                                    _sessionsRailTap,
+                                                                railFocus:
+                                                                    _sessionsRail,
+                                                                railSelected:
+                                                                    floating ==
+                                                                    PanelSide
+                                                                        .sessions,
+                                                                railGroup:
+                                                                    _floatGroup,
+                                                                hide: () =>
+                                                                    _setSessionsHidden(
+                                                                      true,
+                                                                    ),
+                                                                restore:
+                                                                    resting.sessions ==
+                                                                            PanelPresentation.absent &&
+                                                                        _sessionsState !=
+                                                                            SessionsState.unavailable
+                                                                    ? () => _setSessionsHidden(
+                                                                        false,
+                                                                      )
+                                                                    : null,
+                                                                edge:
+                                                                    layout.sessions ==
+                                                                        PanelPresentation
+                                                                            .beside
+                                                                    ? _edge(
+                                                                        PanelSide
+                                                                            .sessions,
+                                                                        layout
+                                                                            .sessionsWidth,
+                                                                        floating:
+                                                                            false,
+                                                                        limits:
+                                                                            layout,
+                                                                      )
+                                                                    : null,
+                                                                // Tab from the centre node goes on to
+                                                                // the centre's own controls.
+                                                                child: FocusTraversalGroup(
+                                                                  child: Focus(
+                                                                    focusNode:
+                                                                        _centre,
+                                                                    child: _CentralArea(
+                                                                      controller:
+                                                                          controller,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ],
                                                         ),
-                                                      ),
-                                                    ),
-                                                  ],
+                                                        if (floating != null)
+                                                          _float(
+                                                            floating,
+                                                            layout,
+                                                            resting,
+                                                          ),
+                                                      ],
+                                                    );
+                                                  },
                                                 ),
-                                                if (floating != null)
-                                                  _float(
-                                                    floating,
-                                                    layout,
-                                                    resting,
-                                                  ),
-                                              ],
-                                            );
-                                          },
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
+                                      ?widget.hostStatus,
                                     ],
                                   ),
                                 ),
                               ),
-                              ?widget.hostStatus,
                             ],
                           ),
                         ),
-                      ),
-                      if (settings != null)
-                        SettingsOverlay(
-                          key: _settings,
+                        _StatusBar(
                           controller: controller,
-                          destination: settings,
-                          windowsCaption: _caption,
-                          onClose: _closeSettings,
-                          onStartProfile: (profile, workspace) => unawaited(
-                            launchAgentFlow(
-                              context,
-                              controller,
-                              workspaceId: workspace,
-                              runtimeKind: profile.runtimeKind,
-                              selection: (profile: profile, checked: false),
-                            ),
-                          ),
+                          cleanup: settings == null ? cleanup : null,
+                          onSettings: _toggleSettings,
                         ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-                _StatusBar(
-                  controller: controller,
-                  cleanup: cleanup,
-                  onSettings: _toggleSettings,
-                  restartHost: settings == null ? null : widget.restartHost,
-                ),
+                if (settings != null)
+                  SettingsOverlay(
+                    key: _settings,
+                    controller: controller,
+                    destination: settings,
+                    windowsCaption: _caption,
+                    restartHost: widget.restartHost,
+                    recovery: cleanup,
+                    cleanupAction: () => _cleanupStatus(context, cleanup),
+                    onClose: _closeSettings,
+                    onStartProfile: (profile, workspace) => unawaited(
+                      launchAgentFlow(
+                        context,
+                        controller,
+                        workspaceId: workspace,
+                        runtimeKind: profile.runtimeKind,
+                        selection: (profile: profile, checked: false),
+                      ),
+                    ),
+                  ),
               ],
             );
           },
@@ -881,13 +911,11 @@ class _StatusBar extends StatelessWidget {
     required this.controller,
     required this.cleanup,
     required this.onSettings,
-    this.restartHost,
   });
 
   final WorkbenchController controller;
   final CleanupController? cleanup;
   final VoidCallback onSettings;
-  final VoidCallback? restartHost;
 
   @override
   Widget build(BuildContext context) {
@@ -966,16 +994,6 @@ class _StatusBar extends StatelessWidget {
               ),
             ),
           ],
-          if (restartHost case final restart?)
-            if (wide)
-              TextButton(onPressed: restart, child: const Text('Restart host'))
-            else
-              IconButton(
-                tooltip: 'Restart host',
-                onPressed: restart,
-                style: _compactButton,
-                icon: Icon(Icons.refresh, size: space.icon),
-              ),
           IconButton(
             key: const Key('open-settings'),
             tooltip: 'Settings',
@@ -989,34 +1007,35 @@ class _StatusBar extends StatelessWidget {
             Flexible(
               child: ListenableBuilder(
                 listenable: cleanup,
-                builder: (context, _) {
-                  final workspaces = cleanup.unresolvedWorkspaces;
-                  if (workspaces == 0) return const SizedBox.shrink();
-                  final units = cleanup.unresolvedUnits;
-                  return TextButton(
-                    key: const Key('cleanup-all'),
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => _CleanupDialog.shared(cleanup),
-                    ),
-                    child: Text(
-                      'Cleanup unresolved: $workspaces '
-                      '${workspaces == 1 ? 'workspace' : 'workspaces'}, '
-                      '$units ${units == 1 ? 'unit' : 'units'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  );
-                },
+                builder: (context, _) =>
+                    _cleanupStatus(context, cleanup) ?? const SizedBox.shrink(),
               ),
             ),
         ],
       ),
     );
   }
+}
+
+Widget? _cleanupStatus(BuildContext context, CleanupController? cleanup) {
+  if (cleanup == null || cleanup.unresolvedWorkspaces == 0) return null;
+  final workspaces = cleanup.unresolvedWorkspaces;
+  final units = cleanup.unresolvedUnits;
+  return TextButton(
+    key: const Key('cleanup-all'),
+    onPressed: () => showDialog<void>(
+      context: context,
+      builder: (_) => _CleanupDialog.shared(cleanup),
+    ),
+    child: Text(
+      'Cleanup unresolved: $workspaces '
+      '${workspaces == 1 ? 'workspace' : 'workspaces'}, '
+      '$units ${units == 1 ? 'unit' : 'units'}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: Theme.of(context).colorScheme.error),
+    ),
+  );
 }
 
 /// Opens the *cleanup unresolved* list filtered to one workspace.

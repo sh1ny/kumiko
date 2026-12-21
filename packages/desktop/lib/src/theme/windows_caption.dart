@@ -10,6 +10,10 @@ const settingsWindowButtonsWidth = 3 * settingsWindowButtonWidth;
 const settingsCaptionHeight = 32.0;
 const settingsCaptionMenuWidth = 48.0;
 const settingsCaptionGearWidth = 40.0;
+const settingsContentInset = 26.0;
+const settingsContentVertical = 18.0;
+const settingsSidebarHeadingSize = 18.0;
+const settingsContentHeadingSize = 20.0;
 
 Color captionColor(
   Map<Object?, Object?>? palette,

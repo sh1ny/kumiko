@@ -73,6 +73,7 @@ FakeHostLink _host({
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   expect(finder, findsOneWidget);
   await tester.ensureVisible(finder);
+  await tester.pump();
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
@@ -101,6 +102,138 @@ String _field(WidgetTester tester, Finder finder) =>
     tester.widget<TextField>(finder).controller!.text;
 
 void main() {
+  void resize(WidgetTester tester, Size size) {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+  }
+
+  uiTest('overview has one heading row and a left host footer', (tester) async {
+    await pumpRig(tester, _host());
+    resize(tester, const Size(1100, 660));
+    await tester.pump();
+    await _settings(tester);
+    final sidebar = key('settings-section-list');
+    final heading = key('settings-content-heading');
+    final close = key('close-settings');
+    final footer = key('settings-host-footer');
+    expect(tester.getSize(sidebar).width, 210);
+    expect(tester.getCenter(heading).dy, tester.getCenter(close).dy);
+    expect(tester.getSize(footer).height, 24);
+    expect(tester.getBottomLeft(footer).dy, 660);
+    expect(
+      tester.getTopLeft(find.text('Protocol version 5')).dx,
+      lessThan(260),
+    );
+  });
+
+  uiTest('compact editor keeps its breadcrumb and menu', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await pumpRig(tester, _host(codexSettings: true));
+    resize(tester, const Size(820, 430));
+    await tester.pump();
+    await _settings(tester);
+    await tester.scrollUntilVisible(
+      key('runtime-edit-codex-work'),
+      80,
+      scrollable: find.descendant(
+        of: key('settings-runtime-list'),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await _edit(tester, 'codex-work');
+    expect(tester.getSize(key('settings-section-list')).width, 150);
+    expect(find.text('Back to workbench'), findsNothing);
+    expect(key('settings-host-footer'), findsNothing);
+    expect(
+      find.descendant(
+        of: key('settings-content-heading'),
+        matching: find.text('Codex work'),
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, find.byTooltip('Settings menu'));
+    expect(find.text('Back to workbench'), findsOneWidget);
+  });
+
+  uiTest('short editor keeps restart and cleanup reachable', (tester) async {
+    resize(tester, const Size(820, 430));
+    final host = _host();
+    final restarted = _host()..workspaces.add(workspace(2));
+    var connections = 0;
+    await tester.pumpWidget(
+      KumikoApp(
+        connector: () async => connections++ == 0 ? host : restarted,
+        hostPath: '/scratch/host',
+        onExit: () {},
+        folderPicker: NoPicker(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _settings(tester);
+    await _edit(tester);
+    await tester.enterText(_model, 'kept on restart');
+    expect(key('settings-host-footer'), findsNothing);
+    host.lose();
+    await tester.pumpAndSettle();
+    expect(key('settings-recovery'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(TextButton, 'Restart host'));
+    expect(connections, 2);
+    expect(_field(tester, _model), 'kept on restart');
+    await _tap(tester, key('cleanup-all'));
+    expect(find.text('/work/project-2'), findsWidgets);
+    expect(_field(tester, _model), 'kept on restart');
+  });
+
+  uiTest('every Settings exit respects Keep editing', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await pumpRig(tester, _host());
+    resize(tester, const Size(1100, 660));
+    await tester.pump();
+    await _settings(tester);
+    await _edit(tester);
+    await tester.enterText(_model, 'keep this');
+    final back = key('settings-back');
+    for (final finder in [
+      key('settings-caption-gear'),
+      key('close-settings'),
+      back,
+      key('settings-section-agents'),
+    ]) {
+      await _tap(tester, finder);
+      await _tap(tester, find.text('Keep editing'));
+      expect(_field(tester, _model), 'keep this');
+    }
+  });
+
+  uiTest('dirty editor survives narrowing and text scaling', (tester) async {
+    resize(tester, const Size(820, 430));
+    await pumpRig(tester, _host());
+    await _settings(tester);
+    await _edit(tester);
+    await tester.enterText(_model, 'persistent draft');
+    final textController = tester.widget<TextField>(_model).controller;
+    for (final width in [720.0, 719.0, 640.0, 820.0]) {
+      tester.view.physicalSize = Size(width, 430);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_model).controller, same(textController));
+      expect(_field(tester, _model), 'persistent draft');
+      expect(key('close-settings'), findsOneWidget);
+      expect(
+        key('settings-section-list'),
+        width < 720 ? findsNothing : findsOneWidget,
+      );
+    }
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(_field(tester, _model), 'persistent draft');
+    expect(tester.takeException(), isNull);
+  });
+
   uiTest('window actions accept keyboard input above a Settings dialog', (
     tester,
   ) async {

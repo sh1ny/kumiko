@@ -48,7 +48,7 @@ Settings SHALL match s2 and s5 at `c1a7ab1`, with the item 588 exceptions in thi
 #### Scenario: Resize during editing
 
 - **WHEN** the user resizes a dirty editor across 720 px and back, or increases text size
-- **THEN** the same edits and selection survive, the section menu replaces the list below 720 px, and every field, action and error stays reachable without overlapping another control
+- **THEN** the same editor stays mounted with its edits and selection, the section menu replaces the list below 720 px, and every field, action and error stays reachable without overlapping another control
 
 ### Requirement: The permissions card explains each agent's result
 

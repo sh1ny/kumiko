@@ -48,6 +48,7 @@ class AgentsSettings extends StatefulWidget {
     this.makeDefault = false,
     required this.onPicked,
     required this.onStart,
+    required this.frame,
   });
 
   final WorkbenchController controller;
@@ -57,6 +58,7 @@ class AgentsSettings extends StatefulWidget {
   final bool makeDefault;
   final ValueChanged<RuntimeProfile?> onPicked;
   final ValueChanged<RuntimeProfile> onStart;
+  final Widget Function(String? editor, Widget content) frame;
 
   @override
   State<AgentsSettings> createState() => AgentsSettingsState();
@@ -192,25 +194,27 @@ class AgentsSettingsState extends State<AgentsSettings> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _controller,
     builder: (context, _) {
-      final spacing = KumikoTheme.of(context).spacing;
       final draft = _draft;
       if (draft != null) {
-        return _ProfileForm(
-          key: _editor,
-          draft: draft,
-          controller: _controller,
-          onCancel: returnToList,
-          onSaved: _saved,
-          onCopy: (profile) =>
-              _openDraft(profile.runtimeKind, profile: profile, copy: true),
+        return widget.frame(
+          draft.profile?.name ?? WorkbenchController.runtimeLabel(draft.kind),
+          _ProfileForm(
+            key: _editor,
+            draft: draft,
+            controller: _controller,
+            onCancel: returnToList,
+            onSaved: _saved,
+            onCopy: (profile) =>
+                _openDraft(profile.runtimeKind, profile: profile, copy: true),
+          ),
         );
       }
       final list = _controller.runtimes;
       final unavailable = _controller.agentsUnavailableReason;
       if (unavailable != null || list == null) {
-        return Padding(
-          padding: EdgeInsets.all(spacing.lg),
-          child: Align(
+        return widget.frame(
+          null,
+          Align(
             alignment: AlignmentDirectional.topStart,
             child: Text(
               !_controller.connected
@@ -226,22 +230,26 @@ class AgentsSettingsState extends State<AgentsSettings> {
         ...supportedRuntimeKinds,
         ...list.profiles.map((profile) => profile.runtimeKind),
       };
-      return ListView(
-        padding: EdgeInsets.all(spacing.lg),
-        children: [
-          _levelPicker(context, list.level),
-          if ((_error ?? _controller.runtimeListError) case final error?)
-            _ErrorText(error),
-          for (final kind in kinds) _group(context, list, kind),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton(
-              key: const Key('add-runtime-profile'),
-              onPressed: _busy ? null : () => _openDraft('claude-code'),
-              child: const Text('Add profile'),
+      return widget.frame(
+        null,
+        ListView(
+          key: const Key('settings-runtime-list'),
+          padding: EdgeInsets.zero,
+          children: [
+            _levelPicker(context, list.level),
+            if ((_error ?? _controller.runtimeListError) case final error?)
+              _ErrorText(error),
+            for (final kind in kinds) _group(context, list, kind),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton(
+                key: const Key('add-runtime-profile'),
+                onPressed: _busy ? null : () => _openDraft('claude-code'),
+                child: const Text('Add profile'),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     },
   );
@@ -821,7 +829,7 @@ class _ProfileFormState extends State<_ProfileForm> {
         (_model.text.isNotEmpty && !models.contains(_model.text));
     final fieldError = _errors['profile'] ?? _errors['runtimeKind'];
     return SingleChildScrollView(
-      padding: EdgeInsets.all(spacing.lg),
+      padding: EdgeInsets.zero,
       child: Align(
         alignment: AlignmentDirectional.topStart,
         child: ConstrainedBox(
@@ -831,10 +839,6 @@ class _ProfileFormState extends State<_ProfileForm> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Runtime profile',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
               DropdownButtonFormField<String>(
                 key: const Key('runtime-kind'),
                 initialValue: _kind,
