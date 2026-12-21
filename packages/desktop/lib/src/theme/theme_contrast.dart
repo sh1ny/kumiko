@@ -35,6 +35,7 @@ Iterable<ThemeContrastPair> contrastPairs(KumikoTheme theme) sync* {
     'sunken': s.sunken,
     'raised': s.raised,
     'selected': s.selected,
+    'settings row hover': settingsRowHover(theme),
     'attention': s.attention,
     'terminal': s.terminal,
     'accent soft': theme.accentSoft,

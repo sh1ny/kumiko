@@ -9,6 +9,7 @@ import 'package:domain/domain.dart'
         maxProfileNameBytes;
 import 'package:host_protocol/host_protocol.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import '../agent/runtime_profiles_dialog.dart' show runtimeInstallGuidance;
 import '../layout_geometry.dart';
@@ -236,7 +237,12 @@ class AgentsSettingsState extends State<AgentsSettings> {
           key: const Key('settings-runtime-list'),
           padding: EdgeInsets.zero,
           children: [
-            _levelPicker(context, list.level),
+            _levelCard(context, list),
+            SizedBox(height: KumikoTheme.of(context).spacing.blockGap),
+            Text(
+              'Runtime profiles',
+              style: KumikoTheme.of(context).typography.strong,
+            ),
             if ((_error ?? _controller.runtimeListError) case final error?)
               _ErrorText(error),
             for (final kind in kinds) _group(context, list, kind),
@@ -254,11 +260,59 @@ class AgentsSettingsState extends State<AgentsSettings> {
     },
   );
 
-  Widget _levelPicker(BuildContext context, PermissionLevel active) {
+  static const _outcomeOrder = ['claude-code', 'omp', 'codex'];
+
+  Widget _levelCard(BuildContext context, RuntimeListResult list) {
+    final theme = KumikoTheme.of(context);
+    final space = theme.spacing;
+    return Container(
+      key: const Key('settings-permissions-card'),
+      padding: EdgeInsets.symmetric(
+        horizontal: space.blockGap,
+        vertical: space.inline,
+      ),
+      decoration: BoxDecoration(
+        color: theme.surfaces.raised,
+        border: Border.all(color: theme.edges.subtle),
+        borderRadius: BorderRadius.circular(theme.radius.large),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _levelPicker(context, list),
+          SizedBox(height: space.xs),
+          Text(
+            'What an agent may do without asking. A profile can set its own level instead.',
+            style: theme.typography.material.labelMedium!.copyWith(
+              color: theme.text.muted,
+            ),
+          ),
+          SizedBox(height: space.rowInset),
+          Wrap(
+            spacing: space.indent,
+            runSpacing: space.xs,
+            children: [
+              for (final kind in _outcomeOrder)
+                _levelOutcome(context, list, kind, list.level),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _levelPicker(BuildContext context, RuntimeListResult list) {
+    final active = list.level;
+    final theme = KumikoTheme.of(context);
     final spacing = KumikoTheme.of(context).spacing;
     return Row(
       children: [
-        const Expanded(child: Text('Permissions for all agents')),
+        Expanded(
+          child: Text(
+            'Permissions for all agents',
+            style: theme.typography.strong,
+          ),
+        ),
         PopupMenuButton<PermissionLevel>(
           key: const Key('agents-permissions'),
           tooltip: 'Permissions for all agents',
@@ -296,9 +350,12 @@ class AgentsSettingsState extends State<AgentsSettings> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(level.label),
-                              for (final kind in supportedRuntimeKinds)
-                                Text(_levelLabel(kind, level)),
+                              Text(
+                                level.label,
+                                style: _permissionStyle(theme, level),
+                              ),
+                              for (final kind in _outcomeOrder)
+                                _levelOutcome(context, list, kind, level),
                             ],
                           ),
                         ),
@@ -308,11 +365,21 @@ class AgentsSettingsState extends State<AgentsSettings> {
                 ),
               ),
           ],
-          child: Padding(
-            padding: EdgeInsets.all(spacing.sm),
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: spacing.sm,
+              vertical: spacing.xs,
+            ),
+            decoration: BoxDecoration(
+              border: Border.all(color: theme.edges.strong),
+              borderRadius: BorderRadius.circular(theme.radius.small),
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              children: [Text(active.label), const Icon(Icons.arrow_drop_down)],
+              children: [
+                Text(active.label, style: _permissionStyle(theme, active)),
+                const Icon(Icons.arrow_drop_down),
+              ],
             ),
           ),
         ),
@@ -320,16 +387,67 @@ class AgentsSettingsState extends State<AgentsSettings> {
     );
   }
 
-  String _levelLabel(String kind, PermissionLevel requested) {
+  TextStyle _permissionStyle(KumikoTheme theme, PermissionLevel level) =>
+      theme.typography.material.labelMedium!.copyWith(
+        color: level == PermissionLevel.fullAccess
+            ? theme.status.warning.foreground
+            : theme.text.primary,
+      );
+
+  RuntimeSettings? _storedOutcome(RuntimeListResult list, String kind) {
+    for (final profile in list.profiles) {
+      if (profile.runtimeKind == kind && profile.permissions == null) {
+        final status = list.statuses[profile.id]?.settings;
+        if (status != null) return status;
+      }
+    }
+    return null;
+  }
+
+  Widget _levelOutcome(
+    BuildContext context,
+    RuntimeListResult list,
+    String kind,
+    PermissionLevel requested,
+  ) {
+    final theme = KumikoTheme.of(context);
     final label = WorkbenchController.runtimeLabel(kind);
-    final actual = runtimePermissionLevel(
-      kind,
-      requested,
-      codexSettings: _controller.codexSessionSettings,
+    final applied = requested == list.level ? _storedOutcome(list, kind) : null;
+    final actual = kind == 'codex' && !_controller.codexSessionSettings
+        ? null
+        : switch (applied) {
+            RuntimeSettingsApplied(:final level) => level,
+            RuntimeSettingsNotApplied() => null,
+            null => runtimePermissionLevel(
+              kind,
+              requested,
+              codexSettings: _controller.codexSessionSettings,
+            ),
+          };
+    final prefix = actual == null || actual == requested
+        ? '$label: '
+        : '$label uses ';
+    return Text.rich(
+      TextSpan(
+        text: prefix,
+        children: [
+          if (actual == null)
+            TextSpan(
+              text: kind == 'codex' ? 'from your Codex config' : 'not applied',
+            )
+          else ...[
+            TextSpan(
+              text: actual.label,
+              style: _permissionStyle(theme, actual),
+            ),
+            if (actual != requested) const TextSpan(text: ' instead'),
+          ],
+        ],
+      ),
+      style: theme.typography.material.labelMedium!.copyWith(
+        color: theme.text.secondary,
+      ),
     );
-    if (actual == null) return '$label: from your Codex config';
-    if (actual != requested) return '$label uses ${actual.label} instead';
-    return '$label: ${actual.label}';
   }
 
   Widget _group(BuildContext context, RuntimeListResult list, String kind) {
@@ -337,6 +455,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
     final label = supported ? WorkbenchController.runtimeLabel(kind) : kind;
     final entry = list.defaultFor(kind);
     final name = entry?.profileName ?? entry?.profileId;
+    final theme = KumikoTheme.of(context);
     final profiles = list.profiles
         .where((profile) => profile.runtimeKind == kind)
         .toList();
@@ -344,12 +463,29 @@ class AgentsSettingsState extends State<AgentsSettings> {
       key: Key('runtime-group-$kind'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Divider(),
-        Text(label, style: Theme.of(context).textTheme.titleMedium),
+        Divider(height: theme.spacing.rowInset),
+        Row(
+          children: [
+            Expanded(child: Text(label, style: theme.typography.strong)),
+            if (supported)
+              Flexible(
+                child: Text(
+                  entry?.available == true
+                      ? 'default: ${name ?? 'Unknown'}'
+                      : name == null
+                      ? 'No default profile'
+                      : 'Default missing: $name',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.typography.material.labelMedium!.copyWith(
+                    color: theme.text.muted,
+                  ),
+                ),
+              ),
+          ],
+        ),
         if (!supported)
           Text('This version cannot run $kind. Stored profiles are read-only.'),
-        if (supported && entry?.available != true)
-          Text(name == null ? 'No default profile' : 'Default missing: $name'),
         for (final profile in profiles)
           _profileRow(list, profile, entry, supported),
         for (final row in list.retainedEdits)
@@ -372,7 +508,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
               ),
             ),
         if (supported && profiles.isEmpty) Text(runtimeInstallGuidance(kind)),
-        if (supported)
+        if (supported && profiles.isEmpty)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
@@ -394,17 +530,18 @@ class AgentsSettingsState extends State<AgentsSettings> {
     final status = list.statuses[profile.id];
     final effective = status?.settings;
     final requested = profile.permissions ?? list.level;
-    final actual = switch (effective) {
-      RuntimeSettingsApplied(:final level) => level,
-      RuntimeSettingsNotApplied() => null,
-      null => runtimePermissionLevel(
-        profile.runtimeKind,
-        requested,
-        codexSettings: _controller.codexSessionSettings,
-      ),
-    };
-    final scopedCodex =
-        profile.runtimeKind == 'codex' && _controller.codexSessionSettings;
+    final actual =
+        profile.runtimeKind == 'codex' && !_controller.codexSessionSettings
+        ? null
+        : switch (effective) {
+            RuntimeSettingsApplied(:final level) => level,
+            RuntimeSettingsNotApplied() => null,
+            null => runtimePermissionLevel(
+              profile.runtimeKind,
+              requested,
+              codexSettings: _controller.codexSessionSettings,
+            ),
+          };
     final replaced = effective is RuntimeSettingsApplied
         ? effective.inPlaceOf
         : requested;
@@ -437,84 +574,220 @@ class AgentsSettingsState extends State<AgentsSettings> {
       ] else
         _RowAction.remove,
     ];
-    final space = KumikoTheme.of(context).spacing;
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: space.xs),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${profile.name}${isDefault ? ' (default)' : ''}'),
-                Text(
-                  profile.executable,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (supported)
-                  Text(
-                    actual == null
-                        ? '${WorkbenchController.runtimeLabel(profile.runtimeKind)}’s own config decides'
-                        : scopedCodex
-                        ? '${actual.label} (${profile.permissions == null ? 'all-agents level' : 'profile override'})'
-                        : '${actual.label}${replaced == null || replaced == actual ? '' : ' in place of ${replaced.label}'}',
-                  ),
-                if (flags.isNotEmpty)
-                  _ErrorText('Managed arguments: ${flags.join(', ')}'),
-              ],
+    final theme = KumikoTheme.of(context);
+    final space = theme.spacing;
+    final shortCommand = _shortCommand(profile);
+    final edited = profile.isBuiltin && status?.edited == true;
+    final label = theme.typography.material.labelMedium!;
+    final toolStyle = TextButton.styleFrom(
+      minimumSize: Size.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: EdgeInsets.symmetric(
+        horizontal: space.rowInset,
+        vertical: space.xs,
+      ),
+      textStyle: label,
+    );
+    final rowStart = !supported
+        ? null
+        : Tooltip(
+            message: startUnavailable ?? 'Start with ${profile.name}',
+            child: OutlinedButton(
+              key: _actionKey(_RowAction.start, profile.id),
+              onPressed: _busy || startUnavailable != null
+                  ? null
+                  : () => widget.onStart(profile),
+              style: toolStyle,
+              child: const Text('Start'),
             ),
-          ),
-          if (supported)
-            Tooltip(
-              message: startUnavailable ?? 'Start with ${profile.name}',
-              child: TextButton(
-                key: _actionKey(_RowAction.start, profile.id),
-                onPressed: _busy || startUnavailable != null
-                    ? null
-                    : () => widget.onStart(profile),
-                child: const Text('Start'),
-              ),
-            ),
-          if (widget.narrow)
-            PopupMenuButton<_RowAction>(
-              key: Key('runtime-more-${profile.id}'),
-              tooltip: 'More',
-              enabled: !_busy,
-              onSelected: (action) => _action(profile, action),
-              itemBuilder: (_) => [
-                for (final action in actions)
-                  PopupMenuItem(
-                    key: _actionKey(action, profile.id),
-                    value: action,
-                    child: Text(_labels[action]!),
-                  ),
-              ],
-              child: Padding(
-                padding: EdgeInsets.all(space.sm),
-                child: const Text('More'),
-              ),
-            )
-          else
-            Flexible(
-              flex: 2,
-              child: Wrap(
-                alignment: WrapAlignment.end,
+          );
+    return _RuntimeHoverRow(
+      key: Key('runtime-row-${profile.id}'),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: space.rowInset,
+          vertical: space.xs,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final action in actions)
-                    TextButton(
-                      key: _actionKey(action, profile.id),
-                      onPressed: _busy ? null : () => _action(profile, action),
-                      child: Text(_labels[action]!),
-                    ),
+                  Wrap(
+                    spacing: space.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(profile.name),
+                      Tooltip(
+                        message: profile.executable,
+                        child: Text(
+                          shortCommand,
+                          style: theme.typography.mono.copyWith(
+                            color: theme.text.muted,
+                            fontSize: label.fontSize,
+                          ),
+                        ),
+                      ),
+                      if (isDefault)
+                        _profileBadge(theme, 'default', highlight: true),
+                      if (edited) _profileBadge(theme, 'changed'),
+                    ],
+                  ),
+                  if (supported)
+                    if (actual == null)
+                      Text(
+                        profile.runtimeKind == 'codex' &&
+                                !_controller.codexSessionSettings
+                            ? 'Model, Effort, Permissions from your Codex config'
+                            : 'Model, Effort, Permissions not applied',
+                        style: label.copyWith(color: theme.text.muted),
+                      )
+                    else
+                      Wrap(
+                        spacing: space.xs,
+                        children: [
+                          _summary(
+                            theme,
+                            'Model ',
+                            profile.model ?? 'agent default',
+                          ),
+                          _summary(
+                            theme,
+                            '· Effort ',
+                            profile.reasoningEffort?.name ?? 'default',
+                          ),
+                          Text.rich(
+                            TextSpan(
+                              text: '· Permissions ',
+                              children: [
+                                if (profile.permissions == null)
+                                  const TextSpan(text: 'all agents ('),
+                                TextSpan(
+                                  text: actual.label,
+                                  style: _permissionStyle(theme, actual),
+                                ),
+                                if (profile.permissions == null)
+                                  const TextSpan(text: ')'),
+                                if (replaced != null && replaced != actual) ...[
+                                  const TextSpan(text: ' instead of '),
+                                  TextSpan(
+                                    text: replaced.label,
+                                    style: _permissionStyle(theme, replaced),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            style: label.copyWith(color: theme.text.muted),
+                          ),
+                        ],
+                      ),
+                  if (flags.isNotEmpty)
+                    _ErrorText('Managed arguments: ${flags.join(', ')}'),
                 ],
               ),
             ),
-        ],
+            SizedBox(width: space.rowInset),
+            if (widget.narrow) ...[
+              ?rowStart,
+              PopupMenuButton<_RowAction>(
+                key: Key('runtime-more-${profile.id}'),
+                tooltip: 'More',
+                enabled: !_busy,
+                onSelected: (action) => _action(profile, action),
+                itemBuilder: (_) => [
+                  for (final action in actions)
+                    PopupMenuItem(
+                      key: _actionKey(action, profile.id),
+                      value: action,
+                      child: Text(_labels[action]!),
+                    ),
+                ],
+                child: Padding(
+                  padding: EdgeInsets.all(space.sm),
+                  child: const Text('More'),
+                ),
+              ),
+            ] else
+              Flexible(
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  children: [
+                    ?rowStart,
+                    for (final action in actions)
+                      TextButton(
+                        key: _actionKey(action, profile.id),
+                        onPressed: _busy
+                            ? null
+                            : () => _action(profile, action),
+                        style: toolStyle,
+                        child: Text(
+                          action == _RowAction.copy && supported
+                              ? 'Copy'
+                              : _labels[action]!,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
+
+  static String _shortCommand(RuntimeProfile profile) {
+    final kind = profile.runtimeKind;
+    if (kind == 'claude-code') {
+      final program = profile.isBuiltin
+          ? profile.program
+          : profile.env[claudeProgramEnvKey];
+      return program == null || program.isEmpty
+          ? 'claude'
+          : p.windows.basename(program);
+    }
+    if (profile.isBuiltin) return kind;
+    return p.windows.basename(profile.executable);
+  }
+
+  Widget _profileBadge(
+    KumikoTheme theme,
+    String text, {
+    bool highlight = false,
+  }) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: highlight ? theme.accentSoft : theme.surfaces.selected,
+      borderRadius: BorderRadius.circular(theme.radius.pill),
+    ),
+    child: Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: theme.spacing.sm,
+        vertical: theme.spacing.hairline,
+      ),
+      child: Text(
+        text,
+        style: theme.typography.material.labelSmall!.copyWith(
+          color: highlight ? theme.accent : theme.text.muted,
+        ),
+      ),
+    ),
+  );
+
+  Widget _summary(KumikoTheme theme, String label, String value) => Text.rich(
+    TextSpan(
+      text: label,
+      children: [
+        TextSpan(
+          text: value,
+          style: TextStyle(color: theme.text.secondary),
+        ),
+      ],
+    ),
+    style: theme.typography.material.labelMedium!.copyWith(
+      color: theme.text.muted,
+    ),
+  );
 
   void _action(RuntimeProfile profile, _RowAction action) {
     switch (action) {
@@ -543,6 +816,31 @@ class AgentsSettingsState extends State<AgentsSettings> {
           ),
         );
     }
+  }
+}
+
+class _RuntimeHoverRow extends StatefulWidget {
+  const _RuntimeHoverRow({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<_RuntimeHoverRow> createState() => _RuntimeHoverRowState();
+}
+
+class _RuntimeHoverRowState extends State<_RuntimeHoverRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = KumikoTheme.of(context);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: ColoredBox(
+        color: _hover ? settingsRowHover(theme) : theme.surfaces.base,
+        child: widget.child,
+      ),
+    );
   }
 }
 

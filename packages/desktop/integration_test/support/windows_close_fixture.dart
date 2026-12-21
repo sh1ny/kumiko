@@ -170,7 +170,7 @@ Future<void> _runFixture(
       await _afterFrame(() => windowMaximized(window) ? true : null);
       final maximizedBounds = await windowOuterBounds(window);
       final start = await _afterFrame(
-        () => _find<TextButton>(
+        () => _find<OutlinedButton>(
           value: const Key('runtime-start-fixture-profile'),
         ),
       );

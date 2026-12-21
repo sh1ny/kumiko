@@ -20,6 +20,9 @@ void main() {
         'border.strong / selected / normal',
         'focus.inner / accent / focused',
         'caption.text / caption / normal',
+        'status.warning / raised / normal',
+        'status.warning / settings row hover / normal',
+        'text.accent / accent soft / normal',
       ]),
     );
   });

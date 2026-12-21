@@ -6,6 +6,11 @@ part 'theme_contrast.dart';
 
 typedef ColorPair = ({Color foreground, Color background});
 
+Color settingsRowHover(KumikoTheme theme) => Color.alphaBlend(
+  theme.surfaces.selected.withValues(alpha: 0.6),
+  theme.surfaces.base,
+);
+
 /// [style] with the weight Flutter's text widgets add when the platform asks
 /// for bold text, for laying out text again exactly as such a widget shows
 /// it.

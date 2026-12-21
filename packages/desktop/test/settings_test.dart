@@ -102,6 +102,155 @@ String _field(WidgetTester tester, Finder finder) =>
     tester.widget<TextField>(finder).controller!.text;
 
 void main() {
+  Finder textWithin(Finder parent, String value) => find.descendant(
+    of: parent,
+    matching: find.textContaining(value, findRichText: true),
+  );
+
+  uiTest('card separates the stored level from overrides', (tester) async {
+    const override = RuntimeProfile(
+      id: 'full-omp',
+      name: 'Unchecked fixture',
+      runtimeKind: 'omp',
+      executable: '/opt/fixture/omp',
+      permissions: PermissionLevel.fullAccess,
+    );
+    await pumpRig(
+      tester,
+      _host(
+        codexSettings: true,
+        level: PermissionLevel.acceptEdits,
+        profiles: [_claude, _codex, override],
+      ),
+    );
+    await _settings(tester);
+    final card = key('settings-permissions-card');
+    expect(
+      textWithin(
+        card,
+        'What an agent may do without asking. A profile can set its own level instead.',
+      ),
+      findsOneWidget,
+    );
+    for (final agent in ['Claude Code', 'OMP', 'Codex']) {
+      expect(textWithin(card, '$agent: Accept edits'), findsOneWidget);
+    }
+    expect(textWithin(card, 'Full access'), findsNothing);
+    expect(
+      textWithin(key('runtime-row-full-omp'), 'Full access'),
+      findsOneWidget,
+    );
+  });
+
+  uiTest('card reports substitution and own config', (tester) async {
+    final host = _host(level: PermissionLevel.approveForMe);
+    await pumpRig(tester, host);
+    await _settings(tester);
+    final card = key('settings-permissions-card');
+    expect(textWithin(card, 'Claude Code: Approve for me'), findsOneWidget);
+    expect(textWithin(card, 'OMP uses Accept edits instead'), findsOneWidget);
+    expect(textWithin(card, 'Codex: from your Codex config'), findsOneWidget);
+    await _tap(tester, key('agents-permissions'));
+    for (final level in PermissionLevel.values) {
+      expect(key('agents-permission-${level.name}'), findsOneWidget);
+    }
+  });
+
+  uiTest('four reference rows show short programs and effective settings', (
+    tester,
+  ) async {
+    const builtin = RuntimeProfile(
+      id: 'builtin:claude',
+      name: 'Claude Code',
+      runtimeKind: 'claude-code',
+      executable: '/wrappers/node',
+      program: '/fixture/claude',
+    );
+    const copy = RuntimeProfile(
+      id: 'claude-opus-long',
+      name: 'claude-opus-long',
+      runtimeKind: 'claude-code',
+      executable: '/wrappers/node',
+      env: {claudeProgramEnvKey: '/fixture/claude'},
+      model: 'opus',
+      reasoningEffort: ReasoningEffort.high,
+      permissions: PermissionLevel.ask,
+    );
+    await pumpRig(
+      tester,
+      _host(
+        codexSettings: true,
+        profiles: [builtin, copy, _codex, _omp],
+        level: PermissionLevel.acceptEdits,
+      ),
+    );
+    await _settings(tester);
+    final copied = key('runtime-row-${copy.id}');
+    expect(textWithin(copied, 'Model opus'), findsOneWidget);
+    expect(textWithin(copied, 'high'), findsOneWidget);
+    expect(textWithin(copied, 'Ask'), findsOneWidget);
+    expect(find.text('claude'), findsNWidgets(2));
+    expect(find.text('/wrappers/node'), findsNothing);
+    expect(
+      textWithin(key('runtime-row-${_codex.id}'), 'agent default'),
+      findsOneWidget,
+    );
+    expect(
+      textWithin(key('runtime-row-${_omp.id}'), 'all agents (Accept edits)'),
+      findsOneWidget,
+    );
+    await _edit(tester, copy.id);
+    expect(_field(tester, key('runtime-profile-executable')), '/wrappers/node');
+  });
+
+  uiTest('only empty groups offer Add and retained edits only Reset', (
+    tester,
+  ) async {
+    await pumpRig(
+      tester,
+      _host(
+        profiles: [_claude],
+        retainedEdits: const [
+          RuntimeRetainedEdit(
+            id: 'builtin:codex',
+            name: 'Old detection',
+            runtimeKind: 'codex',
+            reason: RuntimeRetainedEditReason.notDetected,
+          ),
+        ],
+      ),
+    );
+    await _settings(tester);
+    expect(key('add-runtime-claude-code'), findsNothing);
+    expect(key('add-runtime-omp'), findsOneWidget);
+    expect(key('runtime-reset-builtin:codex'), findsOneWidget);
+    expect(key('runtime-start-builtin:codex'), findsNothing);
+  });
+
+  uiTest('long names and managed flags keep actions reachable and safe', (
+    tester,
+  ) async {
+    final profile = RuntimeProfile(
+      id: 'omp-blocked',
+      name: 'long profile ' * 14,
+      runtimeKind: 'omp',
+      executable: '/opt/fixture/omp',
+      model: 'long model ' * 14,
+      args: const ['--thinking', 'low'],
+    );
+    await pumpRig(tester, _host(profiles: [profile]));
+    await _settings(tester);
+    final row = key('runtime-row-omp-blocked');
+    expect(textWithin(row, profile.name), findsOneWidget);
+    expect(textWithin(row, profile.model!), findsOneWidget);
+    expect(
+      tester.widget<OutlinedButton>(key('runtime-start-omp-blocked')).onPressed,
+      isNull,
+    );
+    expect(key('runtime-edit-omp-blocked'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   void resize(WidgetTester tester, Size size) {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -707,7 +856,7 @@ void main() {
     await pumpRig(tester, _host(scratch: true));
     await _settings(tester);
     final start = key('runtime-start-claude-opus-long');
-    expect(tester.widget<TextButton>(start).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(start).onPressed, isNull);
     expect(
       find.ancestor(
         of: start,
@@ -736,14 +885,16 @@ void main() {
     expect(
       inside(
         'runtime-group-omp',
-        find.textContaining('Accept edits in place of Approve for me'),
+        find.textContaining('Accept edits) instead of Approve for me'),
       ),
       findsOneWidget,
     );
     expect(
       inside(
         'runtime-group-codex',
-        find.textContaining('Codex’s own config decides'),
+        find.textContaining(
+          'Model, Effort, Permissions from your Codex config',
+        ),
       ),
       findsOneWidget,
     );
@@ -1038,17 +1189,25 @@ void main() {
         hasLength(listRequests),
       );
       expect(
-        inside('runtime-group-claude-code', find.text('Accept edits')),
+        inside(
+          'runtime-group-claude-code',
+          find.textContaining('all agents (Accept edits)'),
+        ),
         findsOneWidget,
       );
       expect(
-        inside('runtime-group-omp', find.text('Accept edits')),
+        inside(
+          'runtime-group-omp',
+          find.textContaining('all agents (Accept edits)'),
+        ),
         findsOneWidget,
       );
       expect(
         inside(
           'runtime-group-codex',
-          find.textContaining('own config decides'),
+          find.textContaining(
+            'Model, Effort, Permissions from your Codex config',
+          ),
         ),
         findsOneWidget,
       );
@@ -1069,7 +1228,7 @@ void main() {
       final host = _host();
       await pumpRig(tester, host);
       await _settings(tester);
-      await _tap(tester, key('add-runtime-claude-code'));
+      await _tap(tester, key('add-runtime-profile'));
       await tester.enterText(key('runtime-profile-name'), 'Claude long run');
       await tester.enterText(key('runtime-profile-executable'), '/adapter');
       await _tap(tester, key('make-runtime-default'));
@@ -1092,7 +1251,10 @@ void main() {
         host.calls.where((c) => c.startsWith('runtime/setDefault')),
         isEmpty,
       );
-      expect(find.text('Claude long run (default)'), findsOneWidget);
+      expect(
+        inside('runtime-row-${added.id}', find.text('default')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -1102,7 +1264,7 @@ void main() {
       final first = _host();
       final rig = await pumpRig(tester, first);
       await _settings(tester);
-      await _tap(tester, key('add-runtime-claude-code'));
+      await _tap(tester, key('add-runtime-profile'));
       await tester.enterText(key('runtime-profile-name'), 'Lost answer');
       await tester.enterText(key('runtime-profile-executable'), '/adapter');
       final reply = Completer<void>();

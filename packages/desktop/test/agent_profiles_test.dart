@@ -652,7 +652,13 @@ void _sectionCases() {
     await tester.ensureVisible(key('runtime-set-default-omp-other'));
     await tester.tap(key('runtime-set-default-omp-other'));
     await flush(tester);
-    expect(find.text('OMP other (default)'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: key('runtime-row-omp-other'),
+        matching: find.text('default'),
+      ),
+      findsOneWidget,
+    );
     expect(host.runtimes.defaultFor('codex')?.profileId, 'codex-work');
     expect(host.runtimes.defaultFor('claude-code')?.profileId, 'P');
   });
@@ -671,7 +677,7 @@ void _sectionCases() {
     await pumpRig(tester, _ProfileFlowHost(scratch: true));
     await editor(tester);
     expect(
-      tester.widget<TextButton>(key('runtime-start-codex-work')).onPressed,
+      tester.widget<OutlinedButton>(key('runtime-start-codex-work')).onPressed,
       isNull,
     );
     expect(
