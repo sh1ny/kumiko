@@ -1268,10 +1268,6 @@ class _ProfileFormState extends State<_ProfileForm> {
                   enabled && _appliesSettings,
                   hint: _appliesSettings ? null : 'From your Codex config',
                 ),
-              if (!_appliesSettings)
-                const Text(
-                  'Codex uses its own config for Model, Reasoning effort and Permissions.',
-                ),
               _gridField(
                 'Reasoning effort',
                 DropdownButtonFormField<String>(
@@ -1279,7 +1275,11 @@ class _ProfileFormState extends State<_ProfileForm> {
                     'runtime-profile-effort-${_effort?.name ?? 'agent'}',
                   ),
                   initialValue: _appliesSettings ? _effort?.name ?? '' : null,
-                  disabledHint: const Text('From your Codex config'),
+                  disabledHint: const Text(
+                    'From your Codex config',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   isExpanded: true,
                   decoration: _compactInput(),
                   style: selectorStyle,
@@ -1302,7 +1302,9 @@ class _ProfileFormState extends State<_ProfileForm> {
                         )
                       : null,
                 ),
-                controlWidth: settingsSelectorWidth,
+                controlWidth: _appliesSettings
+                    ? settingsSelectorWidth
+                    : settingsConfigSelectorWidth,
               ),
               _gridField(
                 'Permissions',
@@ -1311,7 +1313,11 @@ class _ProfileFormState extends State<_ProfileForm> {
                     'runtime-profile-permissions-${_level?.name ?? 'follow'}',
                   ),
                   initialValue: _appliesSettings ? _level?.name ?? '' : null,
-                  disabledHint: const Text('From your Codex config'),
+                  disabledHint: const Text(
+                    'From your Codex config',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   isExpanded: true,
                   decoration: _compactInput(),
                   style: selectorStyle,
@@ -1340,8 +1346,18 @@ class _ProfileFormState extends State<_ProfileForm> {
                 ),
                 controlWidth: _appliesSettings
                     ? settingsPermissionsSelectorWidth
-                    : settingsSelectorWidth,
+                    : settingsConfigSelectorWidth,
               ),
+              if (!_appliesSettings)
+                _gridField(
+                  '',
+                  Text(
+                    'Codex uses its own config for Model, Reasoning effort and Permissions.',
+                    style: theme.typography.material.labelMedium!.copyWith(
+                      color: theme.text.muted,
+                    ),
+                  ),
+                ),
               _field(
                 'args',
                 'Arguments',
@@ -1471,8 +1487,10 @@ class _ProfileFormState extends State<_ProfileForm> {
     TextField(
       key: Key('runtime-profile-$id'),
       controller: controller,
-      style: KumikoTheme.of(context).typography.mono
-          .copyWith(fontSize: settingsFieldFontSize),
+      style: KumikoTheme.of(context).typography.mono.copyWith(
+        fontSize: settingsInputFontSize,
+        letterSpacing: settingsInputLetterSpacing,
+      ),
       enabled: enabled,
       onChanged: (_) => _changed(),
       readOnly: kept,
@@ -1530,7 +1548,7 @@ class _ProfileFormState extends State<_ProfileForm> {
       padding: EdgeInsets.only(bottom: settingsFieldGap),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final style = theme.typography.material.labelMedium!;
+          final style = settingsFieldLabel(theme);
           final text = Text(label, style: style);
           final size = style.fontSize!;
           final scaled = MediaQuery.textScalerOf(context).scale(size) / size;

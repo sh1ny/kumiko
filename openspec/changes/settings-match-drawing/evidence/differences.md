@@ -11,12 +11,30 @@ Both right panels are from the native Flutter runner, Lattice, at 96 DPI (100%; 
 
 The recapture corrects the caption gear and glyph scale, Agents selection, Close and breadcrumb sizing, provider spacing, padded runtime rows, badges beside Start, action and Add profile sizing, footer spacing, short effort and permissions selectors, and the editor's control density and subdued outlines. In s2 all OMP actions are on the same line, and in s5 the six controls and the inherited permissions label are fully visible.
 
+The previous right-edge fragments and s5 strip were unpainted Windows non-client pixels, not a Flutter scrollbar or hidden content overflow. The restored client now covers the entire HWND; a native regression checks full client coverage and that left, right, bottom and corner resize hits still work. At the reference width, a widget regression checks equal 26 px content insets and that Remove stays inside the hovered row. The new captures have clean opaque edges and regular editor labels with smaller, untracked monospace input.
+
 | Remaining difference | Reason |
 |---|---|
 | Extra Minimize and Maximize/Restore on s5 | The approved Windows caption keeps three working window controls in Settings, including in the short editor. |
 | s2 Codex card and row show effective permissions; s5 shows a blank editable Model, medium effort and inherited Accept edits | Codex was negotiated in the approved comparison state. D4 reports what the connected runtime actually applies; D5 uses a free-text Model without reported choices. The reference predates negotiation. |
 | Permissions is wider than Reasoning effort in s5 | The current inherited label includes both “Follow all agents” and the actual level. It fits on one line without stretching to the Command width. |
 | Environment and the locked default checkbox are visible in s5 | They are live form controls retained by D5, below the six reference fields. The negotiated editor doesn't need the reference's unavailable-Codex explanation. |
-| Thin, light left seam and edge fragments in right panels | Background capture includes the Win32 outer frame; the artifact is left unretouched. A foreground comparison is needed to tell whether those pixels are capture-only. |
 
-Still open: supplementary open-picker, scrolled editor, unnegotiated Codex and recovery captures; real cross-display DPI move, pointer drag, native context-menu appearance, Snap Layouts, and window button hover/pressed/focus. Background Orca drag refused without sending input. No foreground input was used. The automated Windows close regression covers acknowledged caption hits, frame transitions, pending-permission close, and close without a picker, not the remaining visual checks or owner dispositions.
+## Windows caption interaction
+
+After the owner granted foreground permission on item 588, the isolated native test-host fixture accepted a real mouse drag on the caption. The window moved from `(140,94)` to `(-1300,494)` on the other display. `GetDpiForWindow` returned 96 before and after: cross-display drag is verified, a live change between unequal DPI scales is not.
+
+- [Right-click system menu](caption-native-menu.png): normal Windows menu with Restore disabled while restored, and Move, Size, Minimize, Maximize and Close available.
+- [Snap Layouts and hover](caption-snap-hover.png): Windows displayed its Snap Layouts chooser on the drawn Maximize button; Maximize visibly highlighted. No snap layout was selected.
+- [Pressed Maximize](caption-max-pressed.png): the drawn button rendered its pressed fill. The pointer was moved off the control before release. The pointer was restored and the isolated fixture closed.
+
+The interaction images predate the final restored-edge painting correction. Native hit tests were run again after the correction.
+
+## Supplementary states
+
+- [Permissions picker](s2-picker.png): all four values, selected Accept edits, OMP substitution and the Full access warning.
+- [Scrolled editor](s5-scroll.png): Environment, locked default checkbox, Copy as new profile, Cancel and Save.
+- [Without negotiated Codex settings](s5-unavailable.png): disabled selectors and the config explanation.
+- [Host recovery](s5-recovery.png): disconnect and Restart host remain visible in the short editor.
+
+Still open: a live move between unequal DPI scales and foreground keyboard-focus imagery. Both monitors available for the pointer walk reported 96 DPI. The six final Settings captures were made in the background without foreground input. `mise run check` passed including 998 desktop tests; all three real Windows close tests passed, including frame transitions and pending-permission close; strict OpenSpec validation passed. These checks do not substitute for the owner walk.

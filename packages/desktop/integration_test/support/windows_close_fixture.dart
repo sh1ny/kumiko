@@ -88,6 +88,11 @@ Future<void> _runFixture(
         'Settings opened without an applied Windows caption',
       );
       await WidgetsBinding.instance.endOfFrame;
+      final edges = await settingsClientEdges(window);
+      _check(
+        edges == 'True:10,11,15,17',
+        'Restored client does not paint all pixels with live resize edges: $edges',
+      );
       final sharedHits = await captionHits(window);
       await doubleClickCaption(window);
       _check(windowMaximized(window), 'Caption double-click did not maximize');

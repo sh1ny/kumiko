@@ -370,11 +370,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (settings_frame_) {
     switch (message) {
       case WM_NCCALCSIZE:
+        // DWM does not paint the restored non-client frame in Settings.
+        // Let Flutter cover it while keeping native hit testing below.
+        if (!IsZoomed(hwnd)) return 0;
         if (wparam) {
           auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
           const LONG top = params->rgrc[0].top;
           DefWindowProc(hwnd, message, wparam, lparam);
-          params->rgrc[0].top = top + (IsZoomed(hwnd) ? ResizeInset(hwnd) : 0);
+          params->rgrc[0].top = top + ResizeInset(hwnd);
           return 0;
         }
         break;
@@ -385,10 +388,20 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         if (native != HTCLIENT) return native;
         POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
         ScreenToClient(hwnd, &point);
-        if (point.y < 0 || point.y >= Physical(hwnd, settings_height_)) return HTCLIENT;
-        if (!IsZoomed(hwnd) && point.y < ResizeInset(hwnd)) return HTTOP;
         RECT client{};
         GetClientRect(hwnd, &client);
+        if (!IsZoomed(hwnd)) {
+          const int inset = ResizeInset(hwnd);
+          const bool left = point.x < inset;
+          const bool right = point.x >= client.right - inset;
+          if (point.y < inset) return left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
+          if (point.y >= client.bottom - inset) {
+            return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+          }
+          if (left) return HTLEFT;
+          if (right) return HTRIGHT;
+        }
+        if (point.y < 0 || point.y >= Physical(hwnd, settings_height_)) return HTCLIENT;
         const int from_right = client.right - point.x;
         if (from_right > Physical(hwnd, settings_button_width_) &&
             from_right <= Physical(hwnd, 2 * settings_button_width_)) {

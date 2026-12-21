@@ -6,6 +6,12 @@ part 'theme_contrast.dart';
 
 typedef ColorPair = ({Color foreground, Color background});
 
+TextStyle settingsFieldLabel(KumikoTheme theme) => theme
+    .typography
+    .material
+    .labelMedium!
+    .copyWith(fontWeight: FontWeight.w400);
+
 Color settingsRowHover(KumikoTheme theme) => Color.alphaBlend(
   theme.surfaces.selected.withValues(alpha: 0.6),
   theme.surfaces.base,

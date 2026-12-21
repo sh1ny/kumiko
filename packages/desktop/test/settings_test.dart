@@ -268,6 +268,16 @@ void main() {
     final close = key('close-settings');
     final footer = key('settings-host-footer');
     expect(tester.getSize(sidebar).width, 210);
+    final card = tester.getRect(key('settings-permissions-card'));
+    final row = tester.getRect(key('runtime-row-claude-opus-long'));
+    expect(card.left - tester.getRect(sidebar).right, closeTo(26, 1));
+    expect(1100 - card.right, 26);
+    expect(row.left, card.left);
+    expect(row.right, card.right);
+    expect(
+      tester.getRect(key('runtime-remove-claude-opus-long')).right,
+      lessThan(row.right),
+    );
     expect(tester.getCenter(heading).dy, tester.getCenter(close).dy);
     expect(tester.getSize(footer).height, 24);
     expect(tester.getBottomLeft(footer).dy, 660);
