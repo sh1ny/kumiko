@@ -1,6 +1,6 @@
 # Windows Settings comparison
 
-Owner walk on Itsaplan 588: **Passed**. The owner explicitly accepted the four differences listed below. After a Claude visual review found additional styling differences, the owner requested corrections and new captures, not another walk. The updated captures await the owner's quick look.
+Owner walk on Itsaplan 588: **Passed**. The owner explicitly accepted the four differences listed below. After a Claude visual review found additional styling differences, the owner requested corrections and new captures, not another walk. The owner approved the updated captures on Itsaplan 588: “OK, open the PR.” No second walk was requested.
 
 | Pair | Reference crop, pixels (left, top, right, bottom) | Native runner outer bounds (x, y, width, height) | Pair size | State |
 |---|---|---|---|---|
