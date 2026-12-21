@@ -331,6 +331,10 @@ class SettingsOverlayState extends State<SettingsOverlay> {
                                 child: TextButton(
                                   key: const Key('settings-back'),
                                   onPressed: requestClose,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: theme.text.muted,
+                                    textStyle: settingsOverviewText(theme),
+                                  ),
                                   child: const Row(
                                     children: [
                                       Text('← '),
@@ -347,7 +351,8 @@ class SettingsOverlayState extends State<SettingsOverlay> {
                               ),
                               Text(
                                 'Esc',
-                                style: theme.typography.material.labelSmall,
+                                style: settingsOverviewText(theme)
+                                    .copyWith(color: theme.text.muted),
                               ),
                             ],
                           ),

@@ -22,7 +22,7 @@ ButtonStyle _settingsActionStyle(KumikoTheme theme) => TextButton.styleFrom(
   visualDensity: VisualDensity.standard,
   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
   padding: const EdgeInsets.symmetric(horizontal: settingsInlineButtonInset),
-  textStyle: theme.typography.material.labelMedium,
+  textStyle: settingsOverviewText(theme),
 );
 
 enum _RowAction { start, setDefault, edit, copy, reset, remove }
@@ -253,7 +253,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
             SizedBox(height: KumikoTheme.of(context).spacing.blockGap),
             Text(
               'Runtime profiles',
-              style: KumikoTheme.of(context).typography.strong,
+              style: settingsOverviewTitle(KumikoTheme.of(context)),
             ),
             if ((_error ?? _controller.runtimeListError) case final error?)
               _ErrorText(error),
@@ -297,9 +297,8 @@ class AgentsSettingsState extends State<AgentsSettings> {
           SizedBox(height: space.xs),
           Text(
             'What an agent may do without asking. A profile can set its own level instead.',
-            style: theme.typography.material.labelMedium!.copyWith(
-              color: theme.text.muted,
-            ),
+            style: settingsOverviewText(theme)
+                .copyWith(color: theme.text.muted),
           ),
           SizedBox(height: space.rowInset),
           Wrap(
@@ -324,7 +323,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
         Expanded(
           child: Text(
             'Permissions for all agents',
-            style: theme.typography.strong,
+            style: settingsOverviewTitle(theme),
           ),
         ),
         PopupMenuButton<PermissionLevel>(
@@ -380,19 +379,27 @@ class AgentsSettingsState extends State<AgentsSettings> {
               ),
           ],
           child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: spacing.sm,
-              vertical: spacing.xs,
+            constraints: const BoxConstraints(
+              minHeight: settingsPermissionPickerHeight,
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: settingsInlineButtonInset,
             ),
             decoration: BoxDecoration(
-              border: Border.all(color: theme.edges.strong),
+              color: theme.surfaces.sunken,
+              border: Border.all(color: theme.edges.subtle),
               borderRadius: BorderRadius.circular(theme.radius.small),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(active.label, style: _permissionStyle(theme, active)),
-                const Icon(Icons.arrow_drop_down),
+                const SizedBox(width: settingsCaretGap),
+                Icon(
+                  Icons.expand_more,
+                  size: settingsCaretSize,
+                  color: theme.text.muted,
+                ),
               ],
             ),
           ),
@@ -402,7 +409,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
   }
 
   TextStyle _permissionStyle(KumikoTheme theme, PermissionLevel level) =>
-      theme.typography.material.labelMedium!.copyWith(
+      settingsOverviewValue(theme).copyWith(
         color: level == PermissionLevel.fullAccess
             ? theme.status.warning.foreground
             : theme.text.primary,
@@ -448,6 +455,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
           if (actual == null)
             TextSpan(
               text: kind == 'codex' ? 'from your Codex config' : 'not applied',
+              style: settingsOverviewValue(theme),
             )
           else ...[
             TextSpan(
@@ -458,9 +466,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
           ],
         ],
       ),
-      style: theme.typography.material.labelMedium!.copyWith(
-        color: theme.text.secondary,
-      ),
+      style: settingsOverviewText(theme).copyWith(color: theme.text.secondary),
     );
   }
 
@@ -485,7 +491,12 @@ class AgentsSettingsState extends State<AgentsSettings> {
           ),
           child: Row(
             children: [
-              Expanded(child: Text(label, style: theme.typography.strong)),
+              Expanded(
+                child: Text(
+                  label,
+                  style: settingsOverviewTitle(theme, provider: true),
+                ),
+              ),
               if (supported)
                 Expanded(
                   child: Text(
@@ -497,9 +508,8 @@ class AgentsSettingsState extends State<AgentsSettings> {
                     textAlign: TextAlign.end,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.typography.material.labelMedium!.copyWith(
-                      color: theme.text.muted,
-                    ),
+                    style: settingsOverviewText(theme)
+                        .copyWith(color: theme.text.muted),
                   ),
                 ),
             ],
@@ -600,7 +610,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
     final shortCommand = _shortCommand(profile);
     final edited = profile.isBuiltin && status?.edited == true;
     final longActionSet = edited || actions.length > 3;
-    final label = theme.typography.material.labelMedium!;
+    final label = settingsOverviewText(theme);
     final toolStyle = _settingsActionStyle(theme);
     final badges = [
       if (isDefault) _profileBadge(theme, 'default', highlight: true),
@@ -638,7 +648,11 @@ class AgentsSettingsState extends State<AgentsSettings> {
                     spacing: space.xs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(profile.name),
+                      Text(
+                        profile.name,
+                        style: settingsSelectorText(theme)
+                            .copyWith(color: theme.text.primary),
+                      ),
                       Tooltip(
                         message: profile.executable,
                         child: Text(
@@ -679,14 +693,12 @@ class AgentsSettingsState extends State<AgentsSettings> {
                             TextSpan(
                               text: '· Permissions ',
                               children: [
-                                if (profile.permissions == null)
-                                  const TextSpan(text: 'all agents ('),
                                 TextSpan(
-                                  text: actual.label,
+                                  text: profile.permissions == null
+                                      ? 'all agents (${actual.label})'
+                                      : actual.label,
                                   style: _permissionStyle(theme, actual),
                                 ),
-                                if (profile.permissions == null)
-                                  const TextSpan(text: ')'),
                                 if (replaced != null && replaced != actual) ...[
                                   const TextSpan(text: ' instead of '),
                                   TextSpan(
@@ -799,16 +811,9 @@ class AgentsSettingsState extends State<AgentsSettings> {
   Widget _summary(KumikoTheme theme, String label, String value) => Text.rich(
     TextSpan(
       text: label,
-      children: [
-        TextSpan(
-          text: value,
-          style: TextStyle(color: theme.text.secondary),
-        ),
-      ],
+      children: [TextSpan(text: value, style: settingsOverviewValue(theme))],
     ),
-    style: theme.typography.material.labelMedium!.copyWith(
-      color: theme.text.muted,
-    ),
+    style: settingsOverviewText(theme).copyWith(color: theme.text.muted),
   );
 
   void _action(RuntimeProfile profile, _RowAction action) {
@@ -1150,9 +1155,7 @@ class _ProfileFormState extends State<_ProfileForm> {
   Widget build(BuildContext context) {
     final theme = KumikoTheme.of(context);
     final spacing = theme.spacing;
-    final selectorStyle = theme.typography.material.bodyMedium!.copyWith(
-      fontSize: settingsFieldFontSize,
-    );
+    final selectorStyle = settingsSelectorText(theme);
     final list = _controller.runtimes;
     final isDefault = list?.defaultFor(_kind)?.profileId == _draft.id;
     final enabled = _controller.connected && !_currentAttempt;
@@ -1171,6 +1174,9 @@ class _ProfileFormState extends State<_ProfileForm> {
         _otherModel ||
         (_model.text.isNotEmpty && !models.contains(_model.text));
     final fieldError = _errors['profile'] ?? _errors['runtimeKind'];
+    final inherited =
+        'Follow all agents (${list?.level.label ?? 'unavailable'})';
+    const fromConfig = 'From your Codex config';
     return SingleChildScrollView(
       padding: EdgeInsets.zero,
       child: Align(
@@ -1236,6 +1242,12 @@ class _ProfileFormState extends State<_ProfileForm> {
                     isExpanded: true,
                     decoration: _compactInput(),
                     style: selectorStyle,
+                    icon: const SizedBox.shrink(),
+                    selectedItemBuilder: (_) => [
+                      _selectorValue(theme, 'Agent’s choice'),
+                      for (final model in models) _selectorValue(theme, model),
+                      _selectorValue(theme, 'Other...'),
+                    ],
                     items: [
                       const DropdownMenuItem(
                         value: _ModelChoice.agent,
@@ -1266,7 +1278,10 @@ class _ProfileFormState extends State<_ProfileForm> {
                   chooseModel ? 'Custom model' : 'Model',
                   _model,
                   enabled && _appliesSettings,
-                  hint: _appliesSettings ? null : 'From your Codex config',
+                  hint: _appliesSettings ? null : fromConfig,
+                  controlWidth: _appliesSettings
+                      ? settingsSelectorWidth
+                      : settingsConfigSelectorWidth,
                 ),
               _gridField(
                 'Reasoning effort',
@@ -1275,14 +1290,16 @@ class _ProfileFormState extends State<_ProfileForm> {
                     'runtime-profile-effort-${_effort?.name ?? 'agent'}',
                   ),
                   initialValue: _appliesSettings ? _effort?.name ?? '' : null,
-                  disabledHint: const Text(
-                    'From your Codex config',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  disabledHint: _selectorValue(theme, fromConfig),
                   isExpanded: true,
                   decoration: _compactInput(),
                   style: selectorStyle,
+                  icon: const SizedBox.shrink(),
+                  selectedItemBuilder: (_) => [
+                    _selectorValue(theme, 'Agent’s choice'),
+                    for (final effort in ReasoningEffort.values)
+                      _selectorValue(theme, effort.name),
+                  ],
                   items: [
                     const DropdownMenuItem(
                       value: '',
@@ -1313,19 +1330,21 @@ class _ProfileFormState extends State<_ProfileForm> {
                     'runtime-profile-permissions-${_level?.name ?? 'follow'}',
                   ),
                   initialValue: _appliesSettings ? _level?.name ?? '' : null,
-                  disabledHint: const Text(
-                    'From your Codex config',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  disabledHint: _selectorValue(theme, fromConfig),
                   isExpanded: true,
                   decoration: _compactInput(),
                   style: selectorStyle,
+                  icon: const SizedBox.shrink(),
+                  selectedItemBuilder: (_) => [
+                    _selectorValue(theme, inherited),
+                    for (final level in PermissionLevel.values)
+                      _selectorValue(theme, level.label),
+                  ],
                   items: [
                     DropdownMenuItem(
                       value: '',
                       child: Text(
-                        'Follow all agents (${list?.level.label ?? 'unavailable'})',
+                        inherited,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1421,7 +1440,7 @@ class _ProfileFormState extends State<_ProfileForm> {
               ),
               CheckboxListTile(
                 key: const Key('make-runtime-default'),
-                title: const Text('Make it the default'),
+                title: Text('Make it the default', style: selectorStyle),
                 value: isDefault || _makeDefault,
                 onChanged: !enabled || isDefault
                     ? null
@@ -1482,6 +1501,7 @@ class _ProfileFormState extends State<_ProfileForm> {
     bool kept = false,
     String? helper,
     String? hint,
+    double? controlWidth,
   }) => _gridField(
     label,
     TextField(
@@ -1497,6 +1517,9 @@ class _ProfileFormState extends State<_ProfileForm> {
       minLines: multiline ? 2 : 1,
       maxLines: multiline ? null : 1,
       decoration: _compactInput(
+        verticalInset: multiline
+            ? settingsInputVerticalInset
+            : settingsSingleLineInputInset,
         errorText: _errors[id],
         hintText: hint,
         helperText: kept
@@ -1505,15 +1528,16 @@ class _ProfileFormState extends State<_ProfileForm> {
       ),
     ),
     anchor: _fieldAnchors.putIfAbsent(id, GlobalKey.new),
+    controlWidth: controlWidth,
   );
 
   InputDecoration _compactInput({
+    double verticalInset = settingsInputVerticalInset,
     String? errorText,
     String? helperText,
     String? hintText,
   }) {
     final theme = KumikoTheme.of(context);
-    final spacing = theme.spacing;
     final edge = OutlineInputBorder(
       borderSide: BorderSide(color: theme.edges.subtle),
       borderRadius: BorderRadius.circular(theme.radius.small),
@@ -1527,13 +1551,24 @@ class _ProfileFormState extends State<_ProfileForm> {
       constraints: const BoxConstraints(minHeight: settingsFieldControlHeight),
       contentPadding: EdgeInsets.symmetric(
         horizontal: settingsInlineButtonInset,
-        vertical: spacing.xs + spacing.tight,
+        vertical: verticalInset,
       ),
       errorText: errorText,
       helperText: helperText,
       hintText: hintText,
     );
   }
+
+  Widget _selectorValue(KumikoTheme theme, String value) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Flexible(
+        child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      const SizedBox(width: settingsCaretGap),
+      Icon(Icons.expand_more, size: settingsCaretSize, color: theme.text.muted),
+    ],
+  );
 
   Widget _gridField(
     String label,

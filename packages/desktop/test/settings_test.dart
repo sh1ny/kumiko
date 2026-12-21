@@ -305,7 +305,7 @@ void main() {
     final commandWidth = tester
         .getSize(key('runtime-profile-executable'))
         .width;
-    for (final id in ['effort-agent', 'permissions-follow']) {
+    for (final id in ['model', 'effort-agent', 'permissions-follow']) {
       expect(
         tester.getSize(key('runtime-profile-$id')).width,
         lessThan(commandWidth),

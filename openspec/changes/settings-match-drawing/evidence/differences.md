@@ -1,6 +1,6 @@
 # Windows Settings comparison
 
-Owner walk on Itsaplan 588: **Passed**. The owner explicitly accepted each of the four remaining visual differences.
+Owner walk on Itsaplan 588: **Passed**. The owner explicitly accepted the four differences listed below. After a Claude visual review found additional styling differences, the owner requested corrections and new captures, not another walk. The updated captures await the owner's quick look.
 
 | Pair | Reference crop, pixels (left, top, right, bottom) | Native runner outer bounds (x, y, width, height) | Pair size | State |
 |---|---|---|---|---|
@@ -12,6 +12,8 @@ Both right panels are from the native Flutter runner, Lattice, at 96 DPI (100%; 
 The recapture corrects the caption gear and glyph scale, Agents selection, Close and breadcrumb sizing, provider spacing, padded runtime rows, badges beside Start, action and Add profile sizing, footer spacing, short effort and permissions selectors, and the editor's control density and subdued outlines. In s2 all OMP actions are on the same line, and in s5 the six controls and the inherited permissions label are fully visible.
 
 The previous right-edge fragments and s5 strip were unpainted Windows non-client pixels, not a Flutter scrollbar or hidden content overflow. The restored client now covers the entire HWND; a native regression checks full client coverage and that left, right, bottom and corner resize hits still work. At the reference width, a widget regression checks equal 26 px content insets and that Remove stays inside the hovered row. The new captures have clean opaque edges and regular editor labels with smaller, untracked monospace input.
+
+The Claude recheck verified the compact permissions selector, overview spacing and Back/Esc treatment, the short editable Model, and the editor's carets and control sizing. It returned **REVISE** only for regular-weight s2 outcomes and summary values. The last s2 capture incorporates that correction: values now use medium weight without changing their colours. No further automated visual round was run. The s5 capture is unchanged from the recheck.
 
 | Difference | Reason | Owner disposition on 588 |
 |---|---|---|

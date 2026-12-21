@@ -6,6 +6,26 @@ part 'theme_contrast.dart';
 
 typedef ColorPair = ({Color foreground, Color background});
 
+TextStyle settingsOverviewText(KumikoTheme theme) =>
+    theme.typography.material.bodyMedium!.copyWith(
+      fontSize: 12,
+      height: 1.45,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0,
+    );
+
+TextStyle settingsOverviewValue(KumikoTheme theme) =>
+    settingsOverviewText(theme)
+        .copyWith(color: theme.text.secondary, fontWeight: FontWeight.w500);
+
+TextStyle settingsOverviewTitle(KumikoTheme theme, {bool provider = false}) =>
+    settingsOverviewText(theme)
+        .copyWith(fontSize: provider ? 13 : 14, fontWeight: FontWeight.w600);
+
+TextStyle settingsSelectorText(KumikoTheme theme) =>
+    settingsOverviewText(theme)
+        .copyWith(fontSize: 13, color: theme.text.secondary);
+
 TextStyle settingsFieldLabel(KumikoTheme theme) => theme
     .typography
     .material
