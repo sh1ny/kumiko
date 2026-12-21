@@ -288,11 +288,13 @@ void _launcherCases() {
         expect(find.textContaining('Install the native OMP'), findsOneWidget);
         await tester.tap(find.text('Add OMP profile'));
         await flush(tester);
+        expect(key('runtime-kind'), findsNothing);
         expect(
-          tester
-              .widget<DropdownButtonFormField<String>>(key('runtime-kind'))
-              .initialValue,
-          'omp',
+          find.descendant(
+            of: key('settings-content-heading'),
+            matching: find.text('Add OMP profile'),
+          ),
+          findsOneWidget,
         );
         expect(rig.layout.tabs, isEmpty);
       },
@@ -772,11 +774,13 @@ void _sectionCases() {
     await editor(tester);
     await tester.tap(key('runtime-edit-codex-work'));
     await flush(tester);
+    expect(key('runtime-kind'), findsNothing);
     expect(
-      tester
-          .widget<DropdownButtonFormField<String>>(key('runtime-kind'))
-          .onChanged,
-      isNull,
+      find.descendant(
+        of: key('settings-content-heading'),
+        matching: find.text(_codexWork.name),
+      ),
+      findsOneWidget,
     );
     await tester.ensureVisible(key('runtime-copy-editing'));
     await tester.tap(key('runtime-copy-editing'));

@@ -277,6 +277,94 @@ void main() {
     );
   });
 
+  uiTest('six aligned Codex fields fit before scrolling', (tester) async {
+    await pumpRig(
+      tester,
+      _host(
+        codexSettings: true,
+        profiles: [_codex],
+        level: PermissionLevel.acceptEdits,
+      ),
+    );
+    await _settings(tester);
+    await _edit(tester, _codex.id);
+    resize(tester, const Size(820, 430));
+    await tester.pumpAndSettle();
+    final grid = key('settings-profile-grid');
+    final bounds = tester.getRect(key('settings-content'));
+    double? labelLeft;
+    double? fieldLeft;
+    double? previousTop;
+    for (final (label, id) in [
+      ('Name', 'runtime-profile-name'),
+      ('Command', 'runtime-profile-executable'),
+      ('Model', 'runtime-profile-model'),
+      ('Reasoning effort', 'runtime-profile-effort-agent'),
+      ('Permissions', 'runtime-profile-permissions-follow'),
+      ('Arguments', 'runtime-profile-args'),
+    ]) {
+      final labelBounds = tester.getRect(
+        find.descendant(of: grid, matching: find.text(label)),
+      );
+      final field = tester.getRect(key(id));
+      expect(labelBounds.left, labelLeft ??= labelBounds.left);
+      expect(field.left, fieldLeft ??= field.left);
+      expect(labelBounds.right, lessThan(field.left));
+      if (previousTop != null) expect(field.top, greaterThan(previousTop));
+      expect(field.bottom, lessThanOrEqualTo(bounds.bottom));
+      previousTop = field.top;
+    }
+    expect(key('runtime-kind'), findsNothing);
+  });
+
+  uiTest('inactive Codex selectors explain who decides', (tester) async {
+    await pumpRig(tester, _host(profiles: [_codex]));
+    await _settings(tester);
+    await _edit(tester, _codex.id);
+    final grid = key('settings-profile-grid');
+    expect(textWithin(grid, 'Codex uses its own config'), findsOneWidget);
+    expect(tester.widget<TextField>(_model).enabled, isFalse);
+    for (final id in ['effort-agent', 'permissions-follow']) {
+      expect(
+        tester
+            .widget<DropdownButtonFormField<String>>(key('runtime-profile-$id'))
+            .onChanged,
+        isNull,
+      );
+    }
+  });
+
+  uiTest('Other survives an environment refusal in the grid', (tester) async {
+    final host = _host(
+      profiles: [_codex],
+      codexSettings: true,
+      models: const {
+        'codex': ['reported-model'],
+      },
+    );
+    await pumpRig(tester, host);
+    await _settings(tester);
+    await _edit(tester, _codex.id);
+    resize(tester, const Size(820, 430));
+    await tester.pumpAndSettle();
+    await _tap(tester, key('runtime-model-choice'));
+    await _tap(tester, find.text('Other...').hitTestable());
+    await tester.enterText(_model, 'custom-model');
+    await tester.pumpAndSettle();
+    host.runtimeSaveError = RpcException(
+      ErrorCode.invalidProfile,
+      'Environment value is not accepted.',
+      {'field': 'env'},
+    );
+    await _tap(tester, _save);
+    final error = find.text('Environment value is not accepted.');
+    expect(error, findsOneWidget);
+    final viewport = tester.getRect(key('settings-content'));
+    expect(viewport.contains(tester.getCenter(error)), isTrue);
+    expect(_field(tester, _model), 'custom-model');
+    expect(host.runtimes.profiles.single, _codex);
+  });
+
   uiTest('compact editor keeps its breadcrumb and menu', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);

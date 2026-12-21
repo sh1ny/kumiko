@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 import '../agent/runtime_profiles_dialog.dart' show runtimeInstallGuidance;
 import '../layout_geometry.dart';
 import '../theme/kumiko_theme.dart';
+import '../theme/windows_caption.dart';
 import '../workbench_controller.dart';
 
 enum _RowAction { start, setDefault, edit, copy, reset, remove }
@@ -198,7 +199,10 @@ class AgentsSettingsState extends State<AgentsSettings> {
       final draft = _draft;
       if (draft != null) {
         return widget.frame(
-          draft.profile?.name ?? WorkbenchController.runtimeLabel(draft.kind),
+          draft.copy
+              ? 'Copy ${draft.profile!.name}'
+              : draft.profile?.name ??
+                    'Add ${WorkbenchController.runtimeLabel(draft.kind)} profile',
           _ProfileForm(
             key: _editor,
             draft: draft,
@@ -468,13 +472,14 @@ class AgentsSettingsState extends State<AgentsSettings> {
           children: [
             Expanded(child: Text(label, style: theme.typography.strong)),
             if (supported)
-              Flexible(
+              Expanded(
                 child: Text(
                   entry?.available == true
                       ? 'default: ${name ?? 'Unknown'}'
                       : name == null
                       ? 'No default profile'
                       : 'Default missing: $name',
+                  textAlign: TextAlign.end,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.typography.material.labelMedium!.copyWith(
@@ -612,6 +617,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
+              flex: 3,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -710,7 +716,8 @@ class AgentsSettingsState extends State<AgentsSettings> {
                 ),
               ),
             ] else
-              Flexible(
+              Expanded(
+                flex: 2,
                 child: Wrap(
                   alignment: WrapAlignment.end,
                   children: [
@@ -924,6 +931,23 @@ class _ProfileFormState extends State<_ProfileForm> {
   int? _saveGeneration;
   String? _error;
   Map<String, String> _errors = const {};
+  final _fieldAnchors = <String, GlobalKey>{};
+
+  void _revealFieldError() {
+    final field = const [
+      'name',
+      'executable',
+      'model',
+      'args',
+      'env',
+    ].where(_errors.containsKey).firstOrNull;
+    if (field == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_errors.containsKey(field)) return;
+      final target = _fieldAnchors[field]?.currentContext;
+      if (target != null) unawaited(Scrollable.ensureVisible(target));
+    });
+  }
 
   bool get dirty =>
       _name.text != _draft.name ||
@@ -1004,6 +1028,7 @@ class _ProfileFormState extends State<_ProfileForm> {
     }
     if (errors.isNotEmpty) {
       setState(() => _errors = errors);
+      _revealFieldError();
       return null;
     }
     return RuntimeProfile(
@@ -1058,6 +1083,7 @@ class _ProfileFormState extends State<_ProfileForm> {
           _error = message;
         }
       });
+      _revealFieldError();
     } on ConnectionClosedException {
       if (mounted && identical(_saveAttempt, attempt)) {
         setState(
@@ -1107,7 +1133,9 @@ class _ProfileFormState extends State<_ProfileForm> {
 
   @override
   Widget build(BuildContext context) {
-    final spacing = KumikoTheme.of(context).spacing;
+    final theme = KumikoTheme.of(context);
+    final spacing = theme.spacing;
+    final selectorStyle = theme.typography.material.bodyMedium;
     final list = _controller.runtimes;
     final isDefault = list?.defaultFor(_kind)?.profileId == _draft.id;
     final enabled = _controller.connected && !_currentAttempt;
@@ -1135,31 +1163,33 @@ class _ProfileFormState extends State<_ProfileForm> {
             maxWidth: LayoutGeometry.settingsFormWidth,
           ),
           child: Column(
+            key: const Key('settings-profile-grid'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DropdownButtonFormField<String>(
-                key: const Key('runtime-kind'),
-                initialValue: _kind,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Runtime kind'),
-                items: [
-                  for (final kind in supportedRuntimeKinds)
-                    DropdownMenuItem(
-                      value: kind,
-                      child: Text(switch (kind) {
-                        'omp' => 'OMP native RPC',
-                        'codex' => 'Codex native App Server',
-                        _ => 'Claude Code · ACP adapter',
-                      }),
-                    ),
-                ],
-                onChanged: !enabled || _draft.lockKind
-                    ? null
-                    : (kind) => setState(() {
-                        _kind = kind!;
-                        _errors = const {};
-                      }),
-              ),
+              if (!_draft.lockKind)
+                DropdownButtonFormField<String>(
+                  key: const Key('runtime-kind'),
+                  initialValue: _kind,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Runtime kind'),
+                  items: [
+                    for (final kind in supportedRuntimeKinds)
+                      DropdownMenuItem(
+                        value: kind,
+                        child: Text(switch (kind) {
+                          'omp' => 'OMP native RPC',
+                          'codex' => 'Codex native App Server',
+                          _ => 'Claude Code · ACP adapter',
+                        }),
+                      ),
+                  ],
+                  onChanged: !enabled || _draft.lockKind
+                      ? null
+                      : (kind) => setState(() {
+                          _kind = kind!;
+                          _errors = const {};
+                        }),
+                ),
               if (_draft.claudeBuiltin)
                 Text('Detected adapter: ${_draft.profile!.executable}'),
               if (_kind == 'claude-code' && !_draft.builtin)
@@ -1176,20 +1206,128 @@ class _ProfileFormState extends State<_ProfileForm> {
                     ? 'Leave blank to use the detected Claude Code command.'
                     : null,
               ),
+              if (chooseModel)
+                _gridField(
+                  'Model',
+                  DropdownButtonFormField<Object>(
+                    key: const Key('runtime-model-choice'),
+                    initialValue: otherModel
+                        ? _ModelChoice.other
+                        : _model.text.isEmpty
+                        ? _ModelChoice.agent
+                        : _model.text,
+                    isExpanded: true,
+                    decoration: _compactInput(),
+                    style: selectorStyle,
+                    items: [
+                      const DropdownMenuItem(
+                        value: _ModelChoice.agent,
+                        child: Text('Agent’s choice'),
+                      ),
+                      for (final model in models)
+                        DropdownMenuItem(value: model, child: Text(model)),
+                      const DropdownMenuItem(
+                        value: _ModelChoice.other,
+                        child: Text('Other...'),
+                      ),
+                    ],
+                    onChanged: !enabled
+                        ? null
+                        : (value) => setState(() {
+                            _otherModel = value == _ModelChoice.other;
+                            if (!_otherModel) {
+                              _model.text = value is String ? value : '';
+                            }
+                            _errors = const {};
+                          }),
+                  ),
+                ),
+              if (!chooseModel || otherModel)
+                _field(
+                  'model',
+                  chooseModel ? 'Custom model' : 'Model',
+                  _model,
+                  enabled && _appliesSettings,
+                ),
+              if (!_appliesSettings)
+                const Text(
+                  'Codex uses its own config for Model, Reasoning effort and Permissions.',
+                ),
+              _gridField(
+                'Reasoning effort',
+                DropdownButtonFormField<String>(
+                  key: ValueKey(
+                    'runtime-profile-effort-${_effort?.name ?? 'agent'}',
+                  ),
+                  initialValue: _effort?.name ?? '',
+                  isExpanded: true,
+                  decoration: _compactInput(),
+                  style: selectorStyle,
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('Agent’s choice'),
+                    ),
+                    for (final effort in ReasoningEffort.values)
+                      DropdownMenuItem(
+                        value: effort.name,
+                        child: Text(effort.name),
+                      ),
+                  ],
+                  onChanged: enabled && _appliesSettings
+                      ? (value) => setState(
+                          () => _effort = value == ''
+                              ? null
+                              : ReasoningEffort.values.byName(value!),
+                        )
+                      : null,
+                ),
+              ),
+              _gridField(
+                'Permissions',
+                DropdownButtonFormField<String>(
+                  key: ValueKey(
+                    'runtime-profile-permissions-${_level?.name ?? 'follow'}',
+                  ),
+                  initialValue: _level?.name ?? '',
+                  isExpanded: true,
+                  decoration: _compactInput(),
+                  style: selectorStyle,
+                  items: [
+                    DropdownMenuItem(
+                      value: '',
+                      child: Text(
+                        'Follow all agents (${list?.level.label ?? 'unavailable'})',
+                      ),
+                    ),
+                    for (final level in PermissionLevel.values)
+                      DropdownMenuItem(
+                        value: level.name,
+                        child: Text(level.label),
+                      ),
+                  ],
+                  onChanged: enabled && _appliesSettings
+                      ? (value) => setState(
+                          () => _level = value == ''
+                              ? null
+                              : PermissionLevel.values.byName(value!),
+                        )
+                      : null,
+                ),
+              ),
+              _field(
+                'args',
+                'Arguments',
+                _args,
+                enabled,
+                multiline: true,
+                hint: 'None',
+                kept: _keptArgs != null,
+              ),
               if (_draft.baseArgs.isNotEmpty)
                 Text(
                   'Detected arguments (read-only): ${_draft.baseArgs.join(' ')}',
                 ),
-              _field(
-                'args',
-                _draft.builtin
-                    ? 'Arguments (after detected arguments)'
-                    : 'Arguments, one per line',
-                _args,
-                enabled,
-                multiline: true,
-                kept: _keptArgs != null,
-              ),
               if (matches.isNotEmpty) ...[
                 for (final match in matches)
                   _ErrorText(
@@ -1237,99 +1375,6 @@ class _ProfileFormState extends State<_ProfileForm> {
                 enabled,
                 multiline: true,
                 kept: _keptEnv != null,
-              ),
-              if (chooseModel)
-                DropdownButtonFormField<Object>(
-                  key: const Key('runtime-model-choice'),
-                  initialValue: otherModel
-                      ? _ModelChoice.other
-                      : _model.text.isEmpty
-                      ? _ModelChoice.agent
-                      : _model.text,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Model'),
-                  items: [
-                    const DropdownMenuItem(
-                      value: _ModelChoice.agent,
-                      child: Text('Agent’s choice'),
-                    ),
-                    for (final model in models)
-                      DropdownMenuItem(value: model, child: Text(model)),
-                    const DropdownMenuItem(
-                      value: _ModelChoice.other,
-                      child: Text('Other...'),
-                    ),
-                  ],
-                  onChanged: !enabled
-                      ? null
-                      : (value) => setState(() {
-                          _otherModel = value == _ModelChoice.other;
-                          if (!_otherModel) {
-                            _model.text = value is String ? value : '';
-                          }
-                          _errors = const {};
-                        }),
-                ),
-              if (!chooseModel || otherModel)
-                _field('model', 'Model', _model, enabled && _appliesSettings),
-              if (!_appliesSettings)
-                const Text(
-                  'Codex uses its own config for Model, Reasoning effort and Permissions.',
-                ),
-              DropdownButtonFormField<String>(
-                key: ValueKey(
-                  'runtime-profile-effort-${_effort?.name ?? 'agent'}',
-                ),
-                initialValue: _effort?.name ?? '',
-                decoration: const InputDecoration(
-                  labelText: 'Reasoning effort',
-                ),
-                items: [
-                  const DropdownMenuItem(
-                    value: '',
-                    child: Text('Agent’s choice'),
-                  ),
-                  for (final effort in ReasoningEffort.values)
-                    DropdownMenuItem(
-                      value: effort.name,
-                      child: Text(effort.name),
-                    ),
-                ],
-                onChanged: enabled && _appliesSettings
-                    ? (value) => setState(
-                        () => _effort = value == ''
-                            ? null
-                            : ReasoningEffort.values.byName(value!),
-                      )
-                    : null,
-              ),
-              DropdownButtonFormField<String>(
-                key: ValueKey(
-                  'runtime-profile-permissions-${_level?.name ?? 'follow'}',
-                ),
-                initialValue: _level?.name ?? '',
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Permissions'),
-                items: [
-                  DropdownMenuItem(
-                    value: '',
-                    child: Text(
-                      'Follow all agents (${list?.level.label ?? 'unavailable'})',
-                    ),
-                  ),
-                  for (final level in PermissionLevel.values)
-                    DropdownMenuItem(
-                      value: level.name,
-                      child: Text(level.label),
-                    ),
-                ],
-                onChanged: enabled && _appliesSettings
-                    ? (value) => setState(
-                        () => _level = value == ''
-                            ? null
-                            : PermissionLevel.values.byName(value!),
-                      )
-                    : null,
               ),
               CheckboxListTile(
                 key: const Key('make-runtime-default'),
@@ -1393,9 +1438,10 @@ class _ProfileFormState extends State<_ProfileForm> {
     bool multiline = false,
     bool kept = false,
     String? helper,
-  }) => Padding(
-    padding: EdgeInsets.only(top: KumikoTheme.of(context).spacing.sm),
-    child: TextField(
+    String? hint,
+  }) => _gridField(
+    label,
+    TextField(
       key: Key('runtime-profile-$id'),
       controller: controller,
       enabled: enabled,
@@ -1403,15 +1449,77 @@ class _ProfileFormState extends State<_ProfileForm> {
       readOnly: kept,
       minLines: multiline ? 2 : 1,
       maxLines: multiline ? null : 1,
-      decoration: InputDecoration(
-        labelText: label,
+      decoration: _compactInput(
         errorText: _errors[id],
+        hintText: hint,
         helperText: kept
             ? 'Holds an empty entry or a line break; kept unchanged.'
             : helper,
       ),
     ),
+    anchor: _fieldAnchors.putIfAbsent(id, GlobalKey.new),
   );
+
+  InputDecoration _compactInput({
+    String? errorText,
+    String? helperText,
+    String? hintText,
+  }) {
+    final spacing = KumikoTheme.of(context).spacing;
+    return InputDecoration(
+      isDense: true,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: spacing.sm,
+        vertical: spacing.xs,
+      ),
+      errorText: errorText,
+      helperText: helperText,
+      hintText: hintText,
+    );
+  }
+
+  Widget _gridField(String label, Widget control, {Key? anchor}) {
+    final theme = KumikoTheme.of(context);
+    final spacing = theme.spacing;
+    return Padding(
+      key: anchor,
+      padding: EdgeInsets.only(bottom: settingsFieldGap),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final style = theme.typography.material.labelMedium!;
+          final text = Text(label, style: style);
+          final field = Semantics(label: label, child: control);
+          final size = style.fontSize!;
+          final scaled = MediaQuery.textScalerOf(context).scale(size) / size;
+          if (constraints.maxWidth <
+              (settingsFieldLabelWidth + settingsFieldMinimumWidth) * scaled) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ExcludeSemantics(child: text),
+                SizedBox(height: spacing.xs),
+                field,
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: settingsFieldLabelWidth,
+                child: Padding(
+                  padding: EdgeInsets.only(top: spacing.xs),
+                  child: ExcludeSemantics(child: text),
+                ),
+              ),
+              const SizedBox(width: settingsFieldLabelGap),
+              Expanded(child: field),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _ErrorText extends StatelessWidget {

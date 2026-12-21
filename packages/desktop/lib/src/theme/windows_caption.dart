@@ -14,6 +14,10 @@ const settingsContentInset = 26.0;
 const settingsContentVertical = 18.0;
 const settingsSidebarHeadingSize = 18.0;
 const settingsContentHeadingSize = 20.0;
+const settingsFieldLabelWidth = 150.0;
+const settingsFieldLabelGap = 14.0;
+const settingsFieldGap = 9.0;
+const settingsFieldMinimumWidth = 180.0;
 
 Color captionColor(
   Map<Object?, Object?>? palette,
