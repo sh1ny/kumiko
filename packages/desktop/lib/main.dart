@@ -261,38 +261,38 @@ class _SettingsWindowButtons extends StatelessWidget {
       'highlight',
       theme.surfaces.selected,
     );
-    Widget button(String command, String key, String label, IconData icon) =>
-        SizedBox(
-          width: settingsWindowButtonWidth,
-          child: IconButton(
-            key: Key('settings-window-$key'),
-            style: ButtonStyle(
-              foregroundColor: WidgetStateProperty.resolveWith(
-                (states) =>
-                    states.any(_captionInteraction) ||
-                        (key == 'maximize' && metrics.maximizeHovered)
-                    ? captionColor(palette, 'highlightText', foreground)
-                    : foreground,
-              ),
-              backgroundColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.pressed) ||
-                    (key == 'maximize' && metrics.maximizePressed)) {
-                  return captionColor(
-                    palette,
-                    'highlight',
-                    theme.surfaces.raised,
-                  );
-                }
-                return states.any(_captionInteraction) ||
-                        (key == 'maximize' && metrics.maximizeHovered)
-                    ? interaction
-                    : null;
-              }),
-            ),
-            onPressed: () => caption.command(command),
-            icon: Icon(icon, semanticLabel: label),
+    Widget button(
+      String command,
+      String key,
+      String label,
+      IconData icon,
+    ) => SizedBox(
+      width: settingsWindowButtonWidth,
+      child: IconButton(
+        key: Key('settings-window-$key'),
+        style: ButtonStyle(
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) =>
+                states.any(_captionInteraction) ||
+                    (key == 'maximize' && metrics.maximizeHovered)
+                ? captionColor(palette, 'highlightText', foreground)
+                : foreground,
           ),
-        );
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed) ||
+                (key == 'maximize' && metrics.maximizePressed)) {
+              return captionColor(palette, 'highlight', theme.surfaces.raised);
+            }
+            return states.any(_captionInteraction) ||
+                    (key == 'maximize' && metrics.maximizeHovered)
+                ? interaction
+                : null;
+          }),
+        ),
+        onPressed: () => caption.command(command),
+        icon: Icon(icon, size: settingsCaptionGlyphSize, semanticLabel: label),
+      ),
+    );
     return Material(
       color: captionColor(palette, 'background', theme.caption.background),
       child: Row(

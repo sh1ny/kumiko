@@ -183,8 +183,8 @@ public static class CaptionHit {
         !GetClientRect(parent, out area)) throw new InvalidOperationException();
     var dpi = GetDpiForWindow(parent);
     var points = new[] { Scale(22, dpi), Scale(260, dpi),
-                         area.r - Scale(105, dpi), area.r - Scale(63, dpi),
-                         area.r - Scale(21, dpi) };
+                         area.r - Scale(120, dpi), area.r - Scale(72, dpi),
+                         area.r - Scale(24, dpi) };
     var y = origin.y + Scale(17, dpi);
     var hits = new string[points.Length];
     for (int i = 0; i < points.Length; i++) {

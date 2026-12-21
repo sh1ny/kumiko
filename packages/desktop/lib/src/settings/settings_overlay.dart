@@ -56,6 +56,7 @@ class _SettingsBand extends StatelessWidget {
                 tooltip: 'Settings menu',
                 icon: Icon(
                   Icons.menu,
+                  size: settingsCaptionGlyphSize,
                   color: captionColor(
                     palette,
                     'foreground',
@@ -84,23 +85,37 @@ class _SettingsBand extends StatelessWidget {
             ),
             SizedBox(
               width: settingsCaptionGearWidth,
-              child: IconButton(
-                key: const Key('settings-caption-gear'),
-                tooltip: 'Close Settings',
-                style: IconButton.styleFrom(
-                  backgroundColor: captionColor(
-                    palette,
-                    'highlight',
-                    theme.accent,
+              child: Center(
+                child: IconButton(
+                  key: const Key('settings-caption-gear'),
+                  tooltip: 'Close Settings',
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(
+                      settingsCaptionGearVisualWidth,
+                      settingsCaptionGearVisualHeight,
+                    ),
+                    padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(theme.radius.small),
+                    ),
+                    backgroundColor: captionColor(
+                      palette,
+                      'highlight',
+                      theme.surfaces.selected,
+                    ),
+                    foregroundColor: captionColor(
+                      palette,
+                      'highlightText',
+                      theme.accent,
+                    ),
                   ),
-                  foregroundColor: captionColor(
-                    palette,
-                    'highlightText',
-                    theme.text.onAccent,
+                  onPressed: onClose,
+                  icon: const Icon(
+                    Icons.settings,
+                    size: settingsCaptionGlyphSize,
                   ),
                 ),
-                onPressed: onClose,
-                icon: const Icon(Icons.settings),
               ),
             ),
             if (showWindowButtons)
@@ -284,15 +299,15 @@ class SettingsOverlayState extends State<SettingsOverlay> {
                         child: ListView(
                           key: const Key('settings-section-list'),
                           padding: EdgeInsets.symmetric(
-                            horizontal: space.rowInset,
-                            vertical: space.blockGap,
+                            horizontal: settingsSectionListInset,
+                            vertical: space.rowInset + space.xs,
                           ),
                           children: [
                             Padding(
                               padding: EdgeInsetsDirectional.only(
                                 start: space.rowInset,
                                 end: space.rowInset,
-                                bottom: space.inline,
+                                bottom: space.inline + space.xs,
                               ),
                               child: Text(
                                 'Settings',
@@ -380,11 +395,28 @@ class SettingsOverlayState extends State<SettingsOverlay> {
                                     children: [
                                       TextButton(
                                         onPressed: () => _select('agents'),
+                                        style: TextButton.styleFrom(
+                                          minimumSize:
+                                              settingsInlineButtonMinimumSize,
+                                          padding: EdgeInsets.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          foregroundColor: theme.text.muted,
+                                          textStyle: theme
+                                              .typography
+                                              .material
+                                              .labelMedium,
+                                        ),
                                         child: const Text('Agents ›'),
                                       ),
+                                      SizedBox(width: space.xs),
                                       Flexible(
                                         child: Text(
                                           editor,
+                                          style: theme
+                                              .typography
+                                              .material
+                                              .labelMedium,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
@@ -395,14 +427,17 @@ class SettingsOverlayState extends State<SettingsOverlay> {
                           OutlinedButton.icon(
                             key: const Key('close-settings'),
                             onPressed: requestClose,
-                            icon: Icon(Icons.close, size: space.indent),
+                            icon: const Icon(
+                              Icons.close,
+                              size: settingsCaptionGlyphSize,
+                            ),
                             label: const Text('Close'),
                             style: OutlinedButton.styleFrom(
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              minimumSize: Size.zero,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: space.sm,
-                                vertical: space.xs,
+                              minimumSize: settingsInlineButtonMinimumSize,
+                              visualDensity: VisualDensity.standard,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: settingsInlineButtonInset,
                               ),
                               textStyle: theme.typography.material.labelMedium,
                             ),
@@ -442,7 +477,6 @@ class SettingsOverlayState extends State<SettingsOverlay> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: selected ? theme.surfaces.selected : null,
-
           borderRadius: BorderRadius.circular(theme.radius.small),
         ),
         child: Stack(
@@ -450,8 +484,8 @@ class SettingsOverlayState extends State<SettingsOverlay> {
             if (selected)
               PositionedDirectional(
                 start: 0,
-                top: theme.spacing.xs,
-                bottom: theme.spacing.xs,
+                top: 0,
+                bottom: 0,
                 width: theme.spacing.tight,
                 child: ColoredBox(color: theme.accent),
               ),
@@ -463,10 +497,10 @@ class SettingsOverlayState extends State<SettingsOverlay> {
                 style: TextButton.styleFrom(
                   alignment: AlignmentDirectional.centerStart,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  minimumSize: Size.zero,
+                  minimumSize: settingsSectionMinimumSize,
+                  visualDensity: VisualDensity.standard,
                   padding: EdgeInsets.symmetric(
-                    horizontal: theme.spacing.sm,
-                    vertical: theme.spacing.xs,
+                    horizontal: theme.spacing.rowInset,
                   ),
                   foregroundColor: theme.text.primary,
                 ),
@@ -522,7 +556,7 @@ class SettingsOverlayState extends State<SettingsOverlay> {
     return Container(
       key: const Key('settings-host-footer'),
       height: LayoutGeometry.settingsFooter,
-      padding: EdgeInsets.symmetric(horizontal: theme.spacing.inline),
+      padding: const EdgeInsets.symmetric(horizontal: settingsFooterInset),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: theme.edges.subtle)),
       ),
@@ -537,9 +571,9 @@ class SettingsOverlayState extends State<SettingsOverlay> {
               size: theme.spacing.sm,
               color: theme.status.ok.foreground,
             ),
-            SizedBox(width: theme.spacing.rowInset),
+            const SizedBox(width: settingsFooterGap),
             const Text('Host connected'),
-            SizedBox(width: theme.spacing.blockGap),
+            const SizedBox(width: settingsFooterGap),
             Flexible(
               child: Text(
                 'Protocol version ${hello.version}',

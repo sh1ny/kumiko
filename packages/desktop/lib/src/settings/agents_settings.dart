@@ -17,6 +17,14 @@ import '../theme/kumiko_theme.dart';
 import '../theme/windows_caption.dart';
 import '../workbench_controller.dart';
 
+ButtonStyle _settingsActionStyle(KumikoTheme theme) => TextButton.styleFrom(
+  minimumSize: settingsInlineButtonMinimumSize,
+  visualDensity: VisualDensity.standard,
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  padding: const EdgeInsets.symmetric(horizontal: settingsInlineButtonInset),
+  textStyle: theme.typography.material.labelMedium,
+);
+
 enum _RowAction { start, setDefault, edit, copy, reset, remove }
 
 const _labels = {
@@ -250,10 +258,12 @@ class AgentsSettingsState extends State<AgentsSettings> {
             if ((_error ?? _controller.runtimeListError) case final error?)
               _ErrorText(error),
             for (final kind in kinds) _group(context, list, kind),
+            SizedBox(height: KumikoTheme.of(context).spacing.rowInset),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: OutlinedButton(
                 key: const Key('add-runtime-profile'),
+                style: _settingsActionStyle(KumikoTheme.of(context)),
                 onPressed: _busy ? null : () => _openDraft('claude-code'),
                 child: const Text('Add profile'),
               ),
@@ -467,27 +477,33 @@ class AgentsSettingsState extends State<AgentsSettings> {
       key: Key('runtime-group-$kind'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Divider(height: theme.spacing.rowInset),
-        Row(
-          children: [
-            Expanded(child: Text(label, style: theme.typography.strong)),
-            if (supported)
-              Expanded(
-                child: Text(
-                  entry?.available == true
-                      ? 'default: ${name ?? 'Unknown'}'
-                      : name == null
-                      ? 'No default profile'
-                      : 'Default missing: $name',
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.typography.material.labelMedium!.copyWith(
-                    color: theme.text.muted,
+        Divider(height: theme.spacing.hairline),
+        Padding(
+          padding: EdgeInsets.only(
+            top: theme.spacing.sm,
+            bottom: theme.spacing.xs,
+          ),
+          child: Row(
+            children: [
+              Expanded(child: Text(label, style: theme.typography.strong)),
+              if (supported)
+                Expanded(
+                  child: Text(
+                    entry?.available == true
+                        ? 'default: ${name ?? 'Unknown'}'
+                        : name == null
+                        ? 'No default profile'
+                        : 'Default missing: $name',
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.typography.material.labelMedium!.copyWith(
+                      color: theme.text.muted,
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
         if (!supported)
           Text('This version cannot run $kind. Stored profiles are read-only.'),
@@ -583,16 +599,13 @@ class AgentsSettingsState extends State<AgentsSettings> {
     final space = theme.spacing;
     final shortCommand = _shortCommand(profile);
     final edited = profile.isBuiltin && status?.edited == true;
+    final longActionSet = edited || actions.length > 3;
     final label = theme.typography.material.labelMedium!;
-    final toolStyle = TextButton.styleFrom(
-      minimumSize: Size.zero,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      padding: EdgeInsets.symmetric(
-        horizontal: space.rowInset,
-        vertical: space.xs,
-      ),
-      textStyle: label,
-    );
+    final toolStyle = _settingsActionStyle(theme);
+    final badges = [
+      if (isDefault) _profileBadge(theme, 'default', highlight: true),
+      if (edited) _profileBadge(theme, 'changed'),
+    ];
     final rowStart = !supported
         ? null
         : Tooltip(
@@ -611,13 +624,13 @@ class AgentsSettingsState extends State<AgentsSettings> {
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: space.rowInset,
-          vertical: space.xs,
+          vertical: settingsProfileRowInset,
         ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
-              flex: 3,
+              flex: longActionSet ? 5 : 3,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -636,9 +649,7 @@ class AgentsSettingsState extends State<AgentsSettings> {
                           ),
                         ),
                       ),
-                      if (isDefault)
-                        _profileBadge(theme, 'default', highlight: true),
-                      if (edited) _profileBadge(theme, 'changed'),
+                      if (widget.narrow) ...badges,
                     ],
                   ),
                   if (supported)
@@ -717,10 +728,14 @@ class AgentsSettingsState extends State<AgentsSettings> {
               ),
             ] else
               Expanded(
-                flex: 2,
+                flex: longActionSet ? 4 : 2,
                 child: Wrap(
                   alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: space.xs,
+                  runSpacing: space.xs,
                   children: [
+                    ...badges,
                     ?rowStart,
                     for (final action in actions)
                       TextButton(
@@ -1135,7 +1150,9 @@ class _ProfileFormState extends State<_ProfileForm> {
   Widget build(BuildContext context) {
     final theme = KumikoTheme.of(context);
     final spacing = theme.spacing;
-    final selectorStyle = theme.typography.material.bodyMedium;
+    final selectorStyle = theme.typography.material.bodyMedium!.copyWith(
+      fontSize: settingsFieldFontSize,
+    );
     final list = _controller.runtimes;
     final isDefault = list?.defaultFor(_kind)?.profileId == _draft.id;
     final enabled = _controller.connected && !_currentAttempt;
@@ -1241,6 +1258,7 @@ class _ProfileFormState extends State<_ProfileForm> {
                             _errors = const {};
                           }),
                   ),
+                  controlWidth: settingsSelectorWidth,
                 ),
               if (!chooseModel || otherModel)
                 _field(
@@ -1248,6 +1266,7 @@ class _ProfileFormState extends State<_ProfileForm> {
                   chooseModel ? 'Custom model' : 'Model',
                   _model,
                   enabled && _appliesSettings,
+                  hint: _appliesSettings ? null : 'From your Codex config',
                 ),
               if (!_appliesSettings)
                 const Text(
@@ -1259,7 +1278,8 @@ class _ProfileFormState extends State<_ProfileForm> {
                   key: ValueKey(
                     'runtime-profile-effort-${_effort?.name ?? 'agent'}',
                   ),
-                  initialValue: _effort?.name ?? '',
+                  initialValue: _appliesSettings ? _effort?.name ?? '' : null,
+                  disabledHint: const Text('From your Codex config'),
                   isExpanded: true,
                   decoration: _compactInput(),
                   style: selectorStyle,
@@ -1282,6 +1302,7 @@ class _ProfileFormState extends State<_ProfileForm> {
                         )
                       : null,
                 ),
+                controlWidth: settingsSelectorWidth,
               ),
               _gridField(
                 'Permissions',
@@ -1289,7 +1310,8 @@ class _ProfileFormState extends State<_ProfileForm> {
                   key: ValueKey(
                     'runtime-profile-permissions-${_level?.name ?? 'follow'}',
                   ),
-                  initialValue: _level?.name ?? '',
+                  initialValue: _appliesSettings ? _level?.name ?? '' : null,
+                  disabledHint: const Text('From your Codex config'),
                   isExpanded: true,
                   decoration: _compactInput(),
                   style: selectorStyle,
@@ -1298,6 +1320,8 @@ class _ProfileFormState extends State<_ProfileForm> {
                       value: '',
                       child: Text(
                         'Follow all agents (${list?.level.label ?? 'unavailable'})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     for (final level in PermissionLevel.values)
@@ -1314,6 +1338,9 @@ class _ProfileFormState extends State<_ProfileForm> {
                         )
                       : null,
                 ),
+                controlWidth: _appliesSettings
+                    ? settingsPermissionsSelectorWidth
+                    : settingsSelectorWidth,
               ),
               _field(
                 'args',
@@ -1444,6 +1471,8 @@ class _ProfileFormState extends State<_ProfileForm> {
     TextField(
       key: Key('runtime-profile-$id'),
       controller: controller,
+      style: KumikoTheme.of(context).typography.mono
+          .copyWith(fontSize: settingsFieldFontSize),
       enabled: enabled,
       onChanged: (_) => _changed(),
       readOnly: kept,
@@ -1465,12 +1494,22 @@ class _ProfileFormState extends State<_ProfileForm> {
     String? helperText,
     String? hintText,
   }) {
-    final spacing = KumikoTheme.of(context).spacing;
+    final theme = KumikoTheme.of(context);
+    final spacing = theme.spacing;
+    final edge = OutlineInputBorder(
+      borderSide: BorderSide(color: theme.edges.subtle),
+      borderRadius: BorderRadius.circular(theme.radius.small),
+    );
     return InputDecoration(
       isDense: true,
+      filled: true,
+      fillColor: theme.surfaces.sunken,
+      enabledBorder: edge,
+      disabledBorder: edge,
+      constraints: const BoxConstraints(minHeight: settingsFieldControlHeight),
       contentPadding: EdgeInsets.symmetric(
-        horizontal: spacing.sm,
-        vertical: spacing.xs,
+        horizontal: settingsInlineButtonInset,
+        vertical: spacing.xs + spacing.tight,
       ),
       errorText: errorText,
       helperText: helperText,
@@ -1478,7 +1517,12 @@ class _ProfileFormState extends State<_ProfileForm> {
     );
   }
 
-  Widget _gridField(String label, Widget control, {Key? anchor}) {
+  Widget _gridField(
+    String label,
+    Widget control, {
+    Key? anchor,
+    double? controlWidth,
+  }) {
     final theme = KumikoTheme.of(context);
     final spacing = theme.spacing;
     return Padding(
@@ -1488,9 +1532,20 @@ class _ProfileFormState extends State<_ProfileForm> {
         builder: (context, constraints) {
           final style = theme.typography.material.labelMedium!;
           final text = Text(label, style: style);
-          final field = Semantics(label: label, child: control);
           final size = style.fontSize!;
           final scaled = MediaQuery.textScalerOf(context).scale(size) / size;
+          final field = Semantics(
+            label: label,
+            child: controlWidth == null
+                ? control
+                : Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SizedBox(
+                      width: controlWidth * scaled,
+                      child: control,
+                    ),
+                  ),
+          );
           if (constraints.maxWidth <
               (settingsFieldLabelWidth + settingsFieldMinimumWidth) * scaled) {
             return Column(
@@ -1508,7 +1563,7 @@ class _ProfileFormState extends State<_ProfileForm> {
               SizedBox(
                 width: settingsFieldLabelWidth,
                 child: Padding(
-                  padding: EdgeInsets.only(top: spacing.xs),
+                  padding: EdgeInsets.only(top: spacing.sm),
                   child: ExcludeSemantics(child: text),
                 ),
               ),

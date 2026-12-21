@@ -292,6 +292,15 @@ void main() {
     await tester.pumpAndSettle();
     final grid = key('settings-profile-grid');
     final bounds = tester.getRect(key('settings-content'));
+    final commandWidth = tester
+        .getSize(key('runtime-profile-executable'))
+        .width;
+    for (final id in ['effort-agent', 'permissions-follow']) {
+      expect(
+        tester.getSize(key('runtime-profile-$id')).width,
+        lessThan(commandWidth),
+      );
+    }
     double? labelLeft;
     double? fieldLeft;
     double? previousTop;
