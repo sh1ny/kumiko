@@ -12,6 +12,10 @@
 #include <utility>
 
 #include "flutter/generated_plugin_registrant.h"
+#ifdef _DEBUG
+#include <flutter_windows.h>
+#include "utils.h"
+#endif
 
 namespace {
 
@@ -150,6 +154,24 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+#ifdef _DEBUG
+  const auto args = GetCommandLineArguments();
+  if (args.size() == 3 && args.back() == "--settings-caption") {
+    FlutterDesktopPluginRegistrarRegisterTopLevelWindowProcDelegate(
+        flutter_controller_->engine()->GetRegistrarForPlugin(
+            "SettingsCaptionFixture"),
+        [](HWND window, UINT message, WPARAM wparam, LPARAM, void*, LRESULT*) {
+          constexpr wchar_t property[] = L"Kumiko.Test.SettingsSizeKind";
+          if (message == WM_SIZE) {
+            SetProp(window, property, reinterpret_cast<HANDLE>(wparam + 1));
+          } else if (message == WM_DESTROY) {
+            RemoveProp(window, property);
+          }
+          return false;
+        },
+        nullptr);
+  }
+#endif
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   close_channel_.emplace(flutter_controller_->engine()->messenger(),
                          "kumiko/windows_close",
@@ -367,6 +389,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
     return 0;
   }
+  bool refresh_settings_geometry = false;
   if (settings_frame_) {
     switch (message) {
       case WM_NCCALCSIZE:
@@ -481,39 +504,38 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       case WM_SIZE:
       case WM_DPICHANGED:
       case WM_SETTINGCHANGE:
-      case WM_SYSCOLORCHANGE: {
-        const auto handled = Win32Window::MessageHandler(hwnd, message, wparam, lparam);
-        RECT client{};
-        if (!IsIconic(hwnd) &&
-            (!GetClientRect(hwnd, &client) ||
-             client.right < Physical(hwnd, settings_leading_ + settings_trailing_))) {
-          if (!settings_geometry_check_posted_) {
-            settings_geometry_check_posted_ = PostMessage(
-                hwnd, kCheckSettingsGeometry, settings_revision_, 0) != FALSE;
-          }
-        } else {
-          SendSettingsMetrics();
-        }
-        return handled;
-      }
+      case WM_SYSCOLORCHANGE:
+        refresh_settings_geometry = true;
+        break;
     }
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.
+  std::optional<LRESULT> result;
   if (flutter_controller_) {
-    std::optional<LRESULT> result =
-        flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
-                                                      lparam);
-    if (result) {
-      return *result;
+    result = flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
+                                                           lparam);
+  }
+  if (!result) {
+    if (message == WM_FONTCHANGE) {
+      flutter_controller_->engine()->ReloadSystemFonts();
+    }
+    result = Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+  }
+
+  // Refresh Settings geometry after the normal message path.
+  if (refresh_settings_geometry && settings_frame_) {
+    RECT client{};
+    if (!IsIconic(hwnd) &&
+        (!GetClientRect(hwnd, &client) ||
+         client.right < Physical(hwnd, settings_leading_ + settings_trailing_))) {
+      if (!settings_geometry_check_posted_) {
+        settings_geometry_check_posted_ = PostMessage(
+            hwnd, kCheckSettingsGeometry, settings_revision_, 0) != FALSE;
+      }
+    } else {
+      SendSettingsMetrics();
     }
   }
-
-  switch (message) {
-    case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
-      break;
-  }
-
-  return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+  return *result;
 }

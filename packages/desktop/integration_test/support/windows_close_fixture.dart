@@ -279,7 +279,16 @@ Future<void> _runFixture(
       }
 
       await waitForMinimized(true, minimize.onPressed!);
+      _check(
+        await settingsPluginSizeKind(window) == '1',
+        'Flutter did not observe Settings minimize',
+      );
       await waitForMinimized(false, () => postWindowRestore(window));
+      _check(
+        await settingsPluginSizeKind(window) ==
+            (windowMaximized(window) ? '2' : '0'),
+        'Flutter did not observe Settings restore',
+      );
       final edit = await _afterFrame(
         () =>
             _find<TextButton>(value: const Key('runtime-edit-fixture-profile')),

@@ -122,6 +122,8 @@ Future<String> windowOuterBounds(int window) =>
     _captionMeasure(window, 'Bounds');
 Future<String> settingsClientEdges(int window) =>
     _captionMeasure(window, 'ClientEdges');
+Future<String> settingsPluginSizeKind(int window) =>
+    _captionMeasure(window, 'PluginSizeKind');
 Future<String> doubleClickCaption(int window) =>
     _captionMeasure(window, 'DoubleClick');
 Future<String> resizeCaptionWindow(int window, int width, int height) =>
@@ -161,6 +163,7 @@ public static class CaptionHit {
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w, IntPtr z, int x, int y, int width, int height, uint flags);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr w, ref Point p);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr w, uint command);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetProp(IntPtr w, string name);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr w);
   [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w, uint m, IntPtr wp, IntPtr lp);
@@ -219,6 +222,9 @@ public static class CaptionHit {
   private static long Hit(IntPtr window, int x, int y) {
     return SendMessage(window, 0x84, IntPtr.Zero,
                        new IntPtr((y << 16) | (x & 0xffff))).ToInt64();
+  }
+  public static string PluginSizeKind(IntPtr window) {
+    return (GetProp(window, "Kumiko.Test.SettingsSizeKind").ToInt64() - 1).ToString();
   }
   public static string Resize(IntPtr window, int width, int height) {
     SetThreadDpiAwarenessContext(new IntPtr(-4));

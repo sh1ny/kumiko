@@ -40,3 +40,5 @@ The interaction images predate the final restored-edge painting correction. Nati
 - [Host recovery](s5-recovery.png): disconnect and Restart host remain visible in the short editor.
 
 Still open: a live move between unequal DPI scales and foreground keyboard-focus imagery. Both monitors available for the pointer walk reported 96 DPI. The six final Settings captures were made in the background without foreground input. `mise run check` passed including 998 desktop tests; all three real Windows close tests passed, including frame transitions and pending-permission close; strict OpenSpec validation passed. The owner walk is recorded above.
+
+Native caption transitions can still resize terminals behind Settings. Claude confirmed this as the existing non-blocking P2 and design follow-up M-1. Fixing it requires separately deciding how real window resizes should reach hidden terminals. The lifecycle fix keeps the existing Flutter top-level dispatch and does not change window geometry.
