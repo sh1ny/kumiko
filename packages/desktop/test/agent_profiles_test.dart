@@ -288,11 +288,13 @@ void _launcherCases() {
         expect(find.textContaining('Install the native OMP'), findsOneWidget);
         await tester.tap(find.text('Add OMP profile'));
         await flush(tester);
+        expect(key('runtime-kind'), findsNothing);
         expect(
-          tester
-              .widget<DropdownButtonFormField<String>>(key('runtime-kind'))
-              .initialValue,
-          'omp',
+          find.descendant(
+            of: key('settings-content-heading'),
+            matching: find.text('Add OMP profile'),
+          ),
+          findsOneWidget,
         );
         expect(rig.layout.tabs, isEmpty);
       },
@@ -652,7 +654,13 @@ void _sectionCases() {
     await tester.ensureVisible(key('runtime-set-default-omp-other'));
     await tester.tap(key('runtime-set-default-omp-other'));
     await flush(tester);
-    expect(find.text('OMP other (default)'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: key('runtime-row-omp-other'),
+        matching: find.text('default'),
+      ),
+      findsOneWidget,
+    );
     expect(host.runtimes.defaultFor('codex')?.profileId, 'codex-work');
     expect(host.runtimes.defaultFor('claude-code')?.profileId, 'P');
   });
@@ -671,7 +679,7 @@ void _sectionCases() {
     await pumpRig(tester, _ProfileFlowHost(scratch: true));
     await editor(tester);
     expect(
-      tester.widget<TextButton>(key('runtime-start-codex-work')).onPressed,
+      tester.widget<OutlinedButton>(key('runtime-start-codex-work')).onPressed,
       isNull,
     );
     expect(
@@ -766,11 +774,13 @@ void _sectionCases() {
     await editor(tester);
     await tester.tap(key('runtime-edit-codex-work'));
     await flush(tester);
+    expect(key('runtime-kind'), findsNothing);
     expect(
-      tester
-          .widget<DropdownButtonFormField<String>>(key('runtime-kind'))
-          .onChanged,
-      isNull,
+      find.descendant(
+        of: key('settings-content-heading'),
+        matching: find.text(_codexWork.name),
+      ),
+      findsOneWidget,
     );
     await tester.ensureVisible(key('runtime-copy-editing'));
     await tester.tap(key('runtime-copy-editing'));

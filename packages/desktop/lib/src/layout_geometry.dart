@@ -35,8 +35,10 @@ abstract final class LayoutGeometry {
   static const double runtimePickerWidth = 420;
   static const double statusBarWide = 360;
   static const double settingsWide = 720;
-  static const double settingsSectionWidth = 176;
-  static const double settingsFormWidth = 780;
+  static double settingsSectionWidth(double width) => width < 960 ? 150 : 210;
+  static const double settingsShortEditorHeight = 500;
+  static const double settingsFooter = 24;
+  static const double settingsFormWidth = 640;
   static const double settingsPermissionMinWidth = 260;
   static const double settingsPermissionMaxWidth = 360;
   static const double terminalBannerLimit = 200;

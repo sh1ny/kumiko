@@ -9,6 +9,12 @@ import 'support/windows_test_window.dart';
 
 void main() {
   test(
+    'Settings draws three accessible controls and restores the normal Windows frame',
+    () => _exerciseNativeClose(openPicker: false, settingsCaption: true),
+    skip: !Platform.isWindows,
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+  test(
     'Windows title-bar Close waits for a pending agent permission',
     () => _exerciseNativeClose(openPicker: true),
     skip: !Platform.isWindows,
@@ -22,7 +28,10 @@ void main() {
   );
 }
 
-Future<void> _exerciseNativeClose({required bool openPicker}) async {
+Future<void> _exerciseNativeClose({
+  required bool openPicker,
+  bool settingsCaption = false,
+}) async {
   final path = Platform.environment['KUMIKO_WINDOWS_CLOSE_FIXTURE'];
   if (path == null || !File(path).isAbsolute) {
     fail(
@@ -41,6 +50,7 @@ Future<void> _exerciseNativeClose({required bool openPicker}) async {
       '${server.port}',
       root.path,
       if (openPicker) '--open-picker',
+      if (settingsCaption) '--settings-caption',
     ], workingDirectory: executable.parent.path);
     unawaited(desktop.stdout.drain<void>());
     final stderr = desktop.stderr.transform(utf8.decoder).join();
@@ -85,7 +95,10 @@ Future<void> _exerciseNativeClose({required bool openPicker}) async {
     expect(
       records,
       [
+        if (settingsCaption) 'settings caption restored',
+        if (settingsCaption) 'starting restored the maximized frame',
         'affected work shown',
+        if (settingsCaption) 'window commands worked over the quit dialog',
         'repeat focused the same warning',
         'cancel preserved the unit',
         'new warning shown',

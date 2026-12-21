@@ -35,6 +35,23 @@ class FlutterWindow : public Win32Window {
   std::optional<flutter::MethodChannel<flutter::EncodableValue>>
       appearance_channel_;
   bool close_approved_ = false;
+  bool SetSettingsFrame(bool active);
+  flutter::EncodableValue SettingsFrameMetrics();
+  void SendSettingsMetrics();
+  bool settings_frame_ = false;
+  bool settings_metrics_waiting_ = false;
+  bool settings_metrics_pending_ = false;
+  bool settings_geometry_failed_ = false;
+  bool settings_geometry_check_posted_ = false;
+  bool settings_max_hover_ = false;
+  bool settings_max_pressed_ = false;
+  int32_t settings_revision_ = 0;
+  int32_t settings_serial_ = 0;
+  double settings_height_ = 32;
+  double settings_leading_ = 48;
+  double settings_trailing_ = 174;
+  double settings_button_width_ = 42;
+  std::wstring normal_title_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
