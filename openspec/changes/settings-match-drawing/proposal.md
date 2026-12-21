@@ -7,7 +7,7 @@ M2's Settings page hides model and effort behind Edit, spends a line per launch 
 ## What Changes
 
 - Bind the whole Settings page to screens s2 and s5 of `design/profile-settings/index.html` at `c1a7ab1`. Replace the separate header, flat permissions row, path-first list and stacked editor shipped in PRs #72 and #77. The archived `2026-12-20-codex-session-speed/evidence/settings-fidelity/` comparisons show the baseline.
-- Give Windows one Settings caption with a working menu, title and highlighted gear beside the native buttons. Return to the ordinary caption on close. Keep the workbench's status gear as an entry point. Match the drawing's sidebar, compact editor and overview footer.
+- Give Windows one Kumiko-drawn Settings caption with menu, title, highlighted gear and working minimize, maximize/restore and close controls. Restore ordinary native chrome on return. Keep the workbench status gear as an entry point and match the sidebar, compact editor and overview footer.
 - Show effective settings, defaults and applicable actions together. Keep the current editable Codex controls when negotiated and the own-config state otherwise. Put the additional launch controls below the drawn fields.
 
 ## Capabilities
@@ -23,7 +23,7 @@ None.
 
 ## Impact
 
-Desktop Flutter widgets, Lattice roles, the Windows runner and their tests. The builder will clarify ADR 0020 decision 5 for Settings. No new dependency, window, runtime capability, protocol, stored data or change to launch or quit policy. Keep D14, D20, D59 and D61 of `document-kumiko-direction`. The Settings menu is not the future workbench mode switch.
+Desktop Flutter widgets, Lattice roles, the Windows runner and their tests. ADR 0025 supersedes ADR 0020 decision 5 for Windows Settings only. No new dependency, window, runtime capability, protocol, stored data or change to launch or quit policy. Keep D14, D20, D59 and D61 of `document-kumiko-direction`. The Settings menu is not the future workbench mode switch.
 
 ## Decision Making
 

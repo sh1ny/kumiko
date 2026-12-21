@@ -31,7 +31,7 @@ Paths below `lib`, `test`, `integration_test` and `windows` in this design are r
 ### D1: Match the two approved windows
 
 - **Choice:** `design/profile-settings/index.html` at `c1a7ab1`, CSS lines 6-142, s2 lines 187-236 and s5 lines 319-343, is binding. Use its window interiors and the corresponding `screens/s2.png` and `screens/s5.png`. Exclude the HTML presentation page and notes outside the window. Item 588 approved these differences:
-  1. One drawn Windows title beside native minimize, maximize/restore and close at both sizes, including s5's omitted buttons. Windows owns corners, resize border and DPI metrics. Linux/macOS keep native chrome and put the tools inside.
+  1. One drawn Windows caption with Kumiko’s window controls at both sizes, including s5’s omitted buttons. Windows owns system commands, resize borders and DPI metrics. Linux/macOS keep native chrome and put the tools inside.
   2. At s5 omit the routine footer and Back link, but keep loss, restart and cleanup access when needed.
   3. Use bundled Shippori Mincho for serif headings and preserve contrast, including the stronger Lattice outline and legible disabled text.
   4. Use short row commands but full editable commands in the form. Keep current negotiated controls and extra fields and actions below the drawn fields. The old Codex note and disabled settings apply only without negotiation. Never show the drawing's future-change annotation.
@@ -47,7 +47,7 @@ All sizes are logical pixels at normal scale. Check every row on the planned-lef
 | Pair and element | Target and check |
 |---|---|
 | Both, window | At 100% Windows scale match the visible outer frame, 1100 × 660 and 820 × 430. Base `#16130F`, hairline `#2E2820`, 8 radius subject to OS corners. Compare full windows, including caption and bottom edge. |
-| Both, title | 32 high target, subtle bottom rule, inset 12, hamburger, gap 8, `Kumiko — Settings` in 13 sans, selected 28 × 24 gear in amber with radius 6, then native buttons. Check hit targets, drag space and no duplicate strip. |
+| Both, title | 32 high target, subtle bottom rule, inset 12, hamburger, gap 8, `Kumiko — Settings` in 13 sans, selected 28 × 24 gear in amber with radius 6, then drawn Windows controls. Check hover, pressed, focus, command routing, drag space and no duplicate strip. |
 | Both, navigation | Sidebar 210 at s2, 150 at s5, right rule, padding 14 vertical and 8 horizontal. Settings 18 serif with 8 side inset and 12 below. Agents 13 sans in a rounded selected row, padding 6 by 10, left accent 2. Only s2 shows `← Back to workbench` and right-aligned `Esc` in muted 12 at bottom. |
 | Both, content | Padding 18 vertical and 26 horizontal. Top row with 12 below. At left s2 has Agents in 20 serif, s5 muted `Agents ›` and medium `Codex` in 13 sans. At right `✕ Close` in secondary 12, strong 1 outline, padding 3 by 10. Compare baselines, width and gaps. |
 | Both, type and colour | Inter sans, JetBrains Mono for commands and input, serif only for the two headings. Sans line height 1.45. Primary `#EDE6DA`, secondary `#CFC6B8`, muted `#A89F90`, accent `#E2B26C`, on accent `#1A140C`, error `#E8907A`. Strong `#8F806E` rather than CSS `#7D705F` for contrast. Controls radius 6 unless specified. Check role, face, size and weight, not browser glyph rasterization. |
@@ -59,16 +59,16 @@ All sizes are logical pixels at normal scale. Check every row on the planned-lef
 | s5, grid | Maximum 640, label column 150, gap 14, row gap 9. Check left labels in secondary 13, vertically centred beside controls. Name then Command use remaining width. Model, Reasoning effort and Permissions use short controls. Arguments with muted `None` when empty spans the control column. All six fully visible before scrolling in the reference state. |
 | s5, controls | Sunken `#13100C`, subtle 1 outline. Inputs mono 13 with 5 by 9 padding. Selectors 13 sans, padding 4 by 10, 8 before muted caret. No floating labels. Compare active fields with actual PR #77 values and separately check disabled `From your Codex config` selectors and muted explanation when unsupported. Extra read-only hints use muted 12 mono. Errors sit under their field in the control column. Check the scrolled form, checkbox, Copy as new profile, Cancel and amber Save. |
 
-### D2: Share the Windows frame without replacing its buttons
+### D2: Draw one Windows Settings caption and keep native window behavior
 
-- **Choice:** Extend `kumiko/windows_appearance` with a window-scoped Settings mode. Use the existing top-level HWND and its Flutter child. Keep the overlapped style, system menu and native commands. In Settings extend the DWM top frame, reclaim just the top caption area via WM_NCCALCSIZE and a frame change, keep maximized work-area insets, and set the real window title. Keep startup colours. Do not draw the native button glyphs.
-- The runner owns physical metrics. Use per-window DPI, maximized state and DWM caption button bounds mapped into the client. Exclude the native button area and resize borders from the child window's input and painting with a window region. Replace the region on size, DPI and frame changes and clear it on return. Leave Windows ownership of the region on success and free it on failure. Offer non-client messages to DwmDefWindowProc first, preserving the existing WM_CLOSE branch. For the child over the drag band, forward hit testing to the parent via HTTRANSPARENT in a child subclass, except at Flutter tools. Return HTCAPTION for unused title space, native results for buttons and sizing, client for menu/gear. Remove the subclass on teardown. Check maximize hover, system menu and drag while restored. Do not handle the native X as a Flutter action.
-- `setSettingsFrame(active, revision)` returns applied mode, revision and logical top/right reservations or an error. On metric changes send `settingsFrameMetrics(revision, serial, height, rightInset)` with increasing serial. Use the same geometry for the Flutter band and input islands, with dimensions supplied from Lattice on entry. Keep the hamburger and gear in Flutter for keyboard focus, semantics and modal blocking. Under narrow constraints ellipsize the title first. Never reserve a guessed native button width. Use the same client band on non-Windows without calling the bridge.
-- Keep one window-lifetime writer, independent of the editor and host connection. On a committed destination change publish the desired mode with a new revision. Serialize calls, retaining only the latest desired revision. The runner applies each on its UI thread, returns a snapshot, and includes the current serial in the reply. Accept metrics only for the latest desired active revision and growing serial, even if an event beats its reply. Reconcile a superseded call with the latest request even if it returns the same mode. No per-frame calls from build. Restore title, region, insets, hit handling and DWM margins on exit, disposal or failed setup. Reset on a new Flutter session before accepting transitions. If live metrics fail, revert and notify Flutter of the failed revision. The ordinary caption is the safe failure state, never a passing visual result.
-- **Rejected:** A frameless Flutter window would own the OS commands. A second client toolbar on Windows violates the approved height. Native-painted copies of the Flutter actions would need a second focus and modal policy.
+- **Choice:** On Itsaplan 588 the owner chose “Yes, own bar and buttons” after DWM failed to paint usable native buttons in the restored probe. In Settings only, Flutter draws menu, title, gear and minimize, maximize/restore and close. Linux and macOS keep the native caption with Settings tools in the client. No duplicate bar. Keep the existing top-level HWND and overlapped styles and restore ordinary chrome on exit or failure.
+- The runner owns physical resize edges, maximized work-area insets, per-window DPI, the native system menu, and native system commands. Reclaim the native caption via WM_NCCALCSIZE and a frame change. Route unused band space to HTCAPTION for drag and double-click and support caption right-click through the system menu. Keep the Flutter controls keyboard-operable with semantic names and themed hover, pressed and focus states. Maximize changes to Restore when the OS reports a maximized window. Try OS Snap Layouts via HTMAXBUTTON over only the maximize/restore target, without double dispatch or losing keyboard activation. If that cannot coexist with reliable mouse, keyboard and accessibility activation on the actual runner, retain reliable controls and report the missing Snap popup as a visual/interaction difference on item 588.
+- Native and drawn Close converge on the existing WM_CLOSE exit coordinator; gear and in-page Close remain guarded Settings exits. Window buttons and dragging remain active above Flutter modals like ordinary Windows chrome; the modal blocks Settings menu and gear, and duplicate quit stays guarded. Keep the caption in High Contrast and apply the Windows system palette to background, text, controls and interaction states; use Lattice again when the OS turns it off. Fall back to the ordinary caption and usable in-page Settings navigation on setup or live geometry failure.
+- Use one window-lifetime appearance bridge. Send mode, logical hit zones and `minimize`, `toggleMaximize` and `close` commands to the runner; dispatch accepted commands to native system commands, with `SC_CLOSE` entering `WM_CLOSE`. Reject stale commands at dispatch. The snapshot reports revision, serial, insets, maximized/minimized state and contrast palette. Send mode changes from committed destination transitions, not build. Serialize with one pending latest revision and accept only current metrics with increasing serial. Bound notifications to one in flight and the latest pending snapshot. The child paints the entire band; only native drag and optional Snap hit zones are transparent to the child. In the Snap path the runner reports hover/press/leave and owns pointer release and its single native toggle; keyboard/accessibility use the command bridge. Do not have both the runner and Flutter handle the same pointer release. Restore title, frame, insets and subclasses on exit, disposal or failure; start each Flutter session with a normal-mode reset. Defer geometry metrics while minimized.
+- **Rejected:** Sharing DWM button painting in the restored custom frame failed on the actual runner. A second title strip breaks the drawing. Moving quit policy into Settings would bypass the exit coordinator.
 - **Reversal cost:** medium
-- **Important:** yes, binds the runner boundary and depends on A1.
-- **Chosen by:** agent
+- **Important:** yes, user-visible controls and native behavior.
+- **Chosen by:** user
 
 ### D3: Keep navigation and the editor mounted
 
@@ -104,18 +104,18 @@ All sizes are logical pixels at normal scale. Check every row on the planned-lef
 | S1 | Scope | Whole Settings page | Codex-only, second strip | medium | yes | user |
 | S2 | Data | Current controls and commands | Revert Codex, shorten saved paths | low | yes | user |
 | D1 | Fidelity | Binding s2/s5 with item 588 decisions | Similar components | medium | yes | user |
-| D2 | Frame | Native buttons, Flutter tools | Frameless or duplicate controls | medium | yes | agent |
+| D2 | Frame | Kumiko draws the Windows Settings caption and buttons | Shared DWM painting or duplicate controls | medium | yes | user |
 | D3 | Navigation | One mounted overlay | Separate routes | low | yes | agent |
 | D4 | Summaries | Current list snapshot and Claude program, including copies | Stored projection or adapter name | low | yes | agent |
 | D5 | Form | Reflow existing controls | New draft or global defaults | low | yes | agent |
 
 ## Assumptions
 
-- A1: DWM can retain visible, accessible native buttons beside the clipped Flutter child on the target Windows build. The current runner does not exercise this configuration. D2 depends on it. Prove native painting, button hit tests and return to normal chrome first on the actual runner. Stop for an owner decision if proof fails. A second bar or imitation buttons are not substitutes.
+- A1 probe result: on Windows 11 build 26300.9974 at 100%, restored DWM glyphs were absent despite valid hit targets; a 1 px inset did not recover them and retaining the resize inset produced clipped fragments. Native glyphs painted maximized. The owner replaced the shared-button assumption with D2 above.
 
 ## Carried constraints
 
-- C1: Native buttons and quit remain OS and exit-coordinator responsibilities even while Settings owns the title area. Kind: invariant. Destination: ADR 0025.
+- C1: Settings paints Windows controls; OS operations and quit retain their existing authorities. Kind: invariant. Destination: ADR 0025.
 - C2: Shortening a displayed command never changes the launch. Kind: invariant. Destination: spec: specs/settings-window/spec.md → Requirement: Runtime profiles show command and settings beside their actions.
 - C3: The same form survives responsive changes. Kind: invariant. Destination: spec: specs/settings-window/spec.md → Requirement: Settings follows the approved window and navigation drawing.
 
@@ -169,12 +169,12 @@ T4, data across the platform boundary:
 
 ```mermaid
 flowchart LR
-  Mode[Mode, revision, tool dimensions] --> Channel[Windows appearance channel]
-  Channel --> HWND[Window and child regions]
-  OS[DPI and button bounds] --> HWND
-  HWND --> Snapshot[Revision, serial, insets or failure]
+  Mode[Mode, revision, tool geometry and window commands] --> Channel[Windows appearance channel]
+  Channel --> HWND[Window and band hit zones]
+  OS[DPI and maximized state] --> HWND
+  HWND --> Snapshot[Revision, serial, insets, state, contrast and NC pointer feedback]
   Snapshot --> Band[Flutter layout and diagnostics]
-  X[Native Close] --> Quit[Existing quit channel]
+  X[Native and drawn Close] --> Quit[Existing quit channel]
 ```
 
 ## State & Ownership (FULL)
@@ -209,7 +209,7 @@ flowchart LR
 
 ## Flow & State Gaps (FULL)
 
-- Open from every entry, including failed-pane Edit and picker Add. Start restores the workbench and launches on the captured project. Keep editing and cancelled quit never request a different frame. A modal owns its input before the band.
+- Open from every entry, including failed-pane Edit and picker Add. Start restores the workbench and launches on the captured project. Keep editing and cancelled quit never request a different frame. A modal owns Settings input; window commands and caption drag remain live.
 - Resize or restore during entry uses D2's revision and serial rules. Defer applying geometry until the native window is visible and not minimized. Do not treat minimization as lost button support. A discarded reply cannot reinstall hit targets. No target survives window destruction.
 - Host restart is not a window restart. Leave the editor attached, ignore replaced attempts, refresh host capabilities and show the actual effective state. Never turn no evidence into an applied level. No native config writes or live chat changes.
 
@@ -232,4 +232,4 @@ flowchart LR
 ## ADRs
 
 - In force: ADR 0014 decision 1 owns quit. ADR 0020 decisions 1-5 govern tokens, contrast and native buttons. ADR 0023 decisions 1-3 and 6 govern profile edits and capability-sensitive display, with negotiated Codex governed by the current Codex spec.
-- During apply record ADR 0025, Settings caption ownership, scoped to amend ADR 0020 decision 5 for the shared Windows title area. Keep native controls, startup behaviour and normal workbench chrome. Update the desktop appearance section and index in `openspec/architecture.md` together. Leave accepted ADRs unchanged.
+- ADR 0025 supersedes ADR 0020 decision 5 only for the Windows Settings caption. ADR 0014 decision 1 still owns quit; accepted ADRs are unchanged.

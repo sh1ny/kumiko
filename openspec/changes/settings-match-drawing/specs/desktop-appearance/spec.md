@@ -2,34 +2,50 @@
 
 ## ADDED Requirements
 
-### Requirement: Settings shares one Windows caption with native window controls
+### Requirement: Settings draws one Windows caption and its window controls
 
-On Windows, Settings SHALL present one themed caption with the menu mark, `Kumiko — Settings` and a highlighted gear beside the native minimize, maximize or restore, and close buttons. Windows SHALL keep its own button metrics and corners even at s5. Leaving Settings SHALL restore the ordinary workbench caption. Linux and macOS SHALL keep their native captions and show the Settings tools in the client. Source: item 588, D61 and ADR 0020.
+Windows Settings SHALL draw one caption with menu, title, gear and named, keyboard-accessible window buttons with hover, pressed and focus states. Windows SHALL retain native window operations. Leaving Settings SHALL restore ordinary chrome. Linux and macOS SHALL keep native chrome and place Settings tools in the client. Source: item 588 and ADR 0025.
 
 #### Scenario: Open and return on Windows
 
-- **WHEN** Settings opens on Windows and the user opens the hamburger menu, dismisses it and uses the gear with no edits
-- **THEN** the menu offers Agents and Back to workbench, there is no second title strip, and the gear returns to the ordinary Kumiko window with its original caption and workbench entry gear
+- **WHEN** Settings opens at the drawing sizes on Windows and the user opens the hamburger menu, dismisses it and uses the gear with no edits
+- **THEN** the menu offers Agents and Back to workbench, all three drawn window controls are visible and reachable by keyboard, there is no second title strip, and the gear returns to the ordinary native Kumiko caption
 
-#### Scenario: Native close with work in progress
+#### Scenario: Close with work in progress
 
-- **WHEN** the user presses the Windows caption X with Settings open and a busy terminal underneath, then cancels the quit dialog
-- **THEN** Kumiko asks about the terminal, the window stays open on the same Settings page, and the highlighted gear and native buttons remain usable
+- **WHEN** the user activates the drawn caption Close button or an OS quit command with a busy terminal underneath Settings, then cancels the quit dialog
+- **THEN** Kumiko asks about the terminal and Cancel preserves the same Settings draft and caption
 
 #### Scenario: Window metrics change
 
-- **WHEN** the user moves Settings to a display with a different scale, maximizes, restores and resizes it
-- **THEN** the tools stay clear of all native buttons, the empty caption area still drags and double-clicks to toggle maximize, and resize edges and native system commands still work
+- **WHEN** the user moves Settings to a display with a different scale, minimizes, maximizes, restores or resizes it
+- **THEN** the window buttons stay clear of all other tools and report the current native state, unused caption space drags and double-clicks to toggle maximize, right-click opens the system menu, and resize edges remain usable
+- **AND** pointer, keyboard and accessibility activation each request the corresponding OS command only once
+
+#### Scenario: A dialog is open in Settings
+
+- **WHEN** a Flutter dialog is open over Settings on Windows
+- **THEN** window controls and caption drag remain available, Settings menu and gear do not accept input, and a duplicate quit does not replace the dialog already coordinating exit
+
+#### Scenario: Windows High Contrast changes
+
+- **WHEN** Windows enables High Contrast with Settings open and later disables it
+- **THEN** the same caption and controls stay in place, using system colors for the background, text, controls and interaction states until Lattice colors return
+
+#### Scenario: Start leaves maximized Settings
+
+- **WHEN** the user starts an eligible profile from maximized Settings
+- **THEN** ordinary native chrome returns without changing the outer window placement or maximize state
 
 #### Scenario: A late transition completes
 
 - **WHEN** the user closes Settings or reopens it before a previous caption change finishes
-- **THEN** the caption, menu and gear match only the final page and no previous control intercepts workbench input
+- **THEN** the caption and its hit targets match only the final page
 
-#### Scenario: Windows cannot supply the shared caption
+#### Scenario: Windows cannot enable the Settings caption
 
-- **WHEN** Windows rejects the shared caption or cannot provide usable native button bounds
-- **THEN** the runner reports the failure, keeps or restores ordinary native controls and does not add a second Windows title strip, and the in-page Close, section navigation and Settings shortcut remain usable
+- **WHEN** Windows rejects the drawn caption or cannot provide usable geometry
+- **THEN** the runner reports failure, keeps or restores ordinary native controls without a second title strip, and in-page Close, section navigation and the Settings shortcut remain usable
 
 #### Scenario: Other desktop platforms
 

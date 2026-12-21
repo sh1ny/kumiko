@@ -25,7 +25,7 @@ Settings SHALL cover the workbench in the same window. Terminals, chats and save
 
 ### Requirement: Settings follows the approved window and navigation drawing
 
-Settings SHALL match s2 and s5 of `design/profile-settings/index.html` at `c1a7ab1`, including layout, spacing, marks, wording, type and colour, with the item 588 exceptions below and in desktop-appearance. The menu SHALL offer Agents and Back to workbench. The highlighted gear and outlined Close SHALL close Settings through the same discard check as Esc. Agents SHALL use that check to return to the list or cancel a picker-bound add without launching.
+Settings SHALL match s2 and s5 at `c1a7ab1`, with the item 588 exceptions in this spec and desktop-appearance. The menu SHALL offer Agents and Back to workbench. Gear and in-page Close SHALL use the Esc discard check; Windows window Close SHALL request quit instead. Agents SHALL use the discard check to return to the list or cancel a picker-bound add without launching.
 
 #### Scenario: Agents overview at 1100 by 660
 
