@@ -37,7 +37,7 @@ Tests use self-contained test fixtures or shipped, executed code only. Never rea
 
 ## 1. Record the Windows caption decision
 
-- [ ] 1.1 Record the previous probe outcome and the owner’s revised Windows caption decision on item 588. Confirm ADR 0025 and the desktop appearance index agree with D2, and that accepted ADRs are unchanged and quit still belongs to ADR 0014.
+- [x] 1.1 Record the previous probe outcome and the owner’s revised Windows caption decision on item 588. Confirm ADR 0025 and the desktop appearance index agree with D2, and that accepted ADRs are unchanged and quit still belongs to ADR 0014.
 
 ## 2. Integrate the drawn Windows caption
 
