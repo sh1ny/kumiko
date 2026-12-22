@@ -24,7 +24,7 @@ dependencies:
   path: ^1.9.1
 
 dev_dependencies:
-  analyzer: 14.7.0
+  analyzer: 14.8.0
   ffi: ^2.1.0
   flutter_test:
     sdk: flutter
