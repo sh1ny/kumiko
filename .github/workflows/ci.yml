@@ -43,7 +43,7 @@ jobs:
       # from the vendored, patched Alacritty core (third_party/; ADR 0010)
       # through cargokit, which adds the macOS universal targets itself.
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
       - uses: Swatinem/rust-cache@v2
         with:
