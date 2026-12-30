@@ -24,6 +24,8 @@ github:
     after_fixes: true
 
 review:
+  # Positive round count before the design owner checkpoint. Not a pass or PR limit.
+  design_max_rounds: 2
   # Positive fix-round count before pre-ship asks whether to continue.
   max_preship_rounds: 2
   # Positive consecutive REVISE limit for roadmap baseline reviews.
