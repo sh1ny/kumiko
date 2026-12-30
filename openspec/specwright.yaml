@@ -24,6 +24,12 @@ github:
     after_fixes: true
 
 review:
+  # Positive round count before the design owner checkpoint. Not a pass or PR limit.
+  design_max_rounds: 2
+  # Positive fix-round count before pre-ship asks whether to continue.
+  max_preship_rounds: 2
+  # Positive consecutive REVISE limit for roadmap baseline reviews.
+  max_revise_rounds: 2
   # Reviews are external Claude workers, always launched through the Orca
   # skills in a fresh tab/pane with structured report-back to the coordinator.
   # No in-process reviewer or alternate-provider fallback.
@@ -134,6 +140,11 @@ cheap_tier:
 # its own commit, so the tag would miss the rest of the change).
 # Tags are never moved, deleted or forced.
 release:
+  # per-change = bump in each change; batch = prepare and publish separately.
+  mode: per-change
+  # numeric = MAJOR.MINOR.PATCH; semver = SemVer 2.0.0; calver = YYYY.MM.PATCH.
+  # For semver, capture prerelease and build suffixes in version_files too.
+  version_scheme: numeric
   # true = a change's last task bumps the version files, and publish tags the
   # merged main commit with an annotated tag after the change is on main.
   enabled: false
