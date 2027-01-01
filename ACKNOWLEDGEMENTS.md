@@ -32,9 +32,9 @@ comments are part of the upstream package, and Kumiko leaves them unchanged.
 
 ## Flutter and Material
 
-The desktop uses [Flutter 3.50.1](https://github.com/flutter/flutter/tree/3.50.1)
-with bundled Dart 3.14.0. `flutter_localizations` ships with Flutter under
-the [Flutter SDK licence](https://github.com/flutter/flutter/blob/3.50.1/LICENSE).
+The desktop uses [Flutter 3.50.4](https://github.com/flutter/flutter/tree/3.50.4)
+with bundled Dart 3.14.4. `flutter_localizations` ships with Flutter under
+the [Flutter SDK licence](https://github.com/flutter/flutter/blob/3.50.4/LICENSE).
 
 [`material_ui` 1.11.1](https://pub.dev/packages/material_ui/versions/1.11.1),
 [`cupertino_ui` 1.1.7](https://pub.dev/packages/cupertino_ui/versions/1.1.7)
